@@ -1,190 +1,175 @@
-# Einrichtungs- & Betriebsanleitung (Docker, Portainer & Authelia)
+# Einrichtungs- & Betriebsanleitung (`library.moritzhammer.de`)
 
-Diese Anleitung beschreibt Schritt für Schritt, wie du die **Bibliothek** auf deiner Docker-/Proxmox-/Portainer-Umgebung in Betrieb nimmst, mit **Authelia** absicherst und die optionalen Integrationen (Anna's Archive, Google Books, OPDS, BookDrop, mobiler ISBN-Scanner) einrichtest.
+Diese Anleitung ist exakt auf deinen Server-Aufbau abgestimmt:
 
----
-
-## 1. Voraussetzungen
-
-- Docker Engine + Docker Compose (bzw. Portainer Stacks)
-- Reverse Proxy mit HTTPS (z. B. **Nginx**, **Nginx Proxy Manager**, **Traefik** oder **Caddy**)
-  - *Wichtig:* HTTPS ist nicht nur für Authelia nötig, sondern auch Voraussetzung für den mobilen **ISBN-Kamera-Scanner** im Browser (`getUserMedia` funktioniert aus Sicherheitsgründen nur über `https://` oder `localhost`).
-- Bestehende **Authelia**-Instanz (für Single-Sign-On / ForwardAuth)
-
----
-
-## 2. Lokaler Schnelltest (ohne Authelia)
-
-Wenn du die App zuerst lokal oder intern im LAN ohne Reverse Proxy testen möchtest:
-
-```bash
-cp .env.example .env
-```
-
-Prüfe in `.env`:
-```env
-AUTH_MODE=none
-DEFAULT_USER=moritz
-```
-
-Container bauen und starten:
-```bash
-docker compose up -d --build
-```
-
-Prüfen, ob der Server läuft:
-```bash
-curl http://localhost:8085/api/health
-# Erwartet: {"status":"ok","version":"0.1.0"}
-```
-
-Die Oberfläche erreichst du im Browser unter `http://<server-ip>:8085`.
+| Komponente | Wert in deinem Setup |
+| --- | --- |
+| **Docker-Host (Proxmox)** | `192.168.178.90` (LAN `192.168.178.0/24`) |
+| **Container-Management** | **Portainer** (Stack-Name: `library`) |
+| **Host-Port** | **`8085`** (`8085:8080` -> kein Konflikt mit `website:8080`, `vaultwarden:8081`, `filebrowser:8082`, `beszel:8090`, `dozzle:8888`) |
+| **Reverse Proxy** | **Nginx Proxy Manager** (`http://192.168.178.90:81`) |
+| **SSO / 2FA** | **Authelia** (ForwardAuth) |
+| **Domain / DNS** | **`library.moritzhammer.de`** (alternativ `library.hammermoritz.de`) via **Cloudflare** |
+| **Monitoring & Dashboard** | **Uptime Kuma** (`:3001`), **Homepage Dashboard**, **WUD** (`wud.watch=false`) |
 
 ---
 
-## 3. Produktivbetrieb mit Docker / Portainer & Authelia
+## 1. Cloudflare DNS anlegen (ohne `ddns-updater` anzupassen)
 
-### Schritt 3.1 – `.env` bzw. Portainer-Umgebungsvariablen konfigurieren
+Lege im Cloudflare-Dashboard für `moritzhammer.de` einen **CNAME-Record** an:
 
-Lege folgende Variablen im Portainer-Stack (oder in `.env`) fest:
+- **Type:** `CNAME`
+- **Name:** `library`
+- **Target:** `moritzhammer.de`
+- **Proxy status:** Proxied (orange Wolke)
+
+Dadurch aktualisiert dein bestehender `ddns-updater`-Stack weiterhin nur `moritzhammer.de` (plus `hammermoritz.de` und `vpn.hammermoritz.de`), und `library.moritzhammer.de` zeigt automatisch auf deine aktuelle öffentliche IPv4.
+
+> **Hinweis zu Cloudflare Free:** Cloudflare begrenzt einzelne HTTP-Requests im Proxy-Modus auf **100 MB**. Für einzelne oder mehrere E-Books (`.epub`/`.mobi` sind meist 1–20 MB) reicht das problemlos. Falls du sehr große Archive (> 100 MB) in einem Rutsch hochladen willst, nutze entweder den direkten Zugriff über LAN/WireGuard oder lege die Dateien über Filebrowser/SSH in den BookDrop-Ordner (`/data/inbox`).
+
+---
+
+## 2. Portainer Stack `library` ausrollen
+
+1. Öffne **Portainer** -> **Stacks** -> **+ Add stack**.
+2. **Name:** `library`
+3. **Build method:** **Repository**
+   - **Repository URL:** `https://github.com/MoritzHammer/library`
+   - **Repository reference:** `refs/heads/main`
+   - **Compose path:** `docker-compose.yml`
+4. Unter **Environment variables** (Advanced mode -> Copy & Paste):
 
 ```env
-TZ=Europe/Berlin
+LIBRARY_PORT=8085
 AUTH_MODE=authelia
-AUTH_HEADER_USER=Remote-User
-AUTH_HEADER_NAME=Remote-Name
-AUTH_HEADER_EMAIL=Remote-Email
-
-# Empfohlen: Nur dein Reverse-Proxy-Subnetz darf die Header senden!
-# Prüfe das Subnetz mit: docker network inspect <proxy-netz>
-TRUSTED_PROXIES=172.18.0.0/16
-
-# Optional: Höheres Tageskontingent für Google Books API
-GOOGLE_BOOKS_API_KEY=
-
-# Optional: Anna's Archive Suche & direkter Fast-Download
+DEFAULT_USER=moritz
+TRUSTED_PROXIES=172.16.0.0/12,192.168.178.90/32,127.0.0.1/32
+OPDS_TOKEN=<erzeuge-mit-openssl-rand-hex-24>
+KOREADER_SYNC_KEY=
 ANNAS_BASE_URL=https://annas-archive.org
 ANNAS_SECRET_KEY=
-
-# Optional: Token für OPDS-E-Reader-Apps (KOReader, Panels, Moon+ Reader)
-OPDS_TOKEN=dein-langes-zufalls-token
-
-# Optional: Automatisches Einlesen aus /data/inbox alle 30 Sekunden (0 = aus)
+GOOGLE_BOOKS_API_KEY=
+HARDCOVER_API_KEY=
 INGEST_INTERVAL_SECS=30
-
 MAX_UPLOAD_MB=500
 ```
 
-### Schritt 3.2 – Container-Netzwerk & Ports absichern
+> **Tipp zum ersten Test im LAN:** Wenn du die App kurz ohne Authelia direkt unter `http://192.168.178.90:8085` testen willst, stelle `AUTH_MODE=none` ein und schalte danach für den Produktivbetrieb auf `AUTH_MODE=authelia` um.
 
-Im Produktivbetrieb hinter Authelia sollte Port `8080` **nicht** direkt nach außen offen sein (sonst könnte jemand `Remote-User`-Header fälschen):
+5. Klicke auf **Deploy the stack**. Der erste Rust-Build dauert ca. 1–2 Minuten; danach läuft der Container extrem schlank mit nur wenigen MB RAM.
+6. Funktion prüfen (z. B. per SSH auf `192.168.178.90`):
+   ```bash
+   curl http://192.168.178.90:8085/api/health
+   # Erwartet: {"status":"ok","version":"0.1.0"}
+   ```
 
-- **Variante A (Empfohlen, gemeinsames Proxy-Netz):** Entferne den `ports:`-Block in `docker-compose.yml` und hänge den Container an dein Reverse-Proxy-Netz (z. B. `proxy`), oder
-- **Variante B (Host-Proxy wie Nginx auf dem Host):** Binde den Port nur an Localhost:
-  ```yaml
-  ports:
-    - "127.0.0.1:8085:8080"
-  ```
+---
 
-### Schritt 3.3 – Authelia-Regel (`configuration.yml`)
+## 3. Authelia-Regel ergänzen
 
-Ergänze in deiner Authelia-Konfiguration unter `access_control.rules` deine neue Subdomain (z. B. `books.moritzhammer.org`):
+Ergänze in deiner Authelia-`configuration.yml` unter `access_control.rules`:
 
 ```yaml
 access_control:
   rules:
-    - domain: "books.moritzhammer.org"
-      policy: two_factor   # oder one_factor
+    - domain: "library.moritzhammer.de"
+      policy: two_factor
 ```
 
-### Schritt 3.4 – Reverse Proxy einrichten
-
-#### Option A: Nginx + Authelia ForwardAuth
-Eine fertige Vorlage liegt in [deploy/nginx-authelia.conf](deploy/nginx-authelia.conf). Achte auf drei Punkte:
-1. `client_max_body_size 500M;` setzen (für Multi-E-Book-Uploads).
-2. Die Header `Remote-User`, `Remote-Name` und `Remote-Email` per `proxy_set_header` an den Container weiterreichen.
-3. Optional einen eigenen `location /opds`-Block **ohne** Authelia-ForwardAuth eintragen, wenn du E-Reader-Apps per `OPDS_TOKEN` anbinden möchtest (der Container prüft dann das Token selbst).
-
-#### Option B: Traefik + Authelia
-Aktiviere die vorbereiteten `labels:` in [docker-compose.yml](docker-compose.yml) und passe Hostname sowie Middleware-Namen (`authelia@docker`) an deine Traefik-Konfiguration an.
+Anschließend den Stack `authelia` in Portainer neu starten.
 
 ---
 
-## 4. Optionale APIs & Erweiterungen einrichten
+## 4. Nginx Proxy Manager (`http://192.168.178.90:81`) einrichten
 
-### A. Anna's Archive (Suche & Fast-Download)
-1. Trage unter `ANNAS_BASE_URL` eine aktuell erreichbare Anna's-Archive-Domain ein (z. B. `https://annas-archive.org` oder ein aktueller Mirror).
-2. Für den **direkten Import in die Bibliothek** („Importieren“-Button):
-   - Account auf Anna's Archive erstellen & Mitgliedschaft/Spende aktivieren (schaltet den offiziellen `/dyn/api/fast_download.json`-Endpunkt frei).
-   - Deinen persönlichen **Secret Key** aus dem Account als `ANNAS_SECRET_KEY` in der Container-Umgebung hinterlegen.
-3. Ohne Key (oder falls Anna's Archive eine Browser-Prüfung vorschaltet) zeigt die Oberfläche automatisch einen Direktlink zum Öffnen im eigenen Browser an.
-
-### B. Google Books API Key (optional)
-- Die verfeinerte Suche (`Titel`, `Autor`, `ISBN`, `Sprache`) sowie die **Deutsche Nationalbibliothek (DNB)** und **OpenLibrary** funktionieren **ohne API-Key**.
-- Falls du bei vielen Suchen ans kostenlose Google-Rate-Limit stößt:
-  1. In der Google Cloud Console die **Books API** aktivieren und einen API-Key erstellen.
-  2. Den Key als `GOOGLE_BOOKS_API_KEY` eintragen.
-
-### C. OPDS 1.2 für KOReader / Kobo / E-Reader-Apps
-1. Setze `OPDS_TOKEN` auf ein langes Zufallspasswort (z. B. `openssl rand -hex 24`).
-2. Trage in deiner E-Reader-App (z. B. KOReader -> *OPDS-Katalog hinzufügen*) folgende URL ein:
-   - `https://books.moritzhammer.org/opds?token=<DEIN_OPDS_TOKEN>`
-   - Alternativ `https://books.moritzhammer.org/opds` mit HTTP Basic Auth (Benutzername beliebig, Passwort = `<DEIN_OPDS_TOKEN>`).
-
-### D. BookDrop / Inbox-Ordner (`/data/inbox`)
-- Wenn du Bücher per Samba, SFTP, Syncthing oder einem anderen Container automatisch einwerfen willst, mounte ein Host-Verzeichnis auf `/data/inbox` (oder nutze das `library_data`-Volume):
-  ```yaml
-  volumes:
-    - library_data:/data
-    - /pfad/auf/server/bookdrop:/data/inbox
-  ```
-- Alle `.epub`-, `.mobi`- und `.azw3`-Dateien darin werden alle `INGEST_INTERVAL_SECS` Sekunden (Standard: `30`) automatisch verarbeitet, mit Metadaten & Cover versehen und nach `/data/books` verschoben. Duplikate landen in `/data/inbox/duplicates/`.
-
-### E. Weitere integrierte APIs (Hardcover, KOReader Sync, Gutenberg, Wikipedia, Bookcover)
-- **Hardcover.app GraphQL API (optional):** Erstelle in deinen Hardcover-Kontoeinstellungen ein API-Token und setze `HARDCOVER_API_KEY`. Hardcover liefert dann automatisch zusätzliche Metadaten, genaue Seitenzahlen und scharfe Cover in der Suche.
-- **KOReader Progress Sync (`/koreader`):** Setze `KOREADER_SYNC_KEY` (oder nutze `OPDS_TOKEN`). Trage in KOReader unter *Progress Sync -> Custom sync server* die URL `https://books.moritzhammer.org/koreader`, deinen Benutzernamen (wie in Authelia) und den Key als Passwort ein. Dein Lesefortschritt vom E-Reader aktualisiert automatisch Status & `Aktuelle Seite` in der Bibliothek.
-- **Schlüssellos & sofort aktiv:** **Gutendex / Project Gutenberg** (70.000+ legale Gratis-EPUBs mit 1-Klick-Import), **Wikipedia REST API** (Klick auf einen Autorennamen öffnet Porträt & Kurzbio), **Bookcover API** (Goodreads-Cover in der Cover-Suche) sowie **DNB (Deutsche Nationalbibliothek)** benötigen keinerlei Konfiguration.
+1. Öffne **Nginx Proxy Manager** (`http://192.168.178.90:81`, nur intern/VPN) -> **Hosts** -> **Proxy Hosts** -> **Add Proxy Host**.
+2. Tab **Details**:
+   - **Domain Names:** `library.moritzhammer.de`
+   - **Scheme:** `http`
+   - **Forward Hostname / IP:** `192.168.178.90` *(oder `library`, falls du das gemeinsame externe Proxy-Netz in `docker-compose.yml` einkommentiert hast)*
+   - **Forward Port:** `8085` *(bzw. `8080` bei gemeinsamem Docker-Netz)*
+   - **Block Common Exploits:** Aktiv
+   - **Websockets Support:** Aktiv
+3. Tab **SSL**:
+   - Bestehendes Wildcard-Zertifikat für `*.moritzhammer.de` wählen oder neues Let's Encrypt Zertifikat anfordern.
+   - **Force SSL** und **HTTP/2 Support** aktivieren. *(HTTPS ist auch Pflicht für den mobilen ISBN-Kamera-Scanner im Browser!)*
+4. Tab **Advanced** -> **Custom Nginx Configuration**:
+   - Kopiere den Inhalt aus [deploy/nginx-authelia.conf](deploy/nginx-authelia.conf) hinein.
+   - Prüfe darin zwei Zeilen gegen dein bestehendes Authelia-Setup:
+     - Interner Authelia-Endpoint: `http://192.168.178.90:9091/api/authz/auth-request` (oder `http://authelia:9091/...`, falls im selben Docker-Netz)
+     - Externe Login-URL: `https://auth.moritzhammer.de/?rd=...` (an deine Authelia-Subdomain anpassen)
+   - *Wichtig:* `/api/health` bleibt ohne Authelia für **Uptime Kuma** erreichbar; `/opds` und `/koreader` nutzen das eigene `OPDS_TOKEN` / `KOREADER_SYNC_KEY` im Container, damit native E-Reader-Apps funktionieren.
 
 ---
 
-## 5. Erster Start & Workflows in der Oberfläche
+## 5. Einbindung in deine bestehenden Server-Tools
 
-1. **Bücher hochladen:** Ziehe eine oder mehrere `.epub`/`.mobi`-Dateien direkt ins Browserfenster oder klicke auf **+ Buch / Upload**.
-2. **Physische Bücher per Handy scannen:** Öffne die Seite über HTTPS auf dem Smartphone -> **ISBN scannen** -> Barcode auf der Buchrückseite vor die Kamera halten -> mit einem Klick anlegen (auch ohne E-Book-Datei).
-3. **BookBuddy+ & Goodreads Bestand mitnehmen:** Exportiere in **BookBuddy+** unter *Einstellungen -> Exportieren -> CSV* (alle Felder einschließen) und lade die Datei in der Bibliothek unter **Tools / OPDS** hoch. Titel, Autoren, ISBN, Seitenzahlen, Serie/Band, Lesestatus, 0,5-Sterne, Start-/Enddatum, aktuelle Seite, Notizen, Kategorien/Tags/Favoriten/Wunschliste (als Regale) und fehlende Cover werden automatisch übernommen. Über **Für BookBuddy+ (CSV)** kannst du deinen Bestand jederzeit auch wieder zurück nach BookBuddy+ exportieren. Goodreads-CSVs werden ebenfalls automatisch erkannt.
-4. **Lesestatus, Bewertung & Cover pflegen:** Klicke auf ein Buchcover -> Status (*Ungelesen / Wird gelesen / Gelesen*), 0,5-Sterne-Bewertung (1,0–5,0), *Begonnen am*, *Beendet am*, *Aktuelle Seite* sowie eigene Regale pflegen. Über **Cover ändern** kannst du per Web-Suche (Apple Books, Google Books, OpenLibrary), Bild-Upload oder Bild-URL ein anderes Cover setzen.
-5. **Im Browser lesen:** Bei jedem EPUB erscheint in der Dateien-Box der Button **Lesen** (speichert dein aktuelles Kapitel und den Fortschritt automatisch).
-6. **Statistik & Jahresziel:** Im Tab **Statistik** über **Ziel bearbeiten** dein Bücher- und Seitenziel setzen sowie zwischen *Abschlussmonat* und *Anteilig / Tag* umschalten.
+### A. Uptime Kuma (`http://192.168.178.90:3001`)
+Lege zwei HTTP(s)-Monitore an:
+1. **Interner Check:** `http://192.168.178.90:8085/api/health` (Typ: *HTTP(s) - Keyword*, Keyword: `"ok"`)
+2. **Externer Check (inkl. SSL-Ablauf):** `https://library.moritzhammer.de/api/health` (Typ: *HTTP(s) - Keyword*, Keyword: `"ok"`)
+
+### B. Homepage Dashboard (`homepage_dashboard`)
+Die `homepage.*`-Labels stehen bereits in [docker-compose.yml](docker-compose.yml). Falls dein `homepage_dashboard` nicht über Docker-Labels, sondern per `services.yaml` konfiguriert ist, kannst du diesen Eintrag übernehmen:
+
+```yaml
+- Bibliothek:
+    icon: mdi-bookshelf
+    href: https://library.moritzhammer.de
+    description: E-Books, Lesetracking & Statistik
+    siteMonitor: http://192.168.178.90:8085/api/health
+```
+
+### C. WUD (`wud` / What's Up Docker)
+In [docker-compose.yml](docker-compose.yml) ist bewusst `wud.watch=false` gesetzt, da der Container direkt aus deinem GitHub-Repo gebaut wird und eine SQLite-Datenbank enthält. Updates spielst du kontrolliert in Portainer über **Stacks -> `library` -> Pull and redeploy** ein (am besten nach einem Proxmox-Backup).
+
+### D. Filebrowser (`http://192.168.178.90:8082`) & BookDrop (`/data/inbox`)
+Wenn du E-Books direkt per Filebrowser hochladen willst, kommentiere in [docker-compose.yml](docker-compose.yml) den Bind-Mount für `/data/inbox` ein (z. B. `/srv/docker/library/inbox:/data/inbox`) und gib diesen Ordner in Filebrowser frei. Alle dort abgelegten `.epub`-, `.mobi`- und `.azw3`-Dateien werden alle `30` Sekunden automatisch importiert.
 
 ---
 
-## 6. Backup, Restore & Updates
+## 6. Optionale APIs, BookBuddy+, OPDS & KOReader
 
-### Backup (ein einziges Volume)
-Alle Daten (SQLite-Datenbank, E-Book-Dateien und Cover) liegen unter `/data`. Für ein konsistentes SQLite-Backup im laufenden Betrieb:
+### A. BookBuddy+ (iPhone/iPad) & Goodreads Migration
+1. **Import aus BookBuddy+:** In BookBuddy+ unter *Einstellungen -> Exportieren -> CSV* (*alle Felder einschließen*) exportieren -> in der Bibliothek **Tools / OPDS** öffnen -> CSV hochladen. Titel, Autoren, ISBN, Seitenzahlen, Serie/Band, Lesestatus, 0,5-Sterne, Start-/Enddatum, aktuelle Seite, Notizen, Kategorien/Tags/Favoriten/Wunschliste (als Regale) sowie fehlende Cover werden automatisch übernommen.
+2. **Export zurück nach BookBuddy+:** Unter **Tools / OPDS -> Export & Backup -> Für BookBuddy+ (CSV)** herunterladen und in BookBuddy+ importieren.
+
+### B. OPDS 1.2 & KOReader Progress Sync
+- **OPDS-Katalog:** `https://library.moritzhammer.de/opds?token=<OPDS_TOKEN>` (oder Basic Auth mit Passwort = `<OPDS_TOKEN>`).
+- **KOReader Progress Sync:** Unter *Progress Sync -> Custom sync server* die URL `https://library.moritzhammer.de/koreader`, deinen Authelia-Benutzernamen und `KOREADER_SYNC_KEY` (bzw. `OPDS_TOKEN`) eintragen.
+
+### C. Anna's Archive, Google Books & Hardcover (optional)
+- **Sofort ohne API-Key aktiv:** Google Books, Deutsche Nationalbibliothek (DNB), OpenLibrary, Apple Books Cover, Goodreads Cover (Bookcover API), Project Gutenberg (Gutendex), Wikipedia Autoren-Infos.
+- **Optional:** `ANNAS_SECRET_KEY` (Anna's Archive Member Fast-Download), `GOOGLE_BOOKS_API_KEY` (höheres Tageslimit), `HARDCOVER_API_KEY` (Hardcover.app GraphQL).
+
+---
+
+## 7. Backup, Sicherheit & Updates
+
+### Backup (Proxmox & 3-2-1-Regel)
+Alle Daten liegen in einem Volume (`library_data` unter `/data`: `library.sqlite`, `books/`, `covers/`). Durch deine Proxmox-Backups wird das Volume automatisch mitgesichert. Für einen zusätzlichen, konsistenten Offline-Export (z. B. für deinen `backup-status-container` oder Offsite-Sync):
 
 ```bash
-# Sicherer SQLite-Online-Snapshot + Archiv des gesamten /data-Ordners
-docker run --rm -v library_data:/data -v "$(pwd)":/backup alpine \
-  tar czf "/backup/library-backup-$(date +%F).tar.gz" -C /data .
+docker run --rm -v library_library_data:/data -v /backup:/backup alpine \
+  tar czf "/backup/library-$(date +%F).tar.gz" -C /data .
 ```
 
-*(Alternativ über **Tools / OPDS** jederzeit einen CSV- oder JSON-Export deiner Metadaten & Lesehistorie herunterladen.)*
+*(Hinweis: Portainer benennt das Volume als `<stackname>_library_data`, bei Stack-Name `library` also `library_library_data`.)*
 
-### Update auf eine neue Version
-```bash
-git pull
-docker compose up -d --build
-```
-Datenbank-Migrationen laufen beim Container-Start automatisch.
+### Härtung (passend zu deinem Sicherheits-Setup)
+- `TRUSTED_PROXIES=172.16.0.0/12,192.168.178.90/32,127.0.0.1/32` verhindert, dass andere Geräte im LAN `Remote-User`-Header direkt an Port `8085` einschleusen können.
+- UniFi Port-Forwarding bleibt ausschließlich auf `443/TCP` (NPM) beschränkt; Port `8085` darf **nicht** im UniFi Gateway nach außen freigegeben werden.
+- `security_opt: no-new-privileges:true` und Non-Root-User (`library`) im Container sind aktiv.
 
 ---
 
-## 7. Checkliste vor dem Go-Live
+## 8. Go-Live Checkliste
 
-- [ ] `.env` bzw. Portainer-Variablen gesetzt (`AUTH_MODE=authelia`, `TRUSTED_PROXIES`, optional `OPDS_TOKEN` & `ANNAS_SECRET_KEY`)
-- [ ] Container nicht ungeschützt auf `0.0.0.0:8085` im Internet exponiert
-- [ ] Reverse Proxy mit HTTPS + `client_max_body_size 500M` + Authelia ForwardAuth aktiv
-- [ ] `/api/health` meldet `{"status":"ok"}`
-- [ ] Test-Login über Authelia -> Benutzername erscheint oben rechts in der Navigationsleiste
-- [ ] Automatisches Backup für das Volume `library_data` im Proxmox-/Docker-Backupplan aufgenommen
+- [ ] Cloudflare CNAME `library` -> `moritzhammer.de` (Proxied) angelegt
+- [ ] Portainer Stack `library` aus GitHub-Repo (`main`) deployed, `AUTH_MODE=authelia` & `OPDS_TOKEN` gesetzt
+- [ ] `http://192.168.178.90:8085/api/health` liefert `{"status":"ok"}`
+- [ ] Authelia-Regel für `library.moritzhammer.de` aktiv
+- [ ] NPM Proxy Host `library.moritzhammer.de` mit SSL + `deploy/nginx-authelia.conf` unter *Advanced* gespeichert
+- [ ] Test-Login über `https://library.moritzhammer.de` -> Authelia-Benutzername erscheint oben rechts
+- [ ] Uptime-Kuma-Monitore (intern `:8085/api/health` + extern `https://library.moritzhammer.de/api/health`) angelegt
+- [ ] BookBuddy+-CSV unter **Tools / OPDS** importiert
