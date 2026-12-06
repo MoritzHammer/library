@@ -62,6 +62,7 @@ struct SummaryRow {
     genres: Option<String>,
     formats: Option<String>,
     shelf_ids: Option<String>,
+    in_kindle: bool,
 }
 
 impl From<SummaryRow> for BookSummary {
@@ -72,13 +73,13 @@ impl From<SummaryRow> for BookSummary {
             .unwrap_or_default();
         formats.sort();
         formats.dedup();
-        let has_files = !formats.is_empty();
+        let is_digital = !formats.is_empty() || r.in_kindle;
         let ownership = match r.ownership.as_deref().unwrap_or("none") {
             "both" => "both".to_string(),
-            "physical" if has_files => "both".to_string(),
+            "physical" if is_digital => "both".to_string(),
             "physical" => "physical".to_string(),
             "digital" => "digital".to_string(),
-            _ if has_files => "digital".to_string(),
+            _ if is_digital => "digital".to_string(),
             _ => "none".to_string(),
         };
         Self {
@@ -225,19 +226,33 @@ const SUMMARY_SELECT: &str = "
            (SELECT group_concat(f.format) FROM book_files f WHERE f.book_id = b.id) AS formats,
            (SELECT group_concat(sb.shelf_id, char(31)) FROM shelf_books sb
               JOIN shelves s ON s.id = sb.shelf_id
-             WHERE sb.book_id = b.id AND s.user_id = ?) AS shelf_ids
+             WHERE sb.book_id = b.id AND s.user_id = ?) AS shelf_ids,
+           EXISTS (SELECT 1 FROM shelf_books sb
+              JOIN shelves s ON s.id = sb.shelf_id
+             WHERE sb.book_id = b.id AND s.user_id = ? AND LOWER(TRIM(s.name)) = 'kindle') AS in_kindle
     FROM books b
     LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?";
 
 pub async fn list(db: &SqlitePool, user_id: i64) -> AppResult<Vec<BookSummary>> {
     let sql = format!("{SUMMARY_SELECT} ORDER BY b.created_at DESC");
-    let rows: Vec<SummaryRow> = sqlx::query_as(&sql).bind(user_id).bind(user_id).fetch_all(db).await?;
+    let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
+        .bind(user_id)
+        .bind(user_id)
+        .bind(user_id)
+        .fetch_all(db)
+        .await?;
     Ok(rows.into_iter().map(Into::into).collect())
 }
 
 pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookSummary> {
     let sql = format!("{SUMMARY_SELECT} WHERE b.id = ?");
-    let row: Option<SummaryRow> = sqlx::query_as(&sql).bind(user_id).bind(user_id).bind(id).fetch_optional(db).await?;
+    let row: Option<SummaryRow> = sqlx::query_as(&sql)
+        .bind(user_id)
+        .bind(user_id)
+        .bind(user_id)
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
     row.map(Into::into).ok_or(AppError::NotFound)
 }
 
@@ -266,6 +281,7 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
              ORDER BY COALESCE(b.series_index, 9999), b.title COLLATE NOCASE"
         );
         let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
+            .bind(user_id)
             .bind(user_id)
             .bind(user_id)
             .bind(series)
@@ -612,4 +628,66 @@ pub async fn save_reader_progress(
     .execute(db)
     .await?;
     Ok(())
+}
+
+/// Ensures every book already placed on a user's "Kindle" shelf is also marked digital (or both if physical).
+pub async fn sync_kindle_digital_ownership(db: &SqlitePool) -> AppResult<()> {
+    let pairs: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT s.user_id, sb.book_id
+         FROM shelf_books sb
+         JOIN shelves s ON s.id = sb.shelf_id
+         WHERE LOWER(TRIM(s.name)) = 'kindle'",
+    )
+    .fetch_all(db)
+    .await?;
+    for (uid, bid) in pairs {
+        let _ = mark_digital_owned(db, uid, &bid).await;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+    use std::str::FromStr;
+
+    #[tokio::test]
+    async fn kindle_shelf_marks_books_digital() {
+        let opts = SqliteConnectOptions::from_str("sqlite::memory:").unwrap();
+        let db = SqlitePoolOptions::new().connect_with(opts).await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('moritz') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+
+        let mut tx = db.begin().await.unwrap();
+        let b1 = insert(
+            &mut tx,
+            &BookInput { title: "Nur Kindle".into(), ..Default::default() }.normalized().unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        let b2 = insert(
+            &mut tx,
+            &BookInput { title: "Physisch und Kindle".into(), ..Default::default() }.normalized().unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        set_ownership(&db, uid, &b2, "physical").await.unwrap();
+
+        crate::shelves::ensure_and_attach(&db, uid, &b1, "Kindle", "blue").await.unwrap();
+        crate::shelves::ensure_and_attach(&db, uid, &b2, "Kindle", "blue").await.unwrap();
+
+        let s1 = summary(&db, uid, &b1).await.unwrap();
+        let s2 = summary(&db, uid, &b2).await.unwrap();
+        assert_eq!(s1.ownership, "digital");
+        assert_eq!(s2.ownership, "both");
+    }
 }

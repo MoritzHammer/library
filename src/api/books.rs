@@ -205,14 +205,13 @@ pub async fn bulk_action(
                 .as_deref()
                 .filter(|s| !s.trim().is_empty())
                 .ok_or_else(|| AppError::bad("Bitte ein Regal auswählen."))?;
-            let owned: Option<i64> = sqlx::query_scalar("SELECT 1 FROM shelves WHERE id = ? AND user_id = ?")
+            let shelf_name: Option<String> = sqlx::query_scalar("SELECT name FROM shelves WHERE id = ? AND user_id = ?")
                 .bind(sid)
                 .bind(user.id)
                 .fetch_optional(&state.db)
                 .await?;
-            if owned.is_none() {
-                return Err(AppError::NotFound);
-            }
+            let shelf_name = shelf_name.ok_or(AppError::NotFound)?;
+            let is_kindle = crate::shelves::is_kindle_shelf_name(&shelf_name);
             let now = now_iso();
             for bid in &body.book_ids {
                 let res = sqlx::query("INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
@@ -222,6 +221,9 @@ pub async fn bulk_action(
                     .execute(&state.db)
                     .await;
                 if res.is_ok() {
+                    if is_kindle {
+                        let _ = books::mark_digital_owned(&state.db, user.id, bid).await;
+                    }
                     affected += 1;
                 }
             }

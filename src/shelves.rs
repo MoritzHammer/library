@@ -134,6 +134,10 @@ pub async fn delete_shelf(db: &SqlitePool, user_id: i64, shelf_id: &str) -> AppR
     Ok(())
 }
 
+pub fn is_kindle_shelf_name(name: &str) -> bool {
+    name.trim().eq_ignore_ascii_case("kindle")
+}
+
 pub async fn set_book_shelves(
     db: &SqlitePool,
     user_id: i64,
@@ -158,24 +162,31 @@ pub async fn set_book_shelves(
     .await?;
 
     let mut applied = Vec::new();
+    let mut attached_kindle = false;
     let now = now_iso();
     for sid in shelf_ids {
-        let owned: Option<i64> = sqlx::query_scalar("SELECT 1 FROM shelves WHERE id = ? AND user_id = ?")
+        let shelf_name: Option<String> = sqlx::query_scalar("SELECT name FROM shelves WHERE id = ? AND user_id = ?")
             .bind(sid)
             .bind(user_id)
             .fetch_optional(&mut *tx)
             .await?;
-        if owned.is_some() {
+        if let Some(sname) = shelf_name {
             sqlx::query("INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
                 .bind(sid)
                 .bind(book_id)
                 .bind(&now)
                 .execute(&mut *tx)
                 .await?;
+            if is_kindle_shelf_name(&sname) {
+                attached_kindle = true;
+            }
             applied.push(sid.clone());
         }
     }
     tx.commit().await?;
+    if attached_kindle {
+        let _ = crate::books::mark_digital_owned(db, user_id, book_id).await;
+    }
     Ok(applied)
 }
 
@@ -236,6 +247,10 @@ pub async fn ensure_and_attach(
         .bind(now_iso())
         .execute(db)
         .await?;
+
+    if is_kindle_shelf_name(&name) {
+        let _ = crate::books::mark_digital_owned(db, user_id, book_id).await;
+    }
 
     Ok(created)
 }

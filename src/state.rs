@@ -75,6 +75,7 @@ impl AppState {
         for uid in user_ids {
             let _ = shelves::ensure_default_wishlist(&db, uid).await;
         }
+        let _ = crate::books::sync_kindle_digital_ownership(&db).await;
 
         let http = reqwest::Client::builder()
             .user_agent(concat!("MH-Bibliothek/", env!("CARGO_PKG_VERSION"), " (self-hosted)"))
