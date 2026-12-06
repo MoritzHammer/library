@@ -56,7 +56,8 @@ MAX_UPLOAD_MB=500
 
 > **Tipp zum ersten Test im LAN:** Wenn du die App kurz ohne Authelia direkt unter `http://192.168.178.90:8085` testen willst, stelle `AUTH_MODE=none` ein und schalte danach für den Produktivbetrieb auf `AUTH_MODE=authelia` um.
 
-5. Klicke auf **Deploy the stack**. Der erste Rust-Build dauert ca. 1–2 Minuten; danach läuft der Container extrem schlank mit nur wenigen MB RAM.
+5. Klicke auf **Deploy the stack**. Da [docker-compose.yml](docker-compose.yml) das vorgebaute Image **`ghcr.io/moritzhammer/library:latest`** (automatisch via GitHub Actions gebaut) zieht, dauert das Deployment bzw. jedes Update nur **wenige Sekunden bei nahezu 0 % CPU**.
+   *(Einmalige Voraussetzung auf GitHub: Unter `GitHub -> Packages -> library -> Package settings -> Change visibility` auf **Public** stellen, damit Portainer das Image ohne Zugangsdaten ziehen kann.)*
 6. Funktion prüfen (z. B. per SSH auf `192.168.178.90`):
    ```bash
    curl http://192.168.178.90:8085/api/health

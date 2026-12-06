@@ -269,10 +269,18 @@ body.is-night .mark circle { mix-blend-mode: screen; }
 .mode-switch button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 
 .user-pill {
-  display: inline-flex; align-items: center; height: 44px; padding: 0 14px;
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px;
   font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
-  border: 1px solid var(--line); border-radius: var(--radius-md);
-  color: var(--muted);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+  background: var(--surface); color: var(--ink);
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.user-pill::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--green); flex-shrink: 0;
+}
+@media (hover: hover) {
+  .user-pill:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 }
 
 .menu-btn {

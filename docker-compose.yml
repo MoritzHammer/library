@@ -7,9 +7,11 @@
 
 services:
   library:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    # Vorgebautes Image aus GitHub Container Registry (automatisch via GitHub Actions).
+    # Spart 100 % Build-CPU auf dem Proxmox-Host; Updates dauern nur wenige Sekunden.
+    # (Für einen lokalen Build stattdessen 'image:' auskommentieren und 'build: .' nutzen.)
+    image: ghcr.io/moritzhammer/library:latest
+    pull_policy: always
     container_name: library
     restart: unless-stopped
     security_opt:

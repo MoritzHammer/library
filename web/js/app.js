@@ -354,10 +354,11 @@ function renderOverview() {
 
   const selCount = state.selectedIds.size;
 
+  const meName = state.me?.display_name || state.me?.username || '';
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
-        <p class="meta-label">${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen</p>
+        <p class="meta-label">${meName ? `Angemeldet als ${esc(meName)} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen</p>
         <h1 class="section-title">ÜBERSICHT</h1>
       </div>
       <div class="page-head-meta">
@@ -1601,8 +1602,12 @@ function openToolsModal() {
           state.me.public_profile = updated.public_profile;
           state.me.accept_suggestions = updated.accept_suggestions;
         }
+        const newLabel = updated.display_name || state.me?.username || '';
         const pill = $('#user-pill');
-        if (pill) pill.textContent = updated.display_name || state.me?.username || '';
+        if (pill) pill.textContent = newLabel;
+        const pillMob = $('#user-pill-mob');
+        if (pillMob) pillMob.textContent = newLabel;
+        if (!location.hash || location.hash === '#/') renderOverview();
         toast('Öffentliche Profileinstellungen gespeichert.', 'ok');
       } catch (err) {
         toast(err.message, 'error');
@@ -2759,9 +2764,22 @@ async function boot() {
   try {
     const [me] = await Promise.all([api.me(), refreshLibrary()]);
     state.me = me;
+    const label = me.display_name || me.username;
     const pill = $('#user-pill');
-    pill.textContent = me.display_name || me.username;
+    pill.textContent = label;
     pill.hidden = false;
+    pill.onclick = () => openToolsModal();
+    const pillMob = $('#user-pill-mob');
+    const rowMob = $('#mobile-user-row');
+    if (pillMob && rowMob) {
+      pillMob.textContent = label;
+      rowMob.hidden = false;
+      pillMob.onclick = () => {
+        $('#mobile-menu').hidden = true;
+        $('#menu-btn').setAttribute('aria-expanded', 'false');
+        openToolsModal();
+      };
+    }
     $('#footer-status').textContent = `AUTH: ${me.auth_mode.toUpperCase()} · USER: ${me.username.toUpperCase()}`;
     await route();
   } catch (err) {
