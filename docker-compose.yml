@@ -33,7 +33,7 @@ services:
       - AUTH_HEADER_EMAIL=${AUTH_HEADER_EMAIL:-Remote-Email}
       # Nur Docker-Proxy-Subnetze + der Docker-Host (NPM) dürfen Authelia-Header senden.
       # Andere Clients im LAN (192.168.178.0/24) können Remote-User damit nicht fälschen.
-      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12,10.205.85.0/24,192.168.178.90/32,127.0.0.1/32}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12,10.0.0.0/8,192.168.178.90/32,127.0.0.1/32}
       # Optional: Google Books API Key (funktioniert auch leer)
       - GOOGLE_BOOKS_API_KEY=${GOOGLE_BOOKS_API_KEY:-}
       # Optional: Hardcover.app API Token (GraphQL-Metadaten & hochauflösende Cover)

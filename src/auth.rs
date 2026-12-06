@@ -41,7 +41,7 @@ pub async fn require_user(
     next: Next,
 ) -> AppResult<Response> {
     let cfg = &state.config;
-    if !cfg.trusted_proxies.is_empty() {
+    if matches!(cfg.auth_mode, AuthMode::Authelia) && !cfg.trusted_proxies.is_empty() {
         let ip = peer.ip().to_canonical();
         if !cfg.trusted_proxies.iter().any(|net| net.contains(&ip)) {
             tracing::warn!(%ip, "request from untrusted address rejected");

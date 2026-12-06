@@ -3,6 +3,8 @@
 
 FROM rust:1-bookworm AS builder
 WORKDIR /app
+ARG CARGO_BUILD_JOBS=2
+ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 
 # Cache dependency compilation separately from application source.
 COPY Cargo.toml Cargo.lock* ./
