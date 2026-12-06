@@ -1,6 +1,7 @@
-// Public unauthenticated storefront: shows what active users are currently reading,
-// their physical & digital library, their wishlist, and lets visitors submit book suggestions
-// (selecting any active user, required to provide their own name).
+// Public unauthenticated storefront: requires visitors to explicitly select a user
+// (unless opened directly via /u/<username> or ?user=<username>), then displays their
+// currently reading list, public library, public wishlist (ranked 1-10 with Thalia buy links),
+// and book suggestion form.
 
 import { api } from './api.js';
 
@@ -21,14 +22,28 @@ function accentFor(str) {
   return ['red', 'blue', 'yellow', 'ink'][h % 4];
 }
 
+function fmtDateDe(ymd) {
+  if (!ymd || ymd.length < 10) return '';
+  const [y, m, d] = ymd.slice(0, 10).split('-');
+  return (y && m && d) ? `${d}.${m}.${y}` : ymd;
+}
+
+function thaliaUrlFor(book) {
+  const q = book.isbn13
+    ? book.isbn13
+    : [book.title, (book.authors || [])[0]].filter(Boolean).join(' ');
+  return `https://www.thalia.de/suche?sq=${encodeURIComponent(q)}`;
+}
+
 function ownershipBadge(ownership) {
   if (ownership === 'both') return '<span class="badge badge--nofile">Beides</span>';
   if (ownership === 'digital') return '<span class="badge badge--nofile">Digital</span>';
   if (ownership === 'physical') return '<span class="badge badge--nofile">Physisch</span>';
+  if (ownership === 'library') return '<span class="badge badge--library" title="Geliehen aus der Bücherei">Bücherei</span>';
   return '';
 }
 
-function renderPublicCard(book, mode = 'library') {
+function renderPublicCard(book, mode = 'library', sortKey = 'added_desc') {
   const authors = (book.authors || []).join(', ') || 'Unbekannter Autor';
   const cover = book.has_cover
     ? `<img class="book-cover-img" src="${api.publicCoverUrl(book)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" loading="lazy" width="360" height="540" />`
@@ -40,24 +55,35 @@ function renderPublicCard(book, mode = 'library') {
   const leftBadge = mode === 'reading'
     ? '<span class="badge badge--reading">Liest</span>'
     : mode === 'wishlist'
-      ? '<span class="badge badge--reading">Wunsch</span>'
+      ? (book.wishlist_rank
+          ? `<span class="badge badge--rank" title="Wunsch-Priorität ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
+          : '<span class="badge badge--reading">Wunsch</span>')
       : book.status === 'read'
         ? '<span class="badge badge--read">Gelesen</span>'
         : book.status === 'reading'
           ? '<span class="badge badge--reading">Liest</span>'
-          : '';
+          : book.status === 'abandoned'
+            ? '<span class="badge badge--abandoned">Abgebrochen</span>'
+            : '';
   const rightBadge = mode === 'wishlist' ? '' : ownershipBadge(book.ownership);
 
   const progressBar = (mode === 'reading' && book.progress_pct != null)
     ? `<div class="cover-progress" title="Lesefortschritt ${book.progress_pct}%" aria-label="Lesefortschritt ${book.progress_pct}%"><div class="cover-progress-fill" style="width:${book.progress_pct}%"></div></div>`
     : '';
 
+  const showAdded = mode === 'library' && (sortKey === 'added_desc' || sortKey === 'added_asc') && book.added_at;
   const footLeft = mode === 'reading' && book.current_page && book.page_count
     ? `${book.progress_pct}% · ${book.current_page}/${book.page_count} S.`
-    : book.page_count
-      ? `${book.page_count} S.`
-      : '';
+    : showAdded
+      ? `${fmtDateDe(book.added_at)}${book.page_count ? ` · ${book.page_count} S.` : ''}`
+      : book.page_count
+        ? `${book.page_count} S.`
+        : '';
   const footRight = book.rating ? `<span class="star-inline">${(book.rating / 2).toFixed(1).replace('.', ',')} ★</span>` : '';
+
+  const thaliaAction = mode === 'wishlist'
+    ? `<a href="${esc(thaliaUrlFor(book))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm wishlist-buy-btn">Bei Thalia ansehen <span aria-hidden="true">↗</span></a>`
+    : '';
 
   return `
     <article class="book-card">
@@ -69,19 +95,22 @@ function renderPublicCard(book, mode = 'library') {
       <div class="book-title">${esc(book.title)}</div>
       <div class="book-author">${esc(authors)}</div>
       <div class="book-foot"><span>${esc(footLeft)}</span><span>${footRight}</span></div>
+      ${thaliaAction}
     </article>`;
 }
 
 export async function bootPublicView({ viewRoot, toast }) {
-  // Adapt sticky header & mobile menu cleanly for unauthenticated visitors.
   const logoLink = $('.logo');
   if (logoLink) logoLink.setAttribute('href', '/');
+
+  const bottomNav = $('#mobile-bottom-nav');
+  if (bottomNav) bottomNav.hidden = true;
 
   const navTabs = $('.nav-tabs');
   if (navTabs) {
     navTabs.innerHTML = `
       <a href="#public-catalog" class="nav-tab" aria-current="page">Bibliothek</a>
-      <a href="#suggest-section" class="nav-tab">Buch vorschlagen</a>
+      <a href="#suggest-section" class="nav-tab" id="pub-nav-suggest" hidden>Buch vorschlagen</a>
     `;
   }
   const addBtn = $('#btn-open-add');
@@ -97,7 +126,7 @@ export async function bootPublicView({ viewRoot, toast }) {
   if (mobileLinks) {
     mobileLinks.innerHTML = `
       <a href="#public-catalog">Bibliothek</a>
-      <a href="#suggest-section">Buch vorschlagen</a>
+      <a href="#suggest-section" id="pub-mob-suggest" hidden>Buch vorschlagen</a>
     `;
     mobileLinks.querySelectorAll('a').forEach((a) => {
       a.addEventListener('click', () => {
@@ -109,7 +138,7 @@ export async function bootPublicView({ viewRoot, toast }) {
   }
   const mobileActions = $('.mobile-menu-actions');
   if (mobileActions) {
-    mobileActions.innerHTML = `<a href="/app" class="btn btn--primary">Anmelden (Verwaltung)</a>`;
+    mobileActions.innerHTML = '<a href="/app" class="btn btn--primary">Anmelden (Verwaltung)</a>';
   }
   const footerStatus = $('#footer-status');
   if (footerStatus) footerStatus.textContent = 'Öffentliche Ansicht';
@@ -118,36 +147,54 @@ export async function bootPublicView({ viewRoot, toast }) {
     users: [],
     selectedUsername: null,
     data: null,
-    ownershipFilter: 'all', // all | physical | digital
+    ownershipFilter: 'all', // all | physical | digital | library
+    sort: 'added_desc',
     query: '',
+    userSearch: '',
   };
 
-  // Optional pre-selected username via URL /u/<name> or ?user=<name>
-  const pathMatch = location.pathname.match(/^\/u\/([^/]+)/);
-  const urlUser = pathMatch ? decodeURIComponent(pathMatch[1]) : new URLSearchParams(location.search).get('user');
+  function urlUsername() {
+    const pathMatch = location.pathname.match(/^\/u\/([^/]+)/);
+    return pathMatch ? decodeURIComponent(pathMatch[1]) : new URLSearchParams(location.search).get('user');
+  }
+
+  function updateSuggestNavVisibility() {
+    const show = Boolean(pubState.data && pubState.data.user.accept_suggestions);
+    const navSug = $('#pub-nav-suggest');
+    const mobSug = $('#pub-mob-suggest');
+    if (navSug) navSug.hidden = !show;
+    if (mobSug) mobSug.hidden = !show;
+  }
 
   async function loadUsersAndInitial() {
-    viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade öffentliche Bibliothek …</p></div>';
+    viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade öffentliche Übersicht …</p></div>';
     try {
       pubState.users = await api.publicUsers();
-      const publicProfiles = pubState.users.filter((u) => u.public_profile);
-      if (!publicProfiles.length && !pubState.users.length) {
+      const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist);
+      if (!selectable.length) {
         viewRoot.innerHTML = `
           <div class="state-box">
             <h1 class="serif-heading">Noch keine öffentliche Bibliothek freigegeben.</h1>
-            <p class="body-copy">Melde dich an, um deine Bibliothek einzurichten und sie für Besucher sichtbar zu machen.</p>
+            <p class="body-copy">Melde dich an, um deine Bibliothek oder Wunschliste einzurichten und für Besucher freizugeben.</p>
             <div class="form-actions"><a href="/app" class="btn btn--primary">Anmelden</a></div>
           </div>`;
         return;
       }
 
-      const matched = urlUser
-        ? publicProfiles.find((u) => u.username.toLowerCase() === urlUser.toLowerCase())
-        : null;
-      pubState.selectedUsername = matched?.username || publicProfiles[0]?.username || null;
-      if (pubState.selectedUsername) {
-        pubState.data = await api.publicLibrary(pubState.selectedUsername);
+      // Only load a user automatically when explicitly specified in the URL (/u/<username> or ?user=<username>).
+      const explicitUser = urlUsername();
+      if (explicitUser) {
+        const matched = selectable.find((u) => u.username.toLowerCase() === explicitUser.toLowerCase());
+        if (matched) {
+          pubState.selectedUsername = matched.username;
+          pubState.data = await api.publicLibrary(matched.username);
+        } else {
+          pubState.selectedUsername = null;
+          pubState.data = null;
+          toast(`Benutzer „${explicitUser}“ wurde nicht gefunden oder ist nicht öffentlich.`, 'error');
+        }
       } else {
+        pubState.selectedUsername = null;
         pubState.data = null;
       }
       render();
@@ -161,60 +208,183 @@ export async function bootPublicView({ viewRoot, toast }) {
     }
   }
 
-  async function switchUser(username) {
+  async function selectUser(username, pushUrl = true) {
+    if (!username) {
+      pubState.selectedUsername = null;
+      pubState.data = null;
+      if (pushUrl && location.pathname !== '/') {
+        history.pushState(null, '', '/');
+      }
+      render();
+      return;
+    }
     pubState.selectedUsername = username;
     pubState.ownershipFilter = 'all';
+    pubState.sort = 'added_desc';
     pubState.query = '';
+    viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade Bibliothek …</p></div>';
     try {
       pubState.data = await api.publicLibrary(username);
+      if (pushUrl) {
+        history.pushState(null, '', `/u/${encodeURIComponent(username)}`);
+      }
       render();
     } catch (err) {
+      pubState.selectedUsername = null;
+      pubState.data = null;
       toast(err.message, 'error');
+      render();
     }
   }
+
+  window.addEventListener('popstate', () => {
+    const u = urlUsername();
+    if (u) selectUser(u, false);
+    else selectUser(null, false);
+  });
 
   function filteredLibrary() {
     const list = pubState.data?.library || [];
     const q = pubState.query.trim().toLowerCase();
-    return list.filter((b) => {
+    const filtered = list.filter((b) => {
       if (pubState.ownershipFilter === 'physical' && b.ownership !== 'physical' && b.ownership !== 'both') return false;
       if (pubState.ownershipFilter === 'digital' && b.ownership !== 'digital' && b.ownership !== 'both') return false;
+      if (pubState.ownershipFilter === 'library' && b.ownership !== 'library') return false;
       if (q) {
         const hay = `${b.title} ${(b.authors || []).join(' ')} ${(b.genres || []).join(' ')} ${b.series || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
+    const cmp = {
+      added_desc: (a, b) => (b.added_at || '').localeCompare(a.added_at || '') || a.title.localeCompare(b.title, 'de'),
+      added_asc: (a, b) => (a.added_at || '').localeCompare(b.added_at || '') || a.title.localeCompare(b.title, 'de'),
+      title: (a, b) => a.title.localeCompare(b.title, 'de'),
+      rating: (a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title, 'de'),
+    }[pubState.sort] || (() => 0);
+    return [...filtered].sort(cmp);
+  }
+
+  function renderUserPicker() {
+    const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist);
+    const q = pubState.userSearch.trim().toLowerCase();
+    const visible = q
+      ? selectable.filter((u) => u.display_name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q))
+      : selectable;
+
+    viewRoot.innerHTML = `
+      <section id="public-catalog" class="pub-picker-shell">
+        <div class="page-head">
+          <div>
+            <p class="meta-label">Öffentliche Ansicht</p>
+            <h1 class="section-title">BIBLIOTHEK AUSWÄHLEN</h1>
+          </div>
+          <div class="page-head-meta">
+            <a href="/app" class="btn btn--outline btn--sm">Zur eigenen Verwaltung</a>
+          </div>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="shelf-title">Nutzer suchen &amp; auswählen</h2>
+            <span class="meta-label">${selectable.length} ${selectable.length === 1 ? 'Profil' : 'Profile'} verfügbar</span>
+          </div>
+          <p class="body-copy" style="margin-bottom:16px;">
+            Wähle explizit einen Benutzer aus, um dessen freigegebene Bibliothek oder Wunschliste anzusehen. Ohne Auswahl werden keine Bücher angezeigt.
+          </p>
+
+          <form id="pub-user-lookup-form" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+            <input type="search" id="pub-user-search" class="input" style="flex:1 1 220px;" value="${esc(pubState.userSearch)}" placeholder="Nach Name oder Benutzername filtern …" aria-label="Benutzer suchen" />
+            <button type="submit" class="btn btn--primary btn--sm">Öffnen</button>
+          </form>
+
+          <div class="pub-user-list">
+            ${visible.length ? visible.map((u) => {
+              const parts = [];
+              if (u.public_profile) parts.push(`${u.library_count} im Bestand`);
+              if (u.public_wishlist) parts.push(`${u.wishlist_count} Wunschliste`);
+              if (u.accept_suggestions) parts.push('Vorschläge aktiv');
+              return `
+                <button type="button" class="pub-user-card" data-pick-user="${esc(u.username)}">
+                  <span class="pub-user-card-main">
+                    <strong>${esc(u.display_name)}</strong>
+                    <span class="meta-label">@${esc(u.username)}</span>
+                  </span>
+                  <span class="meta-label">${esc(parts.join(' · ') || 'Öffentliches Profil')}</span>
+                </button>`;
+            }).join('') : '<p class="body-copy">Kein passender Benutzer gefunden.</p>'}
+          </div>
+        </section>
+      </section>
+    `;
+
+    const searchEl = $('#pub-user-search', viewRoot);
+    searchEl?.addEventListener('input', (e) => {
+      pubState.userSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      renderUserPicker();
+      const again = $('#pub-user-search', viewRoot);
+      if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+    });
+
+    $('#pub-user-lookup-form', viewRoot)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const qVal = pubState.userSearch.trim().toLowerCase();
+      const exact = selectable.find((u) => u.username.toLowerCase() === qVal || u.display_name.toLowerCase() === qVal);
+      if (exact) {
+        selectUser(exact.username);
+      } else if (visible.length === 1) {
+        selectUser(visible[0].username);
+      } else {
+        toast('Bitte wähle einen Benutzer aus der Liste aus.', 'info');
+      }
+    });
+
+    viewRoot.querySelectorAll('[data-pick-user]').forEach((btn) => {
+      btn.addEventListener('click', () => selectUser(btn.dataset.pickUser));
+    });
   }
 
   function render() {
+    updateSuggestNavVisibility();
     const d = pubState.data;
-    const publicProfiles = pubState.users.filter((u) => u.public_profile);
-    const suggestionTargets = pubState.users.filter((u) => u.accept_suggestions);
+    if (!d) {
+      renderUserPicker();
+      return;
+    }
+
+    const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist);
     const filtered = filteredLibrary();
 
-    const userSelectHtml = publicProfiles.length > 1 ? `
-      <label for="pub-user-select" class="meta-label">Bibliothek</label>
+    const userSelectHtml = selectable.length > 1 ? `
+      <label for="pub-user-select" class="meta-label">Nutzer</label>
       <select id="pub-user-select" class="select">
-        ${publicProfiles.map((u) => `<option value="${esc(u.username)}" ${u.username === pubState.selectedUsername ? 'selected' : ''}>${esc(u.display_name)} (${u.library_count})</option>`).join('')}
+        ${selectable.map((u) => `<option value="${esc(u.username)}" ${u.username === pubState.selectedUsername ? 'selected' : ''}>${esc(u.display_name)}</option>`).join('')}
       </select>` : '';
+
+    const metaParts = [];
+    if (d.user.public_profile) {
+      metaParts.push(`${d.currently_reading.length} aktiv`, `${d.library.length} im Bestand`);
+    }
+    if (d.user.public_wishlist) {
+      metaParts.push(`${d.wishlist.length} Wunschliste`);
+    }
 
     viewRoot.innerHTML = `
       <section id="public-catalog">
         <div class="page-head">
           <div>
-            <p class="meta-label">${d
-              ? `Öffentliche Bibliothek · ${d.currently_reading.length} aktiv · ${d.library.length} im Bestand · ${d.wishlist.length} Wunschliste`
-              : 'Öffentliche Bibliothek'}</p>
-            <h1 class="section-title">${d ? esc(d.user.display_name) : 'BIBLIOTHEK'}</h1>
+            <p class="meta-label">Öffentliche Ansicht${metaParts.length ? ` · ${metaParts.join(' · ')}` : ''}</p>
+            <h1 class="section-title">${esc(d.user.display_name)}</h1>
           </div>
           <div class="page-head-meta">
             ${userSelectHtml}
-            ${suggestionTargets.length ? '<a href="#suggest-section" class="btn btn--primary btn--sm">Buch vorschlagen</a>' : ''}
+            <button type="button" class="btn btn--outline btn--sm" id="pub-change-user">Nutzer wechseln</button>
+            ${d.user.accept_suggestions ? '<a href="#suggest-section" class="btn btn--primary btn--sm">Buch vorschlagen</a>' : ''}
           </div>
         </div>
 
-        ${d ? `
+        ${d.user.public_profile ? `
           <section class="shelf-section" aria-label="Aktuell am Lesen">
             <div class="shelf-header">
               <div class="shelf-header-left">
@@ -224,7 +394,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             </div>
             ${d.currently_reading.length
               ? `<div class="book-grid">${d.currently_reading.map((b) => renderPublicCard(b, 'reading')).join('')}</div>`
-              : `<div class="state-box" style="padding:24px;"><p class="body-copy">${esc(d.user.display_name)} liest gerade kein Buch aktiv. Unten kannst du direkt eine Empfehlung einreichen.</p></div>`}
+              : `<div class="state-box" style="padding:24px;"><p class="body-copy">${esc(d.user.display_name)} liest gerade kein Buch aktiv.</p></div>`}
           </section>
 
           <section class="shelf-section" aria-label="In der Bibliothek">
@@ -242,37 +412,46 @@ export async function bootPublicView({ viewRoot, toast }) {
                 <button type="button" data-pub-own="all" aria-pressed="${pubState.ownershipFilter === 'all'}">Alle</button>
                 <button type="button" data-pub-own="physical" aria-pressed="${pubState.ownershipFilter === 'physical'}">Physisch</button>
                 <button type="button" data-pub-own="digital" aria-pressed="${pubState.ownershipFilter === 'digital'}">Digital</button>
+                <button type="button" data-pub-own="library" aria-pressed="${pubState.ownershipFilter === 'library'}">Bücherei</button>
               </div>
+              <select id="pub-sort" class="select" aria-label="Sortierung">
+                <option value="added_desc" ${pubState.sort === 'added_desc' ? 'selected' : ''}>Hinzugefügt (Neueste)</option>
+                <option value="added_asc" ${pubState.sort === 'added_asc' ? 'selected' : ''}>Hinzugefügt (Älteste)</option>
+                <option value="title" ${pubState.sort === 'title' ? 'selected' : ''}>Titel A–Z</option>
+                <option value="rating" ${pubState.sort === 'rating' ? 'selected' : ''}>Beste Bewertung</option>
+              </select>
             </div>
             <div id="pub-library-grid">
               ${filtered.length
-                ? `<div class="book-grid">${filtered.map((b) => renderPublicCard(b, 'library')).join('')}</div>`
+                ? `<div class="book-grid">${filtered.map((b) => renderPublicCard(b, 'library', pubState.sort)).join('')}</div>`
                 : '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>'}
             </div>
           </section>
+        ` : ''}
 
-          ${d.wishlist.length ? `
-            <section class="shelf-section" aria-label="Wunschliste">
-              <div class="shelf-header">
-                <div class="shelf-header-left">
-                  <h2 class="shelf-title">Wunschliste</h2>
-                  <span class="meta-label">${d.wishlist.length} ${d.wishlist.length === 1 ? 'Buch' : 'Bücher'}</span>
-                </div>
+        ${d.user.public_wishlist ? `
+          <section class="shelf-section" id="wishlist" aria-label="Wunschliste">
+            <div class="shelf-header">
+              <div class="shelf-header-left">
+                <h2 class="shelf-title">Wunschliste</h2>
+                <span class="meta-label">${d.wishlist.length} ${d.wishlist.length === 1 ? 'Buch' : 'Bücher'} · nach Priorität sortiert</span>
               </div>
-              <div class="book-grid">${d.wishlist.map((b) => renderPublicCard(b, 'wishlist')).join('')}</div>
-            </section>
-          ` : ''}
+            </div>
+            ${d.wishlist.length
+              ? `<div class="book-grid">${d.wishlist.map((b) => renderPublicCard(b, 'wishlist')).join('')}</div>`
+              : `<div class="state-box" style="padding:24px;"><p class="body-copy">Die Wunschliste von ${esc(d.user.display_name)} ist aktuell leer.</p></div>`}
+          </section>
         ` : ''}
       </section>
 
-      ${suggestionTargets.length ? `
+      ${d.user.accept_suggestions ? `
         <section class="panel" id="suggest-section" aria-label="Buchvorschlag einreichen" style="margin-top:32px;">
           <div class="panel-head">
             <h2 class="shelf-title">Buch vorschlagen</h2>
-            <span class="meta-label">Name erforderlich</span>
+            <span class="meta-label">Für ${esc(d.user.display_name)} · Name erforderlich</span>
           </div>
           <p class="body-copy" style="margin-bottom:16px;">
-            Du kennst ein Buch, das in diese Bibliothek gehört? Suche es optional kurz heraus oder trage Titel und Autor direkt ein. Wähle aus, für wen der Vorschlag gedacht ist, und gib deinen Namen an.
+            Du kennst ein Buch, das in die Bibliothek von ${esc(d.user.display_name)} gehört? Suche es optional kurz heraus oder trage Titel und Autor direkt ein.
           </p>
 
           <form id="pub-search-form" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -283,13 +462,8 @@ export async function bootPublicView({ viewRoot, toast }) {
 
           <form id="pub-suggest-form" novalidate>
             <input type="text" name="website" id="pub-sug-hp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px;" aria-hidden="true" />
+            <input type="hidden" id="pub-sug-target" value="${esc(d.user.username)}" />
             <div class="form-grid" style="margin-bottom:14px;">
-              <div class="field">
-                <label for="pub-sug-target">Vorschlag für</label>
-                <select id="pub-sug-target" class="select" style="width:100%;" required>
-                  ${suggestionTargets.map((u) => `<option value="${esc(u.username)}" ${u.username === pubState.selectedUsername ? 'selected' : ''}>${esc(u.display_name)} (@${esc(u.username)})</option>`).join('')}
-                </select>
-              </div>
               <div class="field">
                 <label for="pub-sug-name">Dein Name *</label>
                 <input type="text" id="pub-sug-name" class="input" required minlength="2" maxlength="80" placeholder="z. B. Lukas" autocomplete="name" />
@@ -329,7 +503,10 @@ export async function bootPublicView({ viewRoot, toast }) {
     `;
 
     $('#pub-user-select', viewRoot)?.addEventListener('change', (e) => {
-      switchUser(e.target.value);
+      selectUser(e.target.value);
+    });
+    $('#pub-change-user', viewRoot)?.addEventListener('click', () => {
+      selectUser(null);
     });
 
     const filterInput = $('#pub-filter-q', viewRoot);
@@ -340,11 +517,16 @@ export async function bootPublicView({ viewRoot, toast }) {
         const list = filteredLibrary();
         if (gridEl) {
           gridEl.innerHTML = list.length
-            ? `<div class="book-grid">${list.map((b) => renderPublicCard(b, 'library')).join('')}</div>`
+            ? `<div class="book-grid">${list.map((b) => renderPublicCard(b, 'library', pubState.sort)).join('')}</div>`
             : '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>';
         }
       });
     }
+
+    $('#pub-sort', viewRoot)?.addEventListener('change', (e) => {
+      pubState.sort = e.target.value;
+      render();
+    });
 
     viewRoot.querySelectorAll('[data-pub-own]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -434,7 +616,6 @@ export async function bootPublicView({ viewRoot, toast }) {
           website: $('#pub-sug-hp', viewRoot).value,
         });
         $('#pub-suggest-form', viewRoot).reset();
-        $('#pub-sug-target', viewRoot).value = target;
         $('#pub-search-results', viewRoot).innerHTML = '';
         statusBox.innerHTML = `<div class="panel" style="border-color:var(--green);padding:14px;"><p class="body-copy"><strong>Vielen Dank, ${esc(suggesterName)}!</strong> Dein Vorschlag „${esc(title)}“ wurde eingereicht.</p></div>`;
         toast('Buchvorschlag eingereicht.', 'ok');

@@ -16,6 +16,7 @@ pub struct Shelf {
     pub name: String,
     pub color: String,
     pub is_default: bool,
+    pub is_pinned: bool,
     pub book_count: i64,
     pub created_at: String,
 }
@@ -25,6 +26,15 @@ pub struct ShelfInput {
     pub name: String,
     #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
+    pub is_pinned: Option<bool>,
+}
+
+pub fn is_auto_pinned_shelf_name(name: &str) -> bool {
+    matches!(
+        name.trim().to_ascii_lowercase().as_str(),
+        "favoriten" | "favorites" | "kindle"
+    )
 }
 
 pub async fn ensure_default_wishlist(db: &SqlitePool, user_id: i64) -> AppResult<String> {
@@ -48,8 +58,8 @@ pub async fn ensure_default_wishlist(db: &SqlitePool, user_id: i64) -> AppResult
     let id = new_id();
     let now = now_iso();
     sqlx::query(
-        "INSERT OR IGNORE INTO shelves (id, user_id, name, color, is_default, created_at)
-         VALUES (?, ?, ?, 'blue', 1, ?)",
+        "INSERT OR IGNORE INTO shelves (id, user_id, name, color, is_default, is_pinned, created_at)
+         VALUES (?, ?, ?, 'blue', 1, 0, ?)",
     )
     .bind(&id)
     .bind(user_id)
@@ -71,11 +81,11 @@ pub async fn ensure_default_wishlist(db: &SqlitePool, user_id: i64) -> AppResult
 pub async fn list_shelves(db: &SqlitePool, user_id: i64) -> AppResult<Vec<Shelf>> {
     let _ = ensure_default_wishlist(db, user_id).await;
     let rows = sqlx::query_as::<_, Shelf>(
-        "SELECT s.id, s.name, s.color, s.is_default, s.created_at,
+        "SELECT s.id, s.name, s.color, s.is_default, s.is_pinned, s.created_at,
                 (SELECT COUNT(*) FROM shelf_books sb WHERE sb.shelf_id = s.id) AS book_count
          FROM shelves s
          WHERE s.user_id = ?
-         ORDER BY s.is_default DESC, s.name COLLATE NOCASE",
+         ORDER BY s.is_pinned DESC, s.is_default DESC, s.name COLLATE NOCASE",
     )
     .bind(user_id)
     .fetch_all(db)
@@ -92,15 +102,17 @@ pub async fn create_shelf(db: &SqlitePool, user_id: i64, input: ShelfInput) -> A
         c @ ("ink" | "red" | "blue" | "yellow" | "green") => c.to_string(),
         _ => "ink".into(),
     };
+    let is_pinned = input.is_pinned.unwrap_or_else(|| is_auto_pinned_shelf_name(&name));
     let id = new_id();
     let now = now_iso();
     let res = sqlx::query(
-        "INSERT INTO shelves (id, user_id, name, color, is_default, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+        "INSERT INTO shelves (id, user_id, name, color, is_default, is_pinned, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)",
     )
     .bind(&id)
     .bind(user_id)
     .bind(&name)
     .bind(&color)
+    .bind(is_pinned)
     .bind(&now)
     .execute(db)
     .await;
@@ -110,7 +122,30 @@ pub async fn create_shelf(db: &SqlitePool, user_id: i64, input: ShelfInput) -> A
         }
         return Err(err.into());
     }
-    Ok(Shelf { id, name, color, is_default: false, book_count: 0, created_at: now })
+    Ok(Shelf { id, name, color, is_default: false, is_pinned, book_count: 0, created_at: now })
+}
+
+pub async fn set_shelf_pinned(db: &SqlitePool, user_id: i64, shelf_id: &str, pinned: bool) -> AppResult<Shelf> {
+    let res = sqlx::query("UPDATE shelves SET is_pinned = ? WHERE id = ? AND user_id = ?")
+        .bind(pinned)
+        .bind(shelf_id)
+        .bind(user_id)
+        .execute(db)
+        .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    let row = sqlx::query_as::<_, Shelf>(
+        "SELECT s.id, s.name, s.color, s.is_default, s.is_pinned, s.created_at,
+                (SELECT COUNT(*) FROM shelf_books sb WHERE sb.shelf_id = s.id) AS book_count
+         FROM shelves s
+         WHERE s.id = ? AND s.user_id = ?",
+    )
+    .bind(shelf_id)
+    .bind(user_id)
+    .fetch_one(db)
+    .await?;
+    Ok(row)
 }
 
 pub async fn delete_shelf(db: &SqlitePool, user_id: i64, shelf_id: &str) -> AppResult<()> {
@@ -136,6 +171,57 @@ pub async fn delete_shelf(db: &SqlitePool, user_id: i64, shelf_id: &str) -> AppR
 
 pub fn is_kindle_shelf_name(name: &str) -> bool {
     name.trim().eq_ignore_ascii_case("kindle")
+}
+
+/// Automatically removes `book_id` from the user's default wishlist shelf (e.g. once it exists in their library).
+pub async fn remove_from_wishlist(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<()> {
+    sqlx::query(
+        "DELETE FROM shelf_books
+         WHERE book_id = ?
+           AND shelf_id IN (
+               SELECT id FROM shelves
+               WHERE user_id = ? AND (is_default = 1 OR LOWER(TRIM(name)) = 'wunschliste')
+           )",
+    )
+    .bind(book_id)
+    .bind(user_id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Removes any book from a user's wishlist if it is already owned in their library
+/// (physical, digital, both, attached file, or on the Kindle shelf).
+pub async fn prune_owned_from_wishlists(db: &SqlitePool) -> AppResult<u64> {
+    let res = sqlx::query(
+        "DELETE FROM shelf_books
+         WHERE shelf_id IN (
+             SELECT id FROM shelves WHERE is_default = 1 OR LOWER(TRIM(name)) = 'wunschliste'
+         )
+         AND (
+             EXISTS (
+                 SELECT 1 FROM reading_states rs
+                 JOIN shelves s ON s.id = shelf_books.shelf_id
+                 WHERE rs.user_id = s.user_id
+                   AND rs.book_id = shelf_books.book_id
+                   AND rs.ownership IN ('physical', 'digital', 'both')
+             )
+             OR EXISTS (
+                 SELECT 1 FROM book_files bf WHERE bf.book_id = shelf_books.book_id
+             )
+             OR EXISTS (
+                 SELECT 1 FROM shelf_books sb2
+                 JOIN shelves s2 ON s2.id = sb2.shelf_id
+                 JOIN shelves sw ON sw.id = shelf_books.shelf_id
+                 WHERE s2.user_id = sw.user_id
+                   AND sb2.book_id = shelf_books.book_id
+                   AND LOWER(TRIM(s2.name)) = 'kindle'
+             )
+         )",
+    )
+    .execute(db)
+    .await?;
+    Ok(res.rows_affected())
 }
 
 pub async fn set_book_shelves(
@@ -218,15 +304,17 @@ pub async fn ensure_and_attach(
             c @ ("ink" | "red" | "blue" | "yellow" | "green") => c,
             _ => "ink",
         };
+        let is_pinned = is_auto_pinned_shelf_name(&name);
         let id = new_id();
         let now = now_iso();
         sqlx::query(
-            "INSERT OR IGNORE INTO shelves (id, user_id, name, color, created_at) VALUES (?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO shelves (id, user_id, name, color, is_pinned, created_at) VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(user_id)
         .bind(&name)
         .bind(valid_color)
+        .bind(is_pinned)
         .bind(&now)
         .execute(db)
         .await?;

@@ -59,50 +59,55 @@ pub fn extract(path: &Path, page_chars: usize) -> anyhow::Result<ExtractedMeta> 
     };
 
     let mut meta = ExtractedMeta::default();
-    if let Some(name) = r0.get(full_name_off..full_name_off + full_name_len) {
-        let t = decode(name);
-        if !t.is_empty() {
-            meta.title = Some(t);
+    if let Some(end) = full_name_off.checked_add(full_name_len) {
+        if let Some(name) = r0.get(full_name_off..end) {
+            let t = decode(name);
+            if !t.is_empty() {
+                meta.title = Some(t);
+            }
         }
     }
 
     let mut cover_offset: Option<u32> = None;
     let mut thumb_offset: Option<u32> = None;
     if exth_flags & 0x40 != 0 {
-        let exth = 16 + header_len;
-        if r0.get(exth..exth + 4) == Some(b"EXTH".as_slice()) {
-            let count = u32_at(r0, exth + 8).unwrap_or(0) as usize;
-            let mut pos = exth + 12;
-            for _ in 0..count {
-                let (Some(kind), Some(len)) = (u32_at(r0, pos), u32_at(r0, pos + 4)) else { break };
-                let len = len as usize;
-                if len < 8 {
-                    break;
-                }
-                let Some(payload) = r0.get(pos + 8..pos + len) else { break };
-                match kind {
-                    100 => {
-                        let a = decode(payload);
-                        if !a.is_empty() && !meta.authors.contains(&a) {
-                            meta.authors.push(a);
-                        }
+        if let Some(exth) = 16usize.checked_add(header_len) {
+            if exth.checked_add(12).is_some_and(|e| e <= r0.len()) && r0.get(exth..exth + 4) == Some(b"EXTH".as_slice()) {
+                let count = (u32_at(r0, exth + 8).unwrap_or(0) as usize).min(2048);
+                let mut pos = exth + 12;
+                for _ in 0..count {
+                    let Some(len_off) = pos.checked_add(4) else { break };
+                    let (Some(kind), Some(len)) = (u32_at(r0, pos), u32_at(r0, len_off)) else { break };
+                    let len = len as usize;
+                    if len < 8 {
+                        break;
                     }
-                    101 => meta.publisher = Some(decode(payload)).filter(|s| !s.is_empty()),
-                    103 => meta.description = Some(strip_html(&decode(payload))).filter(|s| !s.is_empty()),
-                    104 => {
-                        if meta.isbn.is_none() {
-                            meta.isbn = normalize_isbn(&decode(payload)).map(|(i13, _)| i13);
+                    let (Some(p_start), Some(p_end)) = (pos.checked_add(8), pos.checked_add(len)) else { break };
+                    let Some(payload) = r0.get(p_start..p_end) else { break };
+                    match kind {
+                        100 => {
+                            let a = decode(payload);
+                            if !a.is_empty() && !meta.authors.contains(&a) {
+                                meta.authors.push(a);
+                            }
                         }
+                        101 => meta.publisher = Some(decode(payload)).filter(|s| !s.is_empty()),
+                        103 => meta.description = Some(strip_html(&decode(payload))).filter(|s| !s.is_empty()),
+                        104 => {
+                            if meta.isbn.is_none() {
+                                meta.isbn = normalize_isbn(&decode(payload)).map(|(i13, _)| i13);
+                            }
+                        }
+                        105 => meta.subjects.push(decode(payload)),
+                        106 => meta.published_date = Some(decode(payload).chars().take(10).collect()),
+                        201 => cover_offset = u32_at(payload, 0),
+                        202 => thumb_offset = u32_at(payload, 0),
+                        503 => meta.title = Some(decode(payload)).filter(|s| !s.is_empty()).or(meta.title.take()),
+                        524 => meta.language = Some(decode(payload).to_ascii_lowercase()).filter(|s| !s.is_empty()),
+                        _ => {}
                     }
-                    105 => meta.subjects.push(decode(payload)),
-                    106 => meta.published_date = Some(decode(payload).chars().take(10).collect()),
-                    201 => cover_offset = u32_at(payload, 0),
-                    202 => thumb_offset = u32_at(payload, 0),
-                    503 => meta.title = Some(decode(payload)).filter(|s| !s.is_empty()).or(meta.title.take()),
-                    524 => meta.language = Some(decode(payload).to_ascii_lowercase()).filter(|s| !s.is_empty()),
-                    _ => {}
+                    pos = p_end;
                 }
-                pos += len;
             }
         }
     }
@@ -113,10 +118,12 @@ pub fn extract(path: &Path, page_chars: usize) -> anyhow::Result<ExtractedMeta> 
             if off == u32::MAX {
                 continue;
             }
-            if let Some(img) = record(first_image as usize + off as usize) {
-                if image::guess_format(img).is_ok() {
-                    meta.cover = Some(img.to_vec());
-                    break;
+            if let Some(rec_idx) = (first_image as usize).checked_add(off as usize) {
+                if let Some(img) = record(rec_idx) {
+                    if image::guess_format(img).is_ok() {
+                        meta.cover = Some(img.to_vec());
+                        break;
+                    }
                 }
             }
         }

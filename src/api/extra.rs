@@ -49,6 +49,21 @@ pub async fn delete_shelf(
 }
 
 #[derive(Deserialize)]
+pub struct PinShelfBody {
+    pub is_pinned: bool,
+}
+
+pub async fn pin_shelf(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    Json(body): Json<PinShelfBody>,
+) -> AppResult<Json<Shelf>> {
+    let updated = shelves::set_shelf_pinned(&state.db, user.id, &id, body.is_pinned).await?;
+    Ok(Json(updated))
+}
+
+#[derive(Deserialize)]
 pub struct BookShelvesBody {
     pub shelf_ids: Vec<String>,
 }

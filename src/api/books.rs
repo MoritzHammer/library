@@ -59,12 +59,17 @@ pub async fn create(
     let id = books::insert(&mut tx, &input, user.id).await?;
     tx.commit().await?;
 
+    let mut owned_in_lib = false;
     if let Some(ref own) = body.ownership {
         if !own.trim().is_empty() && own != "none" {
-            let _ = books::set_ownership(&state.db, user.id, &id, own).await;
+            if books::set_ownership(&state.db, user.id, &id, own).await.is_ok() {
+                if let Some(norm_own) = books::normalize_ownership(own) {
+                    owned_in_lib = books::is_owned_in_library(norm_own);
+                }
+            }
         }
     }
-    if body.add_to_wishlist {
+    if body.add_to_wishlist && !owned_in_lib {
         if let Ok(wl_id) = crate::shelves::ensure_default_wishlist(&state.db, user.id).await {
             let _ = sqlx::query(
                 "INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)",
@@ -134,10 +139,11 @@ pub async fn update_reading(
 #[derive(Deserialize)]
 pub struct BulkActionBody {
     pub book_ids: Vec<String>,
-    pub action: String, // "status" | "ownership" | "shelf" | "delete"
+    pub action: String, // "status" | "ownership" | "shelf" | "private" | "delete"
     pub status: Option<String>,
     pub ownership: Option<String>,
     pub shelf_id: Option<String>,
+    pub is_private: Option<bool>,
 }
 
 pub async fn bulk_action(
@@ -153,7 +159,7 @@ pub async fn bulk_action(
     match body.action.as_str() {
         "status" => {
             let status = body.status.as_deref().unwrap_or("").trim().to_ascii_lowercase();
-            if !matches!(status.as_str(), "unread" | "reading" | "read") {
+            if !matches!(status.as_str(), "unread" | "reading" | "read" | "abandoned") {
                 return Err(AppError::bad("Ungültiger Status."));
             }
             for bid in &body.book_ids {
@@ -182,6 +188,8 @@ pub async fn bulk_action(
                         started_at,
                         finished_at,
                         notes,
+                        is_private: None,
+                        wishlist_rank: None,
                     },
                 )
                 .await
@@ -195,6 +203,14 @@ pub async fn bulk_action(
             let own = body.ownership.as_deref().unwrap_or("none");
             for bid in &body.book_ids {
                 if books::set_ownership(&state.db, user.id, bid, own).await.is_ok() {
+                    affected += 1;
+                }
+            }
+        }
+        "private" => {
+            let priv_flag = body.is_private.unwrap_or(true);
+            for bid in &body.book_ids {
+                if books::set_private(&state.db, user.id, bid, priv_flag).await.is_ok() {
                     affected += 1;
                 }
             }

@@ -5,7 +5,7 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
     SqlitePool,
 };
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, Semaphore};
 
 use crate::{config::Config, shelves};
 
@@ -18,6 +18,8 @@ pub struct AppState {
     pub user_cache: Arc<RwLock<HashMap<String, i64>>>,
     /// client IP -> recent public suggestion timestamps (rate limit)
     pub suggestion_limiter: Arc<RwLock<HashMap<String, Vec<Instant>>>>,
+    /// bounds concurrent background cover downloads & image resizing to avoid OOM spikes on large ZIP imports
+    pub cover_semaphore: Arc<Semaphore>,
 }
 
 impl AppState {
@@ -76,6 +78,7 @@ impl AppState {
             let _ = shelves::ensure_default_wishlist(&db, uid).await;
         }
         let _ = crate::books::sync_kindle_digital_ownership(&db).await;
+        let _ = shelves::prune_owned_from_wishlists(&db).await;
 
         let http = reqwest::Client::builder()
             .user_agent(concat!("MH-Bibliothek/", env!("CARGO_PKG_VERSION"), " (self-hosted)"))
@@ -90,6 +93,7 @@ impl AppState {
             http,
             user_cache: Arc::default(),
             suggestion_limiter: Arc::default(),
+            cover_semaphore: Arc::new(Semaphore::new(3)),
         })
     }
 }

@@ -57,6 +57,11 @@ export const api = {
     body: JSON.stringify(payload),
   }),
   deleteShelf: (id) => request(`/api/shelves/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  pinShelf: (id, isPinned) => request(`/api/shelves/${encodeURIComponent(id)}/pin`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_pinned: Boolean(isPinned) }),
+  }),
   setBookShelves: (bookId, shelfIds) => request(`/api/books/${encodeURIComponent(bookId)}/shelves`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

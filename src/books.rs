@@ -16,6 +16,7 @@ pub struct BookSummary {
     pub title: String,
     pub subtitle: Option<String>,
     pub authors: Vec<String>,
+    pub isbn13: Option<String>,
     pub page_count: Option<i64>,
     pub page_count_source: Option<String>,
     pub published_date: Option<String>,
@@ -34,6 +35,9 @@ pub struct BookSummary {
     pub current_chapter: Option<i64>,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
+    pub is_private: bool,
+    pub wishlist_rank: Option<i64>,
+    pub added_at: String,
     pub created_at: String,
 }
 
@@ -43,6 +47,7 @@ struct SummaryRow {
     title: String,
     subtitle: Option<String>,
     authors: String,
+    isbn13: Option<String>,
     page_count: Option<i64>,
     page_count_source: Option<String>,
     published_date: Option<String>,
@@ -51,6 +56,7 @@ struct SummaryRow {
     series_index: Option<f64>,
     has_cover: bool,
     cover_version: i64,
+    added_at: String,
     created_at: String,
     status: Option<String>,
     ownership: Option<String>,
@@ -59,6 +65,8 @@ struct SummaryRow {
     current_chapter: Option<i64>,
     started_at: Option<String>,
     finished_at: Option<String>,
+    is_private: Option<bool>,
+    wishlist_rank: Option<i64>,
     genres: Option<String>,
     formats: Option<String>,
     shelf_ids: Option<String>,
@@ -79,6 +87,7 @@ impl From<SummaryRow> for BookSummary {
             "physical" if is_digital => "both".to_string(),
             "physical" => "physical".to_string(),
             "digital" => "digital".to_string(),
+            "library" => "library".to_string(),
             _ if is_digital => "digital".to_string(),
             _ => "none".to_string(),
         };
@@ -87,6 +96,7 @@ impl From<SummaryRow> for BookSummary {
             title: r.title,
             subtitle: r.subtitle,
             authors: parse_authors(&r.authors),
+            isbn13: r.isbn13,
             page_count: r.page_count,
             page_count_source: r.page_count_source,
             published_date: r.published_date,
@@ -105,6 +115,9 @@ impl From<SummaryRow> for BookSummary {
             current_chapter: r.current_chapter,
             started_at: r.started_at,
             finished_at: r.finished_at,
+            is_private: r.is_private.unwrap_or(false),
+            wishlist_rank: r.wishlist_rank,
+            added_at: r.added_at,
             created_at: r.created_at,
         }
     }
@@ -119,26 +132,32 @@ pub struct BookFile {
     pub uploaded_at: String,
 }
 
+#[derive(Debug, Serialize, FromRow, Clone)]
+pub struct RatingHistoryEntry {
+    pub id: String,
+    pub rating: Option<i64>,
+    pub changed_at: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct BookDetail {
     #[serde(flatten)]
     pub summary: BookSummary,
     pub description: Option<String>,
     pub publisher: Option<String>,
-    pub isbn13: Option<String>,
     pub isbn10: Option<String>,
     pub annas_md5: Option<String>,
     pub notes: Option<String>,
     pub updated_at: String,
     pub files: Vec<BookFile>,
     pub series_books: Vec<BookSummary>,
+    pub rating_history: Vec<RatingHistoryEntry>,
 }
 
 #[derive(FromRow)]
 struct DetailExtra {
     description: Option<String>,
     publisher: Option<String>,
-    isbn13: Option<String>,
     isbn10: Option<String>,
     annas_md5: Option<String>,
     notes: Option<String>,
@@ -163,6 +182,8 @@ pub struct BookInput {
     pub series: Option<String>,
     pub series_index: Option<f64>,
     pub genres: Vec<String>,
+    /// Optional explicit date the book was added (YYYY-MM-DD). Defaults to today on insert.
+    pub added_at: Option<String>,
     /// Only used on create: the server downloads the cover from this URL.
     pub cover_url: Option<String>,
 }
@@ -188,6 +209,12 @@ impl BookInput {
         self.description = clean(self.description);
         self.series = clean(self.series);
         self.cover_url = clean(self.cover_url);
+        self.added_at = clean(self.added_at);
+        if let Some(ref d) = self.added_at {
+            if crate::util::parse_date(d).is_none() {
+                return Err(AppError::bad("Das Hinzufügedatum ist ungültig (erwartet JJJJ-MM-TT)."));
+            }
+        }
 
         let raw_isbn = clean(self.isbn13.take()).or_else(|| clean(self.isbn10.clone()));
         self.isbn10 = clean(self.isbn10);
@@ -218,9 +245,12 @@ pub fn parse_authors(raw: &str) -> Vec<String> {
 }
 
 const SUMMARY_SELECT: &str = "
-    SELECT b.id, b.title, b.subtitle, b.authors, b.page_count, b.page_count_source, b.published_date,
-           b.language, b.series, b.series_index, b.has_cover, b.cover_version, b.created_at,
-           rs.status, rs.ownership, rs.rating, rs.current_page, rs.current_chapter, rs.started_at, rs.finished_at,
+    SELECT b.id, b.title, b.subtitle, b.authors, b.isbn13, b.page_count, b.page_count_source, b.published_date,
+           b.language, b.series, b.series_index, b.has_cover, b.cover_version,
+           COALESCE(b.added_at, substr(b.created_at, 1, 10)) AS added_at,
+           b.created_at,
+           rs.status, rs.ownership, rs.rating, rs.current_page, rs.current_chapter,
+           rs.started_at, rs.finished_at, rs.is_private, rs.wishlist_rank,
            (SELECT group_concat(g.name, char(31)) FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
              WHERE bg.book_id = b.id) AS genres,
            (SELECT group_concat(f.format) FROM book_files f WHERE f.book_id = b.id) AS formats,
@@ -234,7 +264,7 @@ const SUMMARY_SELECT: &str = "
     LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?";
 
 pub async fn list(db: &SqlitePool, user_id: i64) -> AppResult<Vec<BookSummary>> {
-    let sql = format!("{SUMMARY_SELECT} ORDER BY b.created_at DESC");
+    let sql = format!("{SUMMARY_SELECT} ORDER BY COALESCE(b.added_at, substr(b.created_at, 1, 10)) DESC, b.created_at DESC");
     let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
         .bind(user_id)
         .bind(user_id)
@@ -259,7 +289,7 @@ pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookS
 pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDetail> {
     let summary = summary(db, user_id, id).await?;
     let extra: DetailExtra = sqlx::query_as(
-        "SELECT b.description, b.publisher, b.isbn13, b.isbn10, b.annas_md5, rs.notes, b.updated_at
+        "SELECT b.description, b.publisher, b.isbn10, b.annas_md5, rs.notes, b.updated_at
          FROM books b LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
          WHERE b.id = ?",
     )
@@ -271,6 +301,17 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
         "SELECT id, format, original_name, file_size, uploaded_at FROM book_files
          WHERE book_id = ? ORDER BY uploaded_at",
     )
+    .bind(id)
+    .fetch_all(db)
+    .await?;
+
+    let rating_history: Vec<RatingHistoryEntry> = sqlx::query_as(
+        "SELECT id, rating, changed_at FROM rating_history
+         WHERE user_id = ? AND book_id = ?
+         ORDER BY changed_at DESC, id DESC
+         LIMIT 50",
+    )
+    .bind(user_id)
     .bind(id)
     .fetch_all(db)
     .await?;
@@ -297,13 +338,13 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
         summary,
         description: extra.description,
         publisher: extra.publisher,
-        isbn13: extra.isbn13,
         isbn10: extra.isbn10,
         annas_md5: extra.annas_md5,
         notes: extra.notes,
         updated_at: extra.updated_at,
         files,
         series_books,
+        rating_history,
     })
 }
 
@@ -321,11 +362,12 @@ pub async fn find_by_title(db: &SqlitePool, title: &str) -> AppResult<Option<Str
 pub async fn insert(conn: &mut SqliteConnection, input: &BookInput, user_id: i64) -> AppResult<String> {
     let id = new_id();
     let now = now_iso();
+    let added = input.added_at.clone().unwrap_or_else(crate::util::today);
     sqlx::query(
         "INSERT INTO books (id, title, subtitle, authors, isbn13, isbn10, publisher, published_date, language,
                             description, page_count, page_count_source, series, series_index, added_by,
-                            created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            added_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&input.title)
@@ -342,6 +384,7 @@ pub async fn insert(conn: &mut SqliteConnection, input: &BookInput, user_id: i64
     .bind(&input.series)
     .bind(input.series_index)
     .bind(user_id)
+    .bind(&added)
     .bind(&now)
     .bind(&now)
     .execute(&mut *conn)
@@ -354,7 +397,9 @@ pub async fn update(conn: &mut SqliteConnection, id: &str, input: &BookInput) ->
     let res = sqlx::query(
         "UPDATE books SET title = ?, subtitle = ?, authors = ?, isbn13 = ?, isbn10 = ?, publisher = ?,
                 published_date = ?, language = ?, description = ?, page_count = ?, page_count_source = ?,
-                series = ?, series_index = ?, updated_at = ?
+                series = ?, series_index = ?,
+                added_at = COALESCE(?, added_at, substr(created_at, 1, 10)),
+                updated_at = ?
          WHERE id = ?",
     )
     .bind(&input.title)
@@ -370,6 +415,7 @@ pub async fn update(conn: &mut SqliteConnection, id: &str, input: &BookInput) ->
     .bind(&input.page_count_source)
     .bind(&input.series)
     .bind(input.series_index)
+    .bind(&input.added_at)
     .bind(now_iso())
     .bind(id)
     .execute(&mut *conn)
@@ -379,6 +425,68 @@ pub async fn update(conn: &mut SqliteConnection, id: &str, input: &BookInput) ->
     }
     set_genres(conn, id, &input.genres).await?;
     cleanup_genres(conn).await
+}
+
+/// Non-destructive metadata enrichment on duplicate imports: only fills empty fields, never overwrites existing values.
+pub async fn backfill_missing_metadata(db: &SqlitePool, book_id: &str, input: &BookInput) -> AppResult<()> {
+    let authors_json = if input.authors.is_empty() {
+        None
+    } else {
+        Some(serde_json::to_string(&input.authors).unwrap_or_else(|_| "[]".into()))
+    };
+    sqlx::query(
+        "UPDATE books SET
+            subtitle = COALESCE(NULLIF(TRIM(subtitle), ''), ?),
+            authors = CASE WHEN authors IS NULL OR TRIM(authors) IN ('', '[]') THEN COALESCE(?, authors) ELSE authors END,
+            isbn13 = COALESCE(NULLIF(TRIM(isbn13), ''), ?),
+            isbn10 = COALESCE(NULLIF(TRIM(isbn10), ''), ?),
+            publisher = COALESCE(NULLIF(TRIM(publisher), ''), ?),
+            published_date = COALESCE(NULLIF(TRIM(published_date), ''), ?),
+            language = COALESCE(NULLIF(TRIM(language), ''), ?),
+            description = COALESCE(NULLIF(TRIM(description), ''), ?),
+            page_count = COALESCE(page_count, ?),
+            page_count_source = CASE WHEN page_count IS NULL AND ? IS NOT NULL THEN ? ELSE page_count_source END,
+            series = COALESCE(NULLIF(TRIM(series), ''), ?),
+            series_index = COALESCE(series_index, ?),
+            updated_at = ?
+         WHERE id = ?",
+    )
+    .bind(&input.subtitle)
+    .bind(&authors_json)
+    .bind(&input.isbn13)
+    .bind(&input.isbn10)
+    .bind(&input.publisher)
+    .bind(&input.published_date)
+    .bind(&input.language)
+    .bind(&input.description)
+    .bind(input.page_count)
+    .bind(input.page_count)
+    .bind(&input.page_count_source)
+    .bind(&input.series)
+    .bind(input.series_index)
+    .bind(now_iso())
+    .bind(book_id)
+    .execute(db)
+    .await?;
+
+    if !input.genres.is_empty() {
+        let mut conn = db.acquire().await?;
+        for g in input.genres.iter().map(|g| g.trim()).filter(|g| !g.is_empty()) {
+            let g: String = g.chars().take(60).collect();
+            let _ = sqlx::query("INSERT INTO genres (name) VALUES (?) ON CONFLICT(name) DO NOTHING")
+                .bind(&g)
+                .execute(&mut *conn)
+                .await;
+            let _ = sqlx::query(
+                "INSERT OR IGNORE INTO book_genres (book_id, genre_id) SELECT ?, id FROM genres WHERE name = ?",
+            )
+            .bind(book_id)
+            .bind(&g)
+            .execute(&mut *conn)
+            .await;
+        }
+    }
+    Ok(())
 }
 
 pub async fn set_genres(conn: &mut SqliteConnection, book_id: &str, genres: &[String]) -> AppResult<()> {
@@ -416,8 +524,23 @@ pub fn normalize_ownership(raw: &str) -> Option<&'static str> {
         "physical" | "physisch" => Some("physical"),
         "digital" => Some("digital"),
         "both" | "beides" => Some("both"),
+        "library" | "bücherei" | "buecherei" | "geliehen" => Some("library"),
         _ => None,
     }
+}
+
+pub fn is_owned_in_library(ownership: &str) -> bool {
+    matches!(ownership, "physical" | "digital" | "both")
+}
+
+/// Deserializes a JSON field into `Some(None)` when explicitly `null`, `Some(Some(v))` when present,
+/// and `None` when omitted (used so partial updates preserve existing values).
+fn deserialize_opt_opt<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::deserialize(deserializer)?))
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -437,6 +560,10 @@ pub struct ReadingInput {
     pub finished_at: Option<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    #[serde(default)]
+    pub is_private: Option<bool>,
+    #[serde(default, deserialize_with = "deserialize_opt_opt")]
+    pub wishlist_rank: Option<Option<i64>>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -449,13 +576,15 @@ pub struct ReadingState {
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
     pub notes: Option<String>,
+    pub is_private: bool,
+    pub wishlist_rank: Option<i64>,
 }
 
 pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: ReadingInput) -> AppResult<ReadingState> {
     use crate::util::{parse_date, today};
 
     let status = input.status.trim().to_ascii_lowercase();
-    if !matches!(status.as_str(), "unread" | "reading" | "read") {
+    if !matches!(status.as_str(), "unread" | "reading" | "read" | "abandoned") {
         return Err(AppError::bad("Unbekannter Lesestatus."));
     }
     let ownership_override = match input.ownership.as_deref() {
@@ -465,6 +594,11 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     if let Some(r) = input.rating {
         if !(2..=10).contains(&r) {
             return Err(AppError::bad("Die Bewertung muss zwischen 1 und 5 Sternen liegen."));
+        }
+    }
+    if let Some(Some(wr)) = input.wishlist_rank {
+        if !(1..=10).contains(&wr) {
+            return Err(AppError::bad("Das Wunschlisten-Ranking muss zwischen 1 und 10 liegen."));
         }
     }
     if let Some(p) = input.current_page {
@@ -487,7 +621,7 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     if status == "read" && finished.is_none() {
         finished = Some(today());
     }
-    if status == "reading" {
+    if matches!(status.as_str(), "reading" | "abandoned") {
         finished = None;
     }
     if let (Some(s), Some(f)) = (started.as_deref().and_then(parse_date), finished.as_deref().and_then(parse_date)) {
@@ -504,17 +638,33 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
         return Err(AppError::NotFound);
     };
 
+    // Fetch previous state so we can track rating changes and preserve omitted optional flags.
+    let prev: Option<(Option<i64>, bool, Option<i64>)> = sqlx::query_as(
+        "SELECT rating, is_private, wishlist_rank FROM reading_states WHERE user_id = ? AND book_id = ?",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .fetch_optional(db)
+    .await?;
+    let (prev_rating, prev_private, prev_wishlist_rank) = prev.unwrap_or((None, false, None));
+    let next_private = input.is_private.unwrap_or(prev_private);
+    let next_wishlist_rank = match input.wishlist_rank {
+        Some(explicit) => explicit,
+        None => prev_wishlist_rank,
+    };
+
     let current_page = match status.as_str() {
         "read" => book_pages.or(input.current_page),
         "unread" => None,
         _ => input.current_page,
     };
 
+    let now = now_iso();
     let insert_ownership = ownership_override.unwrap_or("none");
     let state: ReadingState = sqlx::query_as(
         "INSERT INTO reading_states (user_id, book_id, status, ownership, rating, current_page, current_chapter,
-                                     started_at, finished_at, notes, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                     started_at, finished_at, notes, is_private, wishlist_rank, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id, book_id) DO UPDATE SET
             status = excluded.status,
             ownership = CASE WHEN ? IS NOT NULL THEN ? ELSE reading_states.ownership END,
@@ -522,8 +672,11 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
             current_page = excluded.current_page,
             current_chapter = COALESCE(excluded.current_chapter, reading_states.current_chapter),
             started_at = excluded.started_at, finished_at = excluded.finished_at,
-            notes = excluded.notes, updated_at = excluded.updated_at
-         RETURNING status, ownership, rating, current_page, current_chapter, started_at, finished_at, notes",
+            notes = excluded.notes,
+            is_private = excluded.is_private,
+            wishlist_rank = excluded.wishlist_rank,
+            updated_at = excluded.updated_at
+         RETURNING status, ownership, rating, current_page, current_chapter, started_at, finished_at, notes, is_private, wishlist_rank",
     )
     .bind(user_id)
     .bind(book_id)
@@ -535,18 +688,38 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     .bind(&started)
     .bind(&finished)
     .bind(clean(input.notes))
-    .bind(now_iso())
+    .bind(next_private)
+    .bind(next_wishlist_rank)
+    .bind(&now)
     .bind(ownership_override)
     .bind(ownership_override)
     .fetch_one(db)
     .await?;
+
+    if state.rating != prev_rating {
+        let _ = sqlx::query(
+            "INSERT INTO rating_history (id, user_id, book_id, rating, changed_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(new_id())
+        .bind(user_id)
+        .bind(book_id)
+        .bind(state.rating)
+        .bind(&now)
+        .execute(db)
+        .await;
+    }
+
+    if is_owned_in_library(&state.ownership) {
+        let _ = crate::shelves::remove_from_wishlist(db, user_id, book_id).await;
+    }
+
     Ok(state)
 }
 
-/// Sets per-user physical/digital ownership without modifying reading progress or notes.
+/// Sets per-user physical/digital/library ownership without modifying reading progress or notes.
 pub async fn set_ownership(db: &SqlitePool, user_id: i64, book_id: &str, raw_ownership: &str) -> AppResult<()> {
     let ownership = normalize_ownership(raw_ownership)
-        .ok_or_else(|| AppError::bad("Unbekannte Besitzart (none, physical, digital, both)."))?;
+        .ok_or_else(|| AppError::bad("Unbekannte Besitzart (none, physical, digital, both, library)."))?;
     sqlx::query(
         "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
          VALUES (?, ?, 'unread', ?, ?)
@@ -560,10 +733,32 @@ pub async fn set_ownership(db: &SqlitePool, user_id: i64, book_id: &str, raw_own
     .bind(now_iso())
     .execute(db)
     .await?;
+    if is_owned_in_library(ownership) {
+        let _ = crate::shelves::remove_from_wishlist(db, user_id, book_id).await;
+    }
+    Ok(())
+}
+
+/// Sets per-user private flag without modifying reading progress or notes.
+pub async fn set_private(db: &SqlitePool, user_id: i64, book_id: &str, is_private: bool) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO reading_states (user_id, book_id, status, is_private, updated_at)
+         VALUES (?, ?, 'unread', ?, ?)
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+            is_private = excluded.is_private,
+            updated_at = excluded.updated_at",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(is_private)
+    .bind(now_iso())
+    .execute(db)
+    .await?;
     Ok(())
 }
 
 /// Upgrades per-user ownership to 'digital' (or 'both' if already 'physical') when an e-book file is attached.
+/// Also removes the book from the user's wishlist since it is now in the library.
 pub async fn mark_digital_owned(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<()> {
     sqlx::query(
         "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
@@ -571,7 +766,7 @@ pub async fn mark_digital_owned(db: &SqlitePool, user_id: i64, book_id: &str) ->
          ON CONFLICT(user_id, book_id) DO UPDATE SET
             ownership = CASE
                 WHEN reading_states.ownership = 'physical' THEN 'both'
-                WHEN reading_states.ownership = 'none' THEN 'digital'
+                WHEN reading_states.ownership IN ('none', 'library') THEN 'digital'
                 ELSE reading_states.ownership
             END,
             updated_at = excluded.updated_at",
@@ -581,6 +776,7 @@ pub async fn mark_digital_owned(db: &SqlitePool, user_id: i64, book_id: &str) ->
     .bind(now_iso())
     .execute(db)
     .await?;
+    let _ = crate::shelves::remove_from_wishlist(db, user_id, book_id).await;
     Ok(())
 }
 
@@ -689,5 +885,117 @@ mod tests {
         let s2 = summary(&db, uid, &b2).await.unwrap();
         assert_eq!(s1.ownership, "digital");
         assert_eq!(s2.ownership, "both");
+    }
+
+    #[tokio::test]
+    async fn feature_v2_end_to_end() {
+        let opts = SqliteConnectOptions::from_str("sqlite::memory:").unwrap();
+        let db = SqlitePoolOptions::new().connect_with(opts).await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('moritz') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let wl_id = crate::shelves::ensure_default_wishlist(&db, uid).await.unwrap();
+
+        // Auto-pinned shelves: Favoriten & Kindle
+        let fav = crate::shelves::create_shelf(
+            &db,
+            uid,
+            crate::shelves::ShelfInput { name: "Favoriten".into(), color: Some("yellow".into()), is_pinned: None },
+        )
+        .await
+        .unwrap();
+        let kindle = crate::shelves::create_shelf(
+            &db,
+            uid,
+            crate::shelves::ShelfInput { name: "Kindle".into(), color: Some("blue".into()), is_pinned: None },
+        )
+        .await
+        .unwrap();
+        let custom = crate::shelves::create_shelf(
+            &db,
+            uid,
+            crate::shelves::ShelfInput { name: "Urlaub".into(), color: None, is_pinned: None },
+        )
+        .await
+        .unwrap();
+        assert!(fav.is_pinned);
+        assert!(kindle.is_pinned);
+        assert!(!custom.is_pinned);
+
+        // Pin & unpin custom shelf
+        let pinned_custom = crate::shelves::set_shelf_pinned(&db, uid, &custom.id, true).await.unwrap();
+        assert!(pinned_custom.is_pinned);
+
+        // Insert book with explicit added_at, put on wishlist with rank 9
+        let mut tx = db.begin().await.unwrap();
+        let bid = insert(
+            &mut tx,
+            &BookInput {
+                title: "Projekt Hail Mary".into(),
+                added_at: Some("2025-05-01".into()),
+                ..Default::default()
+            }
+            .normalized()
+            .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        crate::shelves::set_book_shelves(&db, uid, &bid, &[wl_id.clone()]).await.unwrap();
+        save_reading(
+            &db,
+            uid,
+            &bid,
+            ReadingInput {
+                status: "unread".into(),
+                wishlist_rank: Some(Some(9)),
+                is_private: Some(true),
+                rating: Some(8),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let d1 = detail(&db, uid, &bid).await.unwrap();
+        assert_eq!(d1.summary.added_at, "2025-05-01");
+        assert_eq!(d1.summary.wishlist_rank, Some(9));
+        assert!(d1.summary.is_private);
+        assert!(d1.summary.shelf_ids.contains(&wl_id));
+        assert_eq!(d1.rating_history.len(), 1);
+        assert_eq!(d1.rating_history[0].rating, Some(8));
+
+        // Update rating to 5.0 stars (10) and status to abandoned, ownership to library (geliehen)
+        save_reading(
+            &db,
+            uid,
+            &bid,
+            ReadingInput {
+                status: "abandoned".into(),
+                ownership: Some("library".into()),
+                rating: Some(10),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let d2 = detail(&db, uid, &bid).await.unwrap();
+        assert_eq!(d2.summary.status, "abandoned");
+        assert_eq!(d2.summary.ownership, "library");
+        assert_eq!(d2.rating_history.len(), 2);
+        assert_eq!(d2.rating_history[0].rating, Some(10));
+        // Still on wishlist because "library" is borrowed, not owned!
+        assert!(d2.summary.shelf_ids.contains(&wl_id));
+
+        // Now mark as owned physically -> automatically removed from Wunschliste!
+        set_ownership(&db, uid, &bid, "physical").await.unwrap();
+        let d3 = detail(&db, uid, &bid).await.unwrap();
+        assert_eq!(d3.summary.ownership, "physical");
+        assert!(!d3.summary.shelf_ids.contains(&wl_id));
     }
 }

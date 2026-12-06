@@ -101,6 +101,7 @@ async fn ingest_inner(
     .await??;
 
     // Determine whether we attach to an existing book (explicit target, ISBN match, or exact title match).
+    let parsed_input = meta_to_input(&meta, &safe_name).ok();
     let (book_id, attached_to_existing) = if let Some(tid) = target_book_id {
         let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")
             .bind(tid)
@@ -171,6 +172,13 @@ async fn ingest_inner(
     .execute(&state.db)
     .await?;
 
+    // Non-destructively fill any missing metadata fields on existing books.
+    if attached_to_existing {
+        if let Some(ref input) = parsed_input {
+            let _ = books::backfill_missing_metadata(&state.db, &book_id, input).await;
+        }
+    }
+
     // Backfill annas_md5 and estimated pages if missing.
     if let Some(md5) = annas_md5 {
         let _ = sqlx::query("UPDATE books SET annas_md5 = COALESCE(annas_md5, ?), updated_at = ? WHERE id = ?")
@@ -192,7 +200,8 @@ async fn ingest_inner(
         .await;
     }
 
-    // Store embedded cover if the book does not have one yet, otherwise fetch online in background.
+    // Store embedded cover if the book does not have one yet, otherwise fetch online in background
+    // using the shared cover_semaphore to avoid OOM/CPU spikes during large ZIP imports.
     let mut has_cover: bool = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ?")
         .bind(&book_id)
         .fetch_one(&state.db)
@@ -212,6 +221,7 @@ async fn ingest_inner(
         let author = meta.authors.first().cloned();
         let isbn = meta.isbn.clone();
         tokio::spawn(async move {
+            let Ok(_permit) = st.cover_semaphore.clone().acquire_owned().await else { return };
             let _ = covers::resolve_and_store_cover(
                 &st,
                 &bid,
@@ -341,6 +351,7 @@ fn meta_to_input(meta: &ebook::ExtractedMeta, filename: &str) -> AppResult<BookI
         series: meta.series.clone(),
         series_index: meta.series_index,
         genres: split_subjects(&meta.subjects),
+        added_at: None,
         cover_url: None,
     };
     input.normalized()

@@ -40,6 +40,7 @@ pub struct Totals {
     pub read_books: i64,
     pub reading_books: i64,
     pub unread_books: i64,
+    pub abandoned_books: i64,
     pub books_with_files: i64,
     pub books_without_files: i64,
     pub period_books_read: i64,
@@ -161,6 +162,7 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
                 }
             }
             "reading" => totals.reading_books += 1,
+            "abandoned" => totals.abandoned_books += 1,
             _ => totals.unread_books += 1,
         }
     }

@@ -136,7 +136,8 @@ fn decode_entities(input: &str) -> String {
     while let Some(pos) = rest.find('&') {
         out.push_str(&rest[..pos]);
         let tail = &rest[pos..];
-        if let Some(end) = tail[..tail.len().min(12)].find(';') {
+        let limit = tail.len().min(12);
+        if let Some(end) = tail.as_bytes()[..limit].iter().position(|&b| b == b';') {
             let entity = &tail[1..end];
             let decoded = match entity {
                 "amp" => Some('&'),
@@ -232,6 +233,12 @@ mod tests {
     #[test]
     fn html() {
         assert_eq!(strip_html("<p>Hallo&nbsp;<b>Welt</b> &amp; mehr</p><style>p{}</style>"), "Hallo Welt & mehr");
+        // Regression test: '&' followed by multi-byte German umlauts crossing byte 12 must never panic.
+        let tricky = "<p>H&auml;user &amp; B&uuml;cher &amp; 1234567890äöüß & 1234567890„Zitat“</p>";
+        let stripped = strip_html(tricky);
+        assert!(stripped.contains("Zitat"));
+        let exact_boundary = "A & 123456789äöü";
+        assert_eq!(strip_html(exact_boundary), "A & 123456789äöü");
     }
 
     #[test]

@@ -180,7 +180,7 @@ export function renderStatsView(container, data, { year, mode, onFilterChange, o
       <div class="kpi-card">
         <span class="meta-label">Bibliotheksbestand</span>
         <span class="kpi-value">${fmtInt(t.total_books)}</span>
-        <span class="kpi-sub">${fmtInt(t.books_with_files)} mit Datei · ${fmtInt(t.books_without_files)} ohne Datei · ${fmtInt(t.unread_books)} ungelesen</span>
+        <span class="kpi-sub">${fmtInt(t.books_with_files)} mit Datei · ${fmtInt(t.books_without_files)} ohne Datei · ${fmtInt(t.unread_books)} ungelesen${t.abandoned_books ? ` · ${fmtInt(t.abandoned_books)} abgebrochen` : ''}</span>
       </div>
     </section>
 

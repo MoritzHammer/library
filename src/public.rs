@@ -38,6 +38,7 @@ pub struct PublicUserSummary {
     pub username: String,
     pub display_name: String,
     pub public_profile: bool,
+    pub public_wishlist: bool,
     pub accept_suggestions: bool,
     pub reading_count: usize,
     pub library_count: usize,
@@ -50,16 +51,19 @@ pub struct PublicBook {
     pub title: String,
     pub subtitle: Option<String>,
     pub authors: Vec<String>,
+    pub isbn13: Option<String>,
     pub page_count: Option<i64>,
     pub current_page: Option<i64>,
     pub progress_pct: Option<i64>,
     pub published_date: Option<String>,
+    pub added_at: String,
     pub series: Option<String>,
     pub series_index: Option<f64>,
     pub genres: Vec<String>,
-    pub ownership: String, // "physical" | "digital" | "both" | "none"
+    pub ownership: String, // "physical" | "digital" | "both" | "library" | "none"
     pub status: String,
     pub rating: Option<i64>,
+    pub wishlist_rank: Option<i64>,
     pub has_cover: bool,
     pub cover_version: i64,
 }
@@ -78,6 +82,7 @@ struct UserRow {
     username: String,
     display_name: Option<String>,
     public_profile: bool,
+    public_wishlist: bool,
     accept_suggestions: bool,
 }
 
@@ -91,22 +96,25 @@ fn to_public_book(b: BookSummary) -> PublicBook {
         title: b.title,
         subtitle: b.subtitle,
         authors: b.authors,
+        isbn13: b.isbn13,
         page_count: b.page_count,
         current_page: b.current_page,
         progress_pct,
         published_date: b.published_date,
+        added_at: b.added_at,
         series: b.series,
         series_index: b.series_index,
         genres: b.genres,
         ownership: b.ownership,
         status: b.status,
         rating: b.rating,
+        wishlist_rank: b.wishlist_rank,
         has_cover: b.has_cover,
         cover_version: b.cover_version,
     }
 }
 
-/// Splits a user's catalog into (currently_reading, owned_or_tracked_library, wishlist).
+/// Splits a user's non-private catalog into (currently_reading, owned_or_tracked_library, wishlist).
 async fn partition_user_catalog(
     db: &SqlitePool,
     user_id: i64,
@@ -114,8 +122,6 @@ async fn partition_user_catalog(
     let wl_id = shelves::ensure_default_wishlist(db, user_id).await?;
     let all = books::list(db, user_id).await?;
 
-    // Check which books belong to this user (added by them, owned, rated/started/read, or on a shelf).
-    // In a single-user or family library, books with files or explicitly owned/tracked by this user show up.
     let added_by_user: Vec<String> = sqlx::query_scalar("SELECT id FROM books WHERE added_by = ?")
         .bind(user_id)
         .fetch_all(db)
@@ -126,7 +132,11 @@ async fn partition_user_catalog(
     let mut wishlist = Vec::new();
 
     for b in all {
+        if b.is_private {
+            continue;
+        }
         let on_wishlist = b.shelf_ids.iter().any(|s| s == &wl_id);
+        let is_owned = books::is_owned_in_library(&b.ownership);
         let has_ownership = b.ownership != "none";
         let has_activity = b.status != "unread"
             || b.rating.is_some()
@@ -136,7 +146,7 @@ async fn partition_user_catalog(
         if b.status == "reading" {
             currently_reading.push(to_public_book(b.clone()));
         }
-        if on_wishlist && !has_ownership {
+        if on_wishlist && !is_owned {
             wishlist.push(to_public_book(b));
         } else if has_ownership || (has_activity && !on_wishlist) {
             let mut pb = to_public_book(b);
@@ -148,6 +158,15 @@ async fn partition_user_catalog(
         }
     }
 
+    // Sort wishlist by priority rank (10 -> 1, unranked last), then newest added.
+    wishlist.sort_by(|a, b| {
+        b.wishlist_rank
+            .unwrap_or(0)
+            .cmp(&a.wishlist_rank.unwrap_or(0))
+            .then_with(|| b.added_at.cmp(&a.added_at))
+            .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+    });
+
     Ok((currently_reading, library, wishlist))
 }
 
@@ -155,9 +174,9 @@ async fn partition_user_catalog(
 
 pub async fn list_public_users(State(state): State<AppState>) -> AppResult<Json<Vec<PublicUserSummary>>> {
     let users: Vec<UserRow> = sqlx::query_as(
-        "SELECT id, username, display_name, public_profile, accept_suggestions
+        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
          FROM users
-         WHERE public_profile = 1 OR accept_suggestions = 1
+         WHERE public_profile = 1 OR public_wishlist = 1 OR accept_suggestions = 1
          ORDER BY id ASC",
     )
     .fetch_all(&state.db)
@@ -165,7 +184,7 @@ pub async fn list_public_users(State(state): State<AppState>) -> AppResult<Json<
 
     let mut out = Vec::with_capacity(users.len());
     for u in users {
-        let (reading, lib, wish) = if u.public_profile {
+        let (reading, lib, wish) = if u.public_profile || u.public_wishlist {
             partition_user_catalog(&state.db, u.id).await?
         } else {
             (Vec::new(), Vec::new(), Vec::new())
@@ -174,10 +193,11 @@ pub async fn list_public_users(State(state): State<AppState>) -> AppResult<Json<
             display_name: u.display_name.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| u.username.clone()),
             username: u.username,
             public_profile: u.public_profile,
+            public_wishlist: u.public_wishlist,
             accept_suggestions: u.accept_suggestions,
-            reading_count: reading.len(),
-            library_count: lib.len(),
-            wishlist_count: wish.len(),
+            reading_count: if u.public_profile { reading.len() } else { 0 },
+            library_count: if u.public_profile { lib.len() } else { 0 },
+            wishlist_count: if u.public_wishlist { wish.len() } else { 0 },
         });
     }
     Ok(Json(out))
@@ -188,7 +208,7 @@ pub async fn get_public_library(
     Path(username): Path<String>,
 ) -> AppResult<Json<PublicLibraryResponse>> {
     let user: UserRow = sqlx::query_as(
-        "SELECT id, username, display_name, public_profile, accept_suggestions
+        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
          FROM users WHERE username = ? COLLATE NOCASE",
     )
     .bind(username.trim())
@@ -196,11 +216,15 @@ pub async fn get_public_library(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    if !user.public_profile {
+    if !user.public_profile && !user.public_wishlist {
         return Err(AppError::NotFound);
     }
 
-    let (currently_reading, library, wishlist) = partition_user_catalog(&state.db, user.id).await?;
+    let (raw_reading, raw_library, raw_wishlist) = partition_user_catalog(&state.db, user.id).await?;
+    let currently_reading = if user.public_profile { raw_reading } else { Vec::new() };
+    let library = if user.public_profile { raw_library } else { Vec::new() };
+    let wishlist = if user.public_wishlist { raw_wishlist } else { Vec::new() };
+
     let summary = PublicUserSummary {
         display_name: user
             .display_name
@@ -209,6 +233,7 @@ pub async fn get_public_library(
             .unwrap_or_else(|| user.username.clone()),
         username: user.username,
         public_profile: user.public_profile,
+        public_wishlist: user.public_wishlist,
         accept_suggestions: user.accept_suggestions,
         reading_count: currently_reading.len(),
         library_count: library.len(),
@@ -227,11 +252,17 @@ pub async fn get_public_cover(
     State(state): State<AppState>,
     Path(book_id): Path<String>,
 ) -> AppResult<Response> {
-    // Only serve cover publicly if at least one user has public_profile = 1 and the book has a cover.
+    // Only serve cover publicly if at least one user with a public profile or public wishlist
+    // has not marked this book private.
     let visible: Option<i64> = sqlx::query_scalar(
         "SELECT 1 FROM books b
          WHERE b.id = ? AND b.has_cover = 1
-           AND EXISTS (SELECT 1 FROM users u WHERE u.public_profile = 1)
+           AND EXISTS (
+               SELECT 1 FROM users u
+               LEFT JOIN reading_states rs ON rs.user_id = u.id AND rs.book_id = b.id
+               WHERE (u.public_profile = 1 OR u.public_wishlist = 1)
+                 AND COALESCE(rs.is_private, 0) = 0
+           )
          LIMIT 1",
     )
     .bind(&book_id)
@@ -363,7 +394,7 @@ pub async fn create_suggestion_in_db(
     }
 
     let target: UserRow = sqlx::query_as(
-        "SELECT id, username, display_name, public_profile, accept_suggestions
+        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
          FROM users WHERE username = ? COLLATE NOCASE",
     )
     .bind(input.target_username.trim())
@@ -662,6 +693,8 @@ pub struct UserSettingsInput {
     #[serde(default)]
     pub public_profile: Option<bool>,
     #[serde(default)]
+    pub public_wishlist: Option<bool>,
+    #[serde(default)]
     pub accept_suggestions: Option<bool>,
 }
 
@@ -686,6 +719,13 @@ pub async fn update_my_settings(
             .execute(&state.db)
             .await?;
     }
+    if let Some(pw) = input.public_wishlist {
+        sqlx::query("UPDATE users SET public_wishlist = ? WHERE id = ?")
+            .bind(pw)
+            .bind(user.id)
+            .execute(&state.db)
+            .await?;
+    }
     if let Some(acc) = input.accept_suggestions {
         sqlx::query("UPDATE users SET accept_suggestions = ? WHERE id = ?")
             .bind(acc)
@@ -694,7 +734,7 @@ pub async fn update_my_settings(
             .await?;
     }
     let row: UserRow = sqlx::query_as(
-        "SELECT id, username, display_name, public_profile, accept_suggestions FROM users WHERE id = ?",
+        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions FROM users WHERE id = ?",
     )
     .bind(user.id)
     .fetch_one(&state.db)
@@ -703,6 +743,7 @@ pub async fn update_my_settings(
         "username": row.username,
         "display_name": row.display_name,
         "public_profile": row.public_profile,
+        "public_wishlist": row.public_wishlist,
         "accept_suggestions": row.accept_suggestions,
     })))
 }
@@ -764,6 +805,7 @@ mod tests {
             http: reqwest::Client::new(),
             user_cache: Arc::default(),
             suggestion_limiter: Arc::default(),
+            cover_semaphore: Arc::new(tokio::sync::Semaphore::new(2)),
         };
         (state, u1, u2)
     }

@@ -40,13 +40,16 @@ pub struct ExportRow {
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
     pub notes: Option<String>,
+    pub added_at: String,
     pub created_at: String,
 }
 
 async fn load_export_rows(db: &SqlitePool, user_id: i64) -> AppResult<Vec<ExportRow>> {
     let rows = sqlx::query_as::<_, ExportRow>(
         "SELECT b.id, b.title, b.subtitle, b.authors, b.isbn13, b.isbn10, b.publisher, b.published_date,
-                b.language, b.description, b.page_count, b.series, b.series_index, b.created_at,
+                b.language, b.description, b.page_count, b.series, b.series_index,
+                COALESCE(b.added_at, substr(b.created_at, 1, 10)) AS added_at,
+                b.created_at,
                 COALESCE(rs.status, 'unread') AS status, rs.rating, rs.current_page,
                 rs.started_at, rs.finished_at, rs.notes,
                 (SELECT group_concat(g.name, '; ') FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
@@ -76,7 +79,7 @@ fn csv_cell(v: &str) -> String {
 pub async fn export_csv(db: &SqlitePool, user_id: i64) -> AppResult<String> {
     let rows = load_export_rows(db, user_id).await?;
     // UTF-8 BOM so Excel opens German umlauts cleanly.
-    let mut out = String::from("\u{feff}Title,Subtitle,Authors,ISBN13,ISBN10,Publisher,Published,Language,Pages,Series,SeriesIndex,Genres,Shelves,Formats,Status,Stars,CurrentPage,StartedAt,FinishedAt,Notes\r\n");
+    let mut out = String::from("\u{feff}Title,Subtitle,Authors,ISBN13,ISBN10,Publisher,Published,Language,Pages,Series,SeriesIndex,Genres,Shelves,Formats,Status,Stars,CurrentPage,StartedAt,FinishedAt,DateAdded,Notes\r\n");
     for r in rows {
         let authors = books::parse_authors(&r.authors).join("; ");
         let stars = r.rating.map(|v| format!("{:.1}", v as f64 / 2.0)).unwrap_or_default();
@@ -100,6 +103,7 @@ pub async fn export_csv(db: &SqlitePool, user_id: i64) -> AppResult<String> {
             r.current_page.map(|n| n.to_string()).unwrap_or_default(),
             csv_cell(r.started_at.as_deref().unwrap_or("")),
             csv_cell(r.finished_at.as_deref().unwrap_or("")),
+            csv_cell(&r.added_at),
             csv_cell(r.notes.as_deref().unwrap_or("")),
         ]
         .join(",");
@@ -122,6 +126,7 @@ pub async fn export_bookbuddy_csv(db: &SqlitePool, user_id: i64) -> AppResult<St
         let status = match r.status.as_str() {
             "read" => "Finished",
             "reading" => "Reading",
+            "abandoned" => "Abandoned",
             _ => "Unread",
         };
         let rating = r
@@ -180,7 +185,7 @@ pub async fn export_bookbuddy_csv(db: &SqlitePool, user_id: i64) -> AppResult<St
             .collect();
         let category = tag_list.first().copied().unwrap_or("");
         let tags = tag_list.join(", ");
-        let date_added = r.created_at.get(0..10).unwrap_or("");
+        let date_added = r.added_at.as_str();
 
         let line = [
             csv_cell(&r.title),
@@ -509,8 +514,9 @@ fn map_reading_status(raw: &str, started_at: &Option<String>, finished_at: &Opti
         "finished" | "read" | "completed" | "complete" | "gelesen" | "beendet" | "abgeschlossen" | "fertig" => "read",
         "reading" | "currently reading" | "currently-reading" | "in progress" | "wird gelesen"
         | "lese ich" | "aktuell" | "am lesen" => "reading",
-        "unread" | "not started" | "to-read" | "to read" | "unfinished" | "abandoned" | "dnf"
-        | "ungelesen" | "nicht begonnen" | "abgebrochen" | "merkliste" => "unread",
+        "abandoned" | "dnf" | "did not finish" | "abgebrochen" | "aufgegeben" => "abandoned",
+        "unread" | "not started" | "to-read" | "to read" | "unfinished"
+        | "ungelesen" | "nicht begonnen" | "merkliste" => "unread",
         _ => {
             if finished_at.is_some() {
                 "read"
@@ -649,6 +655,10 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
         let description = clean(Some(get_any(row, &["summary", "description", "zusammenfassung", "beschreibung"])));
         let series = clean(Some(get_any(row, &["series", "reihe", "serie"])));
         let series_index = parse_volume(&get_any(row, &["volume", "band", "seriesindex", "series index"]));
+        let added_at = parse_flexible_date(&get_any(
+            row,
+            &["date added", "dateadded", "hinzugefügt am", "hinzugefügt", "added"],
+        ));
 
         // Genres: BookBuddy `Genre` + Goodreads `Bookshelves` (excluding standard reading shelves).
         let mut genres: Vec<String> = Vec::new();
@@ -669,6 +679,25 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
             }
         }
 
+        let input = BookInput {
+            title: title.clone(),
+            subtitle,
+            authors: authors.clone(),
+            isbn13: isbn13.clone(),
+            isbn10,
+            publisher,
+            published_date: published,
+            language,
+            description,
+            page_count,
+            page_count_source: page_count.map(|_| "metadata".into()),
+            series,
+            series_index,
+            genres,
+            added_at,
+            cover_url: None,
+        };
+
         // Find existing book by ISBN13 or exact title.
         let existing_id = if let Some(ref i13) = isbn13 {
             books::find_by_isbn(db, i13).await?
@@ -677,27 +706,14 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
         }
         .or(books::find_by_title(db, &title).await?);
 
+        let is_duplicate = existing_id.is_some();
         let book_id = if let Some(id) = existing_id {
+            if let Ok(norm) = input.normalized() {
+                let _ = books::backfill_missing_metadata(db, &id, &norm).await;
+            }
             report.updated += 1;
             id
         } else {
-            let input = BookInput {
-                title: title.clone(),
-                subtitle,
-                authors: authors.clone(),
-                isbn13: isbn13.clone(),
-                isbn10,
-                publisher,
-                published_date: published,
-                language,
-                description,
-                page_count,
-                page_count_source: page_count.map(|_| "metadata".into()),
-                series,
-                series_index,
-                genres,
-                cover_url: None,
-            };
             match input.normalized() {
                 Ok(norm) => {
                     let mut tx = db.begin().await?;
@@ -753,7 +769,13 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
         };
 
         let format_raw = get_any(row, &["format", "einband", "binding"]).to_lowercase();
-        let inferred_ownership = if format_raw.contains("ebook")
+        let inferred_ownership = if format_raw.contains("bücherei")
+            || format_raw.contains("buecherei")
+            || format_raw.contains("geliehen")
+            || format_raw.contains("library")
+        {
+            Some("library".to_string())
+        } else if format_raw.contains("ebook")
             || format_raw.contains("e-book")
             || format_raw.contains("kindle")
             || format_raw.contains("epub")
@@ -772,30 +794,87 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
             None
         };
 
-        if status != "unread"
+        let has_reading_data = status != "unread"
             || inferred_ownership.is_some()
             || rating.is_some()
             || current_page.is_some()
             || started_at.is_some()
             || finished_at.is_some()
-            || notes.is_some()
-        {
-            let _ = books::save_reading(
-                db,
-                user_id,
-                &book_id,
-                ReadingInput {
-                    status: status.into(),
-                    ownership: inferred_ownership,
-                    rating,
-                    current_page,
-                    current_chapter: None,
-                    started_at,
-                    finished_at,
-                    notes,
-                },
-            )
-            .await;
+            || notes.is_some();
+
+        if has_reading_data {
+            if is_duplicate {
+                // On duplicates, only fill missing reading fields without overwriting existing user data.
+                let existing_rs: Option<(String, String, Option<i64>, Option<i64>, Option<String>, Option<String>, Option<String>)> =
+                    sqlx::query_as(
+                        "SELECT status, ownership, rating, current_page, started_at, finished_at, notes
+                         FROM reading_states WHERE user_id = ? AND book_id = ?",
+                    )
+                    .bind(user_id)
+                    .bind(&book_id)
+                    .fetch_optional(db)
+                    .await?;
+                if let Some((ex_st, ex_own, ex_rat, ex_pg, ex_start, ex_fin, ex_notes)) = existing_rs {
+                    let merged_status = if ex_st == "unread" { status.to_string() } else { ex_st };
+                    let merged_own = if ex_own == "none" { inferred_ownership } else { Some(ex_own) };
+                    let _ = books::save_reading(
+                        db,
+                        user_id,
+                        &book_id,
+                        ReadingInput {
+                            status: merged_status,
+                            ownership: merged_own,
+                            rating: ex_rat.or(rating),
+                            current_page: ex_pg.or(current_page),
+                            current_chapter: None,
+                            started_at: ex_start.or(started_at),
+                            finished_at: ex_fin.or(finished_at),
+                            notes: ex_notes.or(notes),
+                            is_private: None,
+                            wishlist_rank: None,
+                        },
+                    )
+                    .await;
+                } else {
+                    let _ = books::save_reading(
+                        db,
+                        user_id,
+                        &book_id,
+                        ReadingInput {
+                            status: status.into(),
+                            ownership: inferred_ownership,
+                            rating,
+                            current_page,
+                            current_chapter: None,
+                            started_at,
+                            finished_at,
+                            notes,
+                            is_private: None,
+                            wishlist_rank: None,
+                        },
+                    )
+                    .await;
+                }
+            } else {
+                let _ = books::save_reading(
+                    db,
+                    user_id,
+                    &book_id,
+                    ReadingInput {
+                        status: status.into(),
+                        ownership: inferred_ownership,
+                        rating,
+                        current_page,
+                        current_chapter: None,
+                        started_at,
+                        finished_at,
+                        notes,
+                        is_private: None,
+                        wishlist_rank: None,
+                    },
+                )
+                .await;
+            }
         }
 
         // Shelves from BookBuddy+ Category, Tags, Favorites, Wish List, Up Next and own Shelves column.
@@ -991,6 +1070,7 @@ mod tests {
             http: reqwest::Client::new(),
             user_cache: Arc::default(),
             suggestion_limiter: Arc::default(),
+            cover_semaphore: Arc::new(Semaphore::new(2)),
         };
 
         let bb_csv = "\u{feff}Title,Subtitle,Series,Volume,Author,Publisher,Date Published,Genre,Summary,Number of Pages,Language,ISBN,Rating,Status,Date Started,Date Finished,Current Page,Tags,Category,Notes,Favorites,Wish List,Up Next,Physical Location\r\n\

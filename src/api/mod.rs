@@ -50,6 +50,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/shelves", get(extra::list_shelves).post(extra::create_shelf))
         .route("/shelves/{id}", delete(extra::delete_shelf))
+        .route("/shelves/{id}/pin", put(extra::pin_shelf))
         .route("/goals/{year}", put(extra::put_goal))
         .route("/stats", get(stats::get_stats))
         .route("/export/csv", get(extra::export_csv))
@@ -98,16 +99,16 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 }
 
 async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUser>) -> Json<Value> {
-    let settings: Option<(Option<String>, bool, bool)> = sqlx::query_as(
-        "SELECT display_name, public_profile, accept_suggestions FROM users WHERE id = ?",
+    let settings: Option<(Option<String>, bool, bool, bool)> = sqlx::query_as(
+        "SELECT display_name, public_profile, public_wishlist, accept_suggestions FROM users WHERE id = ?",
     )
     .bind(user.id)
     .fetch_optional(&state.db)
     .await
     .ok()
     .flatten();
-    let (db_display_name, public_profile, accept_suggestions) =
-        settings.unwrap_or((user.display_name.clone(), true, true));
+    let (db_display_name, public_profile, public_wishlist, accept_suggestions) =
+        settings.unwrap_or((user.display_name.clone(), true, true, true));
 
     let pending_suggestions: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM book_suggestions WHERE target_user_id = ? AND status = 'pending'",
@@ -130,6 +131,7 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "username": user.username,
         "display_name": db_display_name.or(user.display_name),
         "public_profile": public_profile,
+        "public_wishlist": public_wishlist,
         "accept_suggestions": accept_suggestions,
         "pending_suggestions": pending_suggestions,
         "wishlist_shelf_id": wishlist_shelf_id,

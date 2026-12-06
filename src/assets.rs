@@ -32,17 +32,25 @@ pub async fn serve(uri: Uri) -> Response {
 }
 
 fn response_for(path: &str, bytes: Vec<u8>) -> Response {
-    let mime = mime_guess::from_path(path).first_or_octet_stream();
-    let cache = if path.starts_with("fonts/") || path.ends_with(".woff2") || path.ends_with(".svg") {
+    let mime = if path.ends_with(".webmanifest") {
+        "application/manifest+json; charset=utf-8".to_string()
+    } else {
+        mime_guess::from_path(path).first_or_octet_stream().to_string()
+    };
+    let cache = if path.starts_with("fonts/")
+        || path.starts_with("icons/")
+        || path.ends_with(".woff2")
+        || path.ends_with(".svg")
+    {
         "public, max-age=31536000, immutable"
-    } else if path.ends_with(".html") {
+    } else if path.ends_with(".html") || path.ends_with(".webmanifest") {
         "no-cache"
     } else {
         "public, max-age=300"
     };
     Response::builder()
         .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, mime.as_ref())
+        .header(header::CONTENT_TYPE, mime)
         .header(header::CACHE_CONTROL, cache)
         .body(Body::from(bytes))
         .unwrap()
