@@ -100,10 +100,15 @@ export const api = {
     if (mode) p.set('mode', mode);
     return request(`/api/stats?${p.toString()}`);
   },
+  importCsv: (file) => {
+    const fd = new FormData();
+    fd.append('csv', file, file.name);
+    return request('/api/import/csv', { method: 'POST', body: fd });
+  },
   importGoodreads: (file) => {
     const fd = new FormData();
     fd.append('csv', file, file.name);
-    return request('/api/import/goodreads', { method: 'POST', body: fd });
+    return request('/api/import/csv', { method: 'POST', body: fd });
   },
   scanInbox: () => request('/api/inbox/scan', { method: 'POST' }),
   searchMetadata: (params) => {

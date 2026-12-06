@@ -1,13 +1,19 @@
-//! Export (CSV / JSON) and Goodreads CSV Import (inspired by Jelu & Ryot).
+//! Export (CSV / BookBuddy+ CSV / JSON) and universal CSV Import
+//! supporting BookBuddy+ (EN & DE), Goodreads and this library's own CSV format.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use serde::Serialize;
 use sqlx::{FromRow, SqlitePool};
+use tokio::sync::Semaphore;
 
 use crate::{
     books::{self, BookInput, ReadingInput},
+    covers::{self, MAX_COVER_BYTES},
     error::{AppError, AppResult},
+    net,
+    shelves,
+    state::AppState,
     util::{clean, normalize_isbn},
 };
 
@@ -22,10 +28,12 @@ pub struct ExportRow {
     pub publisher: Option<String>,
     pub published_date: Option<String>,
     pub language: Option<String>,
+    pub description: Option<String>,
     pub page_count: Option<i64>,
     pub series: Option<String>,
     pub series_index: Option<f64>,
     pub genres: Option<String>,
+    pub shelves: Option<String>,
     pub formats: Option<String>,
     pub status: String,
     pub rating: Option<i64>,
@@ -39,16 +47,19 @@ pub struct ExportRow {
 async fn load_export_rows(db: &SqlitePool, user_id: i64) -> AppResult<Vec<ExportRow>> {
     let rows = sqlx::query_as::<_, ExportRow>(
         "SELECT b.id, b.title, b.subtitle, b.authors, b.isbn13, b.isbn10, b.publisher, b.published_date,
-                b.language, b.page_count, b.series, b.series_index, b.created_at,
+                b.language, b.description, b.page_count, b.series, b.series_index, b.created_at,
                 COALESCE(rs.status, 'unread') AS status, rs.rating, rs.current_page,
                 rs.started_at, rs.finished_at, rs.notes,
                 (SELECT group_concat(g.name, '; ') FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
                   WHERE bg.book_id = b.id) AS genres,
+                (SELECT group_concat(s.name, '; ') FROM shelf_books sb JOIN shelves s ON s.id = sb.shelf_id
+                  WHERE sb.book_id = b.id AND s.user_id = ?) AS shelves,
                 (SELECT group_concat(f.format, ', ') FROM book_files f WHERE f.book_id = b.id) AS formats
          FROM books b
          LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
          ORDER BY b.title COLLATE NOCASE",
     )
+    .bind(user_id)
     .bind(user_id)
     .fetch_all(db)
     .await?;
@@ -66,7 +77,7 @@ fn csv_cell(v: &str) -> String {
 pub async fn export_csv(db: &SqlitePool, user_id: i64) -> AppResult<String> {
     let rows = load_export_rows(db, user_id).await?;
     // UTF-8 BOM so Excel opens German umlauts cleanly.
-    let mut out = String::from("\u{feff}Title,Subtitle,Authors,ISBN13,ISBN10,Publisher,Published,Language,Pages,Series,SeriesIndex,Genres,Formats,Status,Stars,CurrentPage,StartedAt,FinishedAt,Notes\r\n");
+    let mut out = String::from("\u{feff}Title,Subtitle,Authors,ISBN13,ISBN10,Publisher,Published,Language,Pages,Series,SeriesIndex,Genres,Shelves,Formats,Status,Stars,CurrentPage,StartedAt,FinishedAt,Notes\r\n");
     for r in rows {
         let authors = books::parse_authors(&r.authors).join("; ");
         let stars = r.rating.map(|v| format!("{:.1}", v as f64 / 2.0)).unwrap_or_default();
@@ -83,6 +94,7 @@ pub async fn export_csv(db: &SqlitePool, user_id: i64) -> AppResult<String> {
             csv_cell(r.series.as_deref().unwrap_or("")),
             r.series_index.map(|n| n.to_string()).unwrap_or_default(),
             csv_cell(r.genres.as_deref().unwrap_or("")),
+            csv_cell(r.shelves.as_deref().unwrap_or("")),
             csv_cell(r.formats.as_deref().unwrap_or("")),
             csv_cell(&r.status),
             stars,
@@ -98,23 +110,153 @@ pub async fn export_csv(db: &SqlitePool, user_id: i64) -> AppResult<String> {
     Ok(out)
 }
 
+/// Exports the library in Kimico BookBuddy / BookBuddy+ compatible CSV format
+/// so it can be imported directly via BookBuddy+ > Settings > Import & Export.
+pub async fn export_bookbuddy_csv(db: &SqlitePool, user_id: i64) -> AppResult<String> {
+    let rows = load_export_rows(db, user_id).await?;
+    let mut out = String::from(
+        "\u{feff}Title,Subtitle,Series,Volume,Author,Publisher,Date Published,Genre,Summary,Number of Pages,Language,ISBN,Rating,Status,Date Started,Date Finished,Current Page,Tags,Category,Notes,Favorites,Wish List,Date Added\r\n",
+    );
+    for r in rows {
+        let authors = books::parse_authors(&r.authors).join(", ");
+        let isbn = r.isbn13.as_deref().or(r.isbn10.as_deref()).unwrap_or("");
+        let status = match r.status.as_str() {
+            "read" => "Finished",
+            "reading" => "Reading",
+            _ => "Unread",
+        };
+        let rating = r
+            .rating
+            .map(|v| {
+                if v % 2 == 0 {
+                    (v / 2).to_string()
+                } else {
+                    format!("{:.1}", v as f64 / 2.0)
+                }
+            })
+            .unwrap_or_default();
+        let volume = r
+            .series_index
+            .map(|v| {
+                if (v - v.round()).abs() < 1e-6 {
+                    format!("{}", v.round() as i64)
+                } else {
+                    v.to_string()
+                }
+            })
+            .unwrap_or_default();
+        let genres = r
+            .genres
+            .as_deref()
+            .unwrap_or("")
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let raw_shelves: Vec<&str> = r
+            .shelves
+            .as_deref()
+            .unwrap_or("")
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        let is_fav = raw_shelves
+            .iter()
+            .any(|s| matches!(s.to_ascii_lowercase().as_str(), "favoriten" | "favorites" | "favorite"));
+        let is_wish = raw_shelves
+            .iter()
+            .any(|s| matches!(s.to_ascii_lowercase().as_str(), "wunschliste" | "wish list" | "wishlist"));
+        let tag_list: Vec<&str> = raw_shelves
+            .iter()
+            .copied()
+            .filter(|s| {
+                !matches!(
+                    s.to_ascii_lowercase().as_str(),
+                    "favoriten" | "favorites" | "favorite" | "wunschliste" | "wish list" | "wishlist"
+                )
+            })
+            .collect();
+        let category = tag_list.first().copied().unwrap_or("");
+        let tags = tag_list.join(", ");
+        let date_added = r.created_at.get(0..10).unwrap_or("");
+
+        let line = [
+            csv_cell(&r.title),
+            csv_cell(r.subtitle.as_deref().unwrap_or("")),
+            csv_cell(r.series.as_deref().unwrap_or("")),
+            csv_cell(&volume),
+            csv_cell(&authors),
+            csv_cell(r.publisher.as_deref().unwrap_or("")),
+            csv_cell(r.published_date.as_deref().unwrap_or("")),
+            csv_cell(&genres),
+            csv_cell(r.description.as_deref().unwrap_or("")),
+            r.page_count.map(|n| n.to_string()).unwrap_or_default(),
+            csv_cell(r.language.as_deref().unwrap_or("")),
+            csv_cell(isbn),
+            rating,
+            status.to_string(),
+            csv_cell(r.started_at.as_deref().unwrap_or("")),
+            csv_cell(r.finished_at.as_deref().unwrap_or("")),
+            r.current_page.map(|n| n.to_string()).unwrap_or_default(),
+            csv_cell(&tags),
+            csv_cell(category),
+            csv_cell(r.notes.as_deref().unwrap_or("")),
+            if is_fav { "1".to_string() } else { String::new() },
+            if is_wish { "1".to_string() } else { String::new() },
+            csv_cell(date_added),
+        ]
+        .join(",");
+        out.push_str(&line);
+        out.push_str("\r\n");
+    }
+    Ok(out)
+}
+
 pub async fn export_json(db: &SqlitePool, user_id: i64) -> AppResult<Vec<ExportRow>> {
     load_export_rows(db, user_id).await
 }
 
-// ─── GOODREADS CSV IMPORT ───
+// ─── UNIVERSAL CSV IMPORT (BOOKBUDDY+ EN/DE, GOODREADS, LIBRARY) ───
 
 #[derive(Debug, Serialize)]
-pub struct GoodreadsImportReport {
+pub struct CsvImportReport {
+    pub format_detected: String,
     pub imported: usize,
     pub updated: usize,
     pub skipped: usize,
+    pub shelves_created: usize,
+    pub covers_queued: usize,
     pub errors: Vec<String>,
 }
 
-/// Minimal RFC-4180 CSV parser handling quoted fields, escaped quotes and embedded newlines.
+/// Detects whether the header row uses ',' or ';' as delimiter (Excel in DE often saves ';').
+fn detect_delimiter(text: &str) -> char {
+    let first_line = text.lines().next().unwrap_or("");
+    let mut in_quotes = false;
+    let mut commas = 0usize;
+    let mut semis = 0usize;
+    for c in first_line.chars() {
+        if c == '"' {
+            in_quotes = !in_quotes;
+        } else if !in_quotes {
+            if c == ',' {
+                commas += 1;
+            } else if c == ';' {
+                semis += 1;
+            }
+        }
+    }
+    if semis > commas { ';' } else { ',' }
+}
+
+/// RFC-4180 CSV parser handling quoted fields, escaped quotes, embedded newlines,
+/// UTF-8 BOM and automatic comma/semicolon delimiter detection.
 fn parse_csv(input: &str) -> Vec<Vec<String>> {
     let text = input.strip_prefix('\u{feff}').unwrap_or(input);
+    let delim = detect_delimiter(text);
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut row: Vec<String> = Vec::new();
     let mut cell = String::new();
@@ -133,33 +275,29 @@ fn parse_csv(input: &str) -> Vec<Vec<String>> {
             } else {
                 cell.push(c);
             }
-        } else {
-            match c {
-                '"' => in_quotes = true,
-                ',' => {
-                    row.push(std::mem::take(&mut cell));
-                }
-                '\r' => {
-                    if chars.peek() == Some(&'\n') {
-                        chars.next();
-                    }
-                    row.push(std::mem::take(&mut cell));
-                    if row.iter().any(|s| !s.trim().is_empty()) {
-                        rows.push(std::mem::take(&mut row));
-                    } else {
-                        row.clear();
-                    }
-                }
-                '\n' => {
-                    row.push(std::mem::take(&mut cell));
-                    if row.iter().any(|s| !s.trim().is_empty()) {
-                        rows.push(std::mem::take(&mut row));
-                    } else {
-                        row.clear();
-                    }
-                }
-                _ => cell.push(c),
+        } else if c == '"' {
+            in_quotes = true;
+        } else if c == delim {
+            row.push(std::mem::take(&mut cell));
+        } else if c == '\r' {
+            if chars.peek() == Some(&'\n') {
+                chars.next();
             }
+            row.push(std::mem::take(&mut cell));
+            if row.iter().any(|s| !s.trim().is_empty()) {
+                rows.push(std::mem::take(&mut row));
+            } else {
+                row.clear();
+            }
+        } else if c == '\n' {
+            row.push(std::mem::take(&mut cell));
+            if row.iter().any(|s| !s.trim().is_empty()) {
+                rows.push(std::mem::take(&mut row));
+            } else {
+                row.clear();
+            }
+        } else {
+            cell.push(c);
         }
     }
     if !cell.is_empty() || !row.is_empty() {
@@ -171,18 +309,247 @@ fn parse_csv(input: &str) -> Vec<Vec<String>> {
     rows
 }
 
-fn clean_goodreads_isbn(raw: &str) -> Option<String> {
+fn clean_isbn_cell(raw: &str) -> Option<String> {
     // Goodreads wraps ISBNs like `="9780306406157"` to stop Excel stripping leading zeros.
     let stripped = raw.trim().trim_start_matches('=').trim_matches('"').trim();
     if stripped.is_empty() { None } else { Some(stripped.to_string()) }
 }
 
-fn parse_goodreads_date(raw: &str) -> Option<String> {
-    let s = raw.trim().replace('/', "-");
+fn month_name_to_num(tok: &str) -> Option<u32> {
+    let t = tok.trim_end_matches('.').to_lowercase();
+    match t.as_str() {
+        "jan" | "january" | "januar" => Some(1),
+        "feb" | "february" | "februar" => Some(2),
+        "mar" | "march" | "mär" | "märz" | "mrz" => Some(3),
+        "apr" | "april" => Some(4),
+        "may" | "mai" => Some(5),
+        "jun" | "june" | "juni" => Some(6),
+        "jul" | "july" | "juli" => Some(7),
+        "aug" | "august" => Some(8),
+        "sep" | "sept" | "september" => Some(9),
+        "oct" | "october" | "okt" | "oktober" => Some(10),
+        "nov" | "november" => Some(11),
+        "dec" | "december" | "dez" | "dezember" => Some(12),
+        _ => None,
+    }
+}
+
+fn format_ymd(y: i32, m: u32, d: u32) -> Option<String> {
+    if !(1900..=2200).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let s = format!("{y:04}-{m:02}-{d:02}");
     if crate::util::parse_date(&s).is_some() { Some(s) } else { None }
 }
 
-pub async fn import_goodreads_csv(db: &SqlitePool, user_id: i64, csv_text: &str) -> AppResult<GoodreadsImportReport> {
+/// Parses ISO (`YYYY-MM-DD`, `YYYY/MM/DD`, ISO timestamps), German (`DD.MM.YYYY`),
+/// US (`MM/DD/YYYY`), and textual dates (`Jan 18, 2026`, `18. Jan. 2026`) into `YYYY-MM-DD`.
+pub fn parse_flexible_date(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    // Strip trailing time component if ISO-like (`2026-01-18T12:30:00Z` or `2026-01-18 12:30`).
+    let date_part = trimmed
+        .split('T')
+        .next()
+        .unwrap_or(trimmed)
+        .trim();
+
+    // 1. YYYY-MM-DD or YYYY/MM/DD (optionally followed by " HH:MM...")
+    let first_word = date_part.split_whitespace().next().unwrap_or(date_part);
+    let iso_cand = first_word.replace('/', "-");
+    if crate::util::parse_date(&iso_cand).is_some() {
+        return Some(iso_cand);
+    }
+
+    // 2. Numeric dot format: DD.MM.YYYY or YYYY.MM.DD
+    let dot_parts: Vec<&str> = first_word.split('.').filter(|s| !s.is_empty()).collect();
+    if dot_parts.len() == 3 {
+        if let (Ok(a), Ok(b), Ok(c)) = (
+            dot_parts[0].parse::<i32>(),
+            dot_parts[1].parse::<u32>(),
+            dot_parts[2].parse::<i32>(),
+        ) {
+            if a >= 1900 {
+                return format_ymd(a, b, c as u32);
+            }
+            if c >= 1900 {
+                return format_ymd(c, b, a as u32);
+            }
+            if (0..100).contains(&c) {
+                let full_year = if c >= 70 { 1900 + c } else { 2000 + c };
+                return format_ymd(full_year, b, a as u32);
+            }
+        }
+    }
+
+    // 3. Slash format: MM/DD/YYYY or DD/MM/YYYY or YYYY/M/D
+    let slash_parts: Vec<&str> = first_word.split('/').collect();
+    if slash_parts.len() == 3 {
+        if let (Ok(a), Ok(b), Ok(c)) = (
+            slash_parts[0].parse::<i32>(),
+            slash_parts[1].parse::<u32>(),
+            slash_parts[2].parse::<i32>(),
+        ) {
+            if a >= 1900 {
+                return format_ymd(a, b, c as u32);
+            }
+            if c >= 1900 {
+                // If first number > 12 it must be DD/MM/YYYY; otherwise US MM/DD/YYYY (BookBuddy EN default).
+                if a > 12 {
+                    return format_ymd(c, b, a as u32);
+                } else {
+                    return format_ymd(c, a as u32, b);
+                }
+            }
+        }
+    }
+
+    // 4. Textual months: "Jan 18, 2026" or "18. Jan. 2026" or "18 January 2026"
+    let cleaned = date_part.replace(',', " ");
+    let tokens: Vec<&str> = cleaned.split_whitespace().collect();
+    if tokens.len() >= 3 {
+        // Pattern A: Month Day Year ("Jan 18 2026")
+        if let Some(m) = month_name_to_num(tokens[0]) {
+            if let (Ok(d), Ok(y)) = (
+                tokens[1].trim_end_matches('.').parse::<u32>(),
+                tokens[2].parse::<i32>(),
+            ) {
+                if let Some(out) = format_ymd(y, m, d) {
+                    return Some(out);
+                }
+            }
+        }
+        // Pattern B: Day Month Year ("18. Januar 2026")
+        if let Some(m) = month_name_to_num(tokens[1]) {
+            if let (Ok(d), Ok(y)) = (
+                tokens[0].trim_end_matches('.').parse::<u32>(),
+                tokens[2].parse::<i32>(),
+            ) {
+                if let Some(out) = format_ymd(y, m, d) {
+                    return Some(out);
+                }
+            }
+        }
+    }
+
+    None
+}
+
+fn parse_rating_half_stars(raw: &str) -> Option<i64> {
+    let cleaned = raw.trim().replace(',', ".");
+    if cleaned.is_empty() {
+        return None;
+    }
+    let val = cleaned.parse::<f64>().ok()?;
+    if val <= 0.0 {
+        return None;
+    }
+    // Support both 1..5 stars (BookBuddy, Goodreads, ours) and rare 1..10 scales.
+    let stars = if val > 5.0 && val <= 10.0 { val / 2.0 } else { val };
+    if !(0.5..=5.0).contains(&stars) {
+        return None;
+    }
+    let half = (stars * 2.0).round() as i64;
+    Some(half.clamp(2, 10))
+}
+
+fn parse_volume(raw: &str) -> Option<f64> {
+    let s = raw.trim().replace(',', ".");
+    if s.is_empty() {
+        return None;
+    }
+    if let Ok(v) = s.parse::<f64>() {
+        return Some(v);
+    }
+    // Extract leading numeric token from strings like "#3" or "Band 2.5".
+    let num: String = s
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    num.parse::<f64>().ok()
+}
+
+fn is_truthy_cell(raw: &str) -> bool {
+    matches!(
+        raw.trim().to_lowercase().as_str(),
+        "1" | "true" | "yes" | "ja" | "y" | "j" | "x" | "✓" | "checked"
+    )
+}
+
+fn normalize_author_last_first(raw: &str) -> String {
+    let mut parts = raw.splitn(2, ',');
+    match (parts.next(), parts.next()) {
+        (Some(last), Some(first)) if !first.trim().is_empty() && !last.trim().is_empty() => {
+            format!("{} {}", first.trim(), last.trim())
+        }
+        _ => raw.trim().to_string(),
+    }
+}
+
+fn split_authors_cell(raw: &str) -> Vec<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    // Prefer ';' when present (unambiguous multi-author separator); otherwise split on ','.
+    let sep = if trimmed.contains(';') { ';' } else { ',' };
+    trimmed
+        .split(sep)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn map_reading_status(raw: &str, started_at: &Option<String>, finished_at: &Option<String>, current_page: Option<i64>) -> &'static str {
+    let s = raw.trim().to_lowercase();
+    match s.as_str() {
+        "finished" | "read" | "completed" | "complete" | "gelesen" | "beendet" | "abgeschlossen" | "fertig" => "read",
+        "reading" | "currently reading" | "currently-reading" | "in progress" | "wird gelesen"
+        | "lese ich" | "aktuell" | "am lesen" => "reading",
+        "unread" | "not started" | "to-read" | "to read" | "unfinished" | "abandoned" | "dnf"
+        | "ungelesen" | "nicht begonnen" | "abgebrochen" | "merkliste" => "unread",
+        _ => {
+            if finished_at.is_some() {
+                "read"
+            } else if started_at.is_some() || current_page.is_some_and(|p| p > 0) {
+                "reading"
+            } else {
+                "unread"
+            }
+        }
+    }
+}
+
+fn detect_csv_format(header: &HashMap<String, usize>) -> &'static str {
+    if header.contains_key("exclusive shelf") || header.contains_key("my rating") || header.contains_key("book id") {
+        "goodreads"
+    } else if header.contains_key("uploaded image url")
+        || header.contains_key("google volumeid")
+        || header.contains_key("date started")
+        || header.contains_key("date finished")
+        || header.contains_key("begonnen am")
+        || header.contains_key("beendet am")
+        || header.contains_key("author (last, first)")
+        || header.contains_key("physical location")
+        || header.contains_key("wish list")
+        || header.contains_key("wunschliste")
+    {
+        "bookbuddy"
+    } else if header.contains_key("startedat") || header.contains_key("finishedat") || header.contains_key("seriesindex") {
+        "library"
+    } else {
+        "generic"
+    }
+}
+
+/// Imports books, reading states, ratings, dates, shelves and cover URLs from
+/// BookBuddy+ (EN & DE), Goodreads or this library's own CSV exports.
+pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppResult<CsvImportReport> {
+    let db = &state.db;
     let rows = parse_csv(csv_text);
     if rows.len() < 2 {
         return Err(AppError::bad("Die CSV-Datei enthält keine Bücher."));
@@ -190,57 +557,118 @@ pub async fn import_goodreads_csv(db: &SqlitePool, user_id: i64, csv_text: &str)
     let header: HashMap<String, usize> = rows[0]
         .iter()
         .enumerate()
-        .map(|(i, h)| (h.trim().to_ascii_lowercase(), i))
+        .map(|(i, h)| (h.trim().to_lowercase(), i))
         .collect();
-    if !header.contains_key("title") {
-        return Err(AppError::bad("Keine Spalte „Title“ gefunden. Handelt es sich um einen Goodreads-Export?"));
+
+    if !header.contains_key("title") && !header.contains_key("titel") {
+        return Err(AppError::bad(
+            "Keine Spalte „Title“ oder „Titel“ gefunden. Bitte exportiere in BookBuddy+ oder Goodreads als CSV.",
+        ));
     }
 
-    let get = |row: &[String], name: &str| -> String {
-        header
-            .get(name)
-            .and_then(|&i| row.get(i))
-            .map(|s| s.trim().to_string())
-            .unwrap_or_default()
+    let format_detected = detect_csv_format(&header).to_string();
+
+    let get_any = |row: &[String], names: &[&str]| -> String {
+        for name in names {
+            if let Some(&i) = header.get(*name) {
+                if let Some(val) = row.get(i) {
+                    let t = val.trim();
+                    if !t.is_empty() {
+                        return t.to_string();
+                    }
+                }
+            }
+        }
+        String::new()
     };
 
-    let mut report = GoodreadsImportReport { imported: 0, updated: 0, skipped: 0, errors: Vec::new() };
+    let mut report = CsvImportReport {
+        format_detected,
+        imported: 0,
+        updated: 0,
+        skipped: 0,
+        shelves_created: 0,
+        covers_queued: 0,
+        errors: Vec::new(),
+    };
+    let mut cover_jobs: Vec<(String, Vec<String>)> = Vec::new();
 
     for (line_idx, row) in rows.iter().skip(1).enumerate() {
-        let title = get(row, "title");
+        let title = get_any(row, &["title", "titel", "original title", "originaltitel"]);
         if title.is_empty() {
             report.skipped += 1;
             continue;
         }
-        let mut authors = Vec::new();
-        let main_author = get(row, "author");
-        if !main_author.is_empty() {
-            authors.push(main_author);
+        let subtitle = clean(Some(get_any(row, &["subtitle", "untertitel"])));
+
+        // Authors: support BookBuddy EN/DE, Goodreads `Additional Authors`, and `Author (Last, First)`.
+        let mut authors = split_authors_cell(&get_any(row, &["author", "authors", "autor", "autoren"]));
+        if authors.is_empty() {
+            let lf = get_any(row, &["author (last, first)", "author l-f", "autor (nachname, vorname)"]);
+            if !lf.is_empty() {
+                for part in lf.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+                    authors.push(normalize_author_last_first(part));
+                }
+            }
         }
-        for a in get(row, "additional authors").split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        for a in get_any(row, &["additional authors", "weitere autoren"])
+            .split([',', ';'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             if !authors.iter().any(|x| x.eq_ignore_ascii_case(a)) {
                 authors.push(a.to_string());
             }
         }
 
-        let isbn_raw = clean_goodreads_isbn(&get(row, "isbn13")).or_else(|| clean_goodreads_isbn(&get(row, "isbn")));
+        let isbn_raw = clean_isbn_cell(&get_any(row, &["isbn13", "isbn-13"]))
+            .or_else(|| clean_isbn_cell(&get_any(row, &["isbn", "isbn10", "isbn-10"])));
         let (isbn13, isbn10) = isbn_raw
             .as_deref()
             .and_then(normalize_isbn)
             .map(|(i13, i10)| (Some(i13), i10))
             .unwrap_or((None, None));
 
-        let page_count = get(row, "number of pages").parse::<i64>().ok().filter(|&p| p > 0);
-        let published = clean(Some(get(row, "original publication year")))
-            .or_else(|| clean(Some(get(row, "year published"))));
-        let publisher = clean(Some(get(row, "publisher")));
+        let page_count = get_any(row, &["number of pages", "pages", "seitenzahl", "seiten"])
+            .parse::<i64>()
+            .ok()
+            .filter(|&p| p > 0);
+        let published = clean(Some(get_any(
+            row,
+            &[
+                "date published",
+                "published",
+                "veröffentlichungsdatum",
+                "erscheinungsdatum",
+                "original publication date",
+                "original publication year",
+                "year published",
+            ],
+        )));
+        let publisher = clean(Some(get_any(row, &["publisher", "verlag"])));
+        let language = clean(Some(get_any(row, &["language", "sprache"])));
+        let description = clean(Some(get_any(row, &["summary", "description", "zusammenfassung", "beschreibung"])));
+        let series = clean(Some(get_any(row, &["series", "reihe", "serie"])));
+        let series_index = parse_volume(&get_any(row, &["volume", "band", "seriesindex", "series index"]));
 
-        let genres: Vec<String> = get(row, "bookshelves")
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && !matches!(s.to_ascii_lowercase().as_str(), "read" | "to-read" | "currently-reading"))
-            .map(str::to_string)
-            .collect();
+        // Genres: BookBuddy `Genre` + Goodreads `Bookshelves` (excluding standard reading shelves).
+        let mut genres: Vec<String> = Vec::new();
+        for src in [
+            get_any(row, &["genre", "genres"]),
+            get_any(row, &["bookshelves"]),
+        ] {
+            for g in src.split([',', ';']).map(str::trim).filter(|s| !s.is_empty()) {
+                if matches!(
+                    g.to_ascii_lowercase().as_str(),
+                    "read" | "to-read" | "currently-reading"
+                ) {
+                    continue;
+                }
+                if !genres.iter().any(|x| x.eq_ignore_ascii_case(g)) {
+                    genres.push(g.to_string());
+                }
+            }
+        }
 
         // Find existing book by ISBN13 or exact title.
         let existing_id = if let Some(ref i13) = isbn13 {
@@ -256,18 +684,18 @@ pub async fn import_goodreads_csv(db: &SqlitePool, user_id: i64, csv_text: &str)
         } else {
             let input = BookInput {
                 title: title.clone(),
-                subtitle: None,
+                subtitle,
                 authors,
-                isbn13,
+                isbn13: isbn13.clone(),
                 isbn10,
                 publisher,
                 published_date: published,
-                language: None,
-                description: None,
+                language,
+                description,
                 page_count,
                 page_count_source: page_count.map(|_| "metadata".into()),
-                series: None,
-                series_index: None,
+                series,
+                series_index,
                 genres,
                 cover_url: None,
             };
@@ -286,21 +714,52 @@ pub async fn import_goodreads_csv(db: &SqlitePool, user_id: i64, csv_text: &str)
             }
         };
 
-        let shelf = get(row, "exclusive shelf").to_ascii_lowercase();
-        let status = match shelf.as_str() {
-            "read" => "read",
-            "currently-reading" => "reading",
-            _ => "unread",
-        };
-        let rating = get(row, "my rating")
-            .parse::<f64>()
+        // Reading state, rating, dates, current page & notes.
+        let started_at = parse_flexible_date(&get_any(
+            row,
+            &["date started", "startedat", "begonnen am", "startdatum"],
+        ));
+        let finished_at = parse_flexible_date(&get_any(
+            row,
+            &["date finished", "finishedat", "date read", "beendet am", "enddatum"],
+        ));
+        let current_page = get_any(row, &["current page", "currentpage", "aktuelle seite"])
+            .parse::<i64>()
             .ok()
-            .filter(|&r| (1.0..=5.0).contains(&r))
-            .map(|r| (r * 2.0).round() as i64);
-        let finished_at = parse_goodreads_date(&get(row, "date read"));
-        let notes = clean(Some(get(row, "my review")));
+            .filter(|&p| p >= 0);
+        let status_raw = get_any(
+            row,
+            &["status", "reading status", "lesestatus", "exclusive shelf"],
+        );
+        let status = map_reading_status(&status_raw, &started_at, &finished_at, current_page);
+        let rating = parse_rating_half_stars(&get_any(
+            row,
+            &["rating", "my rating", "stars", "bewertung"],
+        ));
 
-        if status != "unread" || rating.is_some() || notes.is_some() {
+        let mut note_parts: Vec<String> = Vec::new();
+        if let Some(n) = clean(Some(get_any(row, &["notes", "notizen", "my review", "rezension"]))) {
+            note_parts.push(n);
+        }
+        if let Some(loc) = clean(Some(get_any(row, &["physical location", "standort", "ablageort"]))) {
+            note_parts.push(format!("Standort: {loc}"));
+        }
+        if let Some(loaned) = clean(Some(get_any(row, &["loaned to", "verliehen an"]))) {
+            note_parts.push(format!("Verliehen an: {loaned}"));
+        }
+        let notes = if note_parts.is_empty() {
+            None
+        } else {
+            Some(note_parts.join("\n"))
+        };
+
+        if status != "unread"
+            || rating.is_some()
+            || current_page.is_some()
+            || started_at.is_some()
+            || finished_at.is_some()
+            || notes.is_some()
+        {
             let _ = books::save_reading(
                 db,
                 user_id,
@@ -308,17 +767,238 @@ pub async fn import_goodreads_csv(db: &SqlitePool, user_id: i64, csv_text: &str)
                 ReadingInput {
                     status: status.into(),
                     rating,
-                    current_page: None,
+                    current_page,
                     current_chapter: None,
-                    started_at: None,
+                    started_at,
                     finished_at,
                     notes,
                 },
             )
             .await;
         }
+
+        // Shelves from BookBuddy+ Category, Tags, Favorites, Wish List, Up Next and own Shelves column.
+        let mut shelf_targets: Vec<(String, &'static str)> = Vec::new();
+        for src in [
+            get_any(row, &["category", "kategorie"]),
+            get_any(row, &["tags", "schlagwörter", "stichwörter"]),
+            get_any(row, &["shelves", "regale"]),
+        ] {
+            for s in src.split([',', ';']).map(str::trim).filter(|s| !s.is_empty()) {
+                if !shelf_targets.iter().any(|(x, _)| x.eq_ignore_ascii_case(s)) {
+                    shelf_targets.push((s.to_string(), "ink"));
+                }
+            }
+        }
+        if is_truthy_cell(&get_any(row, &["favorites", "favorite", "favoriten", "favorit"])) {
+            shelf_targets.push(("Favoriten".into(), "yellow"));
+        }
+        if is_truthy_cell(&get_any(row, &["wish list", "wishlist", "wunschliste"])) {
+            shelf_targets.push(("Wunschliste".into(), "blue"));
+        }
+        if is_truthy_cell(&get_any(row, &["up next", "als nächstes"])) {
+            shelf_targets.push(("Als Nächstes".into(), "red"));
+        }
+        for (sname, scolor) in shelf_targets {
+            if let Ok(created) = shelves::ensure_and_attach(db, user_id, &book_id, &sname, scolor).await {
+                if created {
+                    report.shelves_created += 1;
+                }
+            }
+        }
+
+        // Queue cover download for books without a local cover yet.
+        let has_cover: i64 = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ?")
+            .bind(&book_id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or(0);
+        if has_cover == 0 {
+            let mut urls = Vec::new();
+            let uploaded_img = get_any(row, &["uploaded image url", "cover url", "cover"]);
+            if uploaded_img.starts_with("http://") || uploaded_img.starts_with("https://") {
+                urls.push(uploaded_img);
+            }
+            let gvol = get_any(row, &["google volumeid", "google volume id"]);
+            if !gvol.is_empty() && gvol.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                urls.push(format!(
+                    "https://books.google.com/books/content?id={gvol}&printsec=frontcover&img=1&zoom=1"
+                ));
+            }
+            if let Some(ref i13) = isbn13 {
+                urls.push(format!("https://covers.openlibrary.org/b/isbn/{i13}-L.jpg?default=false"));
+            }
+            if !urls.is_empty() {
+                cover_jobs.push((book_id, urls));
+            }
+        }
+    }
+
+    report.covers_queued = cover_jobs.len();
+    if !cover_jobs.is_empty() {
+        let st = state.clone();
+        tokio::spawn(async move {
+            let sem = Arc::new(Semaphore::new(4));
+            let mut handles = Vec::new();
+            for (book_id, urls) in cover_jobs {
+                let st2 = st.clone();
+                let permit = match sem.clone().acquire_owned().await {
+                    Ok(p) => p,
+                    Err(_) => break,
+                };
+                handles.push(tokio::spawn(async move {
+                    let _permit = permit;
+                    for url in urls {
+                        if let Ok((bytes, _)) = net::fetch_image(&st2, &url, MAX_COVER_BYTES).await {
+                            if covers::store_cover(&st2, &book_id, bytes).await.is_ok() {
+                                break;
+                            }
+                        }
+                    }
+                }));
+            }
+            for h in handles {
+                let _ = h.await;
+            }
+        });
     }
 
     report.errors.truncate(20);
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flexible_dates() {
+        assert_eq!(parse_flexible_date("2026-01-18").as_deref(), Some("2026-01-18"));
+        assert_eq!(parse_flexible_date("2026/01/18").as_deref(), Some("2026-01-18"));
+        assert_eq!(parse_flexible_date("18.01.2026").as_deref(), Some("2026-01-18"));
+        assert_eq!(parse_flexible_date("01/18/2026").as_deref(), Some("2026-01-18"));
+        assert_eq!(parse_flexible_date("18/01/2026").as_deref(), Some("2026-01-18"));
+        assert_eq!(parse_flexible_date("2026-01-18T14:30:00Z").as_deref(), Some("2026-01-18"));
+        assert_eq!(parse_flexible_date("Jan 18, 2026").as_deref(), Some("2026-01-18"));
+        assert_eq!(parse_flexible_date("18. Jan. 2026").as_deref(), Some("2026-01-18"));
+        assert_eq!(parse_flexible_date("5. März 2026").as_deref(), Some("2026-03-05"));
+        assert_eq!(parse_flexible_date(""), None);
+    }
+
+    #[test]
+    fn ratings_and_volumes() {
+        assert_eq!(parse_rating_half_stars("4.5"), Some(9));
+        assert_eq!(parse_rating_half_stars("4,5"), Some(9));
+        assert_eq!(parse_rating_half_stars("5"), Some(10));
+        assert_eq!(parse_rating_half_stars("0"), None);
+        assert_eq!(parse_volume("3"), Some(3.0));
+        assert_eq!(parse_volume("Band 2,5"), Some(2.5));
+        assert_eq!(parse_volume("#1"), Some(1.0));
+    }
+
+    #[test]
+    fn parses_semicolon_bookbuddy_csv() {
+        let sample = "\u{feff}Titel;Autor;ISBN;Seitenzahl;Bewertung;Lesestatus;Begonnen am;Beendet am;Kategorie\r\nDer Prozess;Franz Kafka;978-0-306-40615-7;256;4,5;Gelesen;05.01.2026;18.01.2026;Klassiker\r\n";
+        let rows = parse_csv(sample);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0][0], "Titel");
+        assert_eq!(rows[1][0], "Der Prozess");
+        assert_eq!(rows[1][4], "4,5");
+        assert_eq!(rows[1][7], "18.01.2026");
+    }
+
+    #[test]
+    fn detects_formats() {
+        let bb: HashMap<String, usize> = [("title", 0), ("date started", 1), ("uploaded image url", 2)]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect();
+        assert_eq!(detect_csv_format(&bb), "bookbuddy");
+
+        let gr: HashMap<String, usize> = [("title", 0), ("exclusive shelf", 1), ("my rating", 2)]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect();
+        assert_eq!(detect_csv_format(&gr), "goodreads");
+    }
+
+    #[tokio::test]
+    async fn bookbuddy_import_and_export_roundtrip() {
+        use sqlx::sqlite::SqlitePoolOptions;
+
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let user_id: i64 = sqlx::query_scalar(
+            "INSERT INTO users (username, display_name) VALUES ('tester', 'Tester') RETURNING id",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+
+        let cfg = crate::config::Config {
+            bind_addr: "127.0.0.1:0".into(),
+            data_dir: std::env::temp_dir().join("lib_bb_unit_test"),
+            database_url: "sqlite::memory:".into(),
+            auth_mode: crate::config::AuthMode::None,
+            header_user: axum::http::HeaderName::from_static("remote-user"),
+            header_name: axum::http::HeaderName::from_static("remote-name"),
+            header_email: axum::http::HeaderName::from_static("remote-email"),
+            default_user: "tester".into(),
+            trusted_proxies: Vec::new(),
+            google_api_key: None,
+            annas_base_url: None,
+            annas_secret_key: None,
+            max_upload_bytes: 1024 * 1024,
+            page_chars: 1800,
+            allow_private_urls: false,
+            ingest_interval_secs: 0,
+            opds_token: None,
+            hardcover_api_key: None,
+            koreader_sync_key: None,
+        };
+        let state = AppState {
+            db: db.clone(),
+            config: Arc::new(cfg),
+            http: reqwest::Client::new(),
+            user_cache: Arc::default(),
+        };
+
+        let bb_csv = "\u{feff}Title,Subtitle,Series,Volume,Author,Publisher,Date Published,Genre,Summary,Number of Pages,Language,ISBN,Rating,Status,Date Started,Date Finished,Current Page,Tags,Category,Notes,Favorites,Wish List,Up Next,Physical Location\r\n\
+Der Prozess,Roman,, ,Franz Kafka,Fischer,1925,Klassiker,Ein Klassiker.,256,de,978-0-306-40615-7,4.5,Finished,05.01.2026,18.01.2026,,Must-Read,Literatur,Großartig,1,0,0,Wohnzimmer\r\n\
+Dune,,Dune Chronicles,1,Frank Herbert,Chilton,1965,Science-Fiction,Arrakis.,688,en,,5,Reading,02/01/2026,,312,SciFi,,Spannend,0,0,1,\r\n";
+
+        let rep = import_csv(&state, user_id, bb_csv).await.unwrap();
+        assert_eq!(rep.format_detected, "bookbuddy");
+        assert_eq!(rep.imported, 2);
+        assert_eq!(rep.errors.len(), 0);
+        // Shelves: Literatur, Must-Read, Favoriten, SciFi, Als Nächstes
+        assert_eq!(rep.shelves_created, 5);
+
+        let all = books::list(&db, user_id).await.unwrap();
+        assert_eq!(all.len(), 2);
+        let prozess = all.iter().find(|b| b.title == "Der Prozess").unwrap();
+        assert_eq!(prozess.status, "read");
+        assert_eq!(prozess.rating, Some(9));
+        assert_eq!(prozess.started_at.as_deref(), Some("2026-01-05"));
+        assert_eq!(prozess.finished_at.as_deref(), Some("2026-01-18"));
+        assert_eq!(prozess.page_count, Some(256));
+
+        let dune = all.iter().find(|b| b.title == "Dune").unwrap();
+        assert_eq!(dune.status, "reading");
+        assert_eq!(dune.rating, Some(10));
+        assert_eq!(dune.current_page, Some(312));
+        assert_eq!(dune.series.as_deref(), Some("Dune Chronicles"));
+        assert_eq!(dune.series_index, Some(1.0));
+        assert_eq!(dune.started_at.as_deref(), Some("2026-02-01"));
+
+        let exported = export_bookbuddy_csv(&db, user_id).await.unwrap();
+        assert!(exported.contains("Title,Subtitle,Series,Volume,Author"));
+        assert!(exported.contains("Der Prozess,Roman,,,Franz Kafka,Fischer,1925,Klassiker,Ein Klassiker.,256,de,9780306406157,4.5,Finished,2026-01-05,2026-01-18"));
+        assert!(exported.contains("Dune,,Dune Chronicles,1,Frank Herbert,Chilton,1965,Science-Fiction,Arrakis.,688,en,,5,Reading,2026-02-01,,312"));
+    }
 }

@@ -18,7 +18,7 @@ use crate::{
     reader::{self, ChapterContent, ReaderToc},
     shelves::{self, GoalInput, ReadingGoal, Shelf, ShelfInput},
     state::AppState,
-    transfer::{self, ExportRow, GoodreadsImportReport},
+    transfer::{self, CsvImportReport, ExportRow},
 };
 
 // ─── CUSTOM SHELVES ───
@@ -143,7 +143,7 @@ pub async fn reader_asset(
         .unwrap())
 }
 
-// ─── EXPORT & GOODREADS IMPORT ───
+// ─── EXPORT & BOOKBUDDY+ / GOODREADS IMPORT ───
 
 pub async fn export_csv(
     State(state): State<AppState>,
@@ -158,6 +158,19 @@ pub async fn export_csv(
         .unwrap())
 }
 
+pub async fn export_bookbuddy_csv(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Response> {
+    let csv = transfer::export_bookbuddy_csv(&state.db, user.id).await?;
+    Ok(Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/csv; charset=utf-8")
+        .header(header::CONTENT_DISPOSITION, "attachment; filename=\"bookbuddy-export.csv\"")
+        .body(Body::from(csv))
+        .unwrap())
+}
+
 pub async fn export_json(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
@@ -165,11 +178,11 @@ pub async fn export_json(
     Ok(Json(transfer::export_json(&state.db, user.id).await?))
 }
 
-pub async fn import_goodreads(
+pub async fn import_csv(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
     mut multipart: Multipart,
-) -> AppResult<Json<GoodreadsImportReport>> {
+) -> AppResult<Json<CsvImportReport>> {
     let mut csv_bytes: Option<Vec<u8>> = None;
     while let Some(field) = multipart.next_field().await.map_err(|_| AppError::bad("CSV-Upload fehlgeschlagen."))? {
         let data = field.bytes().await.map_err(|_| AppError::bad("CSV konnte nicht gelesen werden."))?;
@@ -180,7 +193,7 @@ pub async fn import_goodreads(
     }
     let bytes = csv_bytes.ok_or_else(|| AppError::bad("Keine CSV-Datei ausgewählt."))?;
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    let report = transfer::import_goodreads_csv(&state.db, user.id, &text).await?;
+    let report = transfer::import_csv(&state, user.id, &text).await?;
     Ok(Json(report))
 }
 

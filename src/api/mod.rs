@@ -48,10 +48,15 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/goals/{year}", put(extra::put_goal))
         .route("/stats", get(stats::get_stats))
         .route("/export/csv", get(extra::export_csv))
+        .route("/export/bookbuddy.csv", get(extra::export_bookbuddy_csv))
         .route("/export/json", get(extra::export_json))
         .route(
+            "/import/csv",
+            post(extra::import_csv).layer(DefaultBodyLimit::max(25 * 1024 * 1024)),
+        )
+        .route(
             "/import/goodreads",
-            post(extra::import_goodreads).layer(DefaultBodyLimit::max(25 * 1024 * 1024)),
+            post(extra::import_csv).layer(DefaultBodyLimit::max(25 * 1024 * 1024)),
         )
         .route("/inbox/scan", post(extra::scan_inbox))
         .route("/search/metadata", get(search::metadata))

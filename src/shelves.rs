@@ -125,6 +125,67 @@ pub async fn set_book_shelves(
     Ok(applied)
 }
 
+/// Ensures a shelf with the given name exists for the user and attaches `book_id` to it.
+/// Returns `true` if a new shelf was created.
+pub async fn ensure_and_attach(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    raw_name: &str,
+    color: &str,
+) -> AppResult<bool> {
+    let name: String = raw_name.trim().chars().take(50).collect();
+    if name.is_empty() {
+        return Ok(false);
+    }
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM shelves WHERE user_id = ? AND name = ? COLLATE NOCASE",
+    )
+    .bind(user_id)
+    .bind(&name)
+    .fetch_optional(db)
+    .await?;
+
+    let (shelf_id, created) = if let Some(id) = existing {
+        (id, false)
+    } else {
+        let valid_color = match color {
+            c @ ("ink" | "red" | "blue" | "yellow" | "green") => c,
+            _ => "ink",
+        };
+        let id = new_id();
+        let now = now_iso();
+        sqlx::query(
+            "INSERT OR IGNORE INTO shelves (id, user_id, name, color, created_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(&id)
+        .bind(user_id)
+        .bind(&name)
+        .bind(valid_color)
+        .bind(&now)
+        .execute(db)
+        .await?;
+        let actual_id: String = sqlx::query_scalar(
+            "SELECT id FROM shelves WHERE user_id = ? AND name = ? COLLATE NOCASE",
+        )
+        .bind(user_id)
+        .bind(&name)
+        .fetch_one(db)
+        .await?;
+        let was_new = actual_id == id;
+        (actual_id, was_new)
+    };
+
+    sqlx::query("INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
+        .bind(&shelf_id)
+        .bind(book_id)
+        .bind(now_iso())
+        .execute(db)
+        .await?;
+
+    Ok(created)
+}
+
 // ─── YEARLY READING GOALS ───
 
 #[derive(Debug, Serialize, Deserialize, FromRow, Clone)]

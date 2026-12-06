@@ -269,11 +269,11 @@ function renderOverview() {
     contentHtml = `
       <div class="state-box">
         <h2 class="serif-heading">Deine Bibliothek ist noch leer.</h2>
-        <p class="body-copy">Lade eine oder mehrere .epub- oder .mobi-Dateien per Drag &amp; Drop hoch, scanne mobil einen ISBN-Barcode, suche bei Google/DNB/Anna's Archive oder importiere deinen Goodreads-CSV-Export.</p>
+        <p class="body-copy">Lade eine oder mehrere .epub- oder .mobi-Dateien per Drag &amp; Drop hoch, scanne mobil einen ISBN-Barcode, suche bei Google/DNB/Anna's Archive oder importiere deinen BookBuddy+- oder Goodreads-CSV-Export.</p>
         <div class="form-actions">
           <button type="button" class="btn btn--primary" id="empty-upload">Dateien hochladen</button>
           <button type="button" class="btn btn--outline" id="empty-search">Buch suchen / ISBN scannen</button>
-          <button type="button" class="btn btn--outline" id="empty-tools">Goodreads-Import &amp; Tools</button>
+          <button type="button" class="btn btn--outline" id="empty-tools">BookBuddy+ / CSV-Import</button>
         </div>
       </div>`;
   } else if (list.length === 0) {
@@ -1300,13 +1300,17 @@ function openToolsModal() {
 
       <section class="panel">
         <div class="panel-head">
-          <h3 class="shelf-title">Goodreads CSV-Import</h3>
+          <h3 class="shelf-title">BookBuddy+ &amp; Goodreads CSV-Import</h3>
+          <span class="meta-label">Auto-Erkennung (DE &amp; EN)</span>
         </div>
-        <p class="body-copy" style="margin-bottom:12px;">
-          Importiert Titel, Autoren, ISBNs, Seitenzahlen, Status, Sterne-Bewertungen, Abschlussdaten und Regale aus einem Goodreads-Export.
+        <p class="body-copy" style="margin-bottom:10px;">
+          In <strong>BookBuddy+</strong>: <em>Einstellungen → Exportieren → CSV</em> (alle Felder einschließen) und die Datei hier hochladen. Übernimmt Titel, Autoren, ISBN, Seitenzahlen, Serie/Band, Lesestatus, Halb-Sterne-Bewertung, Start-/Enddatum, aktuelle Seite, Notizen, Kategorien/Tags/Favoriten/Wunschliste als Regale und lädt fehlende Cover automatisch nach. Funktioniert ebenso für Goodreads-CSVs.
         </p>
-        <form id="gr-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-          <input type="file" id="gr-file" accept=".csv,text/csv" class="input" style="flex:1 1 220px;" required />
+        <form id="gr-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+          <div class="field" style="flex:1 1 240px;">
+            <label for="gr-file">CSV-Datei (BookBuddy+ / Goodreads)</label>
+            <input type="file" id="gr-file" accept=".csv,text/csv" class="input" required />
+          </div>
           <button type="submit" class="btn btn--primary btn--sm">CSV importieren</button>
         </form>
         <div id="gr-result" style="margin-top:10px;"></div>
@@ -1316,7 +1320,11 @@ function openToolsModal() {
         <div class="panel-head">
           <h3 class="shelf-title">Export &amp; Backup</h3>
         </div>
+        <p class="body-copy" style="margin-bottom:10px;">
+          Exportiere deine Bibliothek im nativen <strong>BookBuddy+-CSV-Format</strong> (direkt über <em>BookBuddy+ → Einstellungen → Importieren</em> einlesbar) oder als allgemeines Backup.
+        </p>
         <div style="display:flex;flex-wrap:wrap;gap:10px;">
+          <a href="/api/export/bookbuddy.csv" class="btn btn--primary btn--sm">Für BookBuddy+ (CSV)</a>
           <a href="/api/export/csv" class="btn btn--outline btn--sm">Bibliothek als CSV</a>
           <a href="/api/export/json" download="bibliothek-export.json" class="btn btn--outline btn--sm">Bibliothek als JSON</a>
         </div>
@@ -1364,13 +1372,31 @@ function openToolsModal() {
       const f = $('#gr-file', body).files?.[0];
       if (!f) return;
       const out = $('#gr-result', body);
-      out.innerHTML = '<p class="meta-label">Importiere Goodreads-CSV …</p>';
+      out.innerHTML = '<p class="meta-label">Importiere CSV …</p>';
       try {
-        const rep = await api.importGoodreads(f);
-        out.innerHTML = `<p class="meta-label">Neu angelegt: ${rep.imported} · Aktualisiert: ${rep.updated} · Übersprungen: ${rep.skipped}</p>`;
+        const rep = await api.importCsv(f);
+        const fmtLabels = {
+          bookbuddy: 'BookBuddy+',
+          goodreads: 'Goodreads',
+          library: 'Bibliothek-CSV',
+          generic: 'CSV',
+        };
+        const fmt = fmtLabels[rep.format_detected] || rep.format_detected;
+        const extras = [];
+        if (rep.shelves_created > 0) extras.push(`Neue Regale: ${rep.shelves_created}`);
+        if (rep.covers_queued > 0) extras.push(`Cover werden geladen: ${rep.covers_queued}`);
+        out.innerHTML = `<p class="meta-label">Format: ${esc(fmt)} · Neu: ${rep.imported} · Aktualisiert: ${rep.updated} · Übersprungen: ${rep.skipped}${extras.length ? ` · ${extras.join(' · ')}` : ''}</p>`;
         await refreshLibrary();
         if (!location.hash || location.hash === '#/') renderOverview();
-        toast(`Goodreads-Import abgeschlossen (${rep.imported} neu).`, 'ok');
+        toast(`${fmt}-Import abgeschlossen (${rep.imported} neu, ${rep.updated} aktualisiert).`, 'ok');
+        if (rep.covers_queued > 0) {
+          setTimeout(async () => {
+            try {
+              await refreshLibrary();
+              if (!location.hash || location.hash === '#/') renderOverview();
+            } catch { /* ignore background refresh */ }
+          }, 3500);
+        }
       } catch (err) {
         out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
       }
