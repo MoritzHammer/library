@@ -61,7 +61,7 @@ services:
       - "homepage.group=Medien"
       - "homepage.name=Bibliothek"
       - "homepage.icon=mdi-bookshelf"
-      - "homepage.href=https://library.moritzhammer.de"
+      - "homepage.href=https://library.moritzhammer.org"
       - "homepage.description=E-Books, Lesetracking & Statistik"
       - "homepage.siteMonitor=http://192.168.178.90:8085/api/health"
     # Optional: Gemeinsames externes Proxy-Netz mit 'nginx_manager' & 'authelia' einhängen:
