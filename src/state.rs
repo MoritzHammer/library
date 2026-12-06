@@ -1,4 +1,4 @@
-use std::{collections::HashMap, str::FromStr, sync::Arc, time::Duration};
+use std::{collections::HashMap, str::FromStr, sync::Arc, time::{Duration, Instant}};
 
 use anyhow::Context;
 use sqlx::{
@@ -7,7 +7,7 @@ use sqlx::{
 };
 use tokio::sync::RwLock;
 
-use crate::config::Config;
+use crate::{config::Config, shelves};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -16,6 +16,8 @@ pub struct AppState {
     pub http: reqwest::Client,
     /// username -> user id, avoids a write on every request
     pub user_cache: Arc<RwLock<HashMap<String, i64>>>,
+    /// client IP -> recent public suggestion timestamps (rate limit)
+    pub suggestion_limiter: Arc<RwLock<HashMap<String, Vec<Instant>>>>,
 }
 
 impl AppState {
@@ -54,6 +56,26 @@ impl AppState {
 
         sqlx::migrate!("./migrations").run(&db).await.context("database migration failed")?;
 
+        // Ensure at least the default user exists so the public storefront is ready on first boot,
+        // and guarantee every existing user has the default "Wunschliste" shelf.
+        let user_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+            .fetch_one(&db)
+            .await
+            .unwrap_or(0);
+        if user_count == 0 && !config.default_user.trim().is_empty() {
+            let _ = sqlx::query("INSERT OR IGNORE INTO users (username) VALUES (?)")
+                .bind(config.default_user.trim())
+                .execute(&db)
+                .await;
+        }
+        let user_ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM users")
+            .fetch_all(&db)
+            .await
+            .unwrap_or_default();
+        for uid in user_ids {
+            let _ = shelves::ensure_default_wishlist(&db, uid).await;
+        }
+
         let http = reqwest::Client::builder()
             .user_agent(concat!("MH-Bibliothek/", env!("CARGO_PKG_VERSION"), " (self-hosted)"))
             .timeout(Duration::from_secs(20))
@@ -61,6 +83,12 @@ impl AppState {
             .redirect(crate::net::redirect_policy())
             .build()?;
 
-        Ok(Self { db, config: Arc::new(config), http, user_cache: Arc::default() })
+        Ok(Self {
+            db,
+            config: Arc::new(config),
+            http,
+            user_cache: Arc::default(),
+            suggestion_limiter: Arc::default(),
+        })
     }
 }

@@ -753,7 +753,28 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
             Some(note_parts.join("\n"))
         };
 
+        let format_raw = get_any(row, &["format", "einband", "binding"]).to_lowercase();
+        let inferred_ownership = if format_raw.contains("ebook")
+            || format_raw.contains("e-book")
+            || format_raw.contains("kindle")
+            || format_raw.contains("epub")
+            || format_raw.contains("digital")
+        {
+            Some("digital".to_string())
+        } else if format_raw.contains("hardcover")
+            || format_raw.contains("paperback")
+            || format_raw.contains("gebunden")
+            || format_raw.contains("taschenbuch")
+            || format_raw.contains("broschiert")
+            || format_raw.contains("print")
+        {
+            Some("physical".to_string())
+        } else {
+            None
+        };
+
         if status != "unread"
+            || inferred_ownership.is_some()
             || rating.is_some()
             || current_page.is_some()
             || started_at.is_some()
@@ -766,6 +787,7 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
                 &book_id,
                 ReadingInput {
                     status: status.into(),
+                    ownership: inferred_ownership,
                     rating,
                     current_page,
                     current_chapter: None,
@@ -966,6 +988,7 @@ mod tests {
             config: Arc::new(cfg),
             http: reqwest::Client::new(),
             user_cache: Arc::default(),
+            suggestion_limiter: Arc::default(),
         };
 
         let bb_csv = "\u{feff}Title,Subtitle,Series,Volume,Author,Publisher,Date Published,Genre,Summary,Number of Pages,Language,ISBN,Rating,Status,Date Started,Date Finished,Current Page,Tags,Category,Notes,Favorites,Wish List,Up Next,Physical Location\r\n\

@@ -84,6 +84,7 @@ async fn user_id(state: &AppState, username: &str, display_name: Option<&str>, e
     .bind(email)
     .fetch_one(&state.db)
     .await?;
+    let _ = crate::shelves::ensure_default_wishlist(&state.db, id).await;
     state.user_cache.write().await.insert(username.to_string(), id);
     Ok(id)
 }

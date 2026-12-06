@@ -24,6 +24,11 @@ pub fn router(state: AppState) -> Router<AppState> {
 
     let protected = Router::new()
         .route("/me", get(me))
+        .route("/me/settings", put(crate::public::update_my_settings))
+        .route("/suggestions", get(crate::public::list_my_suggestions))
+        .route("/suggestions/{id}/accept", post(crate::public::accept_suggestion))
+        .route("/suggestions/{id}/dismiss", post(crate::public::dismiss_suggestion))
+        .route("/suggestions/{id}", delete(crate::public::delete_suggestion))
         .route("/books", get(books::list).post(books::create))
         .route("/books/bulk", post(books::bulk_action))
         .route("/books/upload", post(books::upload_many).layer(DefaultBodyLimit::max(max_body)))
@@ -70,7 +75,17 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/authors/{name}", get(search::author_info))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_user));
 
-    Router::new().route("/health", get(health)).merge(protected)
+    let public_routes = Router::new()
+        .route("/public/users", get(crate::public::list_public_users))
+        .route("/public/users/{username}/library", get(crate::public::get_public_library))
+        .route("/public/covers/{book_id}", get(crate::public::get_public_cover))
+        .route("/public/search", get(crate::public::public_search))
+        .route("/public/suggestions", post(crate::public::submit_suggestion));
+
+    Router::new()
+        .route("/health", get(health))
+        .merge(public_routes)
+        .merge(protected)
 }
 
 async fn health(State(state): State<AppState>) -> Json<Value> {
@@ -82,9 +97,42 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 }
 
 async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUser>) -> Json<Value> {
+    let settings: Option<(Option<String>, bool, bool)> = sqlx::query_as(
+        "SELECT display_name, public_profile, accept_suggestions FROM users WHERE id = ?",
+    )
+    .bind(user.id)
+    .fetch_optional(&state.db)
+    .await
+    .ok()
+    .flatten();
+    let (db_display_name, public_profile, accept_suggestions) =
+        settings.unwrap_or((user.display_name.clone(), true, true));
+
+    let pending_suggestions: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM book_suggestions WHERE target_user_id = ? AND status = 'pending'",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap_or(0);
+
+    let wishlist_shelf_id = crate::shelves::ensure_default_wishlist(&state.db, user.id)
+        .await
+        .ok();
+
+    let active_users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(1);
+
     Json(json!({
         "username": user.username,
-        "display_name": user.display_name,
+        "display_name": db_display_name.or(user.display_name),
+        "public_profile": public_profile,
+        "accept_suggestions": accept_suggestions,
+        "pending_suggestions": pending_suggestions,
+        "wishlist_shelf_id": wishlist_shelf_id,
+        "active_users": active_users,
         "auth_mode": match state.config.auth_mode {
             AuthMode::Authelia => "authelia",
             AuthMode::None => "none",

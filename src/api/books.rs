@@ -37,17 +37,45 @@ pub async fn get_one(
     Ok(Json(books::detail(&state.db, user.id, &id).await?))
 }
 
+#[derive(Deserialize)]
+pub struct CreateBookBody {
+    #[serde(flatten)]
+    pub input: BookInput,
+    #[serde(default)]
+    pub ownership: Option<String>,
+    #[serde(default)]
+    pub add_to_wishlist: bool,
+}
+
 pub async fn create(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
-    Json(raw): Json<BookInput>,
+    Json(body): Json<CreateBookBody>,
 ) -> AppResult<(StatusCode, Json<BookDetail>)> {
-    let input = raw.normalized()?;
+    let input = body.input.normalized()?;
     let cover_url = input.cover_url.clone();
 
     let mut tx = state.db.begin().await?;
     let id = books::insert(&mut tx, &input, user.id).await?;
     tx.commit().await?;
+
+    if let Some(ref own) = body.ownership {
+        if !own.trim().is_empty() && own != "none" {
+            let _ = books::set_ownership(&state.db, user.id, &id, own).await;
+        }
+    }
+    if body.add_to_wishlist {
+        if let Ok(wl_id) = crate::shelves::ensure_default_wishlist(&state.db, user.id).await {
+            let _ = sqlx::query(
+                "INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)",
+            )
+            .bind(&wl_id)
+            .bind(&id)
+            .bind(now_iso())
+            .execute(&state.db)
+            .await;
+        }
+    }
 
     if let Some(url) = cover_url {
         match net::fetch_image(&state, &url, MAX_COVER_BYTES).await {
@@ -105,8 +133,9 @@ pub async fn update_reading(
 #[derive(Deserialize)]
 pub struct BulkActionBody {
     pub book_ids: Vec<String>,
-    pub action: String, // "status" | "shelf" | "delete"
+    pub action: String, // "status" | "ownership" | "shelf" | "delete"
     pub status: Option<String>,
+    pub ownership: Option<String>,
     pub shelf_id: Option<String>,
 }
 
@@ -145,6 +174,7 @@ pub async fn bulk_action(
                     bid,
                     ReadingInput {
                         status: status.clone(),
+                        ownership: None,
                         rating,
                         current_page,
                         current_chapter,
@@ -156,6 +186,14 @@ pub async fn bulk_action(
                 .await
                 .is_ok()
                 {
+                    affected += 1;
+                }
+            }
+        }
+        "ownership" => {
+            let own = body.ownership.as_deref().unwrap_or("none");
+            for bid in &body.book_ids {
+                if books::set_ownership(&state.db, user.id, bid, own).await.is_ok() {
                     affected += 1;
                 }
             }

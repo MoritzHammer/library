@@ -98,7 +98,11 @@ Anschließend den Stack `authelia` in Portainer neu starten.
    - Prüfe darin zwei Zeilen gegen dein bestehendes Authelia-Setup:
      - Interner Authelia-Endpoint: `http://192.168.178.90:9091/api/authz/auth-request` (oder `http://authelia:9091/...`, falls im selben Docker-Netz)
      - Externe Login-URL: `https://auth.moritzhammer.de/?rd=...` (an deine Authelia-Subdomain anpassen)
-   - *Wichtig:* `/api/health` bleibt ohne Authelia für **Uptime Kuma** erreichbar; `/opds` und `/koreader` nutzen das eigene `OPDS_TOKEN` / `KOREADER_SYNC_KEY` im Container, damit native E-Reader-Apps funktionieren.
+    - *Wichtig:*
+      - **`/`**, **`/u/<benutzername>`** und **`/api/public/*`** bleiben bewusst **ohne Authelia** erreichbar: Besucher sehen dort, was aktive Benutzer aktuell lesen, welche physischen & digitalen Bücher im Bestand sind, die Wunschliste und können Buchvorschläge (mit Pflichtfeld Name) einreichen.
+      - **`/app`** (Klick auf **„Anmelden“**) und alle privaten **`/api/*`**-Endpunkte sind vollständig durch **Authelia ForwardAuth** geschützt.
+      - **Multi-User:** Jeder Benutzer, der in Authelia existiert und sich unter `https://library.moritzhammer.de/app` anmeldet, bekommt beim ersten Aufruf automatisch sein eigenes Profil, eine Standard-**Wunschliste** und ein eigenes Vorschlags-Postfach. In **Tools / OPDS -> Öffentliche Ansicht & Multi-User** kann jeder Benutzer selbst steuern, ob seine Bibliothek auf `/` sichtbar ist und ob Vorschläge angenommen werden.
+      - **`/api/health`** bleibt für **Uptime Kuma** frei erreichbar; **`/opds`** und **`/koreader`** nutzen `OPDS_TOKEN` / `KOREADER_SYNC_KEY` im Container.
 
 ---
 
@@ -115,7 +119,7 @@ Die `homepage.*`-Labels stehen bereits in [docker-compose.yml](docker-compose.ym
 ```yaml
 - Bibliothek:
     icon: mdi-bookshelf
-    href: https://library.moritzhammer.de
+    href: https://library.moritzhammer.de/app
     description: E-Books, Lesetracking & Statistik
     siteMonitor: http://192.168.178.90:8085/api/health
 ```
@@ -131,7 +135,7 @@ Wenn du E-Books direkt per Filebrowser hochladen willst, kommentiere in [docker-
 ## 6. Optionale APIs, BookBuddy+, OPDS & KOReader
 
 ### A. BookBuddy+ (iPhone/iPad) & Goodreads Migration
-1. **Import aus BookBuddy+:** In BookBuddy+ unter *Einstellungen -> Exportieren -> CSV* (*alle Felder einschließen*) exportieren -> in der Bibliothek **Tools / OPDS** öffnen -> CSV hochladen. Titel, Autoren, ISBN, Seitenzahlen, Serie/Band, Lesestatus, 0,5-Sterne, Start-/Enddatum, aktuelle Seite, Notizen, Kategorien/Tags/Favoriten/Wunschliste (als Regale) sowie fehlende Cover werden automatisch übernommen.
+1. **Import aus BookBuddy+:** In BookBuddy+ unter *Einstellungen -> Exportieren -> CSV* (*alle Felder einschließen*) exportieren -> in der Bibliothek **Tools / OPDS** öffnen -> CSV hochladen. Titel, Autoren, ISBN, Seitenzahlen, Serie/Band, Lesestatus, Besitzart (physisch/digital aus der Format-Spalte), 0,5-Sterne, Start-/Enddatum, aktuelle Seite, Notizen, Kategorien/Tags/Favoriten/Wunschliste (als Regale) sowie fehlende Cover werden automatisch übernommen.
 2. **Export zurück nach BookBuddy+:** Unter **Tools / OPDS -> Export & Backup -> Für BookBuddy+ (CSV)** herunterladen und in BookBuddy+ importieren.
 
 ### B. OPDS 1.2 & KOReader Progress Sync
@@ -159,6 +163,7 @@ docker run --rm -v library_library_data:/data -v /backup:/backup alpine \
 ### Härtung (passend zu deinem Sicherheits-Setup)
 - `TRUSTED_PROXIES=172.16.0.0/12,192.168.178.90/32,127.0.0.1/32` verhindert, dass andere Geräte im LAN `Remote-User`-Header direkt an Port `8085` einschleusen können.
 - UniFi Port-Forwarding bleibt ausschließlich auf `443/TCP` (NPM) beschränkt; Port `8085` darf **nicht** im UniFi Gateway nach außen freigegeben werden.
+- Öffentliche Buchvorschläge (`POST /api/public/suggestions`) sind mit Pflichtfeld Name, Honeypot-Feld und IP-Rate-Limit (10 Anfragen / 10 Minuten) abgesichert; private Notizen, Dateipfade und E-Mail-Adressen werden über die öffentliche API niemals ausgeliefert.
 - `security_opt: no-new-privileges:true` und Non-Root-User (`library`) im Container sind aktiv.
 
 ---
@@ -170,6 +175,7 @@ docker run --rm -v library_library_data:/data -v /backup:/backup alpine \
 - [ ] `http://192.168.178.90:8085/api/health` liefert `{"status":"ok"}`
 - [ ] Authelia-Regel für `library.moritzhammer.de` aktiv
 - [ ] NPM Proxy Host `library.moritzhammer.de` mit SSL + `deploy/nginx-authelia.conf` unter *Advanced* gespeichert
-- [ ] Test-Login über `https://library.moritzhammer.de` -> Authelia-Benutzername erscheint oben rechts
+- [ ] Öffentliche Ansicht ohne Login unter `https://library.moritzhammer.de/` geprüft (inkl. Buchvorschlag-Formular)
+- [ ] Login über `https://library.moritzhammer.de/app` -> Authelia-Benutzername erscheint oben rechts, Standard-`Wunschliste` und `Vorschläge` sind sichtbar
 - [ ] Uptime-Kuma-Monitore (intern `:8085/api/health` + extern `https://library.moritzhammer.de/api/health`) angelegt
 - [ ] BookBuddy+-CSV unter **Tools / OPDS** importiert

@@ -15,7 +15,9 @@ Gestaltet im Bauhaus-/Swiss-Grid-Design mit lokal gehosteten Schriften (`Big Sho
 - **Statistik-Tab & Jahres-Leseziele:** Konfigurierbare Bücher- und Seitenziele pro Jahr inkl. Tempo-Indikator (*voraus / hinter Schnitt*, inspiriert von Tome), Jahresfilter, *Abschlussmonat* vs. *Anteilig pro Lesetag*, Monatsdiagramme, Genre-Auswertung, Bewertungs-Histogramm, Top-Autoren und Rekorde.
 - **BookBuddy+ & Goodreads Kompatibilität:** Bidirektionaler CSV-Import & -Export für **BookBuddy+** (DE & EN, inkl. Status, 0,5-Sterne, Start-/Enddatum, aktueller Seite, Serie/Band, Kategorien/Tags/Favoriten/Wunschliste als Regale & automatischem Cover-Download) sowie Goodreads-Import und JSON-Backup.
 - **Anpassbare Cover:** Integrierte Cover-Websuche (Apple Books, Google Books, OpenLibrary via serverseitigem Proxy), eigener Bildupload oder direkte Bild-URL.
-- **Authelia-kompatibel:** Liest `Remote-User`, `Remote-Name` und `Remote-Email` aus dem Reverse Proxy (Traefik, Nginx, Caddy) und trennt Lesestatus, Regale, Ziele und Bewertungen pro Benutzer.
+- **Öffentliche Ansicht (`/`) & Buchvorschläge:** Besucher sehen ohne Anmeldung, was aktive Benutzer aktuell lesen, welche **physischen & digitalen** Bücher im Bestand sind sowie die Wunschliste, und können direkt Buchvorschläge einreichen (Ziel-Benutzer aus allen aktiven Benutzern wählbar, Pflichtfeld eigener Name, Spam-Schutz per Honeypot & Rate-Limit). Im geschützten Bereich (`/app`) lassen sich Vorschläge mit 1 Klick auf die Wunschliste oder als physisches/digitales Buch übernehmen.
+- **Standard-Wunschliste & Multi-User:** Jeder Authelia-Benutzer erhält automatisch eine geschützte Standard-**Wunschliste** (`Wunschliste`), getrennt verwaltete Besitzarten (*Physisch*, *Digital*, *Beides*), eigene Regale, Ziele, Bewertungen, Vorschlags-Postfächer und individuelle Sichtbarkeits-Einstellungen.
+- **Authelia-kompatibel:** Liest `Remote-User`, `Remote-Name` und `Remote-Email` aus dem Reverse Proxy (Nginx Proxy Manager, Traefik, Caddy) auf `/app` und `/api/*`, während `/` öffentlich zugänglich bleibt.
 
 ## Architektur
 

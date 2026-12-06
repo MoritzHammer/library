@@ -11,6 +11,7 @@ mod koreader;
 mod net;
 mod opds;
 mod providers;
+mod public;
 mod reader;
 mod shelves;
 mod state;

@@ -197,6 +197,7 @@ async fn ingest_inner(
         }
     }
 
+    let _ = books::mark_digital_owned(&state.db, user_id, &book_id).await;
     let book = books::summary(&state.db, user_id, &book_id).await?;
     Ok(IngestOutcome {
         book,

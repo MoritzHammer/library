@@ -151,6 +151,32 @@ export const api = {
     body: JSON.stringify(payload),
   }),
   authorInfo: (name) => request(`/api/authors/${encodeURIComponent(name)}`),
+  updateMySettings: (payload) => request('/api/me/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  listSuggestions: () => request('/api/suggestions'),
+  acceptSuggestion: (id, payload) => request(`/api/suggestions/${encodeURIComponent(id)}/accept`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  dismissSuggestion: (id) => request(`/api/suggestions/${encodeURIComponent(id)}/dismiss`, {
+    method: 'POST',
+  }),
+  deleteSuggestion: (id) => request(`/api/suggestions/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  }),
+  publicUsers: () => request('/api/public/users'),
+  publicLibrary: (username) => request(`/api/public/users/${encodeURIComponent(username)}/library`),
+  publicCoverUrl: (book) => `/api/public/covers/${encodeURIComponent(book.id)}?v=${book.cover_version}`,
+  publicSearch: (q) => request(`/api/public/search?q=${encodeURIComponent(q)}`),
+  submitSuggestion: (payload) => request('/api/public/suggestions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   coverUrl: (book, thumb = true) =>
     `/api/books/${encodeURIComponent(book.id)}/cover?v=${book.cover_version}${thumb ? '&size=thumb' : ''}`,
   proxyCoverUrl: (url) => `/api/covers/proxy?url=${encodeURIComponent(url)}`,

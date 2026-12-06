@@ -8,11 +8,14 @@ use crate::{
     util::{new_id, now_iso},
 };
 
+pub const DEFAULT_WISHLIST_NAME: &str = "Wunschliste";
+
 #[derive(Debug, Serialize, FromRow)]
 pub struct Shelf {
     pub id: String,
     pub name: String,
     pub color: String,
+    pub is_default: bool,
     pub book_count: i64,
     pub created_at: String,
 }
@@ -24,13 +27,55 @@ pub struct ShelfInput {
     pub color: Option<String>,
 }
 
+pub async fn ensure_default_wishlist(db: &SqlitePool, user_id: i64) -> AppResult<String> {
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM shelves WHERE user_id = ? AND (is_default = 1 OR name = ? COLLATE NOCASE)
+         ORDER BY is_default DESC, created_at ASC LIMIT 1",
+    )
+    .bind(user_id)
+    .bind(DEFAULT_WISHLIST_NAME)
+    .fetch_optional(db)
+    .await?;
+
+    if let Some(id) = existing {
+        sqlx::query("UPDATE shelves SET is_default = 1 WHERE id = ? AND is_default = 0")
+            .bind(&id)
+            .execute(db)
+            .await?;
+        return Ok(id);
+    }
+
+    let id = new_id();
+    let now = now_iso();
+    sqlx::query(
+        "INSERT OR IGNORE INTO shelves (id, user_id, name, color, is_default, created_at)
+         VALUES (?, ?, ?, 'blue', 1, ?)",
+    )
+    .bind(&id)
+    .bind(user_id)
+    .bind(DEFAULT_WISHLIST_NAME)
+    .bind(&now)
+    .execute(db)
+    .await?;
+
+    let actual: String = sqlx::query_scalar(
+        "SELECT id FROM shelves WHERE user_id = ? AND name = ? COLLATE NOCASE LIMIT 1",
+    )
+    .bind(user_id)
+    .bind(DEFAULT_WISHLIST_NAME)
+    .fetch_one(db)
+    .await?;
+    Ok(actual)
+}
+
 pub async fn list_shelves(db: &SqlitePool, user_id: i64) -> AppResult<Vec<Shelf>> {
+    let _ = ensure_default_wishlist(db, user_id).await;
     let rows = sqlx::query_as::<_, Shelf>(
-        "SELECT s.id, s.name, s.color, s.created_at,
+        "SELECT s.id, s.name, s.color, s.is_default, s.created_at,
                 (SELECT COUNT(*) FROM shelf_books sb WHERE sb.shelf_id = s.id) AS book_count
          FROM shelves s
          WHERE s.user_id = ?
-         ORDER BY s.name COLLATE NOCASE",
+         ORDER BY s.is_default DESC, s.name COLLATE NOCASE",
     )
     .bind(user_id)
     .fetch_all(db)
@@ -50,7 +95,7 @@ pub async fn create_shelf(db: &SqlitePool, user_id: i64, input: ShelfInput) -> A
     let id = new_id();
     let now = now_iso();
     let res = sqlx::query(
-        "INSERT INTO shelves (id, user_id, name, color, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO shelves (id, user_id, name, color, is_default, created_at) VALUES (?, ?, ?, ?, 0, ?)",
     )
     .bind(&id)
     .bind(user_id)
@@ -65,18 +110,27 @@ pub async fn create_shelf(db: &SqlitePool, user_id: i64, input: ShelfInput) -> A
         }
         return Err(err.into());
     }
-    Ok(Shelf { id, name, color, book_count: 0, created_at: now })
+    Ok(Shelf { id, name, color, is_default: false, book_count: 0, created_at: now })
 }
 
 pub async fn delete_shelf(db: &SqlitePool, user_id: i64, shelf_id: &str) -> AppResult<()> {
-    let res = sqlx::query("DELETE FROM shelves WHERE id = ? AND user_id = ?")
+    let is_def: Option<i64> = sqlx::query_scalar(
+        "SELECT is_default FROM shelves WHERE id = ? AND user_id = ?",
+    )
+    .bind(shelf_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    match is_def {
+        None => return Err(AppError::NotFound),
+        Some(1) => return Err(AppError::bad("Das Standard-Regal „Wunschliste“ kann nicht gelöscht werden.")),
+        _ => {}
+    }
+    sqlx::query("DELETE FROM shelves WHERE id = ? AND user_id = ?")
         .bind(shelf_id)
         .bind(user_id)
         .execute(db)
         .await?;
-    if res.rows_affected() == 0 {
-        return Err(AppError::NotFound);
-    }
     Ok(())
 }
 

@@ -1,4 +1,5 @@
 import { api, ApiError } from './api.js';
+import { bootPublicView } from './public.js';
 import { mountReader } from './reader.js';
 import { createScanner } from './scanner.js';
 import { renderStatsView } from './stats.js';
@@ -168,9 +169,19 @@ function renderBookCard(book) {
     : book.status === 'read'
       ? '<span class="badge badge--read">Gelesen</span>'
       : '';
+  const wlId = state.me?.wishlist_shelf_id;
+  const onWishlist = wlId && (book.shelf_ids || []).includes(wlId);
   const formatBadge = (book.formats && book.formats.length)
-    ? `<span class="badge">${esc(book.formats.join(' / '))}</span>`
-    : '<span class="badge badge--nofile">Ohne Datei</span>';
+    ? `<span class="badge">${esc(book.ownership === 'both' ? 'Physisch + ' + book.formats.join('/') : book.formats.join(' / '))}</span>`
+    : book.ownership === 'physical'
+      ? '<span class="badge badge--nofile">Physisch</span>'
+      : book.ownership === 'both'
+        ? '<span class="badge">Beides</span>'
+        : book.ownership === 'digital'
+          ? '<span class="badge badge--nofile">Digital</span>'
+          : onWishlist
+            ? '<span class="badge badge--nofile">Wunsch</span>'
+            : '<span class="badge badge--nofile">Ohne Datei</span>';
   const pct = progressPercent(book);
   const selected = state.bulkMode && state.selectedIds.has(book.id);
 
@@ -207,12 +218,16 @@ function allGenres() {
 function filteredBooks() {
   const f = state.filter;
   const q = f.q.trim().toLowerCase();
+  const wlId = state.me?.wishlist_shelf_id;
   let list = state.books.filter((b) => {
     if (f.status !== 'all' && b.status !== f.status) return false;
     if (f.genre !== 'all' && !(b.genres || []).includes(f.genre)) return false;
     if (f.shelf !== 'all' && !(b.shelf_ids || []).includes(f.shelf)) return false;
     if (f.files === 'with' && !(b.formats && b.formats.length)) return false;
     if (f.files === 'without' && b.formats && b.formats.length) return false;
+    if (f.files === 'physical' && b.ownership !== 'physical' && b.ownership !== 'both') return false;
+    if (f.files === 'digital' && b.ownership !== 'digital' && b.ownership !== 'both') return false;
+    if (f.files === 'wishlist' && !(wlId && (b.shelf_ids || []).includes(wlId))) return false;
     if (q) {
       const hay = [b.title, b.subtitle, ...(b.authors || []), ...(b.genres || []), b.series]
         .filter(Boolean).join(' ').toLowerCase();
@@ -346,11 +361,25 @@ function renderOverview() {
         <h1 class="section-title">ÜBERSICHT</h1>
       </div>
       <div class="page-head-meta">
+        <button type="button" class="btn ${(state.me?.pending_suggestions || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm" id="btn-open-suggestions">
+          Vorschläge${(state.me?.pending_suggestions || 0) > 0 ? ` (${state.me.pending_suggestions})` : ''}
+        </button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-bulk" aria-pressed="${state.bulkMode}">${state.bulkMode ? 'Auswahl beenden' : 'Auswählen'}</button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-manage-shelves">Regale (${state.shelves.length})</button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-open-tools">Tools / OPDS</button>
+        <a href="/" class="btn btn--outline btn--sm" title="Öffentliche Besucher-Ansicht">Öffentlich <span aria-hidden="true">↗</span></a>
       </div>
     </div>
+
+    ${(state.me?.pending_suggestions || 0) > 0 ? `
+      <div class="panel" style="margin-bottom:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border-left:4px solid var(--red);padding:14px 18px;">
+        <div>
+          <strong style="font-size:15px;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
+          <p class="body-copy" style="margin-top:2px;">Besucher haben dir Bücher empfohlen. Du kannst sie mit einem Klick auf deine Wunschliste oder in die Bibliothek übernehmen.</p>
+        </div>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-banner-suggestions">Vorschläge ansehen</button>
+      </div>
+    ` : ''}
 
     <div class="quick-add-bar" aria-label="Schnell hinzufügen">
       <form class="quick-add-form" id="quick-add-form">
@@ -387,8 +416,11 @@ function renderOverview() {
         <option value="all">Alle Genres</option>
         ${genres.map((g) => `<option value="${esc(g)}" ${f.genre === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
       </select>
-      <select id="filter-files" class="select" aria-label="Dateistatus">
+      <select id="filter-files" class="select" aria-label="Besitz und Dateien">
         <option value="all" ${f.files === 'all' ? 'selected' : ''}>Alle Einträge</option>
+        <option value="physical" ${f.files === 'physical' ? 'selected' : ''}>Physisch im Besitz</option>
+        <option value="digital" ${f.files === 'digital' ? 'selected' : ''}>Digital im Besitz</option>
+        <option value="wishlist" ${f.files === 'wishlist' ? 'selected' : ''}>Wunschliste</option>
         <option value="with" ${f.files === 'with' ? 'selected' : ''}>Mit E-Book-Datei</option>
         <option value="without" ${f.files === 'without' ? 'selected' : ''}>Ohne Datei</option>
       </select>
@@ -417,6 +449,8 @@ function renderOverview() {
           <button type="button" class="btn btn--outline btn--sm" data-bulk-status="read" ${selCount ? '' : 'disabled'}>Als Gelesen</button>
           <button type="button" class="btn btn--outline btn--sm" data-bulk-status="reading" ${selCount ? '' : 'disabled'}>Wird gelesen</button>
           <button type="button" class="btn btn--outline btn--sm" data-bulk-status="unread" ${selCount ? '' : 'disabled'}>Ungelesen</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-own="physical" ${selCount ? '' : 'disabled'}>Physisch</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-own="digital" ${selCount ? '' : 'disabled'}>Digital</button>
           ${state.shelves.length ? `
             <select id="bulk-shelf-sel" class="select" aria-label="Zu Regal hinzufügen" ${selCount ? '' : 'disabled'}>
               <option value="">In Regal …</option>
@@ -459,6 +493,8 @@ function renderOverview() {
 
   $('#btn-quick-scan')?.addEventListener('click', () => openAddModal('scan'));
   $('#btn-quick-more')?.addEventListener('click', () => openAddModal('upload'));
+  $('#btn-open-suggestions')?.addEventListener('click', () => openSuggestionsModal());
+  $('#btn-banner-suggestions')?.addEventListener('click', () => openSuggestionsModal());
   $('#btn-open-tools')?.addEventListener('click', () => openToolsModal());
   $('#btn-manage-shelves')?.addEventListener('click', () => openShelvesModal());
   $('#btn-toggle-bulk')?.addEventListener('click', () => {
@@ -511,6 +547,22 @@ function renderOverview() {
         try {
           const res = await api.bulkBooks({ book_ids: ids, action: 'status', status: btn.dataset.bulkStatus });
           toast(`${res.affected} Bücher auf „${statusLabel(btn.dataset.bulkStatus)}“ gesetzt.`, 'ok');
+          state.selectedIds.clear();
+          state.bulkMode = false;
+          await refreshLibrary();
+          renderOverview();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
+    viewRoot.querySelectorAll('[data-bulk-own]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const ids = [...state.selectedIds];
+        if (!ids.length) return;
+        try {
+          const res = await api.bulkBooks({ book_ids: ids, action: 'ownership', ownership: btn.dataset.bulkOwn });
+          toast(`${res.affected} Bücher aktualisiert.`, 'ok');
           state.selectedIds.clear();
           state.bulkMode = false;
           await refreshLibrary();
@@ -594,6 +646,7 @@ function nextStarRating(star, currentRating) {
 function openQuickRateModal(book) {
   openModal(book.title, (body) => {
     let draftStatus = book.status || 'unread';
+    let draftOwnership = book.ownership || 'none';
     let draftRating = book.rating || null;
     let assignedShelves = new Set(book.shelf_ids || []);
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -610,6 +663,16 @@ function openQuickRateModal(book) {
           <button type="button" data-st="unread" aria-pressed="${draftStatus === 'unread'}">Ungelesen</button>
           <button type="button" data-st="reading" aria-pressed="${draftStatus === 'reading'}">Wird gelesen</button>
           <button type="button" data-st="read" aria-pressed="${draftStatus === 'read'}">Gelesen</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="field-group">
+        <legend class="field-legend">Besitzart</legend>
+        <div class="seg-group" id="qr-ownership" role="group" aria-label="Besitzart">
+          <button type="button" data-own="none" aria-pressed="${draftOwnership === 'none'}">Ohne Angabe</button>
+          <button type="button" data-own="physical" aria-pressed="${draftOwnership === 'physical'}">Physisch</button>
+          <button type="button" data-own="digital" aria-pressed="${draftOwnership === 'digital'}">Digital</button>
+          <button type="button" data-own="both" aria-pressed="${draftOwnership === 'both'}">Beides</button>
         </div>
       </fieldset>
 
@@ -669,6 +732,7 @@ function openQuickRateModal(book) {
         const cpRaw = pageEl.value.trim();
         const saved = await api.updateReading(book.id, {
           status: draftStatus,
+          ownership: draftOwnership,
           rating: draftRating,
           current_page: cpRaw ? Number(cpRaw) : null,
           started_at: startedEl.value || null,
@@ -700,6 +764,14 @@ function openQuickRateModal(book) {
       });
     }
     drawStars();
+
+    $('#qr-ownership', body).querySelectorAll('[data-own]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draftOwnership = btn.dataset.own;
+        $('#qr-ownership', body).querySelectorAll('[data-own]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        persistNow();
+      });
+    });
 
     $('#qr-minus', body).addEventListener('click', () => {
       draftRating = draftRating ? Math.max(2, draftRating - 1) : 2;
@@ -799,6 +871,7 @@ async function renderBookDetail(bookId) {
   }
 
   let draftStatus = book.status;
+  let draftOwnership = book.ownership || 'none';
   let draftRating = book.rating;
   let assignedShelves = new Set(book.shelf_ids || []);
 
@@ -864,6 +937,18 @@ async function renderBookDetail(bookId) {
                 </div>
               </fieldset>
 
+              <fieldset class="field-group">
+                <legend class="field-legend">Besitzart</legend>
+                <div class="seg-group" id="ownership-seg" role="group" aria-label="Besitzart">
+                  <button type="button" data-own="none" aria-pressed="${draftOwnership === 'none'}">Ohne Angabe</button>
+                  <button type="button" data-own="physical" aria-pressed="${draftOwnership === 'physical'}">Physisch</button>
+                  <button type="button" data-own="digital" aria-pressed="${draftOwnership === 'digital'}">Digital</button>
+                  <button type="button" data-own="both" aria-pressed="${draftOwnership === 'both'}">Beides</button>
+                </div>
+              </fieldset>
+            </div>
+
+            <div class="reading-grid">
               <fieldset class="field-group">
                 <legend class="field-legend">Bewertung (1 bis 5 Sterne, 0,5-Schritte)</legend>
                 <div class="rating-control">
@@ -1002,6 +1087,7 @@ async function renderBookDetail(bookId) {
       const cpRaw = curPageEl.value.trim();
       const saved = await api.updateReading(book.id, {
         status: draftStatus,
+        ownership: draftOwnership,
         rating: draftRating,
         current_page: cpRaw ? Number(cpRaw) : null,
         started_at: startedEl.value || null,
@@ -1034,6 +1120,14 @@ async function renderBookDetail(bookId) {
     });
   }
   bindStarPicker();
+
+  $('#ownership-seg').querySelectorAll('[data-own]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draftOwnership = btn.dataset.own;
+      $('#ownership-seg').querySelectorAll('[data-own]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      saveReadingState(true);
+    });
+  });
 
   $('#btn-rate-minus').addEventListener('click', () => {
     draftRating = draftRating ? Math.max(2, draftRating - 1) : 2;
@@ -1164,10 +1258,10 @@ function openShelvesModal(onDone = null) {
           ${state.shelves.length ? state.shelves.map((s) => `
             <div class="file-row">
               <div class="file-row-info">
-                <span class="file-row-name">${esc(s.name)}</span>
+                <span class="file-row-name">${esc(s.name)}${s.is_default ? ' <span class="badge badge--nofile" style="margin-left:6px;">Standard</span>' : ''}</span>
                 <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}</span>
               </div>
-              <button type="button" class="btn btn--danger btn--sm" data-del-shelf="${esc(s.id)}">Löschen</button>
+              ${s.is_default ? '' : `<button type="button" class="btn btn--danger btn--sm" data-del-shelf="${esc(s.id)}">Löschen</button>`}
             </div>
           `).join('') : '<p class="body-copy">Noch keine eigenen Regale angelegt.</p>'}
         </div>
@@ -1205,6 +1299,111 @@ function openShelvesModal(onDone = null) {
       });
     }
     draw();
+  });
+}
+
+// ─── VISITOR SUGGESTIONS INBOX MODAL ───
+function openSuggestionsModal() {
+  openModal('Buchvorschläge von Besuchern', (body) => {
+    async function loadAndDraw() {
+      body.innerHTML = '<p class="meta-label">Lade Vorschläge …</p>';
+      try {
+        const items = await api.listSuggestions();
+        if (state.me) {
+          state.me.pending_suggestions = items.filter((x) => x.status === 'pending').length;
+        }
+        const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
+        if (!items.length) {
+          body.innerHTML = `
+            <p class="body-copy">Noch keine Buchvorschläge eingegangen. Teile deine öffentliche Seite, damit Freunde dir Bücher vorschlagen können:</p>
+            <div class="file-row">
+              <code class="file-row-name">${esc(pubUrl)}</code>
+              <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm">Öffnen <span aria-hidden="true">↗</span></a>
+            </div>`;
+          return;
+        }
+        body.innerHTML = `
+          <div class="result-list">
+            ${items.map((s) => {
+              const badge = s.status === 'pending'
+                ? '<span class="badge badge--reading">Offen</span>'
+                : s.status === 'accepted'
+                  ? '<span class="badge badge--read">Übernommen</span>'
+                  : '<span class="badge badge--nofile">Verworfen</span>';
+              return `
+                <div class="panel" style="padding:16px;">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                    <span class="meta-label">Von ${esc(s.suggester_name)} · ${esc((s.created_at || '').slice(0, 10))}</span>
+                    ${badge}
+                  </div>
+                  <div class="result-title" style="font-size:17px;">${esc(s.title)}</div>
+                  <div class="result-meta" style="margin-bottom:8px;">
+                    ${esc(s.author || 'Unbekannter Autor')}${s.page_count ? ` · ${s.page_count} S.` : ''}${s.isbn13 ? ` · ISBN ${esc(s.isbn13)}` : ''}
+                  </div>
+                  ${s.message ? `<p class="body-copy" style="margin-bottom:12px;">„${esc(s.message)}“</p>` : ''}
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                    ${s.status === 'pending' ? `
+                      <button type="button" class="btn btn--primary btn--sm" data-sug-wish="${esc(s.id)}">+ Auf Wunschliste</button>
+                      <button type="button" class="btn btn--outline btn--sm" data-sug-phys="${esc(s.id)}">+ Physisch</button>
+                      <button type="button" class="btn btn--outline btn--sm" data-sug-dig="${esc(s.id)}">+ Digital</button>
+                      <button type="button" class="btn btn--outline btn--sm" data-sug-dismiss="${esc(s.id)}">Verwerfen</button>
+                    ` : ''}
+                    ${s.accepted_book_id ? `<a href="#/book/${esc(s.accepted_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Zum Buch</a>` : ''}
+                    <button type="button" class="btn btn--danger btn--sm" data-sug-del="${esc(s.id)}">Löschen</button>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>`;
+
+        body.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
+
+        async function handleAccept(id, payload, label) {
+          try {
+            await api.acceptSuggestion(id, payload);
+            await refreshLibrary();
+            toast(`Vorschlag ${label}.`, 'ok');
+            await loadAndDraw();
+            if (!location.hash || location.hash === '#/') renderOverview();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        }
+        body.querySelectorAll('[data-sug-wish]').forEach((btn) => {
+          btn.addEventListener('click', () => handleAccept(btn.dataset.sugWish, { add_to_wishlist: true, ownership: null }, 'auf die Wunschliste übernommen'));
+        });
+        body.querySelectorAll('[data-sug-phys]').forEach((btn) => {
+          btn.addEventListener('click', () => handleAccept(btn.dataset.sugPhys, { add_to_wishlist: false, ownership: 'physical' }, 'als physisches Buch hinzugefügt'));
+        });
+        body.querySelectorAll('[data-sug-dig]').forEach((btn) => {
+          btn.addEventListener('click', () => handleAccept(btn.dataset.sugDig, { add_to_wishlist: false, ownership: 'digital' }, 'als digitales Buch hinzugefügt'));
+        });
+        body.querySelectorAll('[data-sug-dismiss]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            try {
+              await api.dismissSuggestion(btn.dataset.sugDismiss);
+              await loadAndDraw();
+              if (!location.hash || location.hash === '#/') renderOverview();
+            } catch (err) {
+              toast(err.message, 'error');
+            }
+          });
+        });
+        body.querySelectorAll('[data-sug-del]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            try {
+              await api.deleteSuggestion(btn.dataset.sugDel);
+              await loadAndDraw();
+              if (!location.hash || location.hash === '#/') renderOverview();
+            } catch (err) {
+              toast(err.message, 'error');
+            }
+          });
+        });
+      } catch (err) {
+        body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+      }
+    }
+    loadAndDraw();
   });
 }
 
@@ -1249,12 +1448,47 @@ function openAuthorModal(authorName) {
   });
 }
 
-// ─── TOOLS MODAL (GOODREADS IMPORT, CSV/JSON EXPORT, BOOKDROP INBOX, OPDS, KOREADER) ───
+// ─── TOOLS MODAL (PUBLIC PROFILE, BOOKBUDDY+/GOODREADS IMPORT, EXPORT, BOOKDROP, OPDS, KOREADER) ───
 function openToolsModal() {
-  openModal('Import, Export, BookDrop, OPDS & KOReader', (body) => {
+  openModal('Profil, Import, Export, BookDrop, OPDS & KOReader', (body) => {
     const opdsUrl = `${location.origin}/opds`;
     const koUrl = `${location.origin}/koreader`;
+    const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
     body.innerHTML = `
+      <section class="panel">
+        <div class="panel-head">
+          <h3 class="shelf-title">Öffentliche Ansicht &amp; Multi-User</h3>
+          <span class="meta-label">${state.me?.active_users || 1} ${(state.me?.active_users || 1) === 1 ? 'aktiver User' : 'aktive User'}</span>
+        </div>
+        <p class="body-copy" style="margin-bottom:12px;">
+          Besucher sehen unter <code>/</code> (ohne Anmeldung) deine aktuelle Lektüre, deinen physischen &amp; digitalen Bestand sowie deine Wunschliste und können Buchvorschläge einreichen. Jeder Authelia-Benutzer erhält beim ersten Login unter <code>/app</code> automatisch sein eigenes Profil, eine Standard-Wunschliste und ein eigenes Vorschlags-Postfach.
+        </p>
+        <div class="file-row" style="margin-bottom:12px;">
+          <code class="file-row-name">${esc(pubUrl)}</code>
+          <div class="file-row-actions">
+            <button type="button" class="btn btn--outline btn--sm" id="btn-copy-pub">Kopieren</button>
+            <a href="/" class="btn btn--outline btn--sm">Öffnen <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+        <form id="profile-settings-form" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="field">
+            <label for="prof-display-name">Öffentlicher Anzeigename</label>
+            <input type="text" id="prof-display-name" class="input" maxlength="60" value="${esc(state.me?.display_name || '')}" placeholder="${esc(state.me?.username || '')}" />
+          </div>
+          <label style="display:flex;align-items:center;gap:10px;min-height:44px;">
+            <input type="checkbox" id="prof-public" style="width:20px;height:20px;" ${state.me?.public_profile !== false ? 'checked' : ''} />
+            <span>Öffentliche Bibliothek auf <code>/</code> anzeigen</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:10px;min-height:44px;">
+            <input type="checkbox" id="prof-suggestions" style="width:20px;height:20px;" ${state.me?.accept_suggestions !== false ? 'checked' : ''} />
+            <span>Buchvorschläge von Besuchern annehmen</span>
+          </label>
+          <div class="form-actions" style="justify-content:flex-start;">
+            <button type="submit" class="btn btn--primary btn--sm">Profil speichern</button>
+          </div>
+        </form>
+      </section>
+
       <section class="panel">
         <div class="panel-head">
           <h3 class="shelf-title">OPDS 1.2 Katalog (KOReader / Kobo / E-Reader)</h3>
@@ -1330,6 +1564,40 @@ function openToolsModal() {
         </div>
       </section>
     `;
+
+    $('#btn-copy-pub', body).addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(pubUrl);
+        toast('Öffentliche Bibliotheks-Adresse kopiert.', 'ok');
+      } catch {
+        toast(pubUrl);
+      }
+    });
+
+    $('#profile-settings-form', body).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      try {
+        const updated = await api.updateMySettings({
+          display_name: $('#prof-display-name', body).value.trim() || null,
+          public_profile: $('#prof-public', body).checked,
+          accept_suggestions: $('#prof-suggestions', body).checked,
+        });
+        if (state.me) {
+          state.me.display_name = updated.display_name;
+          state.me.public_profile = updated.public_profile;
+          state.me.accept_suggestions = updated.accept_suggestions;
+        }
+        const pill = $('#user-pill');
+        if (pill) pill.textContent = updated.display_name || state.me?.username || '';
+        toast('Öffentliche Profileinstellungen gespeichert.', 'ok');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
 
     $('#btn-copy-opds', body).addEventListener('click', async () => {
       try {
@@ -1892,6 +2160,7 @@ function renderMetaResultCard(c, idx, actionLabel, showOwned = true, showQuickRe
       </div>
       <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
         ${showOwned && c.existing_book_id ? `<a href="#/book/${esc(c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
+        ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mwish="${idx}">+ Wunschliste</button>` : ''}
         ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mread="${idx}">✓ Gelesen</button>` : ''}
         <button type="button" class="btn btn--primary btn--sm" data-midx="${idx}">${esc(actionLabel)}</button>
       </div>
@@ -1906,7 +2175,7 @@ function renderCandidateAdder(box, list) {
   box.innerHTML = list.map((c, idx) => renderMetaResultCard(c, idx, '+ Hinzufügen', true, true)).join('');
   box.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
 
-  async function addCandidate(c, markRead) {
+  async function addCandidate(c, { markRead = false, wishlist = false } = {}) {
     const created = await api.createBook({
       title: c.title,
       subtitle: c.subtitle,
@@ -1921,6 +2190,7 @@ function renderCandidateAdder(box, list) {
       page_count_source: c.page_count ? 'metadata' : null,
       genres: c.genres,
       cover_url: c.cover_url,
+      add_to_wishlist: wishlist,
     });
     if (markRead) {
       await api.updateReading(created.id, { status: 'read', finished_at: new Date().toISOString().slice(0, 10) });
@@ -1935,7 +2205,7 @@ function renderCandidateAdder(box, list) {
       btn.disabled = true;
       btn.textContent = 'Speichert …';
       try {
-        const added = await addCandidate(c, false);
+        const added = await addCandidate(c);
         toast(`„${added.title}“ aufgenommen.`, 'ok');
         closeModal();
         location.hash = `#/book/${added.id}`;
@@ -1947,13 +2217,31 @@ function renderCandidateAdder(box, list) {
     });
   });
 
+  box.querySelectorAll('[data-mwish]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const c = list[Number(btn.dataset.mwish)];
+      btn.disabled = true;
+      btn.textContent = 'Speichert …';
+      try {
+        const added = await addCandidate(c, { wishlist: true });
+        toast(`„${added.title}“ auf deine Wunschliste gesetzt.`, 'ok');
+        if (!location.hash || location.hash === '#/') renderOverview();
+        btn.textContent = '✓ Wunschliste';
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '+ Wunschliste';
+        toast(err.message, 'error');
+      }
+    });
+  });
+
   box.querySelectorAll('[data-mread]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const c = list[Number(btn.dataset.mread)];
       btn.disabled = true;
       btn.textContent = 'Speichert …';
       try {
-        const added = await addCandidate(c, true);
+        const added = await addCandidate(c, { markRead: true });
         toast(`„${added.title}“ als gelesen eingetragen: jetzt direkt bewerten.`, 'ok');
         if (!location.hash || location.hash === '#/') renderOverview();
         openQuickRateModal(added);
@@ -2154,7 +2442,7 @@ function renderAnnasTab(panel, opts = {}) {
   if (opts.initialQuery && configured) runAnnas();
 }
 
-function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen') {
+function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew = false) {
   return `
     <form id="book-meta-form">
       <div class="form-grid" style="margin-bottom:14px;">
@@ -2169,7 +2457,24 @@ function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen') {
         <div class="field"><label for="bf-lang">Sprache (z. B. de, en)</label><input id="bf-lang" name="language" class="input" value="${esc(b.language || '')}" /></div>
         <div class="field"><label for="bf-series">Reihe</label><input id="bf-series" name="series" class="input" value="${esc(b.series || '')}" /></div>
         <div class="field"><label for="bf-sidx">Band-Nr.</label><input id="bf-sidx" name="series_index" type="number" step="0.5" class="input" value="${esc(b.series_index ?? '')}" /></div>
+        ${isNew ? `
+          <div class="field">
+            <label for="bf-ownership">Besitzart</label>
+            <select id="bf-ownership" name="ownership" class="select" style="width:100%;">
+              <option value="none">Ohne Angabe</option>
+              <option value="physical">Physisch (Buch im Regal)</option>
+              <option value="digital">Digital (E-Book)</option>
+              <option value="both">Physisch &amp; Digital</option>
+            </select>
+          </div>
+        ` : ''}
       </div>
+      ${isNew ? `
+        <label style="display:flex;align-items:center;gap:10px;min-height:44px;margin-bottom:10px;">
+          <input type="checkbox" id="bf-wishlist" name="add_to_wishlist" value="1" style="width:20px;height:20px;" />
+          <span>Direkt auf meine Standard-Wunschliste setzen</span>
+        </label>
+      ` : ''}
       <div class="field" style="margin-bottom:14px;">
         <label for="bf-desc">Beschreibung</label>
         <textarea id="bf-desc" name="description" class="textarea">${esc(b.description || '')}</textarea>
@@ -2185,6 +2490,7 @@ function readBookForm(form) {
   const splitList = (key) => String(fd.get(key) || '').split(',').map((s) => s.trim()).filter(Boolean);
   const pagesRaw = String(fd.get('page_count') || '').trim();
   const sidxRaw = String(fd.get('series_index') || '').trim();
+  const ownership = fd.has('ownership') ? String(fd.get('ownership') || 'none') : undefined;
   return {
     title: String(fd.get('title') || ''),
     subtitle: String(fd.get('subtitle') || '') || null,
@@ -2199,11 +2505,13 @@ function readBookForm(form) {
     series: String(fd.get('series') || '') || null,
     series_index: sidxRaw ? Number(sidxRaw) : null,
     description: String(fd.get('description') || '') || null,
+    ...(ownership !== undefined ? { ownership } : {}),
+    ...(form.querySelector('#bf-wishlist') ? { add_to_wishlist: form.querySelector('#bf-wishlist').checked } : {}),
   };
 }
 
 function renderManualTab(panel) {
-  panel.innerHTML = renderBookFormHtml({}, 'Buch anlegen');
+  panel.innerHTML = renderBookFormHtml({}, 'Buch anlegen', true);
   $('#book-meta-form', panel).addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -2330,6 +2638,21 @@ function initGlobalDrop() {
 
 async function boot() {
   initTheme();
+
+  $('#menu-btn').addEventListener('click', () => {
+    const mm = $('#mobile-menu');
+    const open = mm.hidden;
+    mm.hidden = !open;
+    $('#menu-btn').setAttribute('aria-expanded', String(open));
+  });
+
+  // Unauthenticated public storefront on '/' and '/u/<username>';
+  // authenticated library app runs under '/app' (behind Authelia ForwardAuth).
+  if (!window.location.pathname.startsWith('/app')) {
+    await bootPublicView({ viewRoot, toast });
+    return;
+  }
+
   initGlobalDrop();
 
   $('#btn-open-add').addEventListener('click', () => openAddModal('upload'));
@@ -2340,12 +2663,6 @@ async function boot() {
   $('#btn-open-scan-mob').addEventListener('click', () => {
     $('#mobile-menu').hidden = true;
     openAddModal('scan');
-  });
-  $('#menu-btn').addEventListener('click', () => {
-    const mm = $('#mobile-menu');
-    const open = mm.hidden;
-    mm.hidden = !open;
-    $('#menu-btn').setAttribute('aria-expanded', String(open));
   });
 
   $('#modal-close').addEventListener('click', closeModal);

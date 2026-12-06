@@ -28,6 +28,7 @@ pub struct BookSummary {
     pub formats: Vec<String>,
     pub shelf_ids: Vec<String>,
     pub status: String,
+    pub ownership: String,
     pub rating: Option<i64>,
     pub current_page: Option<i64>,
     pub current_chapter: Option<i64>,
@@ -52,6 +53,7 @@ struct SummaryRow {
     cover_version: i64,
     created_at: String,
     status: Option<String>,
+    ownership: Option<String>,
     rating: Option<i64>,
     current_page: Option<i64>,
     current_chapter: Option<i64>,
@@ -70,6 +72,15 @@ impl From<SummaryRow> for BookSummary {
             .unwrap_or_default();
         formats.sort();
         formats.dedup();
+        let has_files = !formats.is_empty();
+        let ownership = match r.ownership.as_deref().unwrap_or("none") {
+            "both" => "both".to_string(),
+            "physical" if has_files => "both".to_string(),
+            "physical" => "physical".to_string(),
+            "digital" => "digital".to_string(),
+            _ if has_files => "digital".to_string(),
+            _ => "none".to_string(),
+        };
         Self {
             id: r.id,
             title: r.title,
@@ -87,6 +98,7 @@ impl From<SummaryRow> for BookSummary {
             formats,
             shelf_ids: r.shelf_ids.map(|s| s.split(LIST_SEP).map(str::to_string).collect()).unwrap_or_default(),
             status: r.status.unwrap_or_else(|| "unread".into()),
+            ownership,
             rating: r.rating,
             current_page: r.current_page,
             current_chapter: r.current_chapter,
@@ -207,7 +219,7 @@ pub fn parse_authors(raw: &str) -> Vec<String> {
 const SUMMARY_SELECT: &str = "
     SELECT b.id, b.title, b.subtitle, b.authors, b.page_count, b.page_count_source, b.published_date,
            b.language, b.series, b.series_index, b.has_cover, b.cover_version, b.created_at,
-           rs.status, rs.rating, rs.current_page, rs.current_chapter, rs.started_at, rs.finished_at,
+           rs.status, rs.ownership, rs.rating, rs.current_page, rs.current_chapter, rs.started_at, rs.finished_at,
            (SELECT group_concat(g.name, char(31)) FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
              WHERE bg.book_id = b.id) AS genres,
            (SELECT group_concat(f.format) FROM book_files f WHERE f.book_id = b.id) AS formats,
@@ -380,11 +392,23 @@ pub async fn cleanup_genres(conn: &mut SqliteConnection) -> AppResult<()> {
     Ok(())
 }
 
-// ─── READING STATE ───
+// ─── READING STATE & OWNERSHIP ───
 
-#[derive(Debug, Deserialize)]
+pub fn normalize_ownership(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "none" | "" => Some("none"),
+        "physical" | "physisch" => Some("physical"),
+        "digital" => Some("digital"),
+        "both" | "beides" => Some("both"),
+        _ => None,
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
 pub struct ReadingInput {
     pub status: String,
+    #[serde(default)]
+    pub ownership: Option<String>,
     #[serde(default)]
     pub rating: Option<i64>,
     #[serde(default)]
@@ -402,6 +426,7 @@ pub struct ReadingInput {
 #[derive(Debug, Serialize, FromRow)]
 pub struct ReadingState {
     pub status: String,
+    pub ownership: String,
     pub rating: Option<i64>,
     pub current_page: Option<i64>,
     pub current_chapter: Option<i64>,
@@ -417,6 +442,10 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     if !matches!(status.as_str(), "unread" | "reading" | "read") {
         return Err(AppError::bad("Unbekannter Lesestatus."));
     }
+    let ownership_override = match input.ownership.as_deref() {
+        Some(raw) => Some(normalize_ownership(raw).ok_or_else(|| AppError::bad("Unbekannte Besitzart."))?),
+        None => None,
+    };
     if let Some(r) = input.rating {
         if !(2..=10).contains(&r) {
             return Err(AppError::bad("Die Bewertung muss zwischen 1 und 5 Sternen liegen."));
@@ -465,21 +494,25 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
         _ => input.current_page,
     };
 
+    let insert_ownership = ownership_override.unwrap_or("none");
     let state: ReadingState = sqlx::query_as(
-        "INSERT INTO reading_states (user_id, book_id, status, rating, current_page, current_chapter,
+        "INSERT INTO reading_states (user_id, book_id, status, ownership, rating, current_page, current_chapter,
                                      started_at, finished_at, notes, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id, book_id) DO UPDATE SET
-            status = excluded.status, rating = excluded.rating,
+            status = excluded.status,
+            ownership = CASE WHEN ? IS NOT NULL THEN ? ELSE reading_states.ownership END,
+            rating = excluded.rating,
             current_page = excluded.current_page,
             current_chapter = COALESCE(excluded.current_chapter, reading_states.current_chapter),
             started_at = excluded.started_at, finished_at = excluded.finished_at,
             notes = excluded.notes, updated_at = excluded.updated_at
-         RETURNING status, rating, current_page, current_chapter, started_at, finished_at, notes",
+         RETURNING status, ownership, rating, current_page, current_chapter, started_at, finished_at, notes",
     )
     .bind(user_id)
     .bind(book_id)
     .bind(&status)
+    .bind(insert_ownership)
     .bind(input.rating)
     .bind(current_page)
     .bind(input.current_chapter)
@@ -487,9 +520,52 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     .bind(&finished)
     .bind(clean(input.notes))
     .bind(now_iso())
+    .bind(ownership_override)
+    .bind(ownership_override)
     .fetch_one(db)
     .await?;
     Ok(state)
+}
+
+/// Sets per-user physical/digital ownership without modifying reading progress or notes.
+pub async fn set_ownership(db: &SqlitePool, user_id: i64, book_id: &str, raw_ownership: &str) -> AppResult<()> {
+    let ownership = normalize_ownership(raw_ownership)
+        .ok_or_else(|| AppError::bad("Unbekannte Besitzart (none, physical, digital, both)."))?;
+    sqlx::query(
+        "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
+         VALUES (?, ?, 'unread', ?, ?)
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+            ownership = excluded.ownership,
+            updated_at = excluded.updated_at",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(ownership)
+    .bind(now_iso())
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Upgrades per-user ownership to 'digital' (or 'both' if already 'physical') when an e-book file is attached.
+pub async fn mark_digital_owned(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
+         VALUES (?, ?, 'unread', 'digital', ?)
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+            ownership = CASE
+                WHEN reading_states.ownership = 'physical' THEN 'both'
+                WHEN reading_states.ownership = 'none' THEN 'digital'
+                ELSE reading_states.ownership
+            END,
+            updated_at = excluded.updated_at",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(now_iso())
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 /// Updates only the chapter/page reading position (called by the built-in EPUB reader).

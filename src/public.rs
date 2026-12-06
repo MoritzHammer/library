@@ -1,0 +1,848 @@
+//! Public unauthenticated storefront (currently reading, physical/digital library,
+//! wishlist, book suggestions) and authenticated per-user suggestion inbox & profile settings.
+
+use std::{
+    net::SocketAddr,
+    time::{Duration, Instant},
+};
+
+use axum::{
+    body::Body,
+    extract::{ConnectInfo, Extension, Path, Query, State},
+    http::{header, HeaderMap, StatusCode},
+    response::Response,
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sqlx::{FromRow, SqlitePool};
+
+use crate::{
+    auth::CurrentUser,
+    books::{self, BookInput, BookSummary},
+    covers::{self, MAX_COVER_BYTES},
+    error::{AppError, AppResult},
+    net,
+    providers::{self, MetadataQuery},
+    shelves,
+    state::AppState,
+    util::{clean, new_id, normalize_isbn, now_iso},
+};
+
+const RATE_WINDOW: Duration = Duration::from_secs(600);
+const RATE_MAX_REQUESTS: usize = 10;
+
+// ─── PUBLIC DTOs (NO PRIVATE NOTES, NO FILE PATHS, NO EMAILS) ───
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PublicUserSummary {
+    pub username: String,
+    pub display_name: String,
+    pub public_profile: bool,
+    pub accept_suggestions: bool,
+    pub reading_count: usize,
+    pub library_count: usize,
+    pub wishlist_count: usize,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct PublicBook {
+    pub id: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub authors: Vec<String>,
+    pub page_count: Option<i64>,
+    pub current_page: Option<i64>,
+    pub progress_pct: Option<i64>,
+    pub published_date: Option<String>,
+    pub series: Option<String>,
+    pub series_index: Option<f64>,
+    pub genres: Vec<String>,
+    pub ownership: String, // "physical" | "digital" | "both" | "none"
+    pub status: String,
+    pub rating: Option<i64>,
+    pub has_cover: bool,
+    pub cover_version: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PublicLibraryResponse {
+    pub user: PublicUserSummary,
+    pub currently_reading: Vec<PublicBook>,
+    pub library: Vec<PublicBook>,
+    pub wishlist: Vec<PublicBook>,
+}
+
+#[derive(FromRow)]
+struct UserRow {
+    id: i64,
+    username: String,
+    display_name: Option<String>,
+    public_profile: bool,
+    accept_suggestions: bool,
+}
+
+fn to_public_book(b: BookSummary) -> PublicBook {
+    let progress_pct = match (b.current_page, b.page_count) {
+        (Some(cur), Some(total)) if total > 0 => Some(((cur as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as i64),
+        _ => None,
+    };
+    PublicBook {
+        id: b.id,
+        title: b.title,
+        subtitle: b.subtitle,
+        authors: b.authors,
+        page_count: b.page_count,
+        current_page: b.current_page,
+        progress_pct,
+        published_date: b.published_date,
+        series: b.series,
+        series_index: b.series_index,
+        genres: b.genres,
+        ownership: b.ownership,
+        status: b.status,
+        rating: b.rating,
+        has_cover: b.has_cover,
+        cover_version: b.cover_version,
+    }
+}
+
+/// Splits a user's catalog into (currently_reading, owned_or_tracked_library, wishlist).
+async fn partition_user_catalog(
+    db: &SqlitePool,
+    user_id: i64,
+) -> AppResult<(Vec<PublicBook>, Vec<PublicBook>, Vec<PublicBook>)> {
+    let wl_id = shelves::ensure_default_wishlist(db, user_id).await?;
+    let all = books::list(db, user_id).await?;
+
+    // Check which books belong to this user (added by them, owned, rated/started/read, or on a shelf).
+    // In a single-user or family library, books with files or explicitly owned/tracked by this user show up.
+    let added_by_user: Vec<String> = sqlx::query_scalar("SELECT id FROM books WHERE added_by = ?")
+        .bind(user_id)
+        .fetch_all(db)
+        .await?;
+
+    let mut currently_reading = Vec::new();
+    let mut library = Vec::new();
+    let mut wishlist = Vec::new();
+
+    for b in all {
+        let on_wishlist = b.shelf_ids.iter().any(|s| s == &wl_id);
+        let has_ownership = b.ownership != "none";
+        let has_activity = b.status != "unread"
+            || b.rating.is_some()
+            || !b.shelf_ids.is_empty()
+            || added_by_user.iter().any(|id| id == &b.id);
+
+        if b.status == "reading" {
+            currently_reading.push(to_public_book(b.clone()));
+        }
+        if on_wishlist && !has_ownership {
+            wishlist.push(to_public_book(b));
+        } else if has_ownership || (has_activity && !on_wishlist) {
+            let mut pb = to_public_book(b);
+            if pb.ownership == "none" {
+                // Default books without files in the user's catalog to physical for public display clarity.
+                pb.ownership = "physical".into();
+            }
+            library.push(pb);
+        }
+    }
+
+    Ok((currently_reading, library, wishlist))
+}
+
+// ─── PUBLIC HANDLERS ───
+
+pub async fn list_public_users(State(state): State<AppState>) -> AppResult<Json<Vec<PublicUserSummary>>> {
+    let users: Vec<UserRow> = sqlx::query_as(
+        "SELECT id, username, display_name, public_profile, accept_suggestions
+         FROM users
+         WHERE public_profile = 1 OR accept_suggestions = 1
+         ORDER BY id ASC",
+    )
+    .fetch_all(&state.db)
+    .await?;
+
+    let mut out = Vec::with_capacity(users.len());
+    for u in users {
+        let (reading, lib, wish) = if u.public_profile {
+            partition_user_catalog(&state.db, u.id).await?
+        } else {
+            (Vec::new(), Vec::new(), Vec::new())
+        };
+        out.push(PublicUserSummary {
+            display_name: u.display_name.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| u.username.clone()),
+            username: u.username,
+            public_profile: u.public_profile,
+            accept_suggestions: u.accept_suggestions,
+            reading_count: reading.len(),
+            library_count: lib.len(),
+            wishlist_count: wish.len(),
+        });
+    }
+    Ok(Json(out))
+}
+
+pub async fn get_public_library(
+    State(state): State<AppState>,
+    Path(username): Path<String>,
+) -> AppResult<Json<PublicLibraryResponse>> {
+    let user: UserRow = sqlx::query_as(
+        "SELECT id, username, display_name, public_profile, accept_suggestions
+         FROM users WHERE username = ? COLLATE NOCASE",
+    )
+    .bind(username.trim())
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound)?;
+
+    if !user.public_profile {
+        return Err(AppError::NotFound);
+    }
+
+    let (currently_reading, library, wishlist) = partition_user_catalog(&state.db, user.id).await?;
+    let summary = PublicUserSummary {
+        display_name: user
+            .display_name
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| user.username.clone()),
+        username: user.username,
+        public_profile: user.public_profile,
+        accept_suggestions: user.accept_suggestions,
+        reading_count: currently_reading.len(),
+        library_count: library.len(),
+        wishlist_count: wishlist.len(),
+    };
+
+    Ok(Json(PublicLibraryResponse {
+        user: summary,
+        currently_reading,
+        library,
+        wishlist,
+    }))
+}
+
+pub async fn get_public_cover(
+    State(state): State<AppState>,
+    Path(book_id): Path<String>,
+) -> AppResult<Response> {
+    // Only serve cover publicly if at least one user has public_profile = 1 and the book has a cover.
+    let visible: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM books b
+         WHERE b.id = ? AND b.has_cover = 1
+           AND EXISTS (SELECT 1 FROM users u WHERE u.public_profile = 1)
+         LIMIT 1",
+    )
+    .bind(&book_id)
+    .fetch_optional(&state.db)
+    .await?;
+    if visible.is_none() {
+        return Err(AppError::NotFound);
+    }
+
+    let path = covers::cover_path(&state, &book_id, true);
+    let data = tokio::fs::read(&path).await.map_err(|_| AppError::NotFound)?;
+    Ok(Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "image/jpeg")
+        .header(header::CACHE_CONTROL, "public, max-age=86400")
+        .body(Body::from(data))
+        .unwrap())
+}
+
+#[derive(Deserialize)]
+pub struct PublicSearchParams {
+    pub q: String,
+}
+
+pub async fn public_search(
+    State(state): State<AppState>,
+    Query(params): Query<PublicSearchParams>,
+) -> AppResult<Json<Value>> {
+    let q = params.q.trim().to_string();
+    if q.chars().count() < 2 {
+        return Err(AppError::bad("Bitte mindestens 2 Zeichen für die Suche eingeben."));
+    }
+    let resp = providers::search_metadata(
+        &state,
+        &MetadataQuery {
+            q: Some(q),
+            title: None,
+            author: None,
+            isbn: None,
+            subject: None,
+            lang: None,
+        },
+    )
+    .await?;
+    // Strip internal library check IDs so visitors only get clean public search results.
+    let items: Vec<Value> = resp
+        .into_iter()
+        .take(8)
+        .map(|it| {
+            json!({
+                "title": it.title,
+                "authors": it.authors,
+                "isbn13": it.isbn13,
+                "publisher": it.publisher,
+                "published_date": it.published_date,
+                "page_count": it.page_count,
+                "cover_url": it.cover_url,
+                "source": it.source,
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "items": items })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SubmitSuggestionInput {
+    pub target_username: String,
+    pub suggester_name: String,
+    pub title: String,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub isbn: Option<String>,
+    #[serde(default)]
+    pub cover_url: Option<String>,
+    #[serde(default)]
+    pub page_count: Option<i64>,
+    #[serde(default)]
+    pub publisher: Option<String>,
+    #[serde(default)]
+    pub published_date: Option<String>,
+    #[serde(default)]
+    pub message: Option<String>,
+    /// Anti-spam honeypot field (must remain empty).
+    #[serde(default)]
+    pub website: Option<String>,
+}
+
+fn client_ip_key(headers: &HeaderMap, peer: SocketAddr) -> String {
+    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+        if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
+            return first.to_string();
+        }
+    }
+    peer.ip().to_string()
+}
+
+async fn check_rate_limit(state: &AppState, ip: &str) -> AppResult<()> {
+    let now = Instant::now();
+    let mut map = state.suggestion_limiter.write().await;
+    let list = map.entry(ip.to_string()).or_default();
+    list.retain(|&ts| now.duration_since(ts) < RATE_WINDOW);
+    if list.len() >= RATE_MAX_REQUESTS {
+        return Err(AppError::bad(
+            "Zu viele Vorschläge in kurzer Zeit. Bitte versuche es in ein paar Minuten erneut.",
+        ));
+    }
+    list.push(now);
+    Ok(())
+}
+
+pub async fn create_suggestion_in_db(
+    db: &SqlitePool,
+    input: SubmitSuggestionInput,
+) -> AppResult<SuggestionRecord> {
+    if input.website.as_deref().is_some_and(|w| !w.trim().is_empty()) {
+        return Err(AppError::bad("Ungültige Anfrage."));
+    }
+
+    let suggester_name = input.suggester_name.trim().to_string();
+    if suggester_name.chars().count() < 2 || suggester_name.chars().count() > 80 {
+        return Err(AppError::bad(
+            "Bitte gib deinen Namen an (2 bis 80 Zeichen), um einen Vorschlag einzureichen.",
+        ));
+    }
+
+    let title = input.title.trim().to_string();
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err(AppError::bad("Bitte gib einen gültigen Buchtitel an."));
+    }
+
+    let target: UserRow = sqlx::query_as(
+        "SELECT id, username, display_name, public_profile, accept_suggestions
+         FROM users WHERE username = ? COLLATE NOCASE",
+    )
+    .bind(input.target_username.trim())
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| AppError::bad("Der gewählte Benutzer existiert nicht."))?;
+
+    if !target.accept_suggestions {
+        return Err(AppError::bad("Dieser Benutzer nimmt aktuell keine Buchvorschläge an."));
+    }
+
+    let author = clean(input.author).map(|s| s.chars().take(160).collect::<String>());
+    let isbn13 = clean(input.isbn)
+        .as_deref()
+        .and_then(normalize_isbn)
+        .map(|(i13, _)| i13);
+    let cover_url = clean(input.cover_url).filter(|u| u.starts_with("http://") || u.starts_with("https://"));
+    let page_count = input.page_count.filter(|&p| (1..=50_000).contains(&p));
+    let publisher = clean(input.publisher).map(|s| s.chars().take(120).collect::<String>());
+    let published_date = clean(input.published_date).map(|s| s.chars().take(32).collect::<String>());
+    let message = clean(input.message).map(|s| s.chars().take(600).collect::<String>());
+
+    let id = new_id();
+    let now = now_iso();
+    sqlx::query(
+        "INSERT INTO book_suggestions
+            (id, target_user_id, suggester_name, title, author, isbn13, cover_url, page_count,
+             publisher, published_date, message, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+    )
+    .bind(&id)
+    .bind(target.id)
+    .bind(&suggester_name)
+    .bind(&title)
+    .bind(&author)
+    .bind(&isbn13)
+    .bind(&cover_url)
+    .bind(page_count)
+    .bind(&publisher)
+    .bind(&published_date)
+    .bind(&message)
+    .bind(&now)
+    .execute(db)
+    .await?;
+
+    Ok(SuggestionRecord {
+        id,
+        suggester_name,
+        title,
+        author,
+        isbn13,
+        cover_url,
+        page_count,
+        publisher,
+        published_date,
+        message,
+        status: "pending".into(),
+        accepted_book_id: None,
+        created_at: now,
+        resolved_at: None,
+    })
+}
+
+pub async fn submit_suggestion(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(input): Json<SubmitSuggestionInput>,
+) -> AppResult<(StatusCode, Json<SuggestionRecord>)> {
+    let ip = client_ip_key(&headers, peer);
+    check_rate_limit(&state, &ip).await?;
+    let created = create_suggestion_in_db(&state.db, input).await?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+// ─── AUTHENTICATED SUGGESTION INBOX & USER PROFILE SETTINGS ───
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct SuggestionRecord {
+    pub id: String,
+    pub suggester_name: String,
+    pub title: String,
+    pub author: Option<String>,
+    pub isbn13: Option<String>,
+    pub cover_url: Option<String>,
+    pub page_count: Option<i64>,
+    pub publisher: Option<String>,
+    pub published_date: Option<String>,
+    pub message: Option<String>,
+    pub status: String,
+    pub accepted_book_id: Option<String>,
+    pub created_at: String,
+    pub resolved_at: Option<String>,
+}
+
+pub async fn list_my_suggestions(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<Vec<SuggestionRecord>>> {
+    let rows: Vec<SuggestionRecord> = sqlx::query_as(
+        "SELECT id, suggester_name, title, author, isbn13, cover_url, page_count,
+                publisher, published_date, message, status, accepted_book_id, created_at, resolved_at
+         FROM book_suggestions
+         WHERE target_user_id = ?
+         ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'accepted' THEN 1 ELSE 2 END, created_at DESC",
+    )
+    .bind(user.id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(rows))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AcceptSuggestionBody {
+    #[serde(default = "default_true")]
+    pub add_to_wishlist: bool,
+    #[serde(default)]
+    pub ownership: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+pub async fn accept_suggestion_in_db(
+    state: &AppState,
+    user_id: i64,
+    suggestion_id: &str,
+    body: AcceptSuggestionBody,
+) -> AppResult<Value> {
+    let row: SuggestionRecord = sqlx::query_as(
+        "SELECT id, suggester_name, title, author, isbn13, cover_url, page_count,
+                publisher, published_date, message, status, accepted_book_id, created_at, resolved_at
+         FROM book_suggestions WHERE id = ? AND target_user_id = ?",
+    )
+    .bind(suggestion_id)
+    .bind(user_id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound)?;
+
+    let existing_id = if let Some(ref i13) = row.isbn13 {
+        books::find_by_isbn(&state.db, i13).await?
+    } else {
+        None
+    }
+    .or(books::find_by_title(&state.db, &row.title).await?);
+
+    let book_id = if let Some(id) = existing_id {
+        id
+    } else {
+        let authors: Vec<String> = row
+            .author
+            .as_deref()
+            .unwrap_or("")
+            .split([',', ';'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        let input = BookInput {
+            title: row.title.clone(),
+            authors,
+            isbn13: row.isbn13.clone(),
+            publisher: row.publisher.clone(),
+            published_date: row.published_date.clone(),
+            page_count: row.page_count,
+            page_count_source: row.page_count.map(|_| "metadata".into()),
+            cover_url: row.cover_url.clone(),
+            ..Default::default()
+        }
+        .normalized()?;
+        let mut tx = state.db.begin().await?;
+        let id = books::insert(&mut tx, &input, user_id).await?;
+        tx.commit().await?;
+
+        if let Some(url) = row.cover_url.clone() {
+            let st = state.clone();
+            let bid = id.clone();
+            tokio::spawn(async move {
+                if let Ok((bytes, _)) = net::fetch_image(&st, &url, MAX_COVER_BYTES).await {
+                    let _ = covers::store_cover(&st, &bid, bytes).await;
+                }
+            });
+        }
+        id
+    };
+
+    if let Some(ref own) = body.ownership {
+        if !own.trim().is_empty() && own != "none" {
+            let _ = books::set_ownership(&state.db, user_id, &book_id, own).await;
+        }
+    }
+    if body.add_to_wishlist {
+        let wl_id = shelves::ensure_default_wishlist(&state.db, user_id).await?;
+        let _ = sqlx::query(
+            "INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)",
+        )
+        .bind(&wl_id)
+        .bind(&book_id)
+        .bind(now_iso())
+        .execute(&state.db)
+        .await;
+    }
+
+    // Store who recommended the book in notes if the user has no notes yet.
+    let rec_note = match row.message.as_deref() {
+        Some(m) => format!("Empfohlen von {}: {}", row.suggester_name, m),
+        None => format!("Empfohlen von {}", row.suggester_name),
+    };
+    let _ = sqlx::query(
+        "INSERT INTO reading_states (user_id, book_id, status, notes, updated_at)
+         VALUES (?, ?, 'unread', ?, ?)
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+            notes = COALESCE(reading_states.notes, excluded.notes),
+            updated_at = excluded.updated_at",
+    )
+    .bind(user_id)
+    .bind(&book_id)
+    .bind(&rec_note)
+    .bind(now_iso())
+    .execute(&state.db)
+    .await;
+
+    sqlx::query(
+        "UPDATE book_suggestions SET status = 'accepted', accepted_book_id = ?, resolved_at = ?
+         WHERE id = ? AND target_user_id = ?",
+    )
+    .bind(&book_id)
+    .bind(now_iso())
+    .bind(suggestion_id)
+    .bind(user_id)
+    .execute(&state.db)
+    .await?;
+
+    Ok(json!({ "status": "accepted", "book_id": book_id }))
+}
+
+pub async fn accept_suggestion(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    Json(body): Json<AcceptSuggestionBody>,
+) -> AppResult<Json<Value>> {
+    Ok(Json(accept_suggestion_in_db(&state, user.id, &id, body).await?))
+}
+
+pub async fn dismiss_suggestion(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> AppResult<StatusCode> {
+    let res = sqlx::query(
+        "UPDATE book_suggestions SET status = 'dismissed', resolved_at = ?
+         WHERE id = ? AND target_user_id = ?",
+    )
+    .bind(now_iso())
+    .bind(&id)
+    .bind(user.id)
+    .execute(&state.db)
+    .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete_suggestion(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> AppResult<StatusCode> {
+    let res = sqlx::query("DELETE FROM book_suggestions WHERE id = ? AND target_user_id = ?")
+        .bind(&id)
+        .bind(user.id)
+        .execute(&state.db)
+        .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UserSettingsInput {
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub public_profile: Option<bool>,
+    #[serde(default)]
+    pub accept_suggestions: Option<bool>,
+}
+
+pub async fn update_my_settings(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Json(input): Json<UserSettingsInput>,
+) -> AppResult<Json<Value>> {
+    if let Some(dn) = input.display_name {
+        let trimmed = dn.trim().chars().take(60).collect::<String>();
+        let val = if trimmed.is_empty() { None } else { Some(trimmed) };
+        sqlx::query("UPDATE users SET display_name = ? WHERE id = ?")
+            .bind(val)
+            .bind(user.id)
+            .execute(&state.db)
+            .await?;
+    }
+    if let Some(pp) = input.public_profile {
+        sqlx::query("UPDATE users SET public_profile = ? WHERE id = ?")
+            .bind(pp)
+            .bind(user.id)
+            .execute(&state.db)
+            .await?;
+    }
+    if let Some(acc) = input.accept_suggestions {
+        sqlx::query("UPDATE users SET accept_suggestions = ? WHERE id = ?")
+            .bind(acc)
+            .bind(user.id)
+            .execute(&state.db)
+            .await?;
+    }
+    let row: UserRow = sqlx::query_as(
+        "SELECT id, username, display_name, public_profile, accept_suggestions FROM users WHERE id = ?",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(Json(json!({
+        "username": row.username,
+        "display_name": row.display_name,
+        "public_profile": row.public_profile,
+        "accept_suggestions": row.accept_suggestions,
+    })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    async fn test_state() -> (AppState, i64, i64) {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let u1: i64 = sqlx::query_scalar(
+            "INSERT INTO users (username, display_name) VALUES ('moritz', 'Moritz') RETURNING id",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        let u2: i64 = sqlx::query_scalar(
+            "INSERT INTO users (username, display_name) VALUES ('anna', 'Anna') RETURNING id",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+
+        shelves::ensure_default_wishlist(&db, u1).await.unwrap();
+        shelves::ensure_default_wishlist(&db, u2).await.unwrap();
+
+        let cfg = crate::config::Config {
+            bind_addr: "127.0.0.1:0".into(),
+            data_dir: std::env::temp_dir().join("lib_pub_unit_test"),
+            database_url: "sqlite::memory:".into(),
+            auth_mode: crate::config::AuthMode::None,
+            header_user: axum::http::HeaderName::from_static("remote-user"),
+            header_name: axum::http::HeaderName::from_static("remote-name"),
+            header_email: axum::http::HeaderName::from_static("remote-email"),
+            default_user: "moritz".into(),
+            trusted_proxies: Vec::new(),
+            google_api_key: None,
+            annas_base_url: None,
+            annas_secret_key: None,
+            max_upload_bytes: 1024 * 1024,
+            page_chars: 1800,
+            allow_private_urls: false,
+            ingest_interval_secs: 0,
+            opds_token: None,
+            hardcover_api_key: None,
+            koreader_sync_key: None,
+        };
+        let state = AppState {
+            db,
+            config: Arc::new(cfg),
+            http: reqwest::Client::new(),
+            user_cache: Arc::default(),
+            suggestion_limiter: Arc::default(),
+        };
+        (state, u1, u2)
+    }
+
+    #[tokio::test]
+    async fn suggestions_require_name_and_isolate_multi_users() {
+        let (state, u1, u2) = test_state().await;
+
+        // 1. Missing suggester_name must fail!
+        let err = create_suggestion_in_db(
+            &state.db,
+            SubmitSuggestionInput {
+                target_username: "moritz".into(),
+                suggester_name: " ".into(),
+                title: "Hyperion".into(),
+                author: Some("Dan Simmons".into()),
+                isbn: None,
+                cover_url: None,
+                page_count: Some(482),
+                publisher: None,
+                published_date: None,
+                message: None,
+                website: None,
+            },
+        )
+        .await;
+        assert!(err.is_err());
+
+        // 2. Valid suggestion targeted at 'moritz'
+        let created = create_suggestion_in_db(
+            &state.db,
+            SubmitSuggestionInput {
+                target_username: "moritz".into(),
+                suggester_name: "Lukas".into(),
+                title: "Hyperion".into(),
+                author: Some("Dan Simmons".into()),
+                isbn: None,
+                cover_url: None,
+                page_count: Some(482),
+                publisher: None,
+                published_date: None,
+                message: Some("Grandioser Sci-Fi-Klassiker!".into()),
+                website: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        // Anna must NOT see Moritz's suggestion
+        let anna_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM book_suggestions WHERE target_user_id = ?",
+        )
+        .bind(u2)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+        assert_eq!(anna_count, 0);
+
+        // Moritz accepts suggestion directly onto his default Wunschliste
+        let res = accept_suggestion_in_db(
+            &state,
+            u1,
+            &created.id,
+            AcceptSuggestionBody { add_to_wishlist: true, ownership: None },
+        )
+        .await
+        .unwrap();
+        assert_eq!(res["status"], "accepted");
+
+        // Verify it now shows up in Moritz's public wishlist and NOT Anna's
+        let (_, m_lib, m_wish) = partition_user_catalog(&state.db, u1).await.unwrap();
+        let (_, a_lib, a_wish) = partition_user_catalog(&state.db, u2).await.unwrap();
+        assert_eq!(m_wish.len(), 1);
+        assert_eq!(m_wish[0].title, "Hyperion");
+        assert_eq!(m_lib.len(), 0);
+        assert_eq!(a_wish.len(), 0);
+        assert_eq!(a_lib.len(), 0);
+
+        // Mark Hyperion as physical for Moritz -> moves from wishlist to public physical library!
+        books::set_ownership(&state.db, u1, res["book_id"].as_str().unwrap(), "physical")
+            .await
+            .unwrap();
+        let (_, m_lib2, m_wish2) = partition_user_catalog(&state.db, u1).await.unwrap();
+        assert_eq!(m_lib2.len(), 1);
+        assert_eq!(m_lib2[0].ownership, "physical");
+        assert_eq!(m_wish2.len(), 0);
+    }
+}
