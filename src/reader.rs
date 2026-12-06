@@ -1,0 +1,331 @@
+//! Lightweight built-in EPUB reader backend (inspired by Tome & Stump).
+//! Parses the EPUB spine, serves sanitized chapter HTML and embedded chapter images.
+
+use std::{fs::File, io::Read, path::Path};
+
+use anyhow::{anyhow, Context};
+use quick_xml::{events::Event, Reader};
+use scraper::{Html, Selector};
+use serde::Serialize;
+use zip::ZipArchive;
+
+#[derive(Debug, Serialize)]
+pub struct ReaderToc {
+    pub book_title: String,
+    pub total_chapters: usize,
+    pub chapters: Vec<ChapterEntry>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ChapterEntry {
+    pub index: usize,
+    pub title: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ChapterContent {
+    pub index: usize,
+    pub total_chapters: usize,
+    pub title: String,
+    pub html: String,
+}
+
+struct SpineEntry {
+    resolved: String,
+}
+
+fn read_entry(zip: &mut ZipArchive<File>, name: &str) -> anyhow::Result<Vec<u8>> {
+    let entry = zip.by_name(name).with_context(|| format!("missing entry {name}"))?;
+    let mut buf = Vec::with_capacity(entry.size().min(15 * 1024 * 1024) as usize);
+    entry.take(15 * 1024 * 1024).read_to_end(&mut buf)?;
+    Ok(buf)
+}
+
+fn attr(e: &quick_xml::events::BytesStart, name: &[u8]) -> Option<String> {
+    e.attributes()
+        .flatten()
+        .find(|a| a.key.local_name().as_ref() == name)
+        .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+}
+
+fn resolve_rel(base_dir: &str, href: &str) -> String {
+    let href = href.split('#').next().unwrap_or(href).split('?').next().unwrap_or(href);
+    let mut parts: Vec<&str> = if base_dir.is_empty() { vec![] } else { base_dir.split('/').collect() };
+    for seg in href.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            s => parts.push(s),
+        }
+    }
+    percent_decode(&parts.join("/"))
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn find_opf(zip: &mut ZipArchive<File>) -> anyhow::Result<String> {
+    if let Ok(container) = read_entry(zip, "META-INF/container.xml") {
+        let mut reader = Reader::from_reader(container.as_slice());
+        let mut buf = Vec::new();
+        loop {
+            match reader.read_event_into(&mut buf) {
+                Ok(Event::Start(e)) | Ok(Event::Empty(e)) if e.local_name().as_ref() == b"rootfile" => {
+                    if let Some(p) = attr(&e, b"full-path") {
+                        return Ok(p);
+                    }
+                }
+                Ok(Event::Eof) | Err(_) => break,
+                _ => {}
+            }
+            buf.clear();
+        }
+    }
+    (0..zip.len())
+        .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string()))
+        .find(|n| n.to_ascii_lowercase().ends_with(".opf"))
+        .ok_or_else(|| anyhow!("no OPF found"))
+}
+
+fn parse_spine(zip: &mut ZipArchive<File>) -> anyhow::Result<(String, Vec<SpineEntry>)> {
+    let opf_path = find_opf(zip)?;
+    let opf = read_entry(zip, &opf_path)?;
+    let base_dir = opf_path.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
+
+    let mut manifest: Vec<(String, String, String)> = Vec::new();
+    let mut spine_ids: Vec<String> = Vec::new();
+    let mut title = String::new();
+    let mut in_title = false;
+
+    let mut reader = Reader::from_reader(opf.as_slice());
+    reader.config_mut().trim_text(true);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) if e.local_name().as_ref() == b"title" && title.is_empty() => {
+                in_title = true;
+            }
+            Ok(Event::Text(t)) if in_title => {
+                if let Ok(s) = t.unescape() {
+                    title.push_str(&s);
+                }
+            }
+            Ok(Event::End(e)) if e.local_name().as_ref() == b"title" => in_title = false,
+            Ok(Event::Empty(e)) | Ok(Event::Start(e)) => match e.local_name().as_ref() {
+                b"item" => {
+                    manifest.push((
+                        attr(&e, b"id").unwrap_or_default(),
+                        attr(&e, b"href").unwrap_or_default(),
+                        attr(&e, b"media-type").unwrap_or_default(),
+                    ));
+                }
+                b"itemref" => {
+                    if let Some(id) = attr(&e, b"idref") {
+                        spine_ids.push(id);
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+
+    let mut entries = Vec::new();
+    for idref in spine_ids {
+        if let Some((_, href, mt)) = manifest.iter().find(|(id, _, _)| id == &idref) {
+            if mt.contains("html") || mt.contains("xml") || mt.is_empty() {
+                let resolved = resolve_rel(&base_dir, href);
+                entries.push(SpineEntry { resolved });
+            }
+        }
+    }
+    Ok((title, entries))
+}
+
+fn infer_chapter_title(html: &str, idx: usize) -> String {
+    let doc = Html::parse_document(html);
+    for sel_str in ["h1", "h2", "h3", "title"] {
+        if let Ok(sel) = Selector::parse(sel_str) {
+            if let Some(el) = doc.select(&sel).next() {
+                let text = el.text().collect::<Vec<_>>().join(" ");
+                let cleaned = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                if !cleaned.is_empty() && cleaned.chars().count() <= 100 {
+                    return cleaned;
+                }
+            }
+        }
+    }
+    format!("Kapitel {}", idx + 1)
+}
+
+/// Extracts a safe subset of readable HTML from an EPUB XHTML chapter and
+/// rewrites relative `<img src>` URLs to the authenticated asset endpoint.
+fn sanitize_chapter_html(raw: &str, chapter_dir: &str, asset_prefix: &str) -> String {
+    let doc = Html::parse_document(raw);
+    let body_sel = Selector::parse("body").unwrap();
+    let root = doc.select(&body_sel).next().map(|b| b.inner_html()).unwrap_or_else(|| raw.to_string());
+
+    // Strip script, style, iframe, object, embed, form tags completely.
+    let mut cleaned = strip_tag_blocks(&root, &["script", "style", "iframe", "object", "embed", "svg"]);
+    // Remove inline event handlers (on*="..." / on*='...') and javascript: URLs.
+    cleaned = strip_unsafe_attrs(&cleaned);
+    // Rewrite relative image src attributes to point at our asset endpoint.
+    rewrite_img_srcs(&cleaned, chapter_dir, asset_prefix)
+}
+
+fn strip_tag_blocks(input: &str, tags: &[&str]) -> String {
+    let mut s = input.to_string();
+    for tag in tags {
+        let open = format!("<{tag}");
+        let close = format!("</{tag}>");
+        loop {
+            let low = s.to_ascii_lowercase();
+            let Some(start) = low.find(&open) else { break };
+            let end = low[start..]
+                .find(&close)
+                .map(|p| start + p + close.len())
+                .or_else(|| low[start..].find('>').map(|p| start + p + 1))
+                .unwrap_or(s.len());
+            s.replace_range(start..end, "");
+        }
+    }
+    s
+}
+
+fn strip_unsafe_attrs(input: &str) -> String {
+    // Simple state machine over tags: drops `on...=` attributes and `javascript:` values.
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let tail = &rest[lt..];
+        let Some(gt) = tail.find('>') else {
+            out.push_str(tail);
+            return out;
+        };
+        let tag = &tail[..=gt];
+        if tag.to_ascii_lowercase().contains(" on") || tag.to_ascii_lowercase().contains("javascript:") {
+            // Rebuild opening tag name without unsafe attributes.
+            let name: String = tag[1..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '/' || *c == '-')
+                .collect();
+            out.push('<');
+            out.push_str(&name);
+            out.push('>');
+        } else {
+            out.push_str(tag);
+        }
+        rest = &tail[gt + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn rewrite_img_srcs(input: &str, chapter_dir: &str, asset_prefix: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(pos) = rest.to_ascii_lowercase().find("<img") {
+        out.push_str(&rest[..pos]);
+        let tail = &rest[pos..];
+        let Some(gt) = tail.find('>') else {
+            out.push_str(tail);
+            return out;
+        };
+        let tag = &tail[..=gt];
+        let rewritten = replace_src_attr(tag, chapter_dir, asset_prefix);
+        out.push_str(&rewritten);
+        rest = &tail[gt + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn replace_src_attr(tag: &str, chapter_dir: &str, asset_prefix: &str) -> String {
+    for quote in ['"', '\''] {
+        let needle = format!("src={quote}");
+        if let Some(p) = tag.to_ascii_lowercase().find(&needle) {
+            let val_start = p + needle.len();
+            if let Some(val_end_rel) = tag[val_start..].find(quote) {
+                let val_end = val_start + val_end_rel;
+                let src = &tag[val_start..val_end];
+                if !src.starts_with("http://") && !src.starts_with("https://") && !src.starts_with("data:") {
+                    let resolved = resolve_rel(chapter_dir, src);
+                    let mut out = String::new();
+                    out.push_str(&tag[..val_start]);
+                    out.push_str(asset_prefix);
+                    out.push_str(&resolved);
+                    out.push_str(&tag[val_end..]);
+                    return out;
+                }
+            }
+        }
+    }
+    tag.to_string()
+}
+
+pub fn load_toc(path: &Path) -> anyhow::Result<ReaderToc> {
+    let file = File::open(path)?;
+    let mut zip = ZipArchive::new(file)?;
+    let (book_title, spine) = parse_spine(&mut zip)?;
+    let mut chapters = Vec::with_capacity(spine.len());
+    for (idx, entry) in spine.iter().enumerate() {
+        let title = read_entry(&mut zip, &entry.resolved)
+            .ok()
+            .map(|b| infer_chapter_title(&String::from_utf8_lossy(&b), idx))
+            .unwrap_or_else(|| format!("Kapitel {}", idx + 1));
+        chapters.push(ChapterEntry { index: idx, title });
+    }
+    Ok(ReaderToc {
+        book_title,
+        total_chapters: chapters.len(),
+        chapters,
+    })
+}
+
+pub fn load_chapter(path: &Path, chapter_idx: usize, asset_prefix: &str) -> anyhow::Result<ChapterContent> {
+    let file = File::open(path)?;
+    let mut zip = ZipArchive::new(file)?;
+    let (_, spine) = parse_spine(&mut zip)?;
+    let total = spine.len();
+    let entry = spine.get(chapter_idx).ok_or_else(|| anyhow!("chapter out of range"))?;
+    let bytes = read_entry(&mut zip, &entry.resolved)?;
+    let raw = String::from_utf8_lossy(&bytes);
+    let title = infer_chapter_title(&raw, chapter_idx);
+    let chapter_dir = entry.resolved.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+    let html = sanitize_chapter_html(&raw, chapter_dir, asset_prefix);
+    Ok(ChapterContent {
+        index: chapter_idx,
+        total_chapters: total,
+        title,
+        html,
+    })
+}
+
+pub fn load_asset(path: &Path, asset_path: &str) -> anyhow::Result<(Vec<u8>, String)> {
+    let file = File::open(path)?;
+    let mut zip = ZipArchive::new(file)?;
+    let clean_path = asset_path.trim_start_matches('/');
+    let bytes = read_entry(&mut zip, clean_path)?;
+    let mime = mime_guess::from_path(clean_path).first_or_octet_stream().to_string();
+    Ok((bytes, mime))
+}

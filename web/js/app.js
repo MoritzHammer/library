@@ -1,0 +1,2363 @@
+import { api, ApiError } from './api.js';
+import { mountReader } from './reader.js';
+import { createScanner } from './scanner.js';
+import { renderStatsView } from './stats.js';
+
+const state = {
+  me: null,
+  books: [],
+  shelves: [],
+  filter: { q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', sort: 'newest', view: 'shelves' },
+  stats: { year: String(new Date().getFullYear()), mode: 'finished', initialized: false },
+  bulkMode: false,
+  selectedIds: new Set(),
+  activeScanner: null,
+  cleanupView: null,
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const viewRoot = $('#view-root');
+const modalBackdrop = $('#modal-backdrop');
+const modalTitle = $('#modal-title');
+const modalBody = $('#modal-body');
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function fmtStars(rating) {
+  if (!rating) return '';
+  return `${(rating / 2).toFixed(1).replace('.', ',')} ★`;
+}
+
+function fmtSize(bytes) {
+  if (!bytes) return '0 KB';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function statusLabel(s) {
+  if (s === 'reading') return 'Wird gelesen';
+  if (s === 'read') return 'Gelesen';
+  return 'Ungelesen';
+}
+
+function accentFor(id) {
+  const accents = ['red', 'blue', 'yellow', 'ink'];
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return accents[h % accents.length];
+}
+
+function toast(msg, kind = 'info') {
+  const stack = $('#toast-stack');
+  const el = document.createElement('div');
+  el.className = `toast ${kind === 'error' ? 'toast--error' : kind === 'ok' ? 'toast--ok' : ''}`;
+  el.textContent = msg;
+  stack.appendChild(el);
+  window.setTimeout(() => el.remove(), 4200);
+}
+
+// ─── THEME (SYNCED WITH MORITZHAMMER/INFO VIA localStorage.mh_theme) ───
+function applyTheme(night) {
+  document.body.classList.toggle('is-night', night);
+  try { localStorage.setItem('mh_theme', night ? 'night' : 'day'); } catch {}
+  for (const id of ['btn-day', 'btn-day-mob']) {
+    const b = document.getElementById(id);
+    if (b) b.setAttribute('aria-pressed', String(!night));
+  }
+  for (const id of ['btn-night', 'btn-night-mob']) {
+    const b = document.getElementById(id);
+    if (b) b.setAttribute('aria-pressed', String(night));
+  }
+}
+
+function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem('mh_theme'); } catch {}
+  const night = saved ? saved === 'night' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  applyTheme(night);
+  for (const id of ['btn-day', 'btn-day-mob']) document.getElementById(id)?.addEventListener('click', () => applyTheme(false));
+  for (const id of ['btn-night', 'btn-night-mob']) document.getElementById(id)?.addEventListener('click', () => applyTheme(true));
+}
+
+// ─── MODAL MANAGEMENT (WITH FOCUS TRAP & FOCUS RESTORE, R-32) ───
+let lastFocusedEl = null;
+const FOCUSABLE_SEL = 'a[href], button:not(:disabled), input:not(:disabled):not([hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+function handleModalTab(e) {
+  if (e.key !== 'Tab' || modalBackdrop.hidden) return;
+  const dialog = $('#modal-dialog');
+  const items = [...dialog.querySelectorAll(FOCUSABLE_SEL)].filter((el) => el.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+function wireTablistKeys(container, selector, onSelect) {
+  const tabs = [...container.querySelectorAll(selector)];
+  tabs.forEach((tab, idx) => {
+    tab.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      const next = tabs[(idx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+      next.focus();
+      onSelect(next);
+    });
+  });
+}
+
+function openModal(title, renderFn) {
+  const prev = modalBackdrop.hidden ? document.activeElement : lastFocusedEl;
+  closeModal(false);
+  lastFocusedEl = prev instanceof HTMLElement ? prev : null;
+  modalTitle.textContent = title;
+  modalBody.innerHTML = '';
+  renderFn(modalBody);
+  modalBackdrop.hidden = false;
+  document.body.style.overflow = 'hidden';
+  document.addEventListener('keydown', handleModalTab);
+  $('#modal-close').focus();
+}
+
+function closeModal(restoreFocus = true) {
+  if (state.activeScanner) {
+    state.activeScanner.stop();
+    state.activeScanner = null;
+  }
+  document.removeEventListener('keydown', handleModalTab);
+  modalBackdrop.hidden = true;
+  modalBody.innerHTML = '';
+  document.body.style.overflow = '';
+  if (restoreFocus && lastFocusedEl && document.contains(lastFocusedEl)) {
+    lastFocusedEl.focus();
+    lastFocusedEl = null;
+  }
+}
+
+// ─── BOOK CARD RENDERING ───
+function renderCoverMarkup(book, thumb = true) {
+  if (book.has_cover) {
+    return `<img class="book-cover-img" src="${api.coverUrl(book, thumb)}" alt="Cover von ${esc(book.title)}" loading="lazy" width="360" height="540" />`;
+  }
+  const author = (book.authors || [])[0] || '';
+  return `
+    <div class="cover-fallback" data-accent="${accentFor(book.id)}">
+      <span class="cover-fallback-title">${esc(book.title)}</span>
+      <span class="cover-fallback-author">${esc(author || 'Ohne Autor')}</span>
+    </div>`;
+}
+
+function progressPercent(book) {
+  if (book.status !== 'reading' || !book.current_page || !book.page_count || book.page_count <= 0) return null;
+  return Math.min(100, Math.max(1, Math.round((book.current_page / book.page_count) * 100)));
+}
+
+function renderBookCard(book) {
+  const statusBadge = book.status === 'reading'
+    ? '<span class="badge badge--reading">Liest</span>'
+    : book.status === 'read'
+      ? '<span class="badge badge--read">Gelesen</span>'
+      : '';
+  const formatBadge = (book.formats && book.formats.length)
+    ? `<span class="badge">${esc(book.formats.join(' / '))}</span>`
+    : '<span class="badge badge--nofile">Ohne Datei</span>';
+  const pct = progressPercent(book);
+  const selected = state.bulkMode && state.selectedIds.has(book.id);
+
+  return `
+    <article class="book-card${selected ? ' is-selected' : ''}" data-card-id="${esc(book.id)}">
+      <a class="book-card-link" href="#/book/${esc(book.id)}" data-card-link="${esc(book.id)}">
+        <div class="book-cover-frame">
+          ${renderCoverMarkup(book, true)}
+          ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
+          <div class="cover-badges">
+            <span>${state.bulkMode ? '' : statusBadge}</span>
+            <span>${formatBadge}</span>
+          </div>
+          ${!state.bulkMode ? `<button type="button" class="card-quick-btn" data-quick-rate="${esc(book.id)}" aria-label="Schnell bewerten oder Status ändern für ${esc(book.title)}" title="Schnell bewerten &amp; Status">${book.rating ? (book.rating / 2).toFixed(1).replace('.', ',') + '★' : '★'}</button>` : ''}
+          ${pct !== null ? `<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" style="width:${pct}%"></div></div>` : ''}
+        </div>
+        <div class="book-title">${esc(book.title)}</div>
+        <div class="book-author">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</div>
+        <div class="book-foot">
+          <span>${pct !== null ? `${pct}% · ${book.current_page}/${book.page_count} S.` : (book.page_count ? `${book.page_count} S.` : '')}</span>
+          <span class="star-inline">${fmtStars(book.rating)}</span>
+        </div>
+      </a>
+    </article>`;
+}
+
+// ─── OVERVIEW TAB (NETFLIX SHELVES + CUSTOM SHELVES + FILTERABLE GRID) ───
+function allGenres() {
+  const set = new Set();
+  for (const b of state.books) for (const g of b.genres || []) set.add(g);
+  return [...set].sort((a, b) => a.localeCompare(b, 'de'));
+}
+
+function filteredBooks() {
+  const f = state.filter;
+  const q = f.q.trim().toLowerCase();
+  let list = state.books.filter((b) => {
+    if (f.status !== 'all' && b.status !== f.status) return false;
+    if (f.genre !== 'all' && !(b.genres || []).includes(f.genre)) return false;
+    if (f.shelf !== 'all' && !(b.shelf_ids || []).includes(f.shelf)) return false;
+    if (f.files === 'with' && !(b.formats && b.formats.length)) return false;
+    if (f.files === 'without' && b.formats && b.formats.length) return false;
+    if (q) {
+      const hay = [b.title, b.subtitle, ...(b.authors || []), ...(b.genres || []), b.series]
+        .filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const cmp = {
+    newest: (a, b) => b.created_at.localeCompare(a.created_at),
+    title: (a, b) => a.title.localeCompare(b.title, 'de'),
+    rating: (a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title, 'de'),
+    finished: (a, b) => (b.finished_at || '').localeCompare(a.finished_at || '') || b.created_at.localeCompare(a.created_at),
+  }[f.sort] || ((a, b) => 0);
+
+  return [...list].sort(cmp);
+}
+
+function hasActiveFilter() {
+  const f = state.filter;
+  return Boolean(f.q.trim() || f.status !== 'all' || f.genre !== 'all' || f.shelf !== 'all' || f.files !== 'all');
+}
+
+function renderShelf(title, subtitle, books) {
+  if (!books.length) return '';
+  return `
+    <section class="shelf-section">
+      <div class="shelf-header">
+        <div class="shelf-header-left">
+          <h2 class="shelf-title">${esc(title)}</h2>
+          <span class="meta-label">${esc(subtitle)}</span>
+        </div>
+        <div class="shelf-nav">
+          <button type="button" class="icon-btn" data-scroll="-1" aria-label="Nach links scrollen"><span aria-hidden="true">←</span></button>
+          <button type="button" class="icon-btn" data-scroll="1" aria-label="Nach rechts scrollen"><span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+      <div class="shelf-row">
+        ${books.map(renderBookCard).join('')}
+      </div>
+    </section>`;
+}
+
+function renderOverview() {
+  const f = state.filter;
+  const genres = allGenres();
+  const list = filteredBooks();
+  const total = state.books.length;
+  const readCount = state.books.filter((b) => b.status === 'read').length;
+  const readingCount = state.books.filter((b) => b.status === 'reading').length;
+
+  let contentHtml = '';
+  if (total === 0) {
+    contentHtml = `
+      <div class="state-box">
+        <h2 class="serif-heading">Deine Bibliothek ist noch leer.</h2>
+        <p class="body-copy">Lade eine oder mehrere .epub- oder .mobi-Dateien per Drag &amp; Drop hoch, scanne mobil einen ISBN-Barcode, suche bei Google/DNB/Anna's Archive oder importiere deinen Goodreads-CSV-Export.</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn--primary" id="empty-upload">Dateien hochladen</button>
+          <button type="button" class="btn btn--outline" id="empty-search">Buch suchen / ISBN scannen</button>
+          <button type="button" class="btn btn--outline" id="empty-tools">Goodreads-Import &amp; Tools</button>
+        </div>
+      </div>`;
+  } else if (list.length === 0) {
+    contentHtml = `
+      <div class="state-box">
+        <p class="serif-heading">Keine Treffer für diesen Filter.</p>
+        <button type="button" class="btn btn--outline" id="reset-filters">Filter zurücksetzen</button>
+      </div>`;
+  } else if (f.view === 'shelves' && !hasActiveFilter()) {
+    const reading = state.books.filter((b) => b.status === 'reading');
+    const recent = [...state.books].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 18);
+    const topRated = state.books
+      .filter((b) => (b.rating || 0) >= 8)
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0))
+      .slice(0, 18);
+    const unread = state.books.filter((b) => b.status === 'unread').slice(0, 18);
+
+    // User's custom shelves (BookLore/Jelu style) as horizontal Netflix rows.
+    const customRows = state.shelves
+      .map((sh) => {
+        const items = state.books.filter((b) => (b.shelf_ids || []).includes(sh.id));
+        return renderShelf(sh.name, `Eigenes Regal · ${items.length}`, items);
+      });
+
+    // Top 4 genres with at least 2 books.
+    const genreCounts = new Map();
+    for (const b of state.books) {
+      for (const g of b.genres || []) genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
+    }
+    const topGenres = [...genreCounts.entries()]
+      .filter(([, cnt]) => cnt >= 2)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+
+    contentHtml = [
+      renderShelf('Wird gelesen', `${reading.length} aktiv`, reading),
+      ...customRows,
+      renderShelf('Zuletzt hinzugefügt', `${recent.length} Bücher`, recent),
+      renderShelf('Bestbewertet', '4,0 ★ und höher', topRated),
+      renderShelf('Ungelesen', `${unread.length} auf dem Stapel`, unread),
+      ...topGenres.map(([g, cnt]) => renderShelf(g, `${cnt} Bücher`, state.books.filter((b) => (b.genres || []).includes(g)))),
+      `
+      <section class="shelf-section">
+        <div class="shelf-header">
+          <div class="shelf-header-left">
+            <h2 class="shelf-title">Alle Bücher</h2>
+            <span class="meta-label">${list.length} Einträge</span>
+          </div>
+        </div>
+        <div class="book-grid">${list.map(renderBookCard).join('')}</div>
+      </section>`,
+    ].join('');
+  } else {
+    contentHtml = `
+      <div class="shelf-header">
+        <div class="shelf-header-left">
+          <h2 class="shelf-title">${hasActiveFilter() ? 'Suchergebnis' : 'Alle Bücher'}</h2>
+          <span class="meta-label">${list.length} von ${total}</span>
+        </div>
+      </div>
+      <div class="book-grid">${list.map(renderBookCard).join('')}</div>`;
+  }
+
+  const selCount = state.selectedIds.size;
+
+  viewRoot.innerHTML = `
+    <div class="page-head">
+      <div>
+        <p class="meta-label">${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen</p>
+        <h1 class="section-title">ÜBERSICHT</h1>
+      </div>
+      <div class="page-head-meta">
+        <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-bulk" aria-pressed="${state.bulkMode}">${state.bulkMode ? 'Auswahl beenden' : 'Auswählen'}</button>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-manage-shelves">Regale (${state.shelves.length})</button>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-open-tools">Tools / OPDS</button>
+      </div>
+    </div>
+
+    <div class="quick-add-bar" aria-label="Schnell hinzufügen">
+      <form class="quick-add-form" id="quick-add-form">
+        <input type="search" id="quick-add-input" class="input" placeholder="Buch schnell hinzufügen: Titel, Autor oder ISBN eingeben …" aria-label="Buch oder ISBN suchen zum Hinzufügen" />
+        <button type="submit" class="btn btn--primary btn--sm">Suchen</button>
+      </form>
+      <div class="quick-add-btns">
+        <label class="btn btn--outline btn--sm" for="direct-upload-input">+ Datei(en)</label>
+        <input type="file" id="direct-upload-input" accept=".epub,.mobi,.azw3" multiple hidden />
+        <button type="button" class="btn btn--outline btn--sm" id="btn-quick-scan">ISBN-Kamera</button>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-quick-more">Mehr …</button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="search-field">
+        <input type="search" id="filter-q" class="input" placeholder="In eigener Bibliothek filtern (Taste /) …" value="${esc(f.q)}" aria-label="Bibliothek durchsuchen" />
+      </div>
+      <div class="seg-group" role="group" aria-label="Statusfilter">
+        ${[
+          ['all', 'Alle'],
+          ['reading', 'Wird gelesen'],
+          ['unread', 'Ungelesen'],
+          ['read', 'Gelesen'],
+        ].map(([val, lbl]) => `<button type="button" data-status="${val}" aria-pressed="${f.status === val}">${lbl}</button>`).join('')}
+      </div>
+      ${state.shelves.length ? `
+        <select id="filter-shelf" class="select" aria-label="Regal filtern">
+          <option value="all">Alle Regale</option>
+          ${state.shelves.map((s) => `<option value="${esc(s.id)}" ${f.shelf === s.id ? 'selected' : ''}>${esc(s.name)} (${s.book_count})</option>`).join('')}
+        </select>
+      ` : ''}
+      <select id="filter-genre" class="select" aria-label="Genre filtern">
+        <option value="all">Alle Genres</option>
+        ${genres.map((g) => `<option value="${esc(g)}" ${f.genre === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+      </select>
+      <select id="filter-files" class="select" aria-label="Dateistatus">
+        <option value="all" ${f.files === 'all' ? 'selected' : ''}>Alle Einträge</option>
+        <option value="with" ${f.files === 'with' ? 'selected' : ''}>Mit E-Book-Datei</option>
+        <option value="without" ${f.files === 'without' ? 'selected' : ''}>Ohne Datei</option>
+      </select>
+      <select id="filter-sort" class="select" aria-label="Sortierung">
+        <option value="newest" ${f.sort === 'newest' ? 'selected' : ''}>Neueste zuerst</option>
+        <option value="title" ${f.sort === 'title' ? 'selected' : ''}>Titel A–Z</option>
+        <option value="rating" ${f.sort === 'rating' ? 'selected' : ''}>Beste Bewertung</option>
+        <option value="finished" ${f.sort === 'finished' ? 'selected' : ''}>Zuletzt beendet</option>
+      </select>
+      <div class="seg-group" role="group" aria-label="Ansicht">
+        <button type="button" data-view="shelves" aria-pressed="${f.view === 'shelves'}">Regale</button>
+        <button type="button" data-view="grid" aria-pressed="${f.view === 'grid'}">Raster</button>
+      </div>
+    </div>
+
+    <div id="overview-content">${contentHtml}</div>
+
+    ${state.bulkMode ? `
+      <div class="bulk-bar" role="region" aria-label="Mehrfachbearbeitung">
+        <div class="bulk-bar-group">
+          <strong>${selCount} ausgewählt</strong>
+          <button type="button" class="btn btn--outline btn--sm" id="bulk-select-all">Alle sichtbaren (${list.length})</button>
+          ${selCount ? '<button type="button" class="btn btn--outline btn--sm" id="bulk-clear">Leeren</button>' : ''}
+        </div>
+        <div class="bulk-bar-group">
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="read" ${selCount ? '' : 'disabled'}>Als Gelesen</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="reading" ${selCount ? '' : 'disabled'}>Wird gelesen</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="unread" ${selCount ? '' : 'disabled'}>Ungelesen</button>
+          ${state.shelves.length ? `
+            <select id="bulk-shelf-sel" class="select" aria-label="Zu Regal hinzufügen" ${selCount ? '' : 'disabled'}>
+              <option value="">In Regal …</option>
+              ${state.shelves.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
+            </select>
+          ` : ''}
+          <button type="button" class="btn btn--danger btn--sm" id="bulk-delete" ${selCount ? '' : 'disabled'}>Löschen</button>
+        </div>
+      </div>
+    ` : ''}
+  `;
+
+  // Smart Quick-Add Bar: unified ISBN or title/author search in 1 step
+  $('#quick-add-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const raw = $('#quick-add-input').value.trim();
+    if (!raw) return openAddModal('search');
+    const digits = raw.replace(/[^0-9Xx]/g, '');
+    const isIsbn = digits.length === 10 || digits.length === 13;
+    openAddModal('search', { initialSearch: raw, initialIsbn: isIsbn ? digits : '' });
+  });
+
+  // 1-Click Direct Multi-File Upload without opening modal first
+  $('#direct-upload-input')?.addEventListener('change', async (e) => {
+    const files = [...(e.target.files || [])];
+    if (!files.length) return;
+    toast(`Lade ${files.length} E-Book(s) hoch …`);
+    try {
+      const res = await api.uploadBooks(files);
+      const ok = res.filter((r) => r.ok).length;
+      const fail = res.filter((r) => !r.ok);
+      if (ok) toast(`${ok} Buch/Bücher hinzugefügt.`, 'ok');
+      if (fail.length) toast(fail.map((x) => `${x.filename}: ${x.error}`).join(' | '), 'error');
+      await refreshLibrary();
+      renderOverview();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
+  $('#btn-quick-scan')?.addEventListener('click', () => openAddModal('scan'));
+  $('#btn-quick-more')?.addEventListener('click', () => openAddModal('upload'));
+  $('#btn-open-tools')?.addEventListener('click', () => openToolsModal());
+  $('#btn-manage-shelves')?.addEventListener('click', () => openShelvesModal());
+  $('#btn-toggle-bulk')?.addEventListener('click', () => {
+    state.bulkMode = !state.bulkMode;
+    if (!state.bulkMode) state.selectedIds.clear();
+    renderOverview();
+  });
+  $('#empty-upload')?.addEventListener('click', () => openAddModal('upload'));
+  $('#empty-search')?.addEventListener('click', () => openAddModal('search'));
+  $('#empty-tools')?.addEventListener('click', () => openToolsModal());
+  $('#reset-filters')?.addEventListener('click', () => {
+    state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all' };
+    renderOverview();
+  });
+
+  // Card 1-Click Quick-Rate & Status buttons
+  viewRoot.querySelectorAll('[data-quick-rate]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const b = state.books.find((x) => x.id === btn.dataset.quickRate);
+      if (b) openQuickRateModal(b);
+    });
+  });
+
+  // Bulk Multi-Select Card Toggles
+  if (state.bulkMode) {
+    viewRoot.querySelectorAll('[data-card-link]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        const id = link.dataset.cardLink;
+        if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+        else state.selectedIds.add(id);
+        renderOverview();
+      });
+    });
+
+    $('#bulk-select-all')?.addEventListener('click', () => {
+      for (const b of list) state.selectedIds.add(b.id);
+      renderOverview();
+    });
+    $('#bulk-clear')?.addEventListener('click', () => {
+      state.selectedIds.clear();
+      renderOverview();
+    });
+    viewRoot.querySelectorAll('[data-bulk-status]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const ids = [...state.selectedIds];
+        if (!ids.length) return;
+        try {
+          const res = await api.bulkBooks({ book_ids: ids, action: 'status', status: btn.dataset.bulkStatus });
+          toast(`${res.affected} Bücher auf „${statusLabel(btn.dataset.bulkStatus)}“ gesetzt.`, 'ok');
+          state.selectedIds.clear();
+          state.bulkMode = false;
+          await refreshLibrary();
+          renderOverview();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
+    $('#bulk-shelf-sel')?.addEventListener('change', async (e) => {
+      const sid = e.target.value;
+      const ids = [...state.selectedIds];
+      if (!sid || !ids.length) return;
+      try {
+        const res = await api.bulkBooks({ book_ids: ids, action: 'shelf', shelf_id: sid });
+        toast(`${res.affected} Bücher zum Regal hinzugefügt.`, 'ok');
+        state.selectedIds.clear();
+        state.bulkMode = false;
+        await refreshLibrary();
+        renderOverview();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+    $('#bulk-delete')?.addEventListener('click', async () => {
+      const ids = [...state.selectedIds];
+      if (!ids.length) return;
+      if (!confirm(`${ids.length} ausgewählte Bücher inklusive Dateien endgültig löschen?`)) return;
+      try {
+        const res = await api.bulkBooks({ book_ids: ids, action: 'delete' });
+        toast(`${res.affected} Bücher gelöscht.`, 'ok');
+        state.selectedIds.clear();
+        state.bulkMode = false;
+        await refreshLibrary();
+        renderOverview();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  }
+
+  const qInput = $('#filter-q');
+  qInput.addEventListener('input', (e) => {
+    state.filter.q = e.target.value;
+    const pos = e.target.selectionStart;
+    renderOverview();
+    const again = $('#filter-q');
+    if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+  });
+  viewRoot.querySelectorAll('[data-status]').forEach((btn) => {
+    btn.addEventListener('click', () => { state.filter.status = btn.dataset.status; renderOverview(); });
+  });
+  $('#filter-shelf')?.addEventListener('change', (e) => { state.filter.shelf = e.target.value; renderOverview(); });
+  $('#filter-genre').addEventListener('change', (e) => { state.filter.genre = e.target.value; renderOverview(); });
+  $('#filter-files').addEventListener('change', (e) => { state.filter.files = e.target.value; renderOverview(); });
+  $('#filter-sort').addEventListener('change', (e) => { state.filter.sort = e.target.value; renderOverview(); });
+  viewRoot.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => { state.filter.view = btn.dataset.view; renderOverview(); });
+  });
+
+  viewRoot.querySelectorAll('.shelf-section').forEach((sec) => {
+    const row = sec.querySelector('.shelf-row');
+    sec.querySelectorAll('[data-scroll]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!row) return;
+        const dir = Number(btn.dataset.scroll);
+        row.scrollBy({ left: dir * Math.max(360, row.clientWidth * 0.75), behavior: 'smooth' });
+      });
+    });
+  });
+}
+
+// ─── 1-CLICK QUICK-RATE & STATUS POPOVER (ZERO-FRICTION AUTO-SAVE) ───
+function nextStarRating(star, currentRating) {
+  const full = star * 2;
+  const half = star * 2 - 1;
+  if (star === 1) return 2;
+  return currentRating === full ? half : full;
+}
+
+function openQuickRateModal(book) {
+  openModal(book.title, (body) => {
+    let draftStatus = book.status || 'unread';
+    let draftRating = book.rating || null;
+    let assignedShelves = new Set(book.shelf_ids || []);
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <span class="meta-label">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</span>
+        <span class="meta-label" id="qr-save-status">Änderungen speichern sofort</span>
+      </div>
+
+      <fieldset class="field-group">
+        <legend class="field-legend">Status</legend>
+        <div class="seg-group" id="qr-status" role="group" aria-label="Lesestatus">
+          <button type="button" data-st="unread" aria-pressed="${draftStatus === 'unread'}">Ungelesen</button>
+          <button type="button" data-st="reading" aria-pressed="${draftStatus === 'reading'}">Wird gelesen</button>
+          <button type="button" data-st="read" aria-pressed="${draftStatus === 'read'}">Gelesen</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="field-group">
+        <legend class="field-legend">Bewertung (1 bis 5 Sterne, 0,5-Schritte)</legend>
+        <div class="rating-control">
+          <div class="star-picker" id="qr-stars">${renderHalfStars(draftRating || 0)}</div>
+          <div class="star-stepper">
+            <button type="button" class="star-step-btn" id="qr-minus" aria-label="Halben Stern weniger">−0,5</button>
+            <button type="button" class="star-step-btn" id="qr-plus" aria-label="Halben Stern mehr">+0,5</button>
+          </div>
+          <span class="rating-value" id="qr-readout">${draftRating ? fmtStars(draftRating) : '–'}</span>
+          <button type="button" class="btn btn--outline btn--sm" id="qr-clear" ${draftRating ? '' : 'hidden'}>Leeren</button>
+        </div>
+      </fieldset>
+
+      <div class="reading-grid" style="margin-bottom:0;">
+        <div class="field">
+          <label for="qr-started">Begonnen am</label>
+          <input type="date" id="qr-started" class="input" value="${esc(book.started_at || '')}" />
+        </div>
+        <div class="field">
+          <label for="qr-finished">Beendet am</label>
+          <input type="date" id="qr-finished" class="input" value="${esc(book.finished_at || '')}" />
+        </div>
+        <div class="field">
+          <label for="qr-page">Aktuelle Seite${book.page_count ? ` / ${book.page_count}` : ''}</label>
+          <input type="number" id="qr-page" class="input" min="0" max="${book.page_count || 100000}" value="${esc(book.current_page ?? '')}" placeholder="optional" />
+        </div>
+      </div>
+
+      ${state.shelves.length ? `
+        <fieldset class="field-group">
+          <legend class="field-legend">Regale</legend>
+          <div class="shelf-chip-group">
+            ${state.shelves.map((sh) => `
+              <button type="button" class="shelf-toggle" data-qr-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}">${esc(sh.name)}</button>
+            `).join('')}
+          </div>
+        </fieldset>
+      ` : ''}
+
+      <div class="form-actions" style="justify-content:space-between;">
+        <a href="#/book/${esc(book.id)}" class="btn btn--outline btn--sm" id="qr-open-detail">Alle Details öffnen</a>
+        <button type="button" class="btn btn--primary btn--sm" id="qr-done">Fertig</button>
+      </div>
+    `;
+
+    const statusHint = $('#qr-save-status', body);
+    const startedEl = $('#qr-started', body);
+    const finishedEl = $('#qr-finished', body);
+    const pageEl = $('#qr-page', body);
+
+    async function persistNow() {
+      statusHint.textContent = 'Speichert …';
+      try {
+        const cpRaw = pageEl.value.trim();
+        const saved = await api.updateReading(book.id, {
+          status: draftStatus,
+          rating: draftRating,
+          current_page: cpRaw ? Number(cpRaw) : null,
+          started_at: startedEl.value || null,
+          finished_at: finishedEl.value || null,
+        });
+        startedEl.value = saved.started_at || '';
+        finishedEl.value = saved.finished_at || '';
+        pageEl.value = saved.current_page ?? '';
+        statusHint.textContent = 'Gespeichert ✓';
+        await refreshLibrary();
+        if (!location.hash || location.hash === '#/') renderOverview();
+      } catch (err) {
+        statusHint.textContent = 'Fehler';
+        toast(err.message, 'error');
+      }
+    }
+
+    function drawStars() {
+      const picker = $('#qr-stars', body);
+      picker.innerHTML = renderHalfStars(draftRating || 0);
+      $('#qr-readout', body).textContent = draftRating ? fmtStars(draftRating) : '–';
+      $('#qr-clear', body).hidden = !draftRating;
+      picker.querySelectorAll('[data-star]').forEach((b) => {
+        b.addEventListener('click', () => {
+          draftRating = nextStarRating(Number(b.dataset.star), draftRating);
+          drawStars();
+          persistNow();
+        });
+      });
+    }
+    drawStars();
+
+    $('#qr-minus', body).addEventListener('click', () => {
+      draftRating = draftRating ? Math.max(2, draftRating - 1) : 2;
+      drawStars();
+      persistNow();
+    });
+    $('#qr-plus', body).addEventListener('click', () => {
+      draftRating = draftRating ? Math.min(10, draftRating + 1) : 6;
+      drawStars();
+      persistNow();
+    });
+    $('#qr-clear', body).addEventListener('click', () => {
+      draftRating = null;
+      drawStars();
+      persistNow();
+    });
+
+    $('#qr-status', body).querySelectorAll('[data-st]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draftStatus = btn.dataset.st;
+        $('#qr-status', body).querySelectorAll('[data-st]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        if (draftStatus === 'reading' && !startedEl.value) startedEl.value = todayStr;
+        if (draftStatus === 'reading') finishedEl.value = '';
+        if (draftStatus === 'read' && !finishedEl.value) finishedEl.value = todayStr;
+        if (draftStatus === 'read' && book.page_count) pageEl.value = String(book.page_count);
+        if (draftStatus === 'unread') pageEl.value = '';
+        persistNow();
+      });
+    });
+
+    startedEl.addEventListener('change', persistNow);
+    finishedEl.addEventListener('change', persistNow);
+    pageEl.addEventListener('change', persistNow);
+
+    body.querySelectorAll('[data-qr-sid]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const sid = btn.dataset.qrSid;
+        if (assignedShelves.has(sid)) assignedShelves.delete(sid);
+        else assignedShelves.add(sid);
+        btn.setAttribute('aria-pressed', String(assignedShelves.has(sid)));
+        try {
+          await api.setBookShelves(book.id, [...assignedShelves]);
+          statusHint.textContent = 'Regal gespeichert ✓';
+          await refreshLibrary();
+          if (!location.hash || location.hash === '#/') renderOverview();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
+
+    $('#qr-open-detail', body).addEventListener('click', () => closeModal(false));
+    $('#qr-done', body).addEventListener('click', () => closeModal());
+  });
+}
+
+// ─── BOOK DETAIL PAGE ───
+function renderHalfStars(currentRating) {
+  let html = '';
+  for (let star = 1; star <= 5; star++) {
+    const leftVal = star * 2 - 1;
+    const rightVal = star * 2;
+    const fill = currentRating >= rightVal ? 'full' : currentRating === leftVal ? 'half' : 'empty';
+    const gradId = `sg-${star}-${Math.random().toString(36).slice(2, 6)}`;
+    const fillAttr = fill === 'full' ? 'var(--yellow)' : fill === 'half' ? `url(#${gradId})` : 'none';
+    const nextVal = nextStarRating(star, currentRating);
+    const label = `${(nextVal / 2).toFixed(1).replace('.', ',')} Sterne wählen`;
+    html += `
+      <button type="button" class="star-btn" data-star="${star}" aria-label="${label}" title="${label} (erneut klicken für halben Stern)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          ${fill === 'half' ? `<defs><linearGradient id="${gradId}"><stop offset="50%" stop-color="var(--yellow)"/><stop offset="50%" stop-color="transparent"/></linearGradient></defs>` : ''}
+          <path d="M12 2.4l2.9 6 6.6.9-4.8 4.6 1.2 6.6L12 17.3 6.1 20.5l1.2-6.6-4.8-4.6 6.6-.9L12 2.4z"
+                fill="${fillAttr}" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+      </button>`;
+  }
+  return html;
+}
+
+async function renderBookDetail(bookId) {
+  viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade Buchdetails …</p></div>';
+  let book;
+  try {
+    book = await api.getBook(bookId);
+  } catch (err) {
+    viewRoot.innerHTML = `
+      <div class="state-box">
+        <h1 class="serif-heading">Buch nicht gefunden.</h1>
+        <p class="body-copy">${esc(err.message)}</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn--outline" id="detail-retry">Erneut versuchen</button>
+          <a href="#/" class="btn btn--primary">Zurück zur Übersicht</a>
+        </div>
+      </div>`;
+    $('#detail-retry')?.addEventListener('click', () => renderBookDetail(bookId));
+    return;
+  }
+
+  let draftStatus = book.status;
+  let draftRating = book.rating;
+  let assignedShelves = new Set(book.shelf_ids || []);
+
+  viewRoot.innerHTML = `
+    <a href="#/" class="detail-back"><span aria-hidden="true">←</span> Zurück zur Übersicht</a>
+
+    <div class="detail-layout">
+      <aside class="detail-aside">
+        <div class="detail-cover-wrap">
+          <div class="book-cover-frame">${renderCoverMarkup(book, false)}</div>
+        </div>
+        <div class="detail-cover-actions">
+          <button type="button" class="btn btn--outline btn--sm" id="btn-change-cover">Cover ändern</button>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-edit-meta">Metadaten</button>
+        </div>
+
+        <section class="panel" aria-label="E-Book-Dateien">
+          <div class="panel-head">
+            <h2 class="shelf-title">Dateien</h2>
+            <span class="meta-label">${book.files.length} ${book.files.length === 1 ? 'Datei' : 'Dateien'}</span>
+          </div>
+          ${book.files.length ? `
+            <div class="file-list">
+              ${book.files.map((f) => `
+                <div class="file-row">
+                  <div class="file-row-info">
+                    <span class="file-row-name">${esc(f.original_name)}</span>
+                    <span class="meta-label">${esc(f.format)} · ${fmtSize(f.file_size)}</span>
+                  </div>
+                  <div class="file-row-actions">
+                    ${f.format === 'epub' ? `<a class="btn btn--primary btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}">Lesen</a>` : ''}
+                    <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}">Download</a>
+                    <button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen">✕</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <p class="body-copy" style="margin-bottom:12px;">Für dieses Buch ist noch keine .epub- oder .mobi-Datei hinterlegt.</p>
+          `}
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
+            <label class="btn btn--outline btn--sm" for="attach-file-input">+ Datei hochladen</label>
+            <input type="file" id="attach-file-input" accept=".epub,.mobi,.azw3" multiple hidden />
+            <button type="button" class="btn btn--outline btn--sm" id="btn-find-annas">Auf Anna's Archive suchen</button>
+          </div>
+        </section>
+
+        <section class="panel" aria-label="Eigene Regale">
+          <div class="panel-head">
+            <h2 class="shelf-title">Regale</h2>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-new-shelf-inline">+ Neu</button>
+          </div>
+          ${state.shelves.length ? `
+            <div class="shelf-chip-group" id="book-shelf-chips">
+              ${state.shelves.map((sh) => `
+                <button type="button" class="shelf-toggle" data-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}">
+                  ${esc(sh.name)}
+                </button>
+              `).join('')}
+            </div>
+          ` : '<p class="body-copy">Lege eigene Regale an (z. B. Favoriten, Wunschliste), um Bücher zu gruppieren.</p>'}
+        </section>
+      </aside>
+
+      <div>
+        <div class="detail-main-head">
+          <p class="meta-label">${esc(statusLabel(book.status))}${book.series ? ` · Reihe: ${esc(book.series)}${book.series_index ? ' #' + book.series_index : ''}` : ''}</p>
+          <h1 class="detail-title">${esc(book.title)}</h1>
+          ${book.subtitle ? `<p class="detail-subtitle">${esc(book.subtitle)}</p>` : ''}
+          <p class="detail-authors">
+            ${(book.authors && book.authors.length)
+              ? book.authors.map((a) => `<button type="button" class="author-link" data-author="${esc(a)}">${esc(a)}</button>`).join(', ')
+              : 'Unbekannter Autor'}
+          </p>
+
+          <div class="meta-strip">
+            <div class="meta-cell">
+              <span class="meta-label">Seiten</span>
+              <strong>${book.page_count ? `${book.page_count}${book.page_count_source === 'estimate' ? ' (geschätzt)' : ''}` : '–'}</strong>
+            </div>
+            <div class="meta-cell">
+              <span class="meta-label">ISBN-13</span>
+              <strong>${esc(book.isbn13 || '–')}</strong>
+            </div>
+            <div class="meta-cell">
+              <span class="meta-label">Verlag</span>
+              <strong>${esc(book.publisher || '–')}</strong>
+            </div>
+            <div class="meta-cell">
+              <span class="meta-label">Erschienen</span>
+              <strong>${esc(book.published_date || '–')}</strong>
+            </div>
+            <div class="meta-cell">
+              <span class="meta-label">Sprache</span>
+              <strong>${esc((book.language || '–').toUpperCase())}</strong>
+            </div>
+          </div>
+
+          ${(book.genres && book.genres.length) ? `
+            <div class="genre-list">
+              ${book.genres.map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+
+        <section class="panel" aria-label="Lesestatus und Bewertung">
+          <div class="panel-head">
+            <h2 class="shelf-title">Lesestatus &amp; Bewertung</h2>
+            <span class="meta-label" id="reading-saved-hint">Speichert automatisch</span>
+          </div>
+
+          <form id="reading-form">
+            <div class="reading-grid">
+              <fieldset class="field-group">
+                <legend class="field-legend">Status</legend>
+                <div class="seg-group" id="status-seg" role="group" aria-label="Lesestatus">
+                  <button type="button" data-st="unread" aria-pressed="${draftStatus === 'unread'}">Ungelesen</button>
+                  <button type="button" data-st="reading" aria-pressed="${draftStatus === 'reading'}">Wird gelesen</button>
+                  <button type="button" data-st="read" aria-pressed="${draftStatus === 'read'}">Gelesen</button>
+                </div>
+              </fieldset>
+
+              <fieldset class="field-group">
+                <legend class="field-legend">Bewertung (1 bis 5 Sterne, 0,5-Schritte)</legend>
+                <div class="rating-control">
+                  <div class="star-picker" id="star-picker">${renderHalfStars(draftRating || 0)}</div>
+                  <div class="star-stepper">
+                    <button type="button" class="star-step-btn" id="btn-rate-minus" aria-label="Halben Stern weniger">−0,5</button>
+                    <button type="button" class="star-step-btn" id="btn-rate-plus" aria-label="Halben Stern mehr">+0,5</button>
+                  </div>
+                  <span class="rating-value" id="rating-readout">${draftRating ? fmtStars(draftRating) : '–'}</span>
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-clear-rating" ${draftRating ? '' : 'hidden'}>Leeren</button>
+                </div>
+              </fieldset>
+            </div>
+
+            <div class="reading-grid">
+              <div class="field">
+                <label for="input-started">Begonnen am</label>
+                <input type="date" id="input-started" class="input" value="${esc(book.started_at || '')}" />
+              </div>
+              <div class="field">
+                <label for="input-finished">Beendet am</label>
+                <input type="date" id="input-finished" class="input" value="${esc(book.finished_at || '')}" />
+              </div>
+              <div class="field">
+                <label for="input-curpage">Aktuelle Seite${book.page_count ? ` (von ${book.page_count})` : ''}</label>
+                <input type="number" id="input-curpage" class="input" min="0" max="${book.page_count || 100000}" value="${esc(book.current_page ?? '')}" placeholder="optional" />
+              </div>
+            </div>
+
+            <div class="field" style="margin-bottom:14px;">
+              <label for="input-notes">Persönliche Notizen</label>
+              <textarea id="input-notes" class="textarea" placeholder="Eindrücke, Zitate oder Gedanken zum Buch …">${esc(book.notes || '')}</textarea>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn--outline btn--sm">Notizen sichern</button>
+            </div>
+          </form>
+        </section>
+
+        ${book.description ? `
+          <section class="panel" aria-label="Beschreibung">
+            <div class="panel-head"><h2 class="shelf-title">Beschreibung</h2></div>
+            <p class="body-copy">${esc(book.description)}</p>
+          </section>
+        ` : ''}
+
+        ${book.series_books && book.series_books.length ? `
+          <section class="panel" aria-label="Weitere Bände dieser Reihe">
+            <div class="panel-head">
+              <h2 class="shelf-title">Reihe: ${esc(book.series)}</h2>
+              <span class="meta-label">${book.series_books.length} weitere</span>
+            </div>
+            <div class="shelf-row">${book.series_books.map(renderBookCard).join('')}</div>
+          </section>
+        ` : ''}
+
+        <section class="panel" aria-label="Buchaktionen">
+          <div class="panel-head"><h2 class="shelf-title">Verwaltung</h2></div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="button" class="btn btn--outline btn--sm" id="btn-enrich-meta">Metadaten aus Web abgleichen</button>
+            <button type="button" class="btn btn--danger btn--sm" id="btn-delete-book">Buch löschen</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  `;
+
+  const startedEl = $('#input-started');
+  const finishedEl = $('#input-finished');
+  const curPageEl = $('#input-curpage');
+  const notesEl = $('#input-notes');
+  const hintEl = $('#reading-saved-hint');
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  async function saveReadingState(silent = true) {
+    hintEl.textContent = 'Speichert …';
+    try {
+      const cpRaw = curPageEl.value.trim();
+      const saved = await api.updateReading(book.id, {
+        status: draftStatus,
+        rating: draftRating,
+        current_page: cpRaw ? Number(cpRaw) : null,
+        started_at: startedEl.value || null,
+        finished_at: finishedEl.value || null,
+        notes: notesEl.value,
+      });
+      startedEl.value = saved.started_at || '';
+      finishedEl.value = saved.finished_at || '';
+      curPageEl.value = saved.current_page ?? '';
+      hintEl.textContent = 'Gespeichert ✓';
+      if (!silent) toast('Gespeichert.', 'ok');
+      await refreshLibrary();
+    } catch (err) {
+      hintEl.textContent = 'Fehler';
+      toast(err.message, 'error');
+    }
+  }
+
+  function bindStarPicker() {
+    const picker = $('#star-picker');
+    picker.innerHTML = renderHalfStars(draftRating || 0);
+    $('#rating-readout').textContent = draftRating ? fmtStars(draftRating) : '–';
+    $('#btn-clear-rating').hidden = !draftRating;
+    picker.querySelectorAll('[data-star]').forEach((b) => {
+      b.addEventListener('click', () => {
+        draftRating = nextStarRating(Number(b.dataset.star), draftRating);
+        bindStarPicker();
+        saveReadingState(true);
+      });
+    });
+  }
+  bindStarPicker();
+
+  $('#btn-rate-minus').addEventListener('click', () => {
+    draftRating = draftRating ? Math.max(2, draftRating - 1) : 2;
+    bindStarPicker();
+    saveReadingState(true);
+  });
+  $('#btn-rate-plus').addEventListener('click', () => {
+    draftRating = draftRating ? Math.min(10, draftRating + 1) : 6;
+    bindStarPicker();
+    saveReadingState(true);
+  });
+  $('#btn-clear-rating').addEventListener('click', () => {
+    draftRating = null;
+    bindStarPicker();
+    saveReadingState(true);
+  });
+
+  $('#status-seg').querySelectorAll('[data-st]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draftStatus = btn.dataset.st;
+      $('#status-seg').querySelectorAll('[data-st]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      if (draftStatus === 'reading' && !startedEl.value) startedEl.value = todayStr;
+      if (draftStatus === 'reading') finishedEl.value = '';
+      if (draftStatus === 'read' && !finishedEl.value) finishedEl.value = todayStr;
+      if (draftStatus === 'read' && book.page_count) curPageEl.value = String(book.page_count);
+      if (draftStatus === 'unread') curPageEl.value = '';
+      saveReadingState(true);
+    });
+  });
+
+  startedEl.addEventListener('change', () => saveReadingState(true));
+  finishedEl.addEventListener('change', () => saveReadingState(true));
+  curPageEl.addEventListener('change', () => saveReadingState(true));
+  notesEl.addEventListener('blur', () => saveReadingState(true));
+
+  $('#reading-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveReadingState(false);
+  });
+
+  // Custom shelf toggles
+  viewRoot.querySelectorAll('[data-sid]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const sid = btn.dataset.sid;
+      if (assignedShelves.has(sid)) assignedShelves.delete(sid);
+      else assignedShelves.add(sid);
+      btn.setAttribute('aria-pressed', String(assignedShelves.has(sid)));
+      try {
+        await api.setBookShelves(book.id, [...assignedShelves]);
+        await refreshLibrary();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  });
+
+  $('#btn-new-shelf-inline')?.addEventListener('click', () => openShelvesModal(() => renderBookDetail(book.id)));
+
+  $('#attach-file-input').addEventListener('change', async (e) => {
+    const files = [...(e.target.files || [])];
+    if (!files.length) return;
+    try {
+      const res = await api.uploadBooks(files, book.id);
+      const okCount = res.filter((r) => r.ok).length;
+      const errors = res.filter((r) => !r.ok).map((r) => `${r.filename}: ${r.error}`);
+      if (okCount) toast(`${okCount} Datei(en) hinzugefügt.`, 'ok');
+      if (errors.length) toast(errors.join(' | '), 'error');
+      await refreshLibrary();
+      renderBookDetail(book.id);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
+  viewRoot.querySelectorAll('[data-del-file]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Diese Datei wirklich entfernen? Der Bucheintrag bleibt erhalten.')) return;
+      try {
+        await api.deleteFile(book.id, btn.dataset.delFile);
+        toast('Datei entfernt.', 'ok');
+        await refreshLibrary();
+        renderBookDetail(book.id);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  });
+
+  $('#btn-change-cover').addEventListener('click', () => openCoverModal(book));
+  $('#btn-edit-meta').addEventListener('click', () => openEditMetaModal(book));
+  $('#btn-enrich-meta').addEventListener('click', () => openEnrichModal(book));
+  viewRoot.querySelectorAll('[data-author]').forEach((btn) => {
+    btn.addEventListener('click', () => openAuthorModal(btn.dataset.author));
+  });
+  $('#btn-find-annas').addEventListener('click', () => openAddModal('annas', {
+    targetBookId: book.id,
+    initialQuery: [book.title, (book.authors || [])[0]].filter(Boolean).join(' '),
+  }));
+
+  $('#btn-delete-book').addEventListener('click', async () => {
+    if (!confirm(`„${book.title}“ inklusive aller zugehörigen Dateien endgültig löschen?`)) return;
+    try {
+      await api.deleteBook(book.id);
+      toast('Buch gelöscht.', 'ok');
+      await refreshLibrary();
+      location.hash = '#/';
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+}
+
+// ─── CUSTOM SHELVES MANAGER MODAL ───
+function openShelvesModal(onDone = null) {
+  openModal('Eigene Regale verwalten', (body) => {
+    function draw() {
+      body.innerHTML = `
+        <form id="shelf-create-form" class="form-grid">
+          <div class="field">
+            <label for="sh-name">Neues Regal</label>
+            <input id="sh-name" class="input" placeholder="z. B. Favoriten, Urlaub 2026 …" maxlength="50" required />
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <button type="submit" class="btn btn--primary">Regal anlegen</button>
+          </div>
+        </form>
+        <div class="file-list">
+          ${state.shelves.length ? state.shelves.map((s) => `
+            <div class="file-row">
+              <div class="file-row-info">
+                <span class="file-row-name">${esc(s.name)}</span>
+                <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}</span>
+              </div>
+              <button type="button" class="btn btn--danger btn--sm" data-del-shelf="${esc(s.id)}">Löschen</button>
+            </div>
+          `).join('') : '<p class="body-copy">Noch keine eigenen Regale angelegt.</p>'}
+        </div>
+      `;
+
+      $('#shelf-create-form', body).addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await api.createShelf({ name: $('#sh-name', body).value });
+          await refreshLibrary();
+          toast('Regal angelegt.', 'ok');
+          draw();
+          if (onDone) onDone();
+          else if (!location.hash || location.hash === '#/') renderOverview();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      body.querySelectorAll('[data-del-shelf]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Dieses Regal entfernen? Die Bücher selbst bleiben erhalten.')) return;
+          try {
+            await api.deleteShelf(btn.dataset.delShelf);
+            if (state.filter.shelf === btn.dataset.delShelf) state.filter.shelf = 'all';
+            await refreshLibrary();
+            toast('Regal gelöscht.', 'ok');
+            draw();
+            if (onDone) onDone();
+            else if (!location.hash || location.hash === '#/') renderOverview();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+    }
+    draw();
+  });
+}
+
+function openAuthorModal(authorName) {
+  openModal(`Autor: ${authorName}`, (body) => {
+    body.innerHTML = '<p class="meta-label">Lade Autorenprofil (Wikipedia) …</p>';
+    api.authorInfo(authorName)
+      .then((info) => {
+        body.innerHTML = `
+          <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;">
+            ${info.image_url ? `<img src="${api.proxyCoverUrl(info.image_url)}" alt="${esc(info.name)}" width="120" height="160" style="width:120px;height:160px;object-fit:cover;border:1px solid var(--line-strong);border-radius:var(--radius-sm);" />` : ''}
+            <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:8px;">
+              <h3 class="serif-heading" style="font-size:30px;">${esc(info.name)}</h3>
+              ${info.description ? `<p class="meta-label">${esc(info.description)}</p>` : ''}
+              <p class="body-copy">${esc(info.bio || 'Kein Wikipedia-Eintrag gefunden.')}</p>
+              ${info.wikipedia_url ? `<a href="${esc(info.wikipedia_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Wikipedia (${esc((info.wikipedia_lang || 'de').toUpperCase())}) <span aria-hidden="true">↗</span></a>` : ''}
+            </div>
+          </div>
+          <section class="panel" style="margin-top:8px;">
+            <div class="panel-head">
+              <h3 class="shelf-title">In deiner Bibliothek</h3>
+              <span class="meta-label">${info.books.length} ${info.books.length === 1 ? 'Buch' : 'Bücher'}</span>
+            </div>
+            <div class="file-list">
+              ${info.books.map((b) => `
+                <div class="file-row">
+                  <div class="file-row-info">
+                    <span class="file-row-name">${esc(b.title)}</span>
+                    <span class="meta-label">${esc(statusLabel(b.status))}${b.rating ? ` · ${fmtStars(b.rating)}` : ''}</span>
+                  </div>
+                  <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        `;
+        body.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
+      })
+      .catch((err) => {
+        body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+      });
+  });
+}
+
+// ─── TOOLS MODAL (GOODREADS IMPORT, CSV/JSON EXPORT, BOOKDROP INBOX, OPDS, KOREADER) ───
+function openToolsModal() {
+  openModal('Import, Export, BookDrop, OPDS & KOReader', (body) => {
+    const opdsUrl = `${location.origin}/opds`;
+    const koUrl = `${location.origin}/koreader`;
+    body.innerHTML = `
+      <section class="panel">
+        <div class="panel-head">
+          <h3 class="shelf-title">OPDS 1.2 Katalog (KOReader / Kobo / E-Reader)</h3>
+        </div>
+        <p class="body-copy" style="margin-bottom:10px;">
+          Verbinde deine E-Reader-App (z. B. KOReader, Panels, Moon+ Reader) mit dem OPDS-Feed.
+          ${state.me?.features?.opds_token ? 'Ein <code>OPDS_TOKEN</code> ist aktiv (<code>?token=…</code> oder HTTP Basic Passwort).' : 'Für Zugriff ohne Browser-Session hinter Authelia empfiehlt sich <code>OPDS_TOKEN</code> in der <code>docker-compose.yml</code>.'}
+        </p>
+        <div class="file-row">
+          <code class="file-row-name">${esc(opdsUrl)}</code>
+          <div class="file-row-actions">
+            <button type="button" class="btn btn--outline btn--sm" id="btn-copy-opds">Kopieren</button>
+            <a href="/opds" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Feed öffnen <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3 class="shelf-title">KOReader Progress Sync (KOSync)</h3>
+          <span class="meta-label">${state.me?.features?.koreader_sync ? 'Aktiv' : 'Key erforderlich'}</span>
+        </div>
+        <p class="body-copy" style="margin-bottom:10px;">
+          Synchronisiert deinen Lesefortschritt direkt vom E-Reader (Kobo/Kindle mit KOReader) in diese Bibliothek. Trage in KOReader unter <em>Progress Sync → Custom sync server</em> folgende URL ein (Passwort = <code>KOREADER_SYNC_KEY</code> oder <code>OPDS_TOKEN</code>):
+        </p>
+        <div class="file-row">
+          <code class="file-row-name">${esc(koUrl)}</code>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko">Kopieren</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3 class="shelf-title">BookDrop / Inbox-Ordner</h3>
+          <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto-Watch aktiv' : 'Manuell'}</span>
+        </div>
+        <p class="body-copy" style="margin-bottom:12px;">
+          Lege <code>.epub</code>-, <code>.mobi</code>- oder <code>.azw3</code>-Dateien direkt in <code>/data/inbox</code> (Docker-Volume) ab und importiere sie automatisch.
+        </p>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-scan-inbox">Inbox jetzt scannen</button>
+        <div id="inbox-result" style="margin-top:10px;"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3 class="shelf-title">Goodreads CSV-Import</h3>
+        </div>
+        <p class="body-copy" style="margin-bottom:12px;">
+          Importiert Titel, Autoren, ISBNs, Seitenzahlen, Status, Sterne-Bewertungen, Abschlussdaten und Regale aus einem Goodreads-Export.
+        </p>
+        <form id="gr-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+          <input type="file" id="gr-file" accept=".csv,text/csv" class="input" style="flex:1 1 220px;" required />
+          <button type="submit" class="btn btn--primary btn--sm">CSV importieren</button>
+        </form>
+        <div id="gr-result" style="margin-top:10px;"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3 class="shelf-title">Export &amp; Backup</h3>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;">
+          <a href="/api/export/csv" class="btn btn--outline btn--sm">Bibliothek als CSV</a>
+          <a href="/api/export/json" download="bibliothek-export.json" class="btn btn--outline btn--sm">Bibliothek als JSON</a>
+        </div>
+      </section>
+    `;
+
+    $('#btn-copy-opds', body).addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(opdsUrl);
+        toast('OPDS-Adresse kopiert.', 'ok');
+      } catch {
+        toast(opdsUrl);
+      }
+    });
+
+    $('#btn-copy-ko', body).addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(koUrl);
+        toast('KOReader-Sync-URL kopiert.', 'ok');
+      } catch {
+        toast(koUrl);
+      }
+    });
+
+    $('#btn-scan-inbox', body).addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const rep = await api.scanInbox();
+        $('#inbox-result', body).innerHTML = `<p class="meta-label">Geprüft: ${rep.scanned} · Importiert: ${rep.imported} · Duplikate: ${rep.duplicates}${rep.failed.length ? ` · Fehler: ${rep.failed.length}` : ''}</p>`;
+        if (rep.imported > 0) {
+          await refreshLibrary();
+          if (!location.hash || location.hash === '#/') renderOverview();
+          toast(`${rep.imported} Buch/Bücher aus der Inbox importiert.`, 'ok');
+        }
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $('#gr-form', body).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = $('#gr-file', body).files?.[0];
+      if (!f) return;
+      const out = $('#gr-result', body);
+      out.innerHTML = '<p class="meta-label">Importiere Goodreads-CSV …</p>';
+      try {
+        const rep = await api.importGoodreads(f);
+        out.innerHTML = `<p class="meta-label">Neu angelegt: ${rep.imported} · Aktualisiert: ${rep.updated} · Übersprungen: ${rep.skipped}</p>`;
+        await refreshLibrary();
+        if (!location.hash || location.hash === '#/') renderOverview();
+        toast(`Goodreads-Import abgeschlossen (${rep.imported} neu).`, 'ok');
+      } catch (err) {
+        out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+      }
+    });
+  });
+}
+
+// ─── READING GOAL MODAL ───
+function openGoalModal(year, existing) {
+  openModal(`Leseziel ${year}`, (body) => {
+    body.innerHTML = `
+      <form id="goal-form">
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="field">
+            <label for="goal-books">Ziel Bücher (${year})</label>
+            <input type="number" id="goal-books" class="input" min="0" max="5000" value="${esc(existing?.target_books ?? '')}" placeholder="z. B. 24" />
+          </div>
+          <div class="field">
+            <label for="goal-pages">Ziel Seiten (${year})</label>
+            <input type="number" id="goal-pages" class="input" min="0" max="1000000" value="${esc(existing?.target_pages ?? '')}" placeholder="z. B. 8000" />
+          </div>
+        </div>
+        <p class="body-copy" style="margin-bottom:14px;">Lasse beide Felder leer, um das Leseziel für ${year} zu entfernen.</p>
+        <div class="form-actions">
+          <button type="submit" class="btn btn--primary">Ziel speichern</button>
+        </div>
+      </form>
+    `;
+    $('#goal-form', body).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const bVal = $('#goal-books', body).value.trim();
+      const pVal = $('#goal-pages', body).value.trim();
+      try {
+        await api.saveGoal(year, {
+          target_books: bVal ? Number(bVal) : null,
+          target_pages: pVal ? Number(pVal) : null,
+        });
+        toast(`Leseziel ${year} gespeichert.`, 'ok');
+        closeModal();
+        renderStatsRoute();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  });
+}
+
+// ─── COVER CHANGER MODAL (WEB SEARCH, UPLOAD, URL, REMOVE) ───
+function openCoverModal(book) {
+  openModal('Cover ändern', (body) => {
+    body.innerHTML = `
+      <div class="modal-tabs" role="tablist" aria-label="Cover-Quelle">
+        <button type="button" role="tab" class="modal-tab" data-ctab="web" aria-selected="true">Web-Suche</button>
+        <button type="button" role="tab" class="modal-tab" data-ctab="upload" aria-selected="false">Bild hochladen</button>
+        <button type="button" role="tab" class="modal-tab" data-ctab="url" aria-selected="false">Bild-URL</button>
+      </div>
+      <div id="cover-tab-panel" role="tabpanel"></div>
+      ${book.has_cover ? '<div class="form-actions"><button type="button" class="btn btn--danger btn--sm" id="btn-rm-cover">Aktuelles Cover entfernen</button></div>' : ''}
+    `;
+
+    const panel = $('#cover-tab-panel', body);
+
+    function showTab(tab) {
+      body.querySelectorAll('[data-ctab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ctab === tab)));
+      if (tab === 'web') {
+        panel.innerHTML = `
+          <form id="cover-search-form" class="form-grid" style="margin-bottom:16px;">
+            <div class="field">
+              <label for="cs-q">Titel / Suchbegriff</label>
+              <input id="cs-q" class="input" value="${esc(book.title)}" required />
+            </div>
+            <div class="field">
+              <label for="cs-author">Autor (optional)</label>
+              <input id="cs-author" class="input" value="${esc((book.authors || [])[0] || '')}" />
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <button type="submit" class="btn btn--primary">Cover suchen</button>
+            </div>
+          </form>
+          <div id="cover-results"><p class="meta-label">Suche nach Covern …</p></div>
+        `;
+        async function runSearch() {
+          const resBox = $('#cover-results', panel);
+          resBox.innerHTML = '<p class="meta-label">Suche läuft (Goodreads, Apple Books, Hardcover, Google Books, OpenLibrary) …</p>';
+          try {
+            const list = await api.searchCovers({
+              q: $('#cs-q', panel).value,
+              author: $('#cs-author', panel).value,
+              isbn: book.isbn13 || '',
+            });
+            if (!list.length) {
+              resBox.innerHTML = '<p class="body-copy">Keine Cover gefunden. Passe den Suchbegriff an oder lade ein eigenes Bild hoch.</p>';
+              return;
+            }
+            resBox.innerHTML = `
+              <div class="cover-picker-grid">
+                ${list.map((c, idx) => `
+                  <button type="button" class="cover-option" data-cidx="${idx}">
+                    <img src="${api.proxyCoverUrl(c.thumb_url)}" alt="${esc(c.title)}" loading="lazy" width="240" height="360" />
+                    <span>${esc(c.source)}</span>
+                  </button>
+                `).join('')}
+              </div>`;
+            resBox.querySelectorAll('[data-cidx]').forEach((btn) => {
+              btn.addEventListener('click', async () => {
+                const chosen = list[Number(btn.dataset.cidx)];
+                btn.disabled = true;
+                try {
+                  await api.setCoverUrl(book.id, chosen.url);
+                  toast('Cover übernommen.', 'ok');
+                  closeModal();
+                  await refreshLibrary();
+                  renderBookDetail(book.id);
+                } catch (err) {
+                  btn.disabled = false;
+                  toast(err.message, 'error');
+                }
+              });
+            });
+          } catch (err) {
+            resBox.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+          }
+        }
+        $('#cover-search-form', panel).addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
+        runSearch();
+      } else if (tab === 'upload') {
+        panel.innerHTML = `
+          <form id="cover-upload-form" class="field">
+            <label for="cu-file">Bilddatei (JPEG, PNG, WebP)</label>
+            <input type="file" id="cu-file" accept="image/*" class="input" required />
+            <div class="form-actions"><button type="submit" class="btn btn--primary">Cover hochladen</button></div>
+          </form>`;
+        $('#cover-upload-form', panel).addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const file = $('#cu-file', panel).files?.[0];
+          if (!file) return;
+          try {
+            await api.uploadCover(book.id, file);
+            toast('Cover hochgeladen.', 'ok');
+            closeModal();
+            await refreshLibrary();
+            renderBookDetail(book.id);
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      } else if (tab === 'url') {
+        panel.innerHTML = `
+          <form id="cover-url-form" class="field">
+            <label for="curl-input">Direkte Bild-URL</label>
+            <input type="url" id="curl-input" class="input" placeholder="https://…" required />
+            <div class="form-actions"><button type="submit" class="btn btn--primary">Cover laden</button></div>
+          </form>`;
+        $('#cover-url-form', panel).addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await api.setCoverUrl(book.id, $('#curl-input', panel).value);
+            toast('Cover gespeichert.', 'ok');
+            closeModal();
+            await refreshLibrary();
+            renderBookDetail(book.id);
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      }
+    }
+
+    body.querySelectorAll('[data-ctab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.ctab)));
+    wireTablistKeys(body, '[data-ctab]', (b) => showTab(b.dataset.ctab));
+    $('#btn-rm-cover', body)?.addEventListener('click', async () => {
+      try {
+        await api.deleteCover(book.id);
+        toast('Cover entfernt.', 'ok');
+        closeModal();
+        await refreshLibrary();
+        renderBookDetail(book.id);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+    showTab('web');
+  });
+}
+
+// ─── EDIT METADATA MODAL ───
+function openEditMetaModal(book) {
+  openModal('Metadaten bearbeiten', (body) => {
+    body.innerHTML = renderBookFormHtml(book, 'Änderungen speichern');
+    $('#book-meta-form', body).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const payload = readBookForm(e.target);
+        await api.updateBook(book.id, payload);
+        toast('Metadaten gespeichert.', 'ok');
+        closeModal();
+        await refreshLibrary();
+        renderBookDetail(book.id);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  });
+}
+
+// ─── ENRICH EXISTING BOOK FROM GOOGLE BOOKS / DNB / OPENLIBRARY ───
+function openEnrichModal(book) {
+  openModal('Metadaten abgleichen (Google · DNB · OpenLibrary)', (body) => {
+    body.innerHTML = `
+      <form id="enrich-form" class="form-grid">
+        <div class="field"><label for="en-title">Titel</label><input id="en-title" class="input" value="${esc(book.title)}" /></div>
+        <div class="field"><label for="en-author">Autor</label><input id="en-author" class="input" value="${esc((book.authors || [])[0] || '')}" /></div>
+        <div class="field"><label for="en-isbn">ISBN</label><input id="en-isbn" class="input" value="${esc(book.isbn13 || '')}" /></div>
+        <div class="field" style="justify-content:flex-end;"><button type="submit" class="btn btn--primary">Suchen</button></div>
+      </form>
+      <div id="enrich-results" class="result-list"><p class="meta-label">Suche läuft …</p></div>
+    `;
+    async function run() {
+      const box = $('#enrich-results', body);
+      box.innerHTML = '<p class="meta-label">Abfrage läuft …</p>';
+      try {
+        const list = await api.searchMetadata({
+          title: $('#en-title', body).value,
+          author: $('#en-author', body).value,
+          isbn: $('#en-isbn', body).value,
+        });
+        if (!list.length) {
+          box.innerHTML = '<p class="body-copy">Keine Treffer gefunden.</p>';
+          return;
+        }
+        box.innerHTML = list.map((c, idx) => renderMetaResultCard(c, idx, 'Übernehmen', false)).join('');
+        box.querySelectorAll('[data-midx]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const c = list[Number(btn.dataset.midx)];
+            try {
+              await api.updateBook(book.id, {
+                title: c.title || book.title,
+                subtitle: c.subtitle || book.subtitle,
+                authors: c.authors.length ? c.authors : book.authors,
+                isbn13: c.isbn13 || book.isbn13,
+                isbn10: c.isbn10 || book.isbn10,
+                publisher: c.publisher || book.publisher,
+                published_date: c.published_date || book.published_date,
+                language: c.language || book.language,
+                description: c.description || book.description,
+                page_count: c.page_count || book.page_count,
+                page_count_source: c.page_count ? 'metadata' : book.page_count_source,
+                series: book.series,
+                series_index: book.series_index,
+                genres: c.genres.length ? c.genres : book.genres,
+              });
+              if (!book.has_cover && c.cover_url) {
+                try { await api.setCoverUrl(book.id, c.cover_url); } catch {}
+              }
+              toast('Metadaten übernommen.', 'ok');
+              closeModal();
+              await refreshLibrary();
+              renderBookDetail(book.id);
+            } catch (err) {
+              toast(err.message, 'error');
+            }
+          });
+        });
+      } catch (err) {
+        box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+      }
+    }
+    $('#enrich-form', body).addEventListener('submit', (e) => { e.preventDefault(); run(); });
+    run();
+  });
+}
+
+// ─── ADD / UPLOAD / SCAN / SEARCH MODAL ───
+function openAddModal(initialTab = 'upload', opts = {}) {
+  openModal(opts.targetBookId ? 'Datei für Buch suchen' : 'Buch hinzufügen', (body) => {
+    const tabs = opts.targetBookId
+      ? [['annas', "Anna's Archive"], ['upload', 'Datei hochladen']]
+      : [
+          ['upload', 'Dateien hochladen'],
+          ['scan', 'ISBN scannen'],
+          ['search', 'Google / DNB / Hardcover'],
+          ['gutenberg', 'Gutenberg (Gratis-EPUB)'],
+          ['annas', "Anna's Archive"],
+          ['manual', 'Manuell anlegen'],
+        ];
+
+    body.innerHTML = `
+      <div class="modal-tabs" role="tablist" aria-label="Hinzufügen-Modus">
+        ${tabs.map(([id, lbl]) => `<button type="button" role="tab" class="modal-tab" data-atab="${id}" aria-selected="${id === initialTab}">${lbl}</button>`).join('')}
+      </div>
+      <div id="add-tab-panel" role="tabpanel"></div>
+    `;
+
+    const panel = $('#add-tab-panel', body);
+
+    function showTab(tab) {
+      if (state.activeScanner) {
+        state.activeScanner.stop();
+        state.activeScanner = null;
+      }
+      body.querySelectorAll('[data-atab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.atab === tab)));
+
+      if (tab === 'upload') renderUploadTab(panel, opts.targetBookId || null);
+      else if (tab === 'scan') renderScanTab(panel);
+      else if (tab === 'search') renderMetaSearchTab(panel, opts);
+      else if (tab === 'gutenberg') renderGutenbergTab(panel);
+      else if (tab === 'annas') renderAnnasTab(panel, opts);
+      else if (tab === 'manual') renderManualTab(panel);
+    }
+
+    body.querySelectorAll('[data-atab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.atab)));
+    wireTablistKeys(body, '[data-atab]', (b) => showTab(b.dataset.atab));
+    showTab(initialTab);
+  });
+}
+
+function renderUploadTab(panel, targetBookId) {
+  panel.innerHTML = `
+    <div class="dropzone" id="modal-dropzone">
+      <p class="serif-heading">E-Books hier ablegen</p>
+      <p class="body-copy">Unterstützt mehrere .epub-, .mobi- und .azw3-Dateien gleichzeitig. Titel, Autoren, Cover und geschätzte Seitenzahl werden direkt aus den Dateien gelesen.</p>
+      <label class="btn btn--primary" for="modal-file-input">Dateien auswählen</label>
+      <input type="file" id="modal-file-input" accept=".epub,.mobi,.azw3" multiple hidden />
+    </div>
+    <div id="upload-results" class="result-list"></div>
+  `;
+
+  async function doUpload(files) {
+    if (!files.length) return;
+    const out = $('#upload-results', panel);
+    out.innerHTML = `<p class="meta-label">Lade ${files.length} Datei(en) hoch und extrahiere Metadaten …</p>`;
+    try {
+      const results = await api.uploadBooks(files, targetBookId);
+      out.innerHTML = results.map((r) => {
+        if (r.ok && r.outcome) {
+          const b = r.outcome.book;
+          return `
+            <div class="file-row">
+              <div class="file-row-info">
+                <span class="file-row-name">${esc(b.title)}</span>
+                <span class="meta-label">${esc(r.filename)} · ${esc(r.outcome.format)} · ${r.outcome.attached_to_existing ? 'an bestehendes Buch angehängt' : 'neu angelegt'}</span>
+              </div>
+              <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
+            </div>`;
+        }
+        return `
+          <div class="alert-box">
+            <strong>${esc(r.filename)}</strong>
+            <span>${esc(r.error)}</span>
+            ${r.existing_id ? `<a href="#/book/${esc(r.existing_id)}" class="btn btn--outline btn--sm" data-close-modal style="align-self:flex-start;">Bestehendes Buch öffnen</a>` : ''}
+          </div>`;
+      }).join('');
+      out.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
+      await refreshLibrary();
+      if (targetBookId) renderBookDetail(targetBookId);
+      else if (location.hash === '' || location.hash === '#/') renderOverview();
+    } catch (err) {
+      out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+    }
+  }
+
+  const dz = $('#modal-dropzone', panel);
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('is-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('is-over'));
+  dz.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dz.classList.remove('is-over');
+    doUpload([...(e.dataTransfer?.files || [])]);
+  });
+  $('#modal-file-input', panel).addEventListener('change', (e) => doUpload([...(e.target.files || [])]));
+}
+
+function renderScanTab(panel) {
+  panel.innerHTML = `
+    <div class="scanner-box">
+      <video id="scan-video" playsinline muted></video>
+      <div class="scanner-reticle" aria-hidden="true"></div>
+    </div>
+    <p class="body-copy" id="scan-status" style="text-align:center;">Starte Kamera …</p>
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">
+      <button type="button" class="btn btn--outline btn--sm" id="btn-restart-cam">Kamera neu starten</button>
+      <label class="btn btn--outline btn--sm" for="scan-photo-input">Foto vom Barcode aufnehmen</label>
+      <input type="file" id="scan-photo-input" accept="image/*" capture="environment" hidden />
+    </div>
+    <form id="manual-isbn-form" class="form-grid" style="margin-top:8px;">
+      <div class="field">
+        <label for="scan-isbn-input">Oder ISBN direkt eingeben</label>
+        <input id="scan-isbn-input" class="input" placeholder="978-3-…" inputmode="numeric" />
+      </div>
+      <div class="field" style="justify-content:flex-end;">
+        <button type="submit" class="btn btn--primary">ISBN nachschlagen</button>
+      </div>
+    </form>
+    <div id="scan-results" class="result-list"></div>
+  `;
+
+  const videoEl = $('#scan-video', panel);
+  const statusEl = $('#scan-status', panel);
+  const isbnInput = $('#scan-isbn-input', panel);
+  const resultsEl = $('#scan-results', panel);
+
+  async function lookup(code) {
+    isbnInput.value = code;
+    resultsEl.innerHTML = `<p class="meta-label">Suche Metadaten für ISBN ${esc(code)} (Google Books, DNB, OpenLibrary) …</p>`;
+    try {
+      const list = await api.lookupIsbn(code);
+      renderCandidateAdder(resultsEl, list);
+    } catch (err) {
+      resultsEl.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+    }
+  }
+
+  state.activeScanner = createScanner({ videoEl, statusEl, onDetected: lookup });
+  state.activeScanner.start();
+
+  $('#btn-restart-cam', panel).addEventListener('click', () => state.activeScanner?.start());
+  $('#scan-photo-input', panel).addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (f) state.activeScanner?.scanPhotoFile(f);
+  });
+  $('#manual-isbn-form', panel).addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (isbnInput.value.trim()) lookup(isbnInput.value.trim());
+  });
+}
+
+function renderMetaSearchTab(panel, opts = {}) {
+  panel.innerHTML = `
+    <form id="meta-search-form" class="form-grid">
+      <div class="field"><label for="ms-q">Freitext</label><input id="ms-q" class="input" value="${esc(opts.initialIsbn ? '' : (opts.initialSearch || ''))}" placeholder="Titel, Stichwort …" /></div>
+      <div class="field"><label for="ms-title">Titel (intitle)</label><input id="ms-title" class="input" placeholder="Exakter Titel" /></div>
+      <div class="field"><label for="ms-author">Autor (inauthor)</label><input id="ms-author" class="input" placeholder="Nachname" /></div>
+      <div class="field"><label for="ms-isbn">ISBN</label><input id="ms-isbn" class="input" value="${esc(opts.initialIsbn || '')}" placeholder="978…" /></div>
+      <div class="field">
+        <label for="ms-lang">Sprache</label>
+        <select id="ms-lang" class="select" style="width:100%;">
+          <option value="">Alle Sprachen</option>
+          <option value="de">Deutsch (+ DNB)</option>
+          <option value="en">Englisch</option>
+          <option value="fr">Französisch</option>
+        </select>
+      </div>
+      <div class="field" style="justify-content:flex-end;">
+        <button type="submit" class="btn btn--primary">Suchen</button>
+      </div>
+    </form>
+    <div id="meta-search-results" class="result-list"></div>
+  `;
+
+  async function runSearch() {
+    const box = $('#meta-search-results', panel);
+    box.innerHTML = '<p class="meta-label">Suche bei Google Books, DNB, Hardcover &amp; OpenLibrary …</p>';
+    try {
+      const list = await api.searchMetadata({
+        q: $('#ms-q', panel).value,
+        title: $('#ms-title', panel).value,
+        author: $('#ms-author', panel).value,
+        isbn: $('#ms-isbn', panel).value,
+        lang: $('#ms-lang', panel).value,
+      });
+      renderCandidateAdder(box, list);
+    } catch (err) {
+      box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+    }
+  }
+
+  $('#meta-search-form', panel).addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
+  if (opts.initialSearch || opts.initialIsbn) runSearch();
+}
+
+function renderMetaResultCard(c, idx, actionLabel, showOwned = true, showQuickRead = false) {
+  const thumb = c.cover_url
+    ? `<img class="result-thumb" src="${api.proxyCoverUrl(c.cover_url)}" alt="${esc(c.title)}" loading="lazy" width="64" height="96" />`
+    : '<div class="result-thumb"></div>';
+  const bits = [
+    c.source,
+    (c.authors || []).join(', '),
+    c.published_date,
+    c.page_count ? `${c.page_count} S.` : null,
+    c.isbn13,
+  ].filter(Boolean).join(' · ');
+
+  return `
+    <div class="result-card">
+      ${thumb}
+      <div class="result-info">
+        <div class="result-title">
+          ${esc(c.title)}
+          ${showOwned && c.existing_book_id ? ' <span class="badge badge--read">Bereits vorhanden</span>' : ''}
+        </div>
+        <div class="result-meta">${esc(bits)}</div>
+        ${c.genres?.length ? `<div class="result-meta">Genres: ${esc(c.genres.join(', '))}</div>` : ''}
+      </div>
+      <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${showOwned && c.existing_book_id ? `<a href="#/book/${esc(c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
+        ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mread="${idx}">✓ Gelesen</button>` : ''}
+        <button type="button" class="btn btn--primary btn--sm" data-midx="${idx}">${esc(actionLabel)}</button>
+      </div>
+    </div>`;
+}
+
+function renderCandidateAdder(box, list) {
+  if (!list.length) {
+    box.innerHTML = '<p class="body-copy">Keine Treffer gefunden. Versuche einen anderen Suchbegriff.</p>';
+    return;
+  }
+  box.innerHTML = list.map((c, idx) => renderMetaResultCard(c, idx, '+ Hinzufügen', true, true)).join('');
+  box.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
+
+  async function addCandidate(c, markRead) {
+    const created = await api.createBook({
+      title: c.title,
+      subtitle: c.subtitle,
+      authors: c.authors,
+      isbn13: c.isbn13,
+      isbn10: c.isbn10,
+      publisher: c.publisher,
+      published_date: c.published_date,
+      language: c.language,
+      description: c.description,
+      page_count: c.page_count,
+      page_count_source: c.page_count ? 'metadata' : null,
+      genres: c.genres,
+      cover_url: c.cover_url,
+    });
+    if (markRead) {
+      await api.updateReading(created.id, { status: 'read', finished_at: new Date().toISOString().slice(0, 10) });
+    }
+    await refreshLibrary();
+    return state.books.find((b) => b.id === created.id) || created;
+  }
+
+  box.querySelectorAll('[data-midx]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const c = list[Number(btn.dataset.midx)];
+      btn.disabled = true;
+      btn.textContent = 'Speichert …';
+      try {
+        const added = await addCandidate(c, false);
+        toast(`„${added.title}“ aufgenommen.`, 'ok');
+        closeModal();
+        location.hash = `#/book/${added.id}`;
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '+ Hinzufügen';
+        toast(err.message, 'error');
+      }
+    });
+  });
+
+  box.querySelectorAll('[data-mread]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const c = list[Number(btn.dataset.mread)];
+      btn.disabled = true;
+      btn.textContent = 'Speichert …';
+      try {
+        const added = await addCandidate(c, true);
+        toast(`„${added.title}“ als gelesen eingetragen: jetzt direkt bewerten.`, 'ok');
+        if (!location.hash || location.hash === '#/') renderOverview();
+        openQuickRateModal(added);
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '✓ Gelesen';
+        toast(err.message, 'error');
+      }
+    });
+  });
+}
+
+function renderGutenbergTab(panel) {
+  panel.innerHTML = `
+    <p class="body-copy">Durchsuche über 70.000 gemeinfreie Klassiker von Project Gutenberg (über die Gutendex-API, ohne API-Key) und importiere das EPUB mit einem Klick direkt in deine Bibliothek.</p>
+    <form id="gt-form" class="form-grid">
+      <div class="field"><label for="gt-q">Titel oder Autor</label><input id="gt-q" class="input" placeholder="z. B. Kafka, Goethe, Verne …" required /></div>
+      <div class="field">
+        <label for="gt-lang">Sprache</label>
+        <select id="gt-lang" class="select" style="width:100%;">
+          <option value="de" selected>Deutsch</option>
+          <option value="en">Englisch</option>
+          <option value="">Alle Sprachen</option>
+        </select>
+      </div>
+      <div class="field" style="justify-content:flex-end;">
+        <button type="submit" class="btn btn--primary">Suchen</button>
+      </div>
+    </form>
+    <div id="gt-results" class="result-list"></div>
+  `;
+
+  $('#gt-form', panel).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const box = $('#gt-results', panel);
+    box.innerHTML = '<p class="meta-label">Suche bei Project Gutenberg (Gutendex) …</p>';
+    try {
+      const list = await api.searchGutenberg({
+        q: $('#gt-q', panel).value,
+        lang: $('#gt-lang', panel).value,
+      });
+      if (!list.length) {
+        box.innerHTML = '<p class="body-copy">Keine gemeinfreien Werke zu diesem Suchbegriff gefunden.</p>';
+        return;
+      }
+      box.innerHTML = list.map((b, idx) => `
+        <div class="result-card">
+          ${b.cover_url ? `<img class="result-thumb" src="${api.proxyCoverUrl(b.cover_url)}" alt="${esc(b.title)}" loading="lazy" width="64" height="96" />` : '<div class="result-thumb"></div>'}
+          <div class="result-info">
+            <div class="result-title">
+              ${esc(b.title)}
+              ${b.existing_book_id ? ' <span class="badge badge--read">Bereits vorhanden</span>' : ''}
+            </div>
+            <div class="result-meta">${esc([(b.authors || []).join(', '), (b.languages || []).join('/').toUpperCase(), `${b.download_count} Downloads`].filter(Boolean).join(' · '))}</div>
+          </div>
+          <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${b.existing_book_id ? `<a href="#/book/${esc(b.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Zum Buch</a>` : ''}
+            ${b.epub_url ? `<button type="button" class="btn btn--primary btn--sm" data-gt-imp="${idx}">EPUB importieren</button>` : '<span class="meta-label">Kein EPUB</span>'}
+          </div>
+        </div>
+      `).join('');
+
+      box.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
+      box.querySelectorAll('[data-gt-imp]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const item = list[Number(btn.dataset.gtImp)];
+          btn.disabled = true;
+          btn.textContent = 'Lädt …';
+          try {
+            const outcome = await api.importGutenberg({ epub_url: item.epub_url, title: item.title });
+            toast(`„${outcome.book.title}“ direkt importiert.`, 'ok');
+            closeModal();
+            await refreshLibrary();
+            location.hash = `#/book/${outcome.book.id}`;
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = 'EPUB importieren';
+            toast(err.message, 'error');
+          }
+        });
+      });
+    } catch (err) {
+      box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+    }
+  });
+}
+
+function renderAnnasTab(panel, opts = {}) {
+  const configured = state.me?.features?.annas_search;
+  const dlEnabled = state.me?.features?.annas_download;
+  panel.innerHTML = `
+    ${!configured ? `
+      <div class="alert-box alert-box--info">
+        <strong>Anna's Archive ist noch nicht konfiguriert.</strong>
+        <span>Setze <code>ANNAS_BASE_URL</code> (und optional <code>ANNAS_SECRET_KEY</code> für den Fast-Download) in der <code>docker-compose.yml</code>.</span>
+      </div>
+    ` : !dlEnabled ? `
+      <div class="alert-box alert-box--info">
+        <span>Direkter Download in die Bibliothek benötigt <code>ANNAS_SECRET_KEY</code>. Die Suche und Links zu den Detailseiten funktionieren auch ohne Key (sofern kein Browser-Check greift).</span>
+      </div>
+    ` : ''}
+    <form id="annas-form" class="form-grid">
+      <div class="field"><label for="aa-q">Suchbegriff / ISBN</label><input id="aa-q" class="input" value="${esc(opts.initialQuery || '')}" placeholder="Titel, Autor oder ISBN …" required /></div>
+      <div class="field">
+        <label for="aa-ext">Format</label>
+        <select id="aa-ext" class="select" style="width:100%;">
+          <option value="">Alle (EPUB / MOBI)</option>
+          <option value="epub" selected>EPUB</option>
+          <option value="mobi">MOBI</option>
+          <option value="azw3">AZW3</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="aa-lang">Sprache</label>
+        <select id="aa-lang" class="select" style="width:100%;">
+          <option value="">Alle</option>
+          <option value="de">Deutsch</option>
+          <option value="en">Englisch</option>
+        </select>
+      </div>
+      <div class="field" style="justify-content:flex-end;">
+        <button type="submit" class="btn btn--primary">Suchen</button>
+      </div>
+    </form>
+    <div id="annas-results" class="result-list"></div>
+  `;
+
+  async function runAnnas() {
+    const q = $('#aa-q', panel).value.trim();
+    if (!q) return;
+    const box = $('#annas-results', panel);
+    box.innerHTML = '<p class="meta-label">Suche auf Anna\'s Archive …</p>';
+    try {
+      const data = await api.searchAnnas({
+        q,
+        ext: $('#aa-ext', panel).value,
+        lang: $('#aa-lang', panel).value,
+      });
+      if (!data.results.length) {
+        box.innerHTML = `
+          <div class="alert-box alert-box--info">
+            <span>Keine Ergebnisse gefunden.</span>
+            <a href="${esc(data.search_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Direkt im Browser suchen <span aria-hidden="true">↗</span></a>
+          </div>`;
+        return;
+      }
+      box.innerHTML = data.results.map((r, idx) => `
+        <div class="result-card">
+          ${r.cover_url ? `<img class="result-thumb" src="${api.proxyCoverUrl(r.cover_url)}" alt="${esc(r.title)}" loading="lazy" width="64" height="96" />` : '<div class="result-thumb"></div>'}
+          <div class="result-info">
+            <div class="result-title">
+              ${esc(r.title)}
+              ${r.existing_book_id ? ' <span class="badge badge--read">Bereits vorhanden</span>' : ''}
+            </div>
+            <div class="result-meta">${esc([r.author, r.format?.toUpperCase(), r.size, r.language].filter(Boolean).join(' · ') || r.meta)}</div>
+          </div>
+          <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${r.existing_book_id ? `<a href="#/book/${esc(r.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Zum Buch</a>` : ''}
+            ${data.fast_download_enabled ? `<button type="button" class="btn btn--primary btn--sm" data-aa-import="${idx}">Importieren</button>` : ''}
+            <a href="${esc(r.detail_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Öffnen <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+      `).join('');
+
+      box.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
+      box.querySelectorAll('[data-aa-import]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const item = data.results[Number(btn.dataset.aaImport)];
+          btn.disabled = true;
+          btn.textContent = 'Lädt …';
+          try {
+            const ext = item.format || 'epub';
+            const outcome = await api.importAnnas({
+              md5: item.md5,
+              book_id: opts.targetBookId || null,
+              filename: `${item.title}.${ext}`,
+            });
+            toast(`„${outcome.book.title}“ importiert.`, 'ok');
+            closeModal();
+            await refreshLibrary();
+            location.hash = `#/book/${outcome.book.id}`;
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = 'Importieren';
+            toast(err.message, 'error');
+          }
+        });
+      });
+    } catch (err) {
+      const link = err instanceof ApiError && err.data?.url
+        ? `<a href="${esc(err.data.url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Suche im Browser öffnen <span aria-hidden="true">↗</span></a>`
+        : '';
+      box.innerHTML = `<div class="alert-box"><span>${esc(err.message)}</span>${link}</div>`;
+    }
+  }
+
+  $('#annas-form', panel).addEventListener('submit', (e) => { e.preventDefault(); runAnnas(); });
+  if (opts.initialQuery && configured) runAnnas();
+}
+
+function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen') {
+  return `
+    <form id="book-meta-form">
+      <div class="form-grid" style="margin-bottom:14px;">
+        <div class="field"><label for="bf-title">Titel *</label><input id="bf-title" name="title" class="input" value="${esc(b.title || '')}" required /></div>
+        <div class="field"><label for="bf-sub">Untertitel</label><input id="bf-sub" name="subtitle" class="input" value="${esc(b.subtitle || '')}" /></div>
+        <div class="field"><label for="bf-authors">Autoren (kommagetrennt)</label><input id="bf-authors" name="authors" class="input" value="${esc((b.authors || []).join(', '))}" /></div>
+        <div class="field"><label for="bf-genres">Genres (kommagetrennt)</label><input id="bf-genres" name="genres" class="input" value="${esc((b.genres || []).join(', '))}" placeholder="z. B. Sci-Fi, Sachbuch" /></div>
+        <div class="field"><label for="bf-pages">Seitenzahl</label><input id="bf-pages" name="page_count" type="number" min="0" max="100000" class="input" value="${esc(b.page_count ?? '')}" /></div>
+        <div class="field"><label for="bf-isbn">ISBN-10 / ISBN-13</label><input id="bf-isbn" name="isbn13" class="input" value="${esc(b.isbn13 || b.isbn10 || '')}" /></div>
+        <div class="field"><label for="bf-pub">Verlag</label><input id="bf-pub" name="publisher" class="input" value="${esc(b.publisher || '')}" /></div>
+        <div class="field"><label for="bf-date">Erscheinungsjahr / -datum</label><input id="bf-date" name="published_date" class="input" value="${esc(b.published_date || '')}" placeholder="2024" /></div>
+        <div class="field"><label for="bf-lang">Sprache (z. B. de, en)</label><input id="bf-lang" name="language" class="input" value="${esc(b.language || '')}" /></div>
+        <div class="field"><label for="bf-series">Reihe</label><input id="bf-series" name="series" class="input" value="${esc(b.series || '')}" /></div>
+        <div class="field"><label for="bf-sidx">Band-Nr.</label><input id="bf-sidx" name="series_index" type="number" step="0.5" class="input" value="${esc(b.series_index ?? '')}" /></div>
+      </div>
+      <div class="field" style="margin-bottom:14px;">
+        <label for="bf-desc">Beschreibung</label>
+        <textarea id="bf-desc" name="description" class="textarea">${esc(b.description || '')}</textarea>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn--primary">${esc(submitLabel)}</button>
+      </div>
+    </form>`;
+}
+
+function readBookForm(form) {
+  const fd = new FormData(form);
+  const splitList = (key) => String(fd.get(key) || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const pagesRaw = String(fd.get('page_count') || '').trim();
+  const sidxRaw = String(fd.get('series_index') || '').trim();
+  return {
+    title: String(fd.get('title') || ''),
+    subtitle: String(fd.get('subtitle') || '') || null,
+    authors: splitList('authors'),
+    genres: splitList('genres'),
+    page_count: pagesRaw ? Number(pagesRaw) : null,
+    page_count_source: pagesRaw ? 'manual' : null,
+    isbn13: String(fd.get('isbn13') || '') || null,
+    publisher: String(fd.get('publisher') || '') || null,
+    published_date: String(fd.get('published_date') || '') || null,
+    language: String(fd.get('language') || '') || null,
+    series: String(fd.get('series') || '') || null,
+    series_index: sidxRaw ? Number(sidxRaw) : null,
+    description: String(fd.get('description') || '') || null,
+  };
+}
+
+function renderManualTab(panel) {
+  panel.innerHTML = renderBookFormHtml({}, 'Buch anlegen');
+  $('#book-meta-form', panel).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const created = await api.createBook(readBookForm(e.target));
+      toast(`„${created.title}“ angelegt.`, 'ok');
+      closeModal();
+      await refreshLibrary();
+      location.hash = `#/book/${created.id}`;
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+}
+
+// ─── STATISTICS TAB ───
+async function renderStatsRoute() {
+  viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Berechne Lesestatistik …</p></div>';
+  try {
+    let data = await api.getStats(state.stats.year, state.stats.mode);
+    if (!state.stats.initialized && data.totals.period_books_read === 0 && data.totals.read_books > 0) {
+      state.stats.year = 'all';
+      data = await api.getStats('all', state.stats.mode);
+    }
+    state.stats.initialized = true;
+    renderStatsView(viewRoot, data, {
+      year: state.stats.year,
+      mode: state.stats.mode,
+      onFilterChange: ({ year, mode }) => {
+        state.stats.year = year;
+        state.stats.mode = mode;
+        renderStatsRoute();
+      },
+      onEditGoal: (goalYear, existing) => openGoalModal(goalYear, existing),
+    });
+  } catch (err) {
+    viewRoot.innerHTML = `
+      <div class="alert-box">
+        <strong>Statistik konnte nicht geladen werden</strong>
+        <span>${esc(err.message)}</span>
+        <button type="button" class="btn btn--outline btn--sm" id="stats-retry" style="align-self:flex-start;">Erneut versuchen</button>
+      </div>`;
+    $('#stats-retry')?.addEventListener('click', renderStatsRoute);
+  }
+}
+
+// ─── ROUTER & BOOTSTRAP ───
+async function refreshLibrary() {
+  const [books, shelves] = await Promise.all([api.listBooks(), api.listShelves()]);
+  state.books = books;
+  state.shelves = shelves;
+}
+
+function updateNavActive(tab) {
+  document.querySelectorAll('[data-tab]').forEach((a) => {
+    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+}
+
+async function route() {
+  if (state.cleanupView) {
+    state.cleanupView();
+    state.cleanupView = null;
+  }
+  const hash = location.hash || '#/';
+  $('#mobile-menu').hidden = true;
+  $('#menu-btn').setAttribute('aria-expanded', 'false');
+
+  if (hash.startsWith('#/stats')) {
+    updateNavActive('stats');
+    await renderStatsRoute();
+  } else if (hash.startsWith('#/read/')) {
+    updateNavActive('overview');
+    const [bookId, fileId] = hash.slice('#/read/'.length).split('/').map(decodeURIComponent);
+    state.cleanupView = await mountReader(viewRoot, {
+      bookId,
+      fileId,
+      onProgressSaved: () => { refreshLibrary().catch(() => {}); },
+    });
+  } else if (hash.startsWith('#/book/')) {
+    updateNavActive('overview');
+    const id = decodeURIComponent(hash.slice('#/book/'.length));
+    await renderBookDetail(id);
+  } else {
+    updateNavActive('overview');
+    renderOverview();
+  }
+}
+
+function initGlobalDrop() {
+  let depth = 0;
+  const overlay = $('#drop-overlay');
+  window.addEventListener('dragenter', (e) => {
+    if (e.dataTransfer?.types?.includes('Files')) {
+      depth++;
+      overlay.hidden = false;
+    }
+  });
+  window.addEventListener('dragleave', () => {
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) overlay.hidden = true;
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    depth = 0;
+    overlay.hidden = true;
+    const files = [...(e.dataTransfer?.files || [])].filter((f) => /\.(epub|mobi|azw3)$/i.test(f.name));
+    if (!files.length) return;
+    toast(`Lade ${files.length} E-Book(s) hoch …`);
+    try {
+      const res = await api.uploadBooks(files);
+      const ok = res.filter((r) => r.ok).length;
+      const fail = res.filter((r) => !r.ok);
+      if (ok) toast(`${ok} Buch/Bücher hinzugefügt.`, 'ok');
+      if (fail.length) toast(fail.map((f) => `${f.filename}: ${f.error}`).join(' | '), 'error');
+      await refreshLibrary();
+      if (!location.hash || location.hash === '#/') renderOverview();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+}
+
+async function boot() {
+  initTheme();
+  initGlobalDrop();
+
+  $('#btn-open-add').addEventListener('click', () => openAddModal('upload'));
+  $('#btn-open-add-mob').addEventListener('click', () => {
+    $('#mobile-menu').hidden = true;
+    openAddModal('upload');
+  });
+  $('#btn-open-scan-mob').addEventListener('click', () => {
+    $('#mobile-menu').hidden = true;
+    openAddModal('scan');
+  });
+  $('#menu-btn').addEventListener('click', () => {
+    const mm = $('#mobile-menu');
+    const open = mm.hidden;
+    mm.hidden = !open;
+    $('#menu-btn').setAttribute('aria-expanded', String(open));
+  });
+
+  $('#modal-close').addEventListener('click', closeModal);
+  modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) closeModal(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!modalBackdrop.hidden) { closeModal(); return; }
+      if (state.bulkMode) { state.bulkMode = false; state.selectedIds.clear(); renderOverview(); return; }
+    }
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (!modalBackdrop.hidden) return;
+    if (e.key === '/') {
+      const qEl = $('#filter-q');
+      if (qEl) { e.preventDefault(); qEl.focus(); }
+    } else if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      openAddModal('upload');
+    }
+  });
+  window.addEventListener('hashchange', route);
+
+  try {
+    const [me] = await Promise.all([api.me(), refreshLibrary()]);
+    state.me = me;
+    const pill = $('#user-pill');
+    pill.textContent = me.display_name || me.username;
+    pill.hidden = false;
+    $('#footer-status').textContent = `AUTH: ${me.auth_mode.toUpperCase()} · USER: ${me.username.toUpperCase()}`;
+    await route();
+  } catch (err) {
+    viewRoot.innerHTML = `
+      <div class="alert-box">
+        <strong>Verbindung fehlgeschlagen</strong>
+        <span>${esc(err.message)}</span>
+        <button type="button" class="btn btn--outline btn--sm" id="boot-retry" style="align-self:flex-start;">Erneut versuchen</button>
+      </div>`;
+    $('#boot-retry')?.addEventListener('click', boot);
+  }
+}
+
+boot();

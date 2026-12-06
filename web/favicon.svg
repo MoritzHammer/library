@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 136">
+  <style>
+    circle { mix-blend-mode: multiply; }
+    @media (prefers-color-scheme: dark) {
+      circle { mix-blend-mode: screen; }
+    }
+  </style>
+  <circle cx="70" cy="44" r="42" fill="#F2B705"/>
+  <circle cx="45" cy="87" r="42" fill="#1858C8"/>
+  <circle cx="95" cy="87" r="42" fill="#D92B2B"/>
+</svg>

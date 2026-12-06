@@ -1,0 +1,121 @@
+use std::{env, path::PathBuf};
+
+use anyhow::{bail, Context};
+use axum::http::HeaderName;
+use ipnet::IpNet;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthMode {
+    /// Trust identity headers set by a reverse proxy in front of Authelia.
+    Authelia,
+    /// Single-user mode without authentication (local testing only).
+    None,
+}
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub bind_addr: String,
+    pub data_dir: PathBuf,
+    pub database_url: String,
+    pub auth_mode: AuthMode,
+    pub header_user: HeaderName,
+    pub header_name: HeaderName,
+    pub header_email: HeaderName,
+    pub default_user: String,
+    pub trusted_proxies: Vec<IpNet>,
+    pub google_api_key: Option<String>,
+    pub annas_base_url: Option<String>,
+    pub annas_secret_key: Option<String>,
+    pub max_upload_bytes: usize,
+    pub page_chars: usize,
+    pub allow_private_urls: bool,
+    pub ingest_interval_secs: u64,
+    pub opds_token: Option<String>,
+    pub hardcover_api_key: Option<String>,
+    pub koreader_sync_key: Option<String>,
+}
+
+fn var(name: &str) -> Option<String> {
+    env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+fn header(name: &str, default: &str) -> anyhow::Result<HeaderName> {
+    let raw = var(name).unwrap_or_else(|| default.to_string());
+    HeaderName::try_from(raw.to_ascii_lowercase()).with_context(|| format!("{name} is not a valid header name"))
+}
+
+impl Config {
+    pub fn from_env() -> anyhow::Result<Self> {
+        let data_dir = PathBuf::from(var("DATA_DIR").unwrap_or_else(|| "/data".into()));
+        let database_url = var("DATABASE_URL").unwrap_or_else(|| {
+            format!("sqlite://{}?mode=rwc", data_dir.join("library.sqlite").display())
+        });
+
+        let auth_mode = match var("AUTH_MODE").as_deref().unwrap_or("authelia").to_ascii_lowercase().as_str() {
+            "authelia" | "proxy" | "header" => AuthMode::Authelia,
+            "none" | "off" | "local" => AuthMode::None,
+            other => bail!("AUTH_MODE must be 'authelia' or 'none', got '{other}'"),
+        };
+
+        let trusted_proxies = match var("TRUSTED_PROXIES") {
+            None => Vec::new(),
+            Some(list) => list
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| {
+                    s.parse::<IpNet>()
+                        .or_else(|_| s.parse::<std::net::IpAddr>().map(IpNet::from))
+                        .with_context(|| format!("TRUSTED_PROXIES: '{s}' is neither an IP nor a CIDR range"))
+                })
+                .collect::<anyhow::Result<Vec<_>>>()?,
+        };
+
+        let max_upload_mb: usize = var("MAX_UPLOAD_MB").map(|v| v.parse()).transpose()?.unwrap_or(500);
+        let page_chars: usize = var("PAGE_CHARS").map(|v| v.parse()).transpose()?.unwrap_or(1800).max(200);
+        let ingest_interval_secs: u64 = var("INGEST_INTERVAL_SECS").map(|v| v.parse()).transpose()?.unwrap_or(0);
+
+        let annas_base_url = var("ANNAS_BASE_URL").map(|u| {
+            let u = if u.starts_with("http://") || u.starts_with("https://") { u } else { format!("https://{u}") };
+            u.trim_end_matches('/').to_string()
+        });
+
+        Ok(Self {
+            bind_addr: var("BIND_ADDR").unwrap_or_else(|| "0.0.0.0:8080".into()),
+            data_dir,
+            database_url,
+            auth_mode,
+            header_user: header("AUTH_HEADER_USER", "Remote-User")?,
+            header_name: header("AUTH_HEADER_NAME", "Remote-Name")?,
+            header_email: header("AUTH_HEADER_EMAIL", "Remote-Email")?,
+            default_user: var("DEFAULT_USER").unwrap_or_else(|| "local".into()),
+            trusted_proxies,
+            google_api_key: var("GOOGLE_BOOKS_API_KEY"),
+            annas_base_url,
+            annas_secret_key: var("ANNAS_SECRET_KEY"),
+            max_upload_bytes: max_upload_mb * 1024 * 1024,
+            page_chars,
+            allow_private_urls: matches!(var("ALLOW_PRIVATE_URLS").as_deref(), Some("1" | "true" | "yes")),
+            ingest_interval_secs,
+            opds_token: var("OPDS_TOKEN"),
+            hardcover_api_key: var("HARDCOVER_API_KEY"),
+            koreader_sync_key: var("KOREADER_SYNC_KEY"),
+        })
+    }
+
+    pub fn books_dir(&self) -> PathBuf {
+        self.data_dir.join("books")
+    }
+
+    pub fn covers_dir(&self) -> PathBuf {
+        self.data_dir.join("covers")
+    }
+
+    pub fn tmp_dir(&self) -> PathBuf {
+        self.data_dir.join("tmp")
+    }
+
+    pub fn inbox_dir(&self) -> PathBuf {
+        self.data_dir.join("inbox")
+    }
+}

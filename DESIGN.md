@@ -1,0 +1,42 @@
+# DESIGN.md: Bibliothek
+
+> Design Read: Self-hosted personal e-book library & reading statistics web app for technical homelab users, in an authentic Bauhaus / Swiss-Grid visual language derived from `MoritzHammer/info`, dial **ENERGY 2 / RHYTHM 2 / MOTION 1**.
+
+## 1. Dials
+
+- **ENERGY: 2 (Balanced)**: Confident Bauhaus display headings (`Big Shoulders Display`) and crisp hairline grids paired with calm editorial surfaces (`#F5F2EC` / `#101113`), so book covers remain the dominant visual focal point.
+- **RHYTHM: 2 (Consistent with deliberate breaks)**: Overview alternates between the compact Quick-Add action bar, horizontal cover shelves (Netflix-style browsing), and a dense multi-column catalog grid; Statistics alternates between a top reading-goal strip, asymmetric 5-KPI row, side-by-side SVG bar charts, breakdown bars, and a structured table.
+- **MOTION: 1 (Calm / Hover & micro-feedback only)**: Subtle `-4px` cover lift and the 3-circle Bauhaus mark separation on pointer hover (wrapped in `@media (hover: hover) and (prefers-reduced-motion: no-preference)`), plus smooth horizontal shelf scrolling. Zero decorative scroll-jacks, floats, or bouncing elements.
+
+## 2. Visual Identity & Palette (WCAG AA Verified)
+
+- **Core Neutrals (Day / Paper):** `--paper: #F5F2EC`, `--surface: #EAE5DC`, `--ink: #111111`, `--ink-2: #2B2926`, `--muted: #54504A` (6.38:1 to 16.90:1 contrast).
+- **Core Neutrals (Night / Matte Graphite):** `--paper: #101113`, `--surface: #181A1F`, `--ink: #F2EFE9`, `--ink-2: #D5D0C6`, `--muted: #A39E94` (6.53:1 to 16.46:1 contrast).
+- **Primary Accents (3 Bauhaus Primaries + Semantic Read Green):**
+  - `--red` (`#C42222` Day / `#F25C5C` Night): primary interactive focus ring, active nav underline, Netflix-style reading progress bar, destructive confirmation actions.
+  - `--blue` (`#144DB3` Day / `#6CA0FF` Night): active reading badge, page-count chart bars, genre bars.
+  - `--yellow` / `--yellow-deep` (`#F2B705` / `#7A5400` Day, `#F5C431` Night): star ratings and rating histogram bars.
+  - `--green` (`#196A3B` Day / `#4CD484` Night): semantic "Gelesen" / "Bereits vorhanden" status indicator.
+- **Identity Motif:** The overlapping 3-circle Bauhaus mark in the sticky header paired with uppercase `Big Shoulders Display` section headers, thin `1px` structural hairlines, and crisp `2px`/`4px` corners.
+
+## 3. Typography (Self-Hosted WOFF2, Zero External Font Requests)
+
+- **`Big Shoulders Display` (800–900):** Compact, architectural display headers (`ÜBERSICHT`, `LESESTATISTIK`, shelf titles, KPI numbers) for immediate visual scanning.
+- **`Instrument Serif` (400):** Editorial book titles on detail pages, typographic cover fallbacks, and the built-in EPUB reader body for comfortable long-form reading.
+- **`Instrument Sans` (400–700):** High-legibility UI controls, metadata strips, tabular numbers (`tabular-nums`), and form inputs.
+
+## 4. Purpose Notes (Purpose-Gate Rules)
+
+- **Directional & External Arrows (R-08):** `←` / `→` are used strictly for directional navigation (horizontal shelf scrolling, back to overview, previous/next EPUB chapter) and `↗` strictly marks external links opening a new tab (Anna's Archive, Wikipedia, OPDS feed). All arrow glyphs are wrapped in `aria-hidden="true"`.
+- **Hover Motion (R-19):** The `-4px` book-cover lift confirms clickability on cover cards; the 3-circle logo mark shift carries over the interactive signature from `MoritzHammer/info`. Both are strictly gated behind `@media (hover: hover) and (prefers-reduced-motion: no-preference)`.
+- **Badges (R-09):** Used exclusively for real functional states (`Liest`, `Gelesen`, `EPUB`/`MOBI`, `Ohne Datei`, `Bereits vorhanden`), never for marketing labels.
+- **Cards & Variation (R-14):** Book cover cards use a uniform `2:3` poster ratio so covers scan like a bookshelf, while KPI tiles, detail panels, and search results each use distinct content-driven layouts.
+- **Border Radius (R-11):** Consistent small architectural radii (`--radius-sm: 2px` for covers/badges/chips, `--radius-md: 4px` for buttons/inputs/panels); zero pill-everything styling.
+
+## 5. One-Line Justifications (R-31)
+
+- **Why warm paper / matte graphite palette?** Matches `MoritzHammer/info` directly and keeps colorful book covers as the natural focal point without visual competition.
+- **Why Netflix-style horizontal shelves + toggleable grid?** Shelves surface active reads, custom shelves, and recent additions immediately while the grid handles filtered catalog browsing.
+- **Why self-hosted WOFF2 fonts?** Preserves full DSGVO compliance and offline homelab operation with zero third-party requests.
+- **Why compact 16–44px fluid spacing?** Scales smoothly from 320px phones through tablets to 1360px desktops while keeping tap targets at ≥44×44px.
+- **Why SVG charts instead of a JS chart library?** Zero external bundle weight, instant rendering, crisp vector lines, and direct inheritance of Day/Night CSS variables.

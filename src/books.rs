@@ -1,0 +1,539 @@
+//! Book repository: SQL for books, genres, custom shelves, series and per-user reading state.
+
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, SqliteConnection, SqlitePool};
+
+use crate::{
+    error::{AppError, AppResult},
+    util::{clean, new_id, normalize_isbn, now_iso},
+};
+
+const LIST_SEP: &str = "\u{1f}";
+
+#[derive(Debug, Serialize, Clone)]
+pub struct BookSummary {
+    pub id: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub authors: Vec<String>,
+    pub page_count: Option<i64>,
+    pub page_count_source: Option<String>,
+    pub published_date: Option<String>,
+    pub language: Option<String>,
+    pub series: Option<String>,
+    pub series_index: Option<f64>,
+    pub has_cover: bool,
+    pub cover_version: i64,
+    pub genres: Vec<String>,
+    pub formats: Vec<String>,
+    pub shelf_ids: Vec<String>,
+    pub status: String,
+    pub rating: Option<i64>,
+    pub current_page: Option<i64>,
+    pub current_chapter: Option<i64>,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(FromRow)]
+struct SummaryRow {
+    id: String,
+    title: String,
+    subtitle: Option<String>,
+    authors: String,
+    page_count: Option<i64>,
+    page_count_source: Option<String>,
+    published_date: Option<String>,
+    language: Option<String>,
+    series: Option<String>,
+    series_index: Option<f64>,
+    has_cover: bool,
+    cover_version: i64,
+    created_at: String,
+    status: Option<String>,
+    rating: Option<i64>,
+    current_page: Option<i64>,
+    current_chapter: Option<i64>,
+    started_at: Option<String>,
+    finished_at: Option<String>,
+    genres: Option<String>,
+    formats: Option<String>,
+    shelf_ids: Option<String>,
+}
+
+impl From<SummaryRow> for BookSummary {
+    fn from(r: SummaryRow) -> Self {
+        let mut formats: Vec<String> = r
+            .formats
+            .map(|f| f.split(',').map(str::to_string).collect())
+            .unwrap_or_default();
+        formats.sort();
+        formats.dedup();
+        Self {
+            id: r.id,
+            title: r.title,
+            subtitle: r.subtitle,
+            authors: parse_authors(&r.authors),
+            page_count: r.page_count,
+            page_count_source: r.page_count_source,
+            published_date: r.published_date,
+            language: r.language,
+            series: r.series,
+            series_index: r.series_index,
+            has_cover: r.has_cover,
+            cover_version: r.cover_version,
+            genres: r.genres.map(|g| g.split(LIST_SEP).map(str::to_string).collect()).unwrap_or_default(),
+            formats,
+            shelf_ids: r.shelf_ids.map(|s| s.split(LIST_SEP).map(str::to_string).collect()).unwrap_or_default(),
+            status: r.status.unwrap_or_else(|| "unread".into()),
+            rating: r.rating,
+            current_page: r.current_page,
+            current_chapter: r.current_chapter,
+            started_at: r.started_at,
+            finished_at: r.finished_at,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct BookFile {
+    pub id: String,
+    pub format: String,
+    pub original_name: String,
+    pub file_size: i64,
+    pub uploaded_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BookDetail {
+    #[serde(flatten)]
+    pub summary: BookSummary,
+    pub description: Option<String>,
+    pub publisher: Option<String>,
+    pub isbn13: Option<String>,
+    pub isbn10: Option<String>,
+    pub annas_md5: Option<String>,
+    pub notes: Option<String>,
+    pub updated_at: String,
+    pub files: Vec<BookFile>,
+    pub series_books: Vec<BookSummary>,
+}
+
+#[derive(FromRow)]
+struct DetailExtra {
+    description: Option<String>,
+    publisher: Option<String>,
+    isbn13: Option<String>,
+    isbn10: Option<String>,
+    annas_md5: Option<String>,
+    notes: Option<String>,
+    updated_at: String,
+}
+
+/// Metadata as sent by the UI (create and full update).
+#[derive(Debug, Deserialize, Default, Clone)]
+#[serde(default)]
+pub struct BookInput {
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub authors: Vec<String>,
+    pub isbn13: Option<String>,
+    pub isbn10: Option<String>,
+    pub publisher: Option<String>,
+    pub published_date: Option<String>,
+    pub language: Option<String>,
+    pub description: Option<String>,
+    pub page_count: Option<i64>,
+    pub page_count_source: Option<String>,
+    pub series: Option<String>,
+    pub series_index: Option<f64>,
+    pub genres: Vec<String>,
+    /// Only used on create: the server downloads the cover from this URL.
+    pub cover_url: Option<String>,
+}
+
+impl BookInput {
+    /// Trims, validates and fills derived fields (ISBN-10 <-> 13).
+    pub fn normalized(mut self) -> AppResult<Self> {
+        self.title = self.title.trim().to_string();
+        if self.title.is_empty() {
+            return Err(AppError::bad("Ein Titel ist erforderlich."));
+        }
+        let mut authors: Vec<String> = Vec::new();
+        for a in self.authors.iter().map(|a| a.trim()).filter(|a| !a.is_empty()) {
+            if !authors.iter().any(|x| x.eq_ignore_ascii_case(a)) {
+                authors.push(a.to_string());
+            }
+        }
+        self.authors = authors;
+        self.subtitle = clean(self.subtitle);
+        self.publisher = clean(self.publisher);
+        self.published_date = clean(self.published_date);
+        self.language = clean(self.language).map(|l| l.to_ascii_lowercase());
+        self.description = clean(self.description);
+        self.series = clean(self.series);
+        self.cover_url = clean(self.cover_url);
+
+        let raw_isbn = clean(self.isbn13.take()).or_else(|| clean(self.isbn10.clone()));
+        self.isbn10 = clean(self.isbn10);
+        if let Some(raw) = raw_isbn {
+            let (i13, i10) = normalize_isbn(&raw)
+                .ok_or_else(|| AppError::bad(format!("„{raw}“ ist keine gültige ISBN.")))?;
+            self.isbn13 = Some(i13);
+            if i10.is_some() {
+                self.isbn10 = i10;
+            }
+        }
+        if let Some(p) = self.page_count {
+            if !(0..=100_000).contains(&p) {
+                return Err(AppError::bad("Die Seitenzahl ist ungültig."));
+            }
+        }
+        self.page_count_source = match (self.page_count, self.page_count_source.as_deref()) {
+            (None, _) => None,
+            (Some(_), Some(s @ ("manual" | "metadata" | "estimate"))) => Some(s.to_string()),
+            (Some(_), _) => Some("manual".into()),
+        };
+        Ok(self)
+    }
+}
+
+pub fn parse_authors(raw: &str) -> Vec<String> {
+    serde_json::from_str(raw).unwrap_or_default()
+}
+
+const SUMMARY_SELECT: &str = "
+    SELECT b.id, b.title, b.subtitle, b.authors, b.page_count, b.page_count_source, b.published_date,
+           b.language, b.series, b.series_index, b.has_cover, b.cover_version, b.created_at,
+           rs.status, rs.rating, rs.current_page, rs.current_chapter, rs.started_at, rs.finished_at,
+           (SELECT group_concat(g.name, char(31)) FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
+             WHERE bg.book_id = b.id) AS genres,
+           (SELECT group_concat(f.format) FROM book_files f WHERE f.book_id = b.id) AS formats,
+           (SELECT group_concat(sb.shelf_id, char(31)) FROM shelf_books sb
+              JOIN shelves s ON s.id = sb.shelf_id
+             WHERE sb.book_id = b.id AND s.user_id = ?) AS shelf_ids
+    FROM books b
+    LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?";
+
+pub async fn list(db: &SqlitePool, user_id: i64) -> AppResult<Vec<BookSummary>> {
+    let sql = format!("{SUMMARY_SELECT} ORDER BY b.created_at DESC");
+    let rows: Vec<SummaryRow> = sqlx::query_as(&sql).bind(user_id).bind(user_id).fetch_all(db).await?;
+    Ok(rows.into_iter().map(Into::into).collect())
+}
+
+pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookSummary> {
+    let sql = format!("{SUMMARY_SELECT} WHERE b.id = ?");
+    let row: Option<SummaryRow> = sqlx::query_as(&sql).bind(user_id).bind(user_id).bind(id).fetch_optional(db).await?;
+    row.map(Into::into).ok_or(AppError::NotFound)
+}
+
+pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDetail> {
+    let summary = summary(db, user_id, id).await?;
+    let extra: DetailExtra = sqlx::query_as(
+        "SELECT b.description, b.publisher, b.isbn13, b.isbn10, b.annas_md5, rs.notes, b.updated_at
+         FROM books b LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
+         WHERE b.id = ?",
+    )
+    .bind(user_id)
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    let files: Vec<BookFile> = sqlx::query_as(
+        "SELECT id, format, original_name, file_size, uploaded_at FROM book_files
+         WHERE book_id = ? ORDER BY uploaded_at",
+    )
+    .bind(id)
+    .fetch_all(db)
+    .await?;
+
+    let series_books = if let Some(series) = &summary.series {
+        let sql = format!(
+            "{SUMMARY_SELECT} WHERE b.series = ? COLLATE NOCASE AND b.id != ?
+             ORDER BY COALESCE(b.series_index, 9999), b.title COLLATE NOCASE"
+        );
+        let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
+            .bind(user_id)
+            .bind(user_id)
+            .bind(series)
+            .bind(id)
+            .fetch_all(db)
+            .await?;
+        rows.into_iter().map(Into::into).collect()
+    } else {
+        Vec::new()
+    };
+
+    Ok(BookDetail {
+        summary,
+        description: extra.description,
+        publisher: extra.publisher,
+        isbn13: extra.isbn13,
+        isbn10: extra.isbn10,
+        annas_md5: extra.annas_md5,
+        notes: extra.notes,
+        updated_at: extra.updated_at,
+        files,
+        series_books,
+    })
+}
+
+pub async fn find_by_isbn(db: &SqlitePool, isbn13: &str) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar("SELECT id FROM books WHERE isbn13 = ? LIMIT 1").bind(isbn13).fetch_optional(db).await?)
+}
+
+pub async fn find_by_title(db: &SqlitePool, title: &str) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar("SELECT id FROM books WHERE title = ? COLLATE NOCASE LIMIT 1")
+        .bind(title.trim())
+        .fetch_optional(db)
+        .await?)
+}
+
+pub async fn insert(conn: &mut SqliteConnection, input: &BookInput, user_id: i64) -> AppResult<String> {
+    let id = new_id();
+    let now = now_iso();
+    sqlx::query(
+        "INSERT INTO books (id, title, subtitle, authors, isbn13, isbn10, publisher, published_date, language,
+                            description, page_count, page_count_source, series, series_index, added_by,
+                            created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(&input.title)
+    .bind(&input.subtitle)
+    .bind(serde_json::to_string(&input.authors).unwrap_or_else(|_| "[]".into()))
+    .bind(&input.isbn13)
+    .bind(&input.isbn10)
+    .bind(&input.publisher)
+    .bind(&input.published_date)
+    .bind(&input.language)
+    .bind(&input.description)
+    .bind(input.page_count)
+    .bind(&input.page_count_source)
+    .bind(&input.series)
+    .bind(input.series_index)
+    .bind(user_id)
+    .bind(&now)
+    .bind(&now)
+    .execute(&mut *conn)
+    .await?;
+    set_genres(conn, &id, &input.genres).await?;
+    Ok(id)
+}
+
+pub async fn update(conn: &mut SqliteConnection, id: &str, input: &BookInput) -> AppResult<()> {
+    let res = sqlx::query(
+        "UPDATE books SET title = ?, subtitle = ?, authors = ?, isbn13 = ?, isbn10 = ?, publisher = ?,
+                published_date = ?, language = ?, description = ?, page_count = ?, page_count_source = ?,
+                series = ?, series_index = ?, updated_at = ?
+         WHERE id = ?",
+    )
+    .bind(&input.title)
+    .bind(&input.subtitle)
+    .bind(serde_json::to_string(&input.authors).unwrap_or_else(|_| "[]".into()))
+    .bind(&input.isbn13)
+    .bind(&input.isbn10)
+    .bind(&input.publisher)
+    .bind(&input.published_date)
+    .bind(&input.language)
+    .bind(&input.description)
+    .bind(input.page_count)
+    .bind(&input.page_count_source)
+    .bind(&input.series)
+    .bind(input.series_index)
+    .bind(now_iso())
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    set_genres(conn, id, &input.genres).await?;
+    cleanup_genres(conn).await
+}
+
+pub async fn set_genres(conn: &mut SqliteConnection, book_id: &str, genres: &[String]) -> AppResult<()> {
+    sqlx::query("DELETE FROM book_genres WHERE book_id = ?").bind(book_id).execute(&mut *conn).await?;
+    let mut seen: Vec<String> = Vec::new();
+    for g in genres.iter().map(|g| g.trim()).filter(|g| !g.is_empty()) {
+        let g: String = g.chars().take(60).collect();
+        if seen.iter().any(|s| s.eq_ignore_ascii_case(&g)) {
+            continue;
+        }
+        seen.push(g.clone());
+        sqlx::query("INSERT INTO genres (name) VALUES (?) ON CONFLICT(name) DO NOTHING")
+            .bind(&g)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query("INSERT OR IGNORE INTO book_genres (book_id, genre_id) SELECT ?, id FROM genres WHERE name = ?")
+            .bind(book_id)
+            .bind(&g)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+pub async fn cleanup_genres(conn: &mut SqliteConnection) -> AppResult<()> {
+    sqlx::query("DELETE FROM genres WHERE id NOT IN (SELECT genre_id FROM book_genres)").execute(&mut *conn).await?;
+    Ok(())
+}
+
+// ─── READING STATE ───
+
+#[derive(Debug, Deserialize)]
+pub struct ReadingInput {
+    pub status: String,
+    #[serde(default)]
+    pub rating: Option<i64>,
+    #[serde(default)]
+    pub current_page: Option<i64>,
+    #[serde(default)]
+    pub current_chapter: Option<i64>,
+    #[serde(default)]
+    pub started_at: Option<String>,
+    #[serde(default)]
+    pub finished_at: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct ReadingState {
+    pub status: String,
+    pub rating: Option<i64>,
+    pub current_page: Option<i64>,
+    pub current_chapter: Option<i64>,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub notes: Option<String>,
+}
+
+pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: ReadingInput) -> AppResult<ReadingState> {
+    use crate::util::{parse_date, today};
+
+    let status = input.status.trim().to_ascii_lowercase();
+    if !matches!(status.as_str(), "unread" | "reading" | "read") {
+        return Err(AppError::bad("Unbekannter Lesestatus."));
+    }
+    if let Some(r) = input.rating {
+        if !(2..=10).contains(&r) {
+            return Err(AppError::bad("Die Bewertung muss zwischen 1 und 5 Sternen liegen."));
+        }
+    }
+    if let Some(p) = input.current_page {
+        if !(0..=100_000).contains(&p) {
+            return Err(AppError::bad("Die aktuelle Seitenzahl ist ungültig."));
+        }
+    }
+    let mut started = clean(input.started_at);
+    let mut finished = clean(input.finished_at);
+    for (label, value) in [("Beginn", &started), ("Ende", &finished)] {
+        if let Some(v) = value {
+            if parse_date(v).is_none() {
+                return Err(AppError::bad(format!("Das Datum für {label} ist ungültig.")));
+            }
+        }
+    }
+    if status == "reading" && started.is_none() {
+        started = Some(today());
+    }
+    if status == "read" && finished.is_none() {
+        finished = Some(today());
+    }
+    if status == "reading" {
+        finished = None;
+    }
+    if let (Some(s), Some(f)) = (started.as_deref().and_then(parse_date), finished.as_deref().and_then(parse_date)) {
+        if f < s {
+            return Err(AppError::bad("Das Enddatum liegt vor dem Beginn."));
+        }
+    }
+
+    let page_count: Option<Option<i64>> = sqlx::query_scalar("SELECT page_count FROM books WHERE id = ?")
+        .bind(book_id)
+        .fetch_optional(db)
+        .await?;
+    let Some(book_pages) = page_count else {
+        return Err(AppError::NotFound);
+    };
+
+    let current_page = match status.as_str() {
+        "read" => book_pages.or(input.current_page),
+        "unread" => None,
+        _ => input.current_page,
+    };
+
+    let state: ReadingState = sqlx::query_as(
+        "INSERT INTO reading_states (user_id, book_id, status, rating, current_page, current_chapter,
+                                     started_at, finished_at, notes, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+            status = excluded.status, rating = excluded.rating,
+            current_page = excluded.current_page,
+            current_chapter = COALESCE(excluded.current_chapter, reading_states.current_chapter),
+            started_at = excluded.started_at, finished_at = excluded.finished_at,
+            notes = excluded.notes, updated_at = excluded.updated_at
+         RETURNING status, rating, current_page, current_chapter, started_at, finished_at, notes",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(&status)
+    .bind(input.rating)
+    .bind(current_page)
+    .bind(input.current_chapter)
+    .bind(&started)
+    .bind(&finished)
+    .bind(clean(input.notes))
+    .bind(now_iso())
+    .fetch_one(db)
+    .await?;
+    Ok(state)
+}
+
+/// Updates only the chapter/page reading position (called by the built-in EPUB reader).
+pub async fn save_reader_progress(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    chapter: i64,
+    total_chapters: i64,
+) -> AppResult<()> {
+    use crate::util::today;
+    let book_pages: Option<Option<i64>> = sqlx::query_scalar("SELECT page_count FROM books WHERE id = ?")
+        .bind(book_id)
+        .fetch_optional(db)
+        .await?;
+    let Some(pages) = book_pages else {
+        return Err(AppError::NotFound);
+    };
+    let est_page = pages.map(|p| {
+        if total_chapters <= 1 {
+            p
+        } else {
+            (((chapter + 1) as f64 / total_chapters as f64) * p as f64).round().clamp(1.0, p as f64) as i64
+        }
+    });
+    let now = now_iso();
+    let today_str = today();
+    sqlx::query(
+        "INSERT INTO reading_states (user_id, book_id, status, current_page, current_chapter, started_at, updated_at)
+         VALUES (?, ?, 'reading', ?, ?, ?, ?)
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+            status = CASE WHEN reading_states.status = 'unread' THEN 'reading' ELSE reading_states.status END,
+            started_at = COALESCE(reading_states.started_at, excluded.started_at),
+            current_page = COALESCE(excluded.current_page, reading_states.current_page),
+            current_chapter = excluded.current_chapter,
+            updated_at = excluded.updated_at",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(est_page)
+    .bind(chapter)
+    .bind(&today_str)
+    .bind(&now)
+    .execute(db)
+    .await?;
+    Ok(())
+}

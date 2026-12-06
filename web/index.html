@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Bibliothek · E-Book-Archiv & Lesestatistik</title>
+  <meta name="description" content="Persönliche E-Book-Bibliothek für EPUB und MOBI mit Lesetracking und Statistik." />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#F5F2EC" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#101113" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt springen</a>
+
+  <header class="site-header" id="site-header">
+    <div class="wrap nav-inner">
+      <a class="logo" href="#/" aria-label="Bibliothek, Übersicht">
+        <span class="mark" aria-hidden="true">
+          <svg width="140" height="136" viewBox="0 0 140 136" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle class="c-yellow" cx="70" cy="44" r="42" fill="#F2B705"/>
+            <circle class="c-blue" cx="45" cy="87" r="42" fill="#1858C8"/>
+            <circle class="c-red" cx="95" cy="87" r="42" fill="#D92B2B"/>
+          </svg>
+        </span>
+        <span class="wordmark">BIBLIOTHEK</span>
+      </a>
+
+      <nav class="nav-tabs" aria-label="Hauptnavigation">
+        <a href="#/" class="nav-tab" data-tab="overview">Übersicht</a>
+        <a href="#/stats" class="nav-tab" data-tab="stats">Statistik</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button type="button" class="btn btn--primary btn--sm" id="btn-open-add">+ Buch / Upload</button>
+        <div class="mode-switch" role="group" aria-label="Darstellung">
+          <button type="button" id="btn-day" aria-pressed="true">Tag</button>
+          <button type="button" id="btn-night" aria-pressed="false">Nacht</button>
+        </div>
+        <span class="user-pill" id="user-pill" hidden></span>
+        <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="mobile-menu" aria-label="Menü öffnen">
+          <span>Menü</span>
+          <span class="bars" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-menu" id="mobile-menu" hidden>
+      <div class="wrap mobile-menu-inner">
+        <nav class="mobile-links" aria-label="Mobile Navigation">
+          <a href="#/" data-tab="overview">Übersicht</a>
+          <a href="#/stats" data-tab="stats">Statistik</a>
+        </nav>
+        <div class="mobile-menu-actions">
+          <button type="button" class="btn btn--primary" id="btn-open-add-mob">+ Buch hinzufügen / Upload</button>
+          <button type="button" class="btn btn--outline" id="btn-open-scan-mob">ISBN per Kamera scannen</button>
+        </div>
+        <div class="mobile-menu-row">
+          <span class="meta-label">Darstellung</span>
+          <div class="mode-switch" role="group" aria-label="Darstellung mobil">
+            <button type="button" id="btn-day-mob" aria-pressed="true">Tag</button>
+            <button type="button" id="btn-night-mob" aria-pressed="false">Nacht</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="main-shell" tabindex="-1">
+    <div id="view-root" class="wrap">
+      <div class="state-box">
+        <p class="meta-label">Lade Bibliothek …</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span class="meta-label">BIBLIOTHEK · RUST / AXUM · SQLITE · DOCKER</span>
+      <span class="meta-label" id="footer-status"></span>
+    </div>
+  </footer>
+
+  <!-- Global drag-and-drop overlay -->
+  <div class="drop-overlay" id="drop-overlay" hidden>
+    <div class="drop-overlay-card">
+      <p class="section-title">E-BOOKS ABLEGEN</p>
+      <p class="body-copy">Lasse eine oder mehrere .epub-, .mobi- oder .azw3-Dateien los, um sie direkt hochzuladen.</p>
+    </div>
+  </div>
+
+  <!-- Modal host -->
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal-dialog" id="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h2 class="modal-title" id="modal-title"></h2>
+        <button type="button" class="icon-btn" id="modal-close" aria-label="Dialog schließen">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

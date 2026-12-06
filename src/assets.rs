@@ -1,0 +1,49 @@
+//! Embedded static frontend served directly from the Rust binary.
+
+use axum::{
+    body::Body,
+    http::{header, StatusCode, Uri},
+    response::Response,
+};
+use rust_embed::Embed;
+
+#[derive(Embed)]
+#[folder = "web/"]
+struct WebAssets;
+
+pub async fn serve(uri: Uri) -> Response {
+    let raw = uri.path().trim_start_matches('/');
+    let path = if raw.is_empty() { "index.html" } else { raw };
+
+    if let Some(file) = WebAssets::get(path) {
+        return response_for(path, file.data.into_owned());
+    }
+    // SPA fallback for client-side routes, but never swallow missing asset paths.
+    if !path.contains('.') {
+        if let Some(index) = WebAssets::get("index.html") {
+            return response_for("index.html", index.data.into_owned());
+        }
+    }
+    Response::builder()
+        .status(StatusCode::NOT_FOUND)
+        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .body(Body::from("Not Found"))
+        .unwrap()
+}
+
+fn response_for(path: &str, bytes: Vec<u8>) -> Response {
+    let mime = mime_guess::from_path(path).first_or_octet_stream();
+    let cache = if path.starts_with("fonts/") || path.ends_with(".woff2") || path.ends_with(".svg") {
+        "public, max-age=31536000, immutable"
+    } else if path.ends_with(".html") {
+        "no-cache"
+    } else {
+        "public, max-age=300"
+    };
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, mime.as_ref())
+        .header(header::CACHE_CONTROL, cache)
+        .body(Body::from(bytes))
+        .unwrap()
+}

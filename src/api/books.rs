@@ -1,0 +1,459 @@
+use axum::{
+    body::Body,
+    extract::{Extension, Multipart, Path, Query, State},
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tokio::io::AsyncWriteExt;
+use tokio_util::io::ReaderStream;
+
+use crate::{
+    auth::CurrentUser,
+    books::{self, BookDetail, BookInput, BookSummary, ReadingInput, ReadingState},
+    covers::{self, MAX_COVER_BYTES},
+    ebook::Format,
+    error::{AppError, AppResult},
+    ingest::{self, IngestOutcome},
+    net,
+    state::AppState,
+    util::{encode_rfc5987, new_id, now_iso},
+};
+
+pub async fn list(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<Vec<BookSummary>>> {
+    Ok(Json(books::list(&state.db, user.id).await?))
+}
+
+pub async fn get_one(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> AppResult<Json<BookDetail>> {
+    Ok(Json(books::detail(&state.db, user.id, &id).await?))
+}
+
+pub async fn create(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Json(raw): Json<BookInput>,
+) -> AppResult<(StatusCode, Json<BookDetail>)> {
+    let input = raw.normalized()?;
+    let cover_url = input.cover_url.clone();
+
+    let mut tx = state.db.begin().await?;
+    let id = books::insert(&mut tx, &input, user.id).await?;
+    tx.commit().await?;
+
+    if let Some(url) = cover_url {
+        match net::fetch_image(&state, &url, MAX_COVER_BYTES).await {
+            Ok((bytes, _)) => {
+                if let Err(err) = covers::store_cover(&state, &id, bytes).await {
+                    tracing::warn!(error = %err, "could not store cover on create");
+                }
+            }
+            Err(err) => tracing::warn!(error = %err, "could not fetch cover_url on create"),
+        }
+    }
+
+    let detail = books::detail(&state.db, user.id, &id).await?;
+    Ok((StatusCode::CREATED, Json(detail)))
+}
+
+pub async fn update(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    Json(raw): Json<BookInput>,
+) -> AppResult<Json<BookDetail>> {
+    let input = raw.normalized()?;
+    let mut tx = state.db.begin().await?;
+    books::update(&mut tx, &id, &input).await?;
+    tx.commit().await?;
+    Ok(Json(books::detail(&state.db, user.id, &id).await?))
+}
+
+pub async fn delete_one(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> AppResult<StatusCode> {
+    let res = sqlx::query("DELETE FROM books WHERE id = ?").bind(&id).execute(&state.db).await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    let mut conn = state.db.acquire().await?;
+    let _ = books::cleanup_genres(&mut conn).await;
+    covers::remove_cover_files(&state, &id).await;
+    let _ = tokio::fs::remove_dir_all(state.config.books_dir().join(&id)).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn update_reading(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    Json(input): Json<ReadingInput>,
+) -> AppResult<Json<ReadingState>> {
+    let saved = books::save_reading(&state.db, user.id, &id, input).await?;
+    Ok(Json(saved))
+}
+
+#[derive(Deserialize)]
+pub struct BulkActionBody {
+    pub book_ids: Vec<String>,
+    pub action: String, // "status" | "shelf" | "delete"
+    pub status: Option<String>,
+    pub shelf_id: Option<String>,
+}
+
+pub async fn bulk_action(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Json(body): Json<BulkActionBody>,
+) -> AppResult<Json<serde_json::Value>> {
+    if body.book_ids.is_empty() {
+        return Err(AppError::bad("Keine Bücher ausgewählt."));
+    }
+    let mut affected: usize = 0;
+
+    match body.action.as_str() {
+        "status" => {
+            let status = body.status.as_deref().unwrap_or("").trim().to_ascii_lowercase();
+            if !matches!(status.as_str(), "unread" | "reading" | "read") {
+                return Err(AppError::bad("Ungültiger Status."));
+            }
+            for bid in &body.book_ids {
+                // Preserve existing rating, dates & notes when batch-changing status.
+                let existing: Option<(Option<i64>, Option<i64>, Option<i64>, Option<String>, Option<String>, Option<String>)> =
+                    sqlx::query_as(
+                        "SELECT rating, current_page, current_chapter, started_at, finished_at, notes
+                         FROM reading_states WHERE user_id = ? AND book_id = ?",
+                    )
+                    .bind(user.id)
+                    .bind(bid)
+                    .fetch_optional(&state.db)
+                    .await?;
+                let (rating, current_page, current_chapter, started_at, finished_at, notes) =
+                    existing.unwrap_or((None, None, None, None, None, None));
+                if books::save_reading(
+                    &state.db,
+                    user.id,
+                    bid,
+                    ReadingInput {
+                        status: status.clone(),
+                        rating,
+                        current_page,
+                        current_chapter,
+                        started_at,
+                        finished_at,
+                        notes,
+                    },
+                )
+                .await
+                .is_ok()
+                {
+                    affected += 1;
+                }
+            }
+        }
+        "shelf" => {
+            let sid = body
+                .shelf_id
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| AppError::bad("Bitte ein Regal auswählen."))?;
+            let owned: Option<i64> = sqlx::query_scalar("SELECT 1 FROM shelves WHERE id = ? AND user_id = ?")
+                .bind(sid)
+                .bind(user.id)
+                .fetch_optional(&state.db)
+                .await?;
+            if owned.is_none() {
+                return Err(AppError::NotFound);
+            }
+            let now = now_iso();
+            for bid in &body.book_ids {
+                let res = sqlx::query("INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
+                    .bind(sid)
+                    .bind(bid)
+                    .bind(&now)
+                    .execute(&state.db)
+                    .await;
+                if res.is_ok() {
+                    affected += 1;
+                }
+            }
+        }
+        "delete" => {
+            for bid in &body.book_ids {
+                let res = sqlx::query("DELETE FROM books WHERE id = ?").bind(bid).execute(&state.db).await?;
+                if res.rows_affected() > 0 {
+                    affected += 1;
+                    covers::remove_cover_files(&state, bid).await;
+                    let _ = tokio::fs::remove_dir_all(state.config.books_dir().join(bid)).await;
+                }
+            }
+            let mut conn = state.db.acquire().await?;
+            let _ = books::cleanup_genres(&mut conn).await;
+        }
+        _ => return Err(AppError::bad("Unbekannte Stapel-Aktion.")),
+    }
+
+    Ok(Json(json!({ "affected": affected })))
+}
+
+// ─── MULTI-FILE UPLOAD ───
+
+#[derive(Serialize)]
+pub struct UploadItemResult {
+    pub filename: String,
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<IngestOutcome>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub existing_id: Option<String>,
+}
+
+pub async fn upload_many(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    multipart: Multipart,
+) -> AppResult<Json<Vec<UploadItemResult>>> {
+    handle_upload(&state, user.id, multipart, None).await
+}
+
+pub async fn upload_for_book(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    multipart: Multipart,
+) -> AppResult<Json<Vec<UploadItemResult>>> {
+    handle_upload(&state, user.id, multipart, Some(id)).await
+}
+
+async fn handle_upload(
+    state: &AppState,
+    user_id: i64,
+    mut multipart: Multipart,
+    target_book_id: Option<String>,
+) -> AppResult<Json<Vec<UploadItemResult>>> {
+    let mut results = Vec::new();
+    while let Some(mut field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| AppError::bad(format!("Upload konnte nicht gelesen werden: {e}")))?
+    {
+        let filename = field.file_name().unwrap_or("buch.epub").to_string();
+        let tmp_path = state.config.tmp_dir().join(format!("up_{}", new_id()));
+        let mut out = tokio::fs::File::create(&tmp_path).await?;
+        let mut written: usize = 0;
+        let mut read_err: Option<String> = None;
+
+        while let Some(chunk) = match field.chunk().await {
+            Ok(c) => c,
+            Err(e) => {
+                read_err = Some(format!("Fehler beim Lesen der Datei: {e}"));
+                None
+            }
+        } {
+            written += chunk.len();
+            if written > state.config.max_upload_bytes {
+                read_err = Some("Die Datei überschreitet das Upload-Limit.".into());
+                break;
+            }
+            out.write_all(&chunk).await?;
+        }
+        out.flush().await?;
+        drop(out);
+
+        if let Some(err) = read_err {
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+            results.push(UploadItemResult { filename, ok: false, outcome: None, error: Some(err), existing_id: None });
+            continue;
+        }
+
+        match ingest::ingest_temp_file(state, user_id, tmp_path, &filename, target_book_id.as_deref(), None).await {
+            Ok(outcome) => results.push(UploadItemResult {
+                filename,
+                ok: true,
+                outcome: Some(outcome),
+                error: None,
+                existing_id: None,
+            }),
+            Err(AppError::Conflict { message, existing_id }) => results.push(UploadItemResult {
+                filename,
+                ok: false,
+                outcome: None,
+                error: Some(message),
+                existing_id,
+            }),
+            Err(err) => results.push(UploadItemResult {
+                filename,
+                ok: false,
+                outcome: None,
+                error: Some(err.user_message()),
+                existing_id: None,
+            }),
+        }
+    }
+
+    if results.is_empty() {
+        return Err(AppError::bad("Keine Datei im Upload enthalten."));
+    }
+    Ok(Json(results))
+}
+
+// ─── FILE DOWNLOAD & DELETE ───
+
+pub async fn download_file(
+    State(state): State<AppState>,
+    Path((book_id, file_id)): Path<(String, String)>,
+) -> AppResult<Response> {
+    let row: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT format, file_path, original_name FROM book_files WHERE id = ? AND book_id = ?",
+    )
+    .bind(&file_id)
+    .bind(&book_id)
+    .fetch_optional(&state.db)
+    .await?;
+
+    let (format_str, rel_path, original_name) = row.ok_or(AppError::NotFound)?;
+    let full_path = state.config.books_dir().join(&rel_path);
+    let file = tokio::fs::File::open(&full_path).await.map_err(|_| AppError::NotFound)?;
+    let size = file.metadata().await?.len();
+
+    let mime = match format_str.as_str() {
+        "epub" => Format::Epub.mime(),
+        "mobi" => Format::Mobi.mime(),
+        "azw3" => Format::Azw3.mime(),
+        _ => "application/octet-stream",
+    };
+
+    let ascii_name: String = original_name
+        .chars()
+        .map(|c| if c.is_ascii() && c != '"' && c != '\\' { c } else { '_' })
+        .collect();
+    let disp = format!(
+        "attachment; filename=\"{}\"; filename*=UTF-8''{}",
+        ascii_name,
+        encode_rfc5987(&original_name)
+    );
+
+    let stream = ReaderStream::new(file);
+    let resp = Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CONTENT_LENGTH, size)
+        .header(header::CONTENT_DISPOSITION, disp)
+        .body(Body::from_stream(stream))
+        .map_err(|e| AppError::Internal(e.into()))?;
+    Ok(resp)
+}
+
+pub async fn delete_file(
+    State(state): State<AppState>,
+    Path((book_id, file_id)): Path<(String, String)>,
+) -> AppResult<StatusCode> {
+    let rel: Option<String> = sqlx::query_scalar(
+        "DELETE FROM book_files WHERE id = ? AND book_id = ? RETURNING file_path",
+    )
+    .bind(&file_id)
+    .bind(&book_id)
+    .fetch_optional(&state.db)
+    .await?;
+    let rel = rel.ok_or(AppError::NotFound)?;
+    let _ = tokio::fs::remove_file(state.config.books_dir().join(rel)).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ─── COVERS ───
+
+#[derive(Deserialize)]
+pub struct CoverQuery {
+    size: Option<String>,
+}
+
+pub async fn get_cover(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<CoverQuery>,
+) -> AppResult<Response> {
+    let thumb = q.size.as_deref() == Some("thumb");
+    let path = covers::cover_path(&state, &id, thumb);
+    let bytes = tokio::fs::read(&path).await.map_err(|_| AppError::NotFound)?;
+    let resp = Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "image/jpeg")
+        .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
+        .body(Body::from(bytes))
+        .map_err(|e| AppError::Internal(e.into()))?;
+    Ok(resp)
+}
+
+#[derive(Deserialize)]
+struct CoverUrlBody {
+    url: String,
+}
+
+/// Accepts either `multipart/form-data` (image upload) or `application/json` (`{ "url": "..." }`).
+pub async fn set_cover(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    body: axum::extract::Request,
+) -> AppResult<Response> {
+    let ct = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    let bytes = if ct.starts_with("application/json") {
+        let raw = axum::body::to_bytes(body.into_body(), 64 * 1024)
+            .await
+            .map_err(|_| AppError::bad("Anfrage konnte nicht gelesen werden."))?;
+        let parsed: CoverUrlBody =
+            serde_json::from_slice(&raw).map_err(|_| AppError::bad("Ungültige Cover-URL."))?;
+        let (img, _) = net::fetch_image(&state, &parsed.url, MAX_COVER_BYTES).await?;
+        img
+    } else if ct.starts_with("multipart/form-data") {
+        let mut mp = Multipart::from_request(body, &state)
+            .await
+            .map_err(|_| AppError::bad("Ungültiger Bild-Upload."))?;
+        let mut img_bytes = None;
+        while let Some(field) = mp.next_field().await.map_err(|_| AppError::bad("Upload-Fehler."))? {
+            let data = field.bytes().await.map_err(|_| AppError::bad("Datei konnte nicht gelesen werden."))?;
+            if !data.is_empty() {
+                img_bytes = Some(data.to_vec());
+                break;
+            }
+        }
+        img_bytes.ok_or_else(|| AppError::bad("Keine Bilddatei ausgewählt."))?
+    } else {
+        return Err(AppError::bad("Bitte ein Bild hochladen oder eine Bild-URL angeben."));
+    };
+
+    let version = covers::store_cover(&state, &id, bytes).await?;
+    Ok(Json(json!({ "has_cover": true, "cover_version": version })).into_response())
+}
+
+use axum::extract::FromRequest;
+
+pub async fn delete_cover(State(state): State<AppState>, Path(id): Path<String>) -> AppResult<Json<serde_json::Value>> {
+    let version: Option<i64> = sqlx::query_scalar(
+        "UPDATE books SET has_cover = 0, cover_version = cover_version + 1, updated_at = ?
+         WHERE id = ? RETURNING cover_version",
+    )
+    .bind(now_iso())
+    .bind(&id)
+    .fetch_optional(&state.db)
+    .await?;
+    let version = version.ok_or(AppError::NotFound)?;
+    covers::remove_cover_files(&state, &id).await;
+    Ok(Json(json!({ "has_cover": false, "cover_version": version })))
+}

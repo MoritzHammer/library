@@ -1,0 +1,50 @@
+services:
+  library:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: book-library
+    restart: unless-stopped
+    ports:
+      # In Produktion hinter einem Reverse Proxy mit Authelia empfiehlt sich
+      # 127.0.0.1:8085:8080 oder die Einbindung über ein gemeinsames Proxy-Netz.
+      - "8085:8080"
+    environment:
+      - TZ=Europe/Berlin
+      - DATA_DIR=/data
+      # 'authelia' liest Remote-User / Remote-Name / Remote-Email vom Reverse Proxy.
+      # Für lokalen Einzelbetrieb ohne Proxy auf 'none' setzen.
+      - AUTH_MODE=${AUTH_MODE:-authelia}
+      - DEFAULT_USER=${DEFAULT_USER:-moritz}
+      - AUTH_HEADER_USER=${AUTH_HEADER_USER:-Remote-User}
+      - AUTH_HEADER_NAME=${AUTH_HEADER_NAME:-Remote-Name}
+      - AUTH_HEADER_EMAIL=${AUTH_HEADER_EMAIL:-Remote-Email}
+      # Optional: Kommagetrennte Proxy-IPs/CIDRs (z. B. 172.18.0.0/16,127.0.0.1)
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
+      # Optional: Erhöht das Google-Books-Kontingent (funktioniert auch ohne Key)
+      - GOOGLE_BOOKS_API_KEY=${GOOGLE_BOOKS_API_KEY:-}
+      # Optional: Hardcover.app API Token (GraphQL-Metadaten & hochauflösende Cover)
+      - HARDCOVER_API_KEY=${HARDCOVER_API_KEY:-}
+      # Optional: Anna's Archive Mirror + Member-Key für direkte Fast-Downloads
+      - ANNAS_BASE_URL=${ANNAS_BASE_URL:-}
+      - ANNAS_SECRET_KEY=${ANNAS_SECRET_KEY:-}
+      # Optional: Token für OPDS-Clients (KOReader, Panels, Moon+ Reader) unter /opds
+      - OPDS_TOKEN=${OPDS_TOKEN:-}
+      # Optional: Separater Key für KOReader Progress Sync (/koreader); nutzt sonst OPDS_TOKEN
+      - KOREADER_SYNC_KEY=${KOREADER_SYNC_KEY:-}
+      # Optional: BookDrop Auto-Import aus /data/inbox alle N Sekunden (0 = nur manuell)
+      - INGEST_INTERVAL_SECS=${INGEST_INTERVAL_SECS:-30}
+      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-500}
+    volumes:
+      - library_data:/data
+    # Beispiel-Labels für Traefik + Authelia ForwardAuth:
+    # labels:
+    #   - "traefik.enable=true"
+    #   - "traefik.http.routers.library.rule=Host(`books.moritzhammer.org`)"
+    #   - "traefik.http.routers.library.entrypoints=websecure"
+    #   - "traefik.http.routers.library.tls=true"
+    #   - "traefik.http.routers.library.middlewares=authelia@docker"
+    #   - "traefik.http.services.library.loadbalancer.server.port=8080"
+
+volumes:
+  library_data:

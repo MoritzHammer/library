@@ -1,0 +1,184 @@
+//! Custom shelves (BookLore / Jelu style) and yearly reading goals (Tome style).
+
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, SqlitePool};
+
+use crate::{
+    error::{AppError, AppResult},
+    util::{new_id, now_iso},
+};
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct Shelf {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub book_count: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ShelfInput {
+    pub name: String,
+    #[serde(default)]
+    pub color: Option<String>,
+}
+
+pub async fn list_shelves(db: &SqlitePool, user_id: i64) -> AppResult<Vec<Shelf>> {
+    let rows = sqlx::query_as::<_, Shelf>(
+        "SELECT s.id, s.name, s.color, s.created_at,
+                (SELECT COUNT(*) FROM shelf_books sb WHERE sb.shelf_id = s.id) AS book_count
+         FROM shelves s
+         WHERE s.user_id = ?
+         ORDER BY s.name COLLATE NOCASE",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn create_shelf(db: &SqlitePool, user_id: i64, input: ShelfInput) -> AppResult<Shelf> {
+    let name = input.name.trim().to_string();
+    if name.is_empty() || name.chars().count() > 50 {
+        return Err(AppError::bad("Der Regalname muss zwischen 1 und 50 Zeichen lang sein."));
+    }
+    let color = match input.color.as_deref().unwrap_or("ink") {
+        c @ ("ink" | "red" | "blue" | "yellow" | "green") => c.to_string(),
+        _ => "ink".into(),
+    };
+    let id = new_id();
+    let now = now_iso();
+    let res = sqlx::query(
+        "INSERT INTO shelves (id, user_id, name, color, created_at) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(user_id)
+    .bind(&name)
+    .bind(&color)
+    .bind(&now)
+    .execute(db)
+    .await;
+    if let Err(err) = res {
+        if err.to_string().contains("UNIQUE") {
+            return Err(AppError::bad("Ein Regal mit diesem Namen existiert bereits."));
+        }
+        return Err(err.into());
+    }
+    Ok(Shelf { id, name, color, book_count: 0, created_at: now })
+}
+
+pub async fn delete_shelf(db: &SqlitePool, user_id: i64, shelf_id: &str) -> AppResult<()> {
+    let res = sqlx::query("DELETE FROM shelves WHERE id = ? AND user_id = ?")
+        .bind(shelf_id)
+        .bind(user_id)
+        .execute(db)
+        .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
+pub async fn set_book_shelves(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    shelf_ids: &[String],
+) -> AppResult<Vec<String>> {
+    let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")
+        .bind(book_id)
+        .fetch_optional(db)
+        .await?;
+    if exists.is_none() {
+        return Err(AppError::NotFound);
+    }
+
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "DELETE FROM shelf_books WHERE book_id = ? AND shelf_id IN (SELECT id FROM shelves WHERE user_id = ?)",
+    )
+    .bind(book_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let mut applied = Vec::new();
+    let now = now_iso();
+    for sid in shelf_ids {
+        let owned: Option<i64> = sqlx::query_scalar("SELECT 1 FROM shelves WHERE id = ? AND user_id = ?")
+            .bind(sid)
+            .bind(user_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if owned.is_some() {
+            sqlx::query("INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
+                .bind(sid)
+                .bind(book_id)
+                .bind(&now)
+                .execute(&mut *tx)
+                .await?;
+            applied.push(sid.clone());
+        }
+    }
+    tx.commit().await?;
+    Ok(applied)
+}
+
+// ─── YEARLY READING GOALS ───
+
+#[derive(Debug, Serialize, Deserialize, FromRow, Clone)]
+pub struct ReadingGoal {
+    pub year: i32,
+    pub target_books: Option<i64>,
+    pub target_pages: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct GoalInput {
+    pub target_books: Option<i64>,
+    pub target_pages: Option<i64>,
+}
+
+pub async fn get_goal(db: &SqlitePool, user_id: i64, year: i32) -> AppResult<Option<ReadingGoal>> {
+    let row = sqlx::query_as::<_, ReadingGoal>(
+        "SELECT year, target_books, target_pages FROM reading_goals WHERE user_id = ? AND year = ?",
+    )
+    .bind(user_id)
+    .bind(year)
+    .fetch_optional(db)
+    .await?;
+    Ok(row)
+}
+
+pub async fn save_goal(db: &SqlitePool, user_id: i64, year: i32, input: GoalInput) -> AppResult<ReadingGoal> {
+    if !(1900..=2200).contains(&year) {
+        return Err(AppError::bad("Ungültiges Jahr."));
+    }
+    let tb = input.target_books.filter(|&v| v > 0);
+    let tp = input.target_pages.filter(|&v| v > 0);
+    if tb.is_none() && tp.is_none() {
+        sqlx::query("DELETE FROM reading_goals WHERE user_id = ? AND year = ?")
+            .bind(user_id)
+            .bind(year)
+            .execute(db)
+            .await?;
+        return Ok(ReadingGoal { year, target_books: None, target_pages: None });
+    }
+    sqlx::query(
+        "INSERT INTO reading_goals (user_id, year, target_books, target_pages, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, year) DO UPDATE SET
+            target_books = excluded.target_books,
+            target_pages = excluded.target_pages,
+            updated_at = excluded.updated_at",
+    )
+    .bind(user_id)
+    .bind(year)
+    .bind(tb)
+    .bind(tp)
+    .bind(now_iso())
+    .execute(db)
+    .await?;
+    Ok(ReadingGoal { year, target_books: tb, target_pages: tp })
+}
