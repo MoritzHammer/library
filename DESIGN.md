@@ -6,7 +6,7 @@
 
 - **ENERGY: 2 (Balanced)**: Confident Bauhaus display headings (`Big Shoulders Display`) and crisp hairline grids paired with calm editorial surfaces (`#F5F2EC` / `#101113`), so book covers remain the dominant visual focal point.
 - **RHYTHM: 2 (Consistent with deliberate breaks)**: Overview alternates between the compact Quick-Add action bar, horizontal cover shelves (Netflix-style browsing), and a dense multi-column catalog grid; Statistics alternates between a top reading-goal strip, asymmetric 5-KPI row, side-by-side SVG bar charts, breakdown bars, and a structured table.
-- **MOTION: 1 (Calm / Hover & micro-feedback only)**: Subtle `-4px` cover lift and the 3-circle Bauhaus mark separation on pointer hover (wrapped in `@media (hover: hover) and (prefers-reduced-motion: no-preference)`), plus smooth horizontal shelf scrolling. Zero decorative scroll-jacks, floats, or bouncing elements.
+- **MOTION: 1 (Calm / Hover & micro-feedback only)**: Subtle `-2px` cover lift with `1.025` image zoom inside its frame, `-1px` button hover step / `.985` press scale, and the 3-circle Bauhaus mark separation on fine-pointer hover (wrapped in `@media (hover: hover) and (prefers-reduced-motion: no-preference)`), plus smooth horizontal shelf scrolling. Zero decorative scroll-jacks, floats, or bouncing elements.
 
 ## 2. Visual Identity & Palette (WCAG AA Verified)
 

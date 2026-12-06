@@ -290,7 +290,7 @@ export function renderStatsView(container, data, { year, mode, onFilterChange, o
         <span class="meta-label">${data.recent_finished.length} Einträge</span>
       </div>
       ${data.recent_finished.length ? `
-        <div style="overflow-x:auto;">
+        <div class="recent-table-wrap">
           <table class="recent-table">
             <thead>
               <tr>
@@ -305,12 +305,12 @@ export function renderStatsView(container, data, { year, mode, onFilterChange, o
             <tbody>
               ${data.recent_finished.map((b) => `
                 <tr>
-                  <td><a href="#/book/${esc(b.id)}">${esc(b.title)}</a></td>
-                  <td>${esc((b.authors || []).join(', ') || '–')}</td>
-                  <td>${esc(b.started_at || '–')}</td>
-                  <td>${esc(b.finished_at || '–')}</td>
-                  <td>${b.page_count ? fmtInt(b.page_count) : '–'}</td>
-                  <td>${b.rating ? fmtDec(b.rating / 2, 1) + ' ★' : '–'}</td>
+                  <td data-label="Titel"><a href="#/book/${esc(b.id)}">${esc(b.title)}</a></td>
+                  <td data-label="Autor">${esc((b.authors || []).join(', ') || '–')}</td>
+                  <td data-label="Begonnen">${esc(b.started_at || '–')}</td>
+                  <td data-label="Beendet">${esc(b.finished_at || '–')}</td>
+                  <td data-label="Seiten">${b.page_count ? fmtInt(b.page_count) : '–'}</td>
+                  <td data-label="Bewertung">${b.rating ? fmtDec(b.rating / 2, 1) + ' ★' : '–'}</td>
                 </tr>
               `).join('')}
             </tbody>

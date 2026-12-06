@@ -398,7 +398,7 @@ function renderOverview() {
         <option value="rating" ${f.sort === 'rating' ? 'selected' : ''}>Beste Bewertung</option>
         <option value="finished" ${f.sort === 'finished' ? 'selected' : ''}>Zuletzt beendet</option>
       </select>
-      <div class="seg-group" role="group" aria-label="Ansicht">
+      <div class="seg-group view-toggle" role="group" aria-label="Ansicht">
         <button type="button" data-view="shelves" aria-pressed="${f.view === 'shelves'}">Regale</button>
         <button type="button" data-view="grid" aria-pressed="${f.view === 'grid'}">Raster</button>
       </div>
@@ -806,64 +806,7 @@ async function renderBookDetail(bookId) {
     <a href="#/" class="detail-back"><span aria-hidden="true">←</span> Zurück zur Übersicht</a>
 
     <div class="detail-layout">
-      <aside class="detail-aside">
-        <div class="detail-cover-wrap">
-          <div class="book-cover-frame">${renderCoverMarkup(book, false)}</div>
-        </div>
-        <div class="detail-cover-actions">
-          <button type="button" class="btn btn--outline btn--sm" id="btn-change-cover">Cover ändern</button>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-edit-meta">Metadaten</button>
-        </div>
-
-        <section class="panel" aria-label="E-Book-Dateien">
-          <div class="panel-head">
-            <h2 class="shelf-title">Dateien</h2>
-            <span class="meta-label">${book.files.length} ${book.files.length === 1 ? 'Datei' : 'Dateien'}</span>
-          </div>
-          ${book.files.length ? `
-            <div class="file-list">
-              ${book.files.map((f) => `
-                <div class="file-row">
-                  <div class="file-row-info">
-                    <span class="file-row-name">${esc(f.original_name)}</span>
-                    <span class="meta-label">${esc(f.format)} · ${fmtSize(f.file_size)}</span>
-                  </div>
-                  <div class="file-row-actions">
-                    ${f.format === 'epub' ? `<a class="btn btn--primary btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}">Lesen</a>` : ''}
-                    <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}">Download</a>
-                    <button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen">✕</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          ` : `
-            <p class="body-copy" style="margin-bottom:12px;">Für dieses Buch ist noch keine .epub- oder .mobi-Datei hinterlegt.</p>
-          `}
-          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
-            <label class="btn btn--outline btn--sm" for="attach-file-input">+ Datei hochladen</label>
-            <input type="file" id="attach-file-input" accept=".epub,.mobi,.azw3" multiple hidden />
-            <button type="button" class="btn btn--outline btn--sm" id="btn-find-annas">Auf Anna's Archive suchen</button>
-          </div>
-        </section>
-
-        <section class="panel" aria-label="Eigene Regale">
-          <div class="panel-head">
-            <h2 class="shelf-title">Regale</h2>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-new-shelf-inline">+ Neu</button>
-          </div>
-          ${state.shelves.length ? `
-            <div class="shelf-chip-group" id="book-shelf-chips">
-              ${state.shelves.map((sh) => `
-                <button type="button" class="shelf-toggle" data-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}">
-                  ${esc(sh.name)}
-                </button>
-              `).join('')}
-            </div>
-          ` : '<p class="body-copy">Lege eigene Regale an (z. B. Favoriten, Wunschliste), um Bücher zu gruppieren.</p>'}
-        </section>
-      </aside>
-
-      <div>
+      <div class="detail-main">
         <div class="detail-main-head">
           <p class="meta-label">${esc(statusLabel(book.status))}${book.series ? ` · Reihe: ${esc(book.series)}${book.series_index ? ' #' + book.series_index : ''}` : ''}</p>
           <h1 class="detail-title">${esc(book.title)}</h1>
@@ -986,6 +929,63 @@ async function renderBookDetail(bookId) {
           </div>
         </section>
       </div>
+
+      <aside class="detail-aside">
+        <div class="detail-cover-wrap">
+          <div class="book-cover-frame">${renderCoverMarkup(book, false)}</div>
+        </div>
+        <div class="detail-cover-actions">
+          <button type="button" class="btn btn--outline btn--sm" id="btn-change-cover">Cover ändern</button>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-edit-meta">Metadaten</button>
+        </div>
+
+        <section class="panel" aria-label="E-Book-Dateien">
+          <div class="panel-head">
+            <h2 class="shelf-title">Dateien</h2>
+            <span class="meta-label">${book.files.length} ${book.files.length === 1 ? 'Datei' : 'Dateien'}</span>
+          </div>
+          ${book.files.length ? `
+            <div class="file-list">
+              ${book.files.map((f) => `
+                <div class="file-row">
+                  <div class="file-row-info">
+                    <span class="file-row-name">${esc(f.original_name)}</span>
+                    <span class="meta-label">${esc(f.format)} · ${fmtSize(f.file_size)}</span>
+                  </div>
+                  <div class="file-row-actions">
+                    ${f.format === 'epub' ? `<a class="btn btn--primary btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}">Lesen</a>` : ''}
+                    <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}">Download</a>
+                    <button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen">✕</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <p class="body-copy" style="margin-bottom:12px;">Für dieses Buch ist noch keine .epub- oder .mobi-Datei hinterlegt.</p>
+          `}
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
+            <label class="btn btn--outline btn--sm" for="attach-file-input">+ Datei hochladen</label>
+            <input type="file" id="attach-file-input" accept=".epub,.mobi,.azw3" multiple hidden />
+            <button type="button" class="btn btn--outline btn--sm" id="btn-find-annas">Auf Anna's Archive suchen</button>
+          </div>
+        </section>
+
+        <section class="panel" aria-label="Eigene Regale">
+          <div class="panel-head">
+            <h2 class="shelf-title">Regale</h2>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-new-shelf-inline">+ Neu</button>
+          </div>
+          ${state.shelves.length ? `
+            <div class="shelf-chip-group" id="book-shelf-chips">
+              ${state.shelves.map((sh) => `
+                <button type="button" class="shelf-toggle" data-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}">
+                  ${esc(sh.name)}
+                </button>
+              `).join('')}
+            </div>
+          ` : '<p class="body-copy">Lege eigene Regale an (z. B. Favoriten, Wunschliste), um Bücher zu gruppieren.</p>'}
+        </section>
+      </aside>
     </div>
   `;
 
