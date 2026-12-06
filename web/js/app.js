@@ -388,8 +388,8 @@ function renderOverview() {
         <button type="submit" class="btn btn--primary btn--sm">Suchen</button>
       </form>
       <div class="quick-add-btns">
-        <label class="btn btn--outline btn--sm" for="direct-upload-input">+ Datei(en)</label>
-        <input type="file" id="direct-upload-input" accept=".epub,.mobi,.azw3" multiple hidden />
+        <label class="btn btn--outline btn--sm" for="direct-upload-input">+ Datei / ZIP</label>
+        <input type="file" id="direct-upload-input" accept=".epub,.mobi,.azw3,.azw,.prc,.zip" multiple hidden />
         <button type="button" class="btn btn--outline btn--sm" id="btn-quick-scan">ISBN-Kamera</button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-quick-more">Mehr …</button>
       </div>
@@ -1523,13 +1523,13 @@ function openToolsModal() {
 
       <section class="panel">
         <div class="panel-head">
-          <h3 class="shelf-title">Buchcover automatisch nachladen</h3>
+          <h3 class="shelf-title">Buchcover automatisch nachladen &amp; bereinigen</h3>
           <span class="meta-label">${state.books.filter((b) => !b.has_cover).length} ohne Cover</span>
         </div>
         <p class="body-copy" style="margin-bottom:12px;">
-          Sucht für alle Bücher ohne lokales Cover automatisch passende Cover über <strong>DNB / VLB</strong>, <strong>Goodreads</strong>, <strong>Apple Books</strong> und <strong>OpenLibrary</strong>.
+          Entfernt automatisch fehlerhafte „image not available“-Platzhalter und lädt fehlende Cover über <strong>DNB / VLB</strong>, <strong>Goodreads</strong>, <strong>Apple Books</strong> und <strong>OpenLibrary</strong> nach.
         </p>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers" ${state.books.some((b) => !b.has_cover) ? '' : 'disabled'}>Fehlende Cover nachladen</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers">Cover prüfen &amp; nachladen</button>
         <div id="backfill-result" style="margin-top:10px;"></div>
       </section>
 
@@ -1620,11 +1620,14 @@ function openToolsModal() {
       const btn = e.currentTarget;
       btn.disabled = true;
       const out = $('#backfill-result', body);
-      out.innerHTML = '<p class="meta-label">Starte Cover-Suche im Hintergrund …</p>';
+      out.innerHTML = '<p class="meta-label">Prüfe bestehende Cover und starte Nachladen …</p>';
       try {
         const res = await api.backfillCovers();
+        const cleanedTxt = res.cleaned_placeholders > 0
+          ? `${res.cleaned_placeholders} Platzhalter-Cover entfernt · `
+          : '';
         if (res.queued > 0) {
-          out.innerHTML = `<p class="meta-label">${res.queued} ${res.queued === 1 ? 'Buch wird' : 'Bücher werden'} im Hintergrund nachgeladen. Die Übersicht aktualisiert sich automatisch.</p>`;
+          out.innerHTML = `<p class="meta-label">${cleanedTxt}${res.queued} ${res.queued === 1 ? 'Buch wird' : 'Bücher werden'} im Hintergrund nachgeladen. Die Übersicht aktualisiert sich automatisch.</p>`;
           toast(`Cover-Suche für ${res.queued} Bücher gestartet.`, 'ok');
           setTimeout(async () => {
             try {
@@ -1633,7 +1636,7 @@ function openToolsModal() {
             } catch {}
           }, 5000);
         } else {
-          out.innerHTML = '<p class="meta-label">Alle Bücher haben bereits ein Cover.</p>';
+          out.innerHTML = '<p class="meta-label">Alle Bücher haben bereits gültige Cover.</p>';
         }
       } catch (err) {
         out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
@@ -2024,12 +2027,15 @@ function openAddModal(initialTab = 'upload', opts = {}) {
 }
 
 function renderUploadTab(panel, targetBookId) {
+  const accept = targetBookId ? '.epub,.mobi,.azw3,.azw,.prc' : '.epub,.mobi,.azw3,.azw,.prc,.zip';
   panel.innerHTML = `
     <div class="dropzone" id="modal-dropzone">
-      <p class="serif-heading">E-Books hier ablegen</p>
-      <p class="body-copy">Unterstützt mehrere .epub-, .mobi- und .azw3-Dateien gleichzeitig. Titel, Autoren, Cover und geschätzte Seitenzahl werden direkt aus den Dateien gelesen.</p>
-      <label class="btn btn--primary" for="modal-file-input">Dateien auswählen</label>
-      <input type="file" id="modal-file-input" accept=".epub,.mobi,.azw3" multiple hidden />
+      <p class="serif-heading">${targetBookId ? 'E-Book hier ablegen' : 'E-Books oder Kindle-ZIP ablegen'}</p>
+      <p class="body-copy">${targetBookId
+        ? 'Unterstützt .epub-, .mobi- und .azw3-Dateien. Die Datei wird direkt an dieses Buch angehängt.'
+        : 'Unterstützt .epub-, .mobi-, .azw3-Dateien sowie deinen gezippten Kindle-<code>documents</code>-Ordner (.zip). Alle enthaltenen .mobi/.azw3-Dateien werden rekursiv gefunden, als <strong>Digital</strong> markiert und automatisch ins Regal <strong>Kindle</strong> einsortiert.'}</p>
+      <label class="btn btn--primary" for="modal-file-input">${targetBookId ? 'Datei auswählen' : 'Dateien oder .zip auswählen'}</label>
+      <input type="file" id="modal-file-input" accept="${accept}" multiple hidden />
     </div>
     <div id="upload-results" class="result-list"></div>
   `;
@@ -2037,10 +2043,15 @@ function renderUploadTab(panel, targetBookId) {
   async function doUpload(files) {
     if (!files.length) return;
     const out = $('#upload-results', panel);
-    out.innerHTML = `<p class="meta-label">Lade ${files.length} Datei(en) hoch und extrahiere Metadaten …</p>`;
+    out.innerHTML = `<p class="meta-label">Lade ${files.length} Datei(en) hoch und extrahiere E-Books …</p>`;
     try {
       const results = await api.uploadBooks(files, targetBookId);
-      out.innerHTML = results.map((r) => {
+      const okCount = results.filter((r) => r.ok).length;
+      const errCount = results.length - okCount;
+      const summaryHtml = results.length > 3
+        ? `<div class="panel" style="padding:12px 14px;"><p class="meta-label">Import abgeschlossen: ${okCount} importiert${errCount ? ` · ${errCount} übersprungen/Fehler` : ''}</p></div>`
+        : '';
+      out.innerHTML = summaryHtml + results.map((r) => {
         if (r.ok && r.outcome) {
           const b = r.outcome.book;
           return `
@@ -2661,9 +2672,9 @@ function initGlobalDrop() {
     e.preventDefault();
     depth = 0;
     overlay.hidden = true;
-    const files = [...(e.dataTransfer?.files || [])].filter((f) => /\.(epub|mobi|azw3)$/i.test(f.name));
+    const files = [...(e.dataTransfer?.files || [])].filter((f) => /\.(epub|mobi|azw3|azw|prc|zip)$/i.test(f.name));
     if (!files.length) return;
-    toast(`Lade ${files.length} E-Book(s) hoch …`);
+    toast(`Lade ${files.length} Datei(en) hoch …`);
     try {
       const res = await api.uploadBooks(files);
       const ok = res.filter((r) => r.ok).length;

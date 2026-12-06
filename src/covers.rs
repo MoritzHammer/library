@@ -32,11 +32,59 @@ fn encode(img: &DynamicImage, max_w: u32, max_h: u32) -> anyhow::Result<Vec<u8>>
     Ok(buf.into_inner())
 }
 
+/// Detects Google Books' generic "image not available" placeholder (all grayscale,
+/// pure white border, mostly bright white background, and light-gray text with virtually
+/// no truly dark pixels; real B&W cover photos contain substantial dark shadow pixels).
+pub fn is_placeholder_image(img: &DynamicImage) -> bool {
+    let sample = img.thumbnail(120, 180).to_rgb8();
+    let (w, h) = sample.dimensions();
+    if w < 20 || h < 20 {
+        return true;
+    }
+    let total = (w as usize) * (h as usize);
+    let mut colorful = 0usize;
+    let mut bright = 0usize;
+    let mut dark = 0usize;
+    let mut border_total = 0usize;
+    let mut border_white = 0usize;
+
+    for (x, y, px) in sample.enumerate_pixels() {
+        let [r, g, b] = px.0;
+        let max_c = r.max(g).max(b);
+        let min_c = r.min(g).min(b);
+        if max_c - min_c > 12 {
+            colorful += 1;
+        }
+        let lum = (r as u32 * 299 + g as u32 * 587 + b as u32 * 114) / 1000;
+        if lum >= 230 {
+            bright += 1;
+        }
+        if lum < 90 {
+            dark += 1;
+        }
+        if x < 3 || x + 3 >= w || y < 3 || y + 3 >= h {
+            border_total += 1;
+            if r >= 238 && g >= 238 && b >= 238 {
+                border_white += 1;
+            }
+        }
+    }
+
+    let is_grayscale = colorful * 100 <= total * 2;
+    let has_white_border = border_total > 0 && border_white * 100 >= border_total * 95;
+    let mostly_white = bright * 100 >= total * 72;
+    let no_dark_tones = dark * 1000 <= total * 5;
+    is_grayscale && has_white_border && mostly_white && no_dark_tones
+}
+
 fn process(bytes: &[u8]) -> AppResult<(Vec<u8>, Vec<u8>)> {
     let img = image::load_from_memory(bytes)
         .map_err(|_| AppError::bad("Das Bild konnte nicht gelesen werden (unterstützt: JPEG, PNG, WebP, GIF)."))?;
     if img.width() < 40 || img.height() < 40 {
         return Err(AppError::bad("Das Bild ist zu klein für ein Cover."));
+    }
+    if is_placeholder_image(&img) {
+        return Err(AppError::bad("Das Bild ist nur ein Platzhalter („image not available“)."));
     }
     let full = encode(&img, 900, 1400)?;
     let thumb = encode(&img, 360, 560)?;
@@ -192,9 +240,42 @@ pub async fn resolve_and_store_cover(
     false
 }
 
-/// Queues background cover downloads for every book in the database currently lacking a cover.
-/// Returns how many books were queued.
-pub async fn backfill_missing_covers(state: &AppState) -> AppResult<usize> {
+/// Cleans up any stored Google Books "image not available" placeholders and queues
+/// background cover downloads for every book currently lacking a real cover.
+/// Returns `(queued, cleaned_placeholders)`.
+pub async fn backfill_missing_covers(state: &AppState) -> AppResult<(usize, usize)> {
+    // 1. Scan existing local covers and remove any Google "image not available" placeholders.
+    let existing_ids: Vec<String> = sqlx::query_scalar("SELECT id FROM books WHERE has_cover = 1")
+        .fetch_all(&state.db)
+        .await?;
+    let mut cleaned_placeholders = 0usize;
+    for book_id in existing_ids {
+        let thumb_path = cover_path(state, &book_id, true);
+        let full_path = cover_path(state, &book_id, false);
+        let path_to_check = if thumb_path.exists() { thumb_path } else { full_path };
+        if let Ok(bytes) = tokio::fs::read(&path_to_check).await {
+            let is_bad = tokio::task::spawn_blocking(move || {
+                image::load_from_memory(&bytes)
+                    .map(|img| is_placeholder_image(&img))
+                    .unwrap_or(true)
+            })
+            .await
+            .unwrap_or(false);
+            if is_bad {
+                remove_cover_files(state, &book_id).await;
+                let _ = sqlx::query(
+                    "UPDATE books SET has_cover = 0, cover_version = cover_version + 1, updated_at = ? WHERE id = ?",
+                )
+                .bind(now_iso())
+                .bind(&book_id)
+                .execute(&state.db)
+                .await;
+                cleaned_placeholders += 1;
+            }
+        }
+    }
+
+    // 2. Queue background resolution for every book without a valid cover.
     let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
         "SELECT id, title, authors, isbn13 FROM books WHERE has_cover = 0 ORDER BY created_at DESC",
     )
@@ -203,7 +284,7 @@ pub async fn backfill_missing_covers(state: &AppState) -> AppResult<usize> {
 
     let queued = rows.len();
     if queued == 0 {
-        return Ok(0);
+        return Ok((0, cleaned_placeholders));
     }
 
     let st = state.clone();
@@ -237,5 +318,34 @@ pub async fn backfill_missing_covers(state: &AppState) -> AppResult<usize> {
         }
     });
 
-    Ok(queued)
+    Ok((queued, cleaned_placeholders))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgb, RgbImage};
+
+    #[test]
+    fn detects_google_placeholder_but_keeps_bw_photo() {
+        // Synthetic Google "image not available": white canvas with light-gray center text
+        let mut ph = RgbImage::from_pixel(128, 192, Rgb([252, 252, 252]));
+        for y in 60..130 {
+            for x in 25..100 {
+                if (x + y) % 5 == 0 {
+                    ph.put_pixel(x, y, Rgb([175, 175, 175]));
+                }
+            }
+        }
+        assert!(is_placeholder_image(&DynamicImage::ImageRgb8(ph)));
+
+        // Synthetic B&W cover photo: has real dark shadows and foreground contrast
+        let mut bw = RgbImage::from_pixel(128, 192, Rgb([235, 235, 235]));
+        for y in 40..160 {
+            for x in 15..110 {
+                bw.put_pixel(x, y, Rgb([45, 45, 45]));
+            }
+        }
+        assert!(!is_placeholder_image(&DynamicImage::ImageRgb8(bw)));
+    }
 }

@@ -375,7 +375,7 @@ body.is-night .mark circle { mix-blend-mode: screen; }
   padding-bottom: 12px;
   scrollbar-width: thin;
 }
-.shelf-row .book-card { flex: 0 0 176px; scroll-snap-align: start; }
+.shelf-row .book-card { flex: 0 0 176px; width: 176px; max-width: 176px; min-width: 0; scroll-snap-align: start; }
 
 .book-grid {
   display: grid;
@@ -385,10 +385,10 @@ body.is-night .mark circle { mix-blend-mode: screen; }
 
 .book-card {
   display: flex; flex-direction: column; gap: 9px;
-  text-align: left; position: relative;
+  text-align: left; position: relative; min-width: 0;
 }
 .book-card-link {
-  display: flex; flex-direction: column; gap: 9px; height: 100%;
+  display: flex; flex-direction: column; gap: 9px; height: 100%; width: 100%; min-width: 0;
 }
 .book-cover-frame {
   position: relative;
@@ -923,7 +923,7 @@ body.is-night .bulk-bar .btn--outline { border-color: rgba(16, 17, 19, 0.35); }
 
 @media (max-width: 560px) {
   .book-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
-  .shelf-row .book-card { flex: 0 0 156px; }
+  .shelf-row .book-card { flex: 0 0 156px; width: 156px; max-width: 156px; min-width: 0; }
   .cover-fallback { padding-top: 64px; }
   .select { width: 100%; }
   .seg-group { width: 100%; overflow-x: auto; }

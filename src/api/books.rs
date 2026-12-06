@@ -318,6 +318,75 @@ async fn handle_upload(
             continue;
         }
 
+        let is_zip = filename.to_ascii_lowercase().ends_with(".zip");
+        if is_zip && target_book_id.is_none() {
+            let extracted = ingest::extract_ebooks_from_zip(state.config.tmp_dir(), tmp_path.clone()).await;
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+            match extracted {
+                Ok(items) if items.is_empty() => {
+                    results.push(UploadItemResult {
+                        filename,
+                        ok: false,
+                        outcome: None,
+                        error: Some("Im ZIP-Archiv wurden keine .mobi-, .azw3-, .azw-, .prc- oder .epub-Dateien gefunden.".into()),
+                        existing_id: None,
+                    });
+                }
+                Ok(items) => {
+                    for (item_path, item_name) in items {
+                        match ingest::ingest_temp_file(state, user_id, item_path, &item_name, None, None).await {
+                            Ok(mut outcome) => {
+                                if matches!(outcome.format.as_str(), "mobi" | "azw3") {
+                                    let _ = crate::shelves::ensure_and_attach(
+                                        &state.db,
+                                        user_id,
+                                        &outcome.book.id,
+                                        "Kindle",
+                                        "blue",
+                                    )
+                                    .await;
+                                    if let Ok(refreshed) = books::summary(&state.db, user_id, &outcome.book.id).await {
+                                        outcome.book = refreshed;
+                                    }
+                                }
+                                results.push(UploadItemResult {
+                                    filename: item_name,
+                                    ok: true,
+                                    outcome: Some(outcome),
+                                    error: None,
+                                    existing_id: None,
+                                });
+                            }
+                            Err(AppError::Conflict { message, existing_id }) => results.push(UploadItemResult {
+                                filename: item_name,
+                                ok: false,
+                                outcome: None,
+                                error: Some(message),
+                                existing_id,
+                            }),
+                            Err(err) => results.push(UploadItemResult {
+                                filename: item_name,
+                                ok: false,
+                                outcome: None,
+                                error: Some(err.user_message()),
+                                existing_id: None,
+                            }),
+                        }
+                    }
+                }
+                Err(err) => {
+                    results.push(UploadItemResult {
+                        filename,
+                        ok: false,
+                        outcome: None,
+                        error: Some(err.user_message()),
+                        existing_id: None,
+                    });
+                }
+            }
+            continue;
+        }
+
         match ingest::ingest_temp_file(state, user_id, tmp_path, &filename, target_book_id.as_deref(), None).await {
             Ok(outcome) => results.push(UploadItemResult {
                 filename,
@@ -499,6 +568,6 @@ pub async fn delete_cover(State(state): State<AppState>, Path(id): Path<String>)
 }
 
 pub async fn backfill_covers(State(state): State<AppState>) -> AppResult<Json<serde_json::Value>> {
-    let queued = covers::backfill_missing_covers(&state).await?;
-    Ok(Json(json!({ "queued": queued })))
+    let (queued, cleaned_placeholders) = covers::backfill_missing_covers(&state).await?;
+    Ok(Json(json!({ "queued": queued, "cleaned_placeholders": cleaned_placeholders })))
 }

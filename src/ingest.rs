@@ -100,7 +100,7 @@ async fn ingest_inner(
     })
     .await??;
 
-    // Determine whether we attach to an existing book (explicit target or ISBN match).
+    // Determine whether we attach to an existing book (explicit target, ISBN match, or exact title match).
     let (book_id, attached_to_existing) = if let Some(tid) = target_book_id {
         let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")
             .bind(tid)
@@ -115,17 +115,25 @@ async fn ingest_inner(
             (existing, true)
         } else {
             let input = meta_to_input(&meta, &safe_name)?;
+            if let Some(existing) = books::find_by_title(&state.db, &input.title).await? {
+                (existing, true)
+            } else {
+                let mut tx = state.db.begin().await?;
+                let id = books::insert(&mut tx, &input, user_id).await?;
+                tx.commit().await?;
+                (id, false)
+            }
+        }
+    } else {
+        let input = meta_to_input(&meta, &safe_name)?;
+        if let Some(existing) = books::find_by_title(&state.db, &input.title).await? {
+            (existing, true)
+        } else {
             let mut tx = state.db.begin().await?;
             let id = books::insert(&mut tx, &input, user_id).await?;
             tx.commit().await?;
             (id, false)
         }
-    } else {
-        let input = meta_to_input(&meta, &safe_name)?;
-        let mut tx = state.db.begin().await?;
-        let id = books::insert(&mut tx, &input, user_id).await?;
-        tx.commit().await?;
-        (id, false)
     };
 
     // Move file into its final directory.
@@ -184,17 +192,36 @@ async fn ingest_inner(
         .await;
     }
 
-    // Store embedded cover if the book does not have one yet.
-    if let Some(cover_bytes) = meta.cover {
-        let has_cover: bool = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ?")
-            .bind(&book_id)
-            .fetch_one(&state.db)
-            .await?;
-        if !has_cover {
-            if let Err(err) = covers::store_cover(state, &book_id, cover_bytes).await {
-                tracing::warn!(error = %err, "could not store extracted cover");
+    // Store embedded cover if the book does not have one yet, otherwise fetch online in background.
+    let mut has_cover: bool = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ?")
+        .bind(&book_id)
+        .fetch_one(&state.db)
+        .await?;
+    if !has_cover {
+        if let Some(cover_bytes) = meta.cover {
+            match covers::store_cover(state, &book_id, cover_bytes).await {
+                Ok(_) => has_cover = true,
+                Err(err) => tracing::warn!(error = %err, "could not store extracted cover"),
             }
         }
+    }
+    if !has_cover {
+        let st = state.clone();
+        let bid = book_id.clone();
+        let title = meta.title.clone().unwrap_or_else(|| title_from_filename(&safe_name));
+        let author = meta.authors.first().cloned();
+        let isbn = meta.isbn.clone();
+        tokio::spawn(async move {
+            let _ = covers::resolve_and_store_cover(
+                &st,
+                &bid,
+                &[],
+                &title,
+                author.as_deref(),
+                isbn.as_deref(),
+            )
+            .await;
+        });
     }
 
     let _ = books::mark_digital_owned(&state.db, user_id, &book_id).await;
@@ -205,6 +232,91 @@ async fn ingest_inner(
         format: format.as_str().to_string(),
         attached_to_existing,
     })
+}
+
+/// Recursively extracts `.mobi`, `.azw3`, `.azw`, `.prc`, and `.epub` files from a ZIP archive
+/// (such as a zipped Kindle `documents/` folder) into temporary files, ignoring sidecar `.sdr/`
+/// folders and macOS resource forks (`__MACOSX/`, `._*`).
+pub async fn extract_ebooks_from_zip(
+    tmp_dir: PathBuf,
+    zip_path: PathBuf,
+) -> AppResult<Vec<(PathBuf, String)>> {
+    tokio::task::spawn_blocking(move || -> AppResult<Vec<(PathBuf, String)>> {
+        use std::io::Read;
+
+        const MAX_FILES: usize = 1000;
+        const MAX_SINGLE_BYTES: u64 = 150 * 1024 * 1024;
+        const MAX_TOTAL_BYTES: u64 = 1500 * 1024 * 1024;
+
+        let file = std::fs::File::open(&zip_path)
+            .map_err(|_| AppError::bad("Die ZIP-Datei konnte nicht geöffnet werden."))?;
+        let mut archive = zip::ZipArchive::new(file)
+            .map_err(|_| AppError::bad("Die hochgeladene Datei ist kein gültiges ZIP-Archiv."))?;
+
+        let mut extracted: Vec<(PathBuf, String)> = Vec::new();
+        let mut total_written: u64 = 0;
+
+        for idx in 0..archive.len() {
+            if extracted.len() >= MAX_FILES {
+                break;
+            }
+            let Ok(mut entry) = archive.by_index(idx) else { continue };
+            if entry.is_dir() {
+                continue;
+            }
+            let raw_name = entry.name().replace('\\', "/");
+            if raw_name.contains("..")
+                || raw_name.starts_with('/')
+                || raw_name.split('/').any(|seg| {
+                    seg.eq_ignore_ascii_case("__MACOSX")
+                        || seg.ends_with(".sdr")
+                        || seg.starts_with("._")
+                        || seg == ".DS_Store"
+                })
+            {
+                continue;
+            }
+            let file_name = Path::new(&raw_name)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if file_name.is_empty() || file_name.starts_with('.') {
+                continue;
+            }
+            let ext = Path::new(&file_name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            if !matches!(ext.as_str(), "mobi" | "azw3" | "azw" | "prc" | "epub") {
+                continue;
+            }
+            if entry.size() == 0 || entry.size() > MAX_SINGLE_BYTES {
+                continue;
+            }
+
+            let out_path = tmp_dir.join(format!("zip_{}_{}", new_id(), sanitize_filename(&file_name)));
+            let mut out_file = match std::fs::File::create(&out_path) {
+                Ok(f) => f,
+                Err(_) => continue,
+            };
+            let mut limited = (&mut entry).take(MAX_SINGLE_BYTES + 1);
+            match std::io::copy(&mut limited, &mut out_file) {
+                Ok(n) if n > 0 && n <= MAX_SINGLE_BYTES && total_written + n <= MAX_TOTAL_BYTES => {
+                    total_written += n;
+                    extracted.push((out_path, file_name));
+                }
+                _ => {
+                    drop(out_file);
+                    let _ = std::fs::remove_file(&out_path);
+                }
+            }
+        }
+        Ok(extracted)
+    })
+    .await?
 }
 
 fn meta_to_input(meta: &ebook::ExtractedMeta, filename: &str) -> AppResult<BookInput> {
@@ -306,5 +418,46 @@ pub async fn scan_inbox(state: &AppState, user_id: i64) -> AppResult<InboxScanRe
         }
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[tokio::test]
+    async fn extracts_mobi_recursively_from_kindle_zip() {
+        let dir = std::env::temp_dir().join(format!("lib_zip_test_{}", new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let zip_path = dir.join("documents.zip");
+        {
+            let file = std::fs::File::create(&zip_path).unwrap();
+            let mut zw = zip::ZipWriter::new(file);
+            let opts = zip::write::SimpleFileOptions::default();
+
+            zw.start_file("documents/SciFi/Dune.mobi", opts).unwrap();
+            zw.write_all(b"dummy-mobi-bytes").unwrap();
+
+            zw.start_file("documents/SciFi/Dune.sdr/Dune.apnx", opts).unwrap();
+            zw.write_all(b"sidecar").unwrap();
+
+            zw.start_file("documents/Roman/Book.azw3", opts).unwrap();
+            zw.write_all(b"dummy-azw3-bytes").unwrap();
+
+            zw.start_file("__MACOSX/documents/._Dune.mobi", opts).unwrap();
+            zw.write_all(b"resource-fork").unwrap();
+
+            zw.start_file("documents/notes.txt", opts).unwrap();
+            zw.write_all(b"ignore-me").unwrap();
+
+            zw.finish().unwrap();
+        }
+
+        let found = extract_ebooks_from_zip(dir.clone(), zip_path).await.unwrap();
+        let mut names: Vec<String> = found.iter().map(|(_, n)| n.clone()).collect();
+        names.sort();
+        assert_eq!(names, vec!["Book.azw3".to_string(), "Dune.mobi".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
