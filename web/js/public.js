@@ -22,7 +22,7 @@ function accentFor(str) {
 }
 
 function ownershipBadge(ownership) {
-  if (ownership === 'both') return '<span class="badge">Physisch &amp; Digital</span>';
+  if (ownership === 'both') return '<span class="badge badge--nofile">Beides</span>';
   if (ownership === 'digital') return '<span class="badge badge--nofile">Digital</span>';
   if (ownership === 'physical') return '<span class="badge badge--nofile">Physisch</span>';
   return '';
@@ -194,12 +194,10 @@ export async function bootPublicView({ viewRoot, toast }) {
     const filtered = filteredLibrary();
 
     const userSelectHtml = publicProfiles.length > 1 ? `
-      <div class="field" style="min-width:190px;">
-        <label for="pub-user-select">Bibliothek anzeigen</label>
-        <select id="pub-user-select" class="select" style="width:100%;">
-          ${publicProfiles.map((u) => `<option value="${esc(u.username)}" ${u.username === pubState.selectedUsername ? 'selected' : ''}>${esc(u.display_name)} (${u.library_count})</option>`).join('')}
-        </select>
-      </div>` : '';
+      <label for="pub-user-select" class="meta-label">Bibliothek</label>
+      <select id="pub-user-select" class="select">
+        ${publicProfiles.map((u) => `<option value="${esc(u.username)}" ${u.username === pubState.selectedUsername ? 'selected' : ''}>${esc(u.display_name)} (${u.library_count})</option>`).join('')}
+      </select>` : '';
 
     viewRoot.innerHTML = `
       <section id="public-catalog">
@@ -213,7 +211,6 @@ export async function bootPublicView({ viewRoot, toast }) {
           <div class="page-head-meta">
             ${userSelectHtml}
             ${suggestionTargets.length ? '<a href="#suggest-section" class="btn btn--primary btn--sm">Buch vorschlagen</a>' : ''}
-            <a href="/app" class="btn btn--outline btn--sm">Anmelden</a>
           </div>
         </div>
 

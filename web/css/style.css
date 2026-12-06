@@ -170,20 +170,21 @@ button:disabled, input:disabled, select:disabled, [aria-disabled="true"] { curso
   align-items: center;
   justify-content: center;
   gap: 8px;
+  height: 44px;
   min-height: 44px;
-  padding: 10px 18px;
+  padding: 0 18px;
   border-radius: var(--radius-md);
-  border: 1.5px solid var(--ink);
+  border: 1px solid var(--ink);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  line-height: 1.2;
+  line-height: 1;
   white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s var(--ease-out);
 }
 .btn:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
-.btn--sm { min-height: 44px; padding: 8px 14px; font-size: 13px; }
+.btn--sm { height: 44px; min-height: 44px; padding: 0 14px; font-size: 13px; }
 .btn--primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .btn--outline { background: transparent; color: var(--ink); border-color: var(--line-strong); }
 .btn--danger { background: transparent; color: var(--red); border-color: var(--red); }
@@ -201,7 +202,7 @@ button:disabled, input:disabled, select:disabled, [aria-disabled="true"] { curso
 
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 44px; min-height: 44px;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   font-size: 16px; font-weight: 700;
@@ -254,11 +255,12 @@ body.is-night .mark circle { mix-blend-mode: screen; }
 .nav-actions { display: flex; align-items: center; gap: 10px; }
 
 .mode-switch {
-  display: inline-flex; border: 1px solid var(--line-strong);
+  display: inline-flex; align-items: stretch; height: 44px;
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md); overflow: hidden; background: var(--paper);
 }
 .mode-switch button {
-  min-height: 44px; min-width: 48px; padding: 0 12px;
+  height: 100%; min-width: 48px; padding: 0 12px;
   font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--muted); transition: background-color 0.15s ease, color 0.15s ease;
 }
@@ -267,13 +269,14 @@ body.is-night .mark circle { mix-blend-mode: screen; }
 .mode-switch button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 
 .user-pill {
+  display: inline-flex; align-items: center; height: 44px; padding: 0 14px;
   font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
-  padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  border: 1px solid var(--line); border-radius: var(--radius-md);
   color: var(--muted);
 }
 
 .menu-btn {
-  display: none; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px;
+  display: none; align-items: center; gap: 10px; height: 44px; min-height: 44px; padding: 0 14px;
   border: 1px solid var(--line-strong); border-radius: var(--radius-md);
   font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
 }
@@ -308,12 +311,12 @@ body.is-night .mark circle { mix-blend-mode: screen; }
   margin-bottom: 28px;
 }
 .search-field {
-  flex: 1 1 200px; min-width: 170px; position: relative; display: flex; align-items: center;
+  flex: 1 1 170px; min-width: 150px; position: relative; display: flex; align-items: center;
 }
 .input, .select, .textarea {
   width: 100%;
   min-height: 44px;
-  padding: 10px 14px;
+  padding: 0 14px;
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -321,22 +324,24 @@ body.is-night .mark circle { mix-blend-mode: screen; }
   font-size: 15px;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
-.textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
+.input, .select { height: 44px; }
+.textarea { height: auto; min-height: 110px; padding: 10px 14px; resize: vertical; line-height: 1.5; }
 .input:focus-visible, .select:focus-visible, .textarea:focus-visible {
   outline: 2px solid var(--red);
   outline-offset: 2px;
   border-color: var(--ink);
   background: var(--paper);
 }
-.select { width: auto; min-width: 132px; padding: 10px 10px; font-size: 14px; }
+.select { width: auto; min-width: 118px; padding: 0 12px; font-size: 14px; }
 .toolbar .view-toggle { margin-left: auto; }
 
 .seg-group {
-  display: inline-flex; border: 1px solid var(--line-strong);
+  display: inline-flex; align-items: stretch; height: 44px;
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md); overflow: hidden; background: var(--paper);
 }
 .seg-group button {
-  min-height: 44px; padding: 0 11px;
+  height: 100%; padding: 0 12px;
   font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
   color: var(--muted); white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease;

@@ -176,7 +176,7 @@ function renderBookCard(book) {
     : book.ownership === 'physical'
       ? '<span class="badge badge--nofile">Physisch</span>'
       : book.ownership === 'both'
-        ? '<span class="badge">Beides</span>'
+        ? '<span class="badge badge--nofile">Beides</span>'
         : book.ownership === 'digital'
           ? '<span class="badge badge--nofile">Digital</span>'
           : onWishlist
@@ -396,7 +396,7 @@ function renderOverview() {
 
     <div class="toolbar">
       <div class="search-field">
-        <input type="search" id="filter-q" class="input" placeholder="In eigener Bibliothek filtern (Taste /) …" value="${esc(f.q)}" aria-label="Bibliothek durchsuchen" />
+        <input type="search" id="filter-q" class="input" placeholder="Bibliothek filtern (/) …" value="${esc(f.q)}" aria-label="Bibliothek durchsuchen" />
       </div>
       <div class="seg-group" role="group" aria-label="Statusfilter">
         ${[
