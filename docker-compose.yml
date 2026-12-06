@@ -33,7 +33,7 @@ services:
       - AUTH_HEADER_EMAIL=${AUTH_HEADER_EMAIL:-Remote-Email}
       # Nur Docker-Proxy-Subnetze + der Docker-Host (NPM) dürfen Authelia-Header senden.
       # Andere Clients im LAN (192.168.178.0/24) können Remote-User damit nicht fälschen.
-      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12,192.168.178.90/32,127.0.0.1/32}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12,10.205.85.0/24,192.168.178.90/32,127.0.0.1/32}
       # Optional: Google Books API Key (funktioniert auch leer)
       - GOOGLE_BOOKS_API_KEY=${GOOGLE_BOOKS_API_KEY:-}
       # Optional: Hardcover.app API Token (GraphQL-Metadaten & hochauflösende Cover)
@@ -64,13 +64,14 @@ services:
       - "homepage.href=https://library.moritzhammer.org"
       - "homepage.description=E-Books, Lesetracking & Statistik"
       - "homepage.siteMonitor=http://192.168.178.90:8085/api/health"
-    # Optional: Gemeinsames externes Proxy-Netz mit 'nginx_manager' & 'authelia' einhängen:
-    # networks:
-    #   - proxy
 
 volumes:
   library_data:
 
-# networks:
-#   proxy:
-#     external: true
+networks:
+  # Festes kleines /24-Netz im 10.x-Bereich, damit Docker bei vielen Stacks
+  # niemals in 192.168.0.0/20 überläuft und VPN-/LAN-Subnetze blockiert.
+  default:
+    ipam:
+      config:
+        - subnet: 10.205.85.0/24
