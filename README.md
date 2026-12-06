@@ -4,6 +4,27 @@ Leichtgewichtige, selbst gehostete E-Book-Bibliothek und Lesestatistik in **Rust
 
 Gestaltet im Bauhaus-/Swiss-Grid-Design mit lokal gehosteten Schriften (`Big Shoulders Display`, `Instrument Sans`, `Instrument Serif`) sowie Tag- und Nachtmodus.
 
+## Screenshots
+
+### Öffentliche Ansicht (`/`) & Buchvorschläge
+Besucher sehen ohne Anmeldung aktuelle Lektüre, den physischen und digitalen Bestand, die Wunschliste sowie das Multi-User-Vorschlagsformular:
+
+![Öffentliche Bibliothek ohne Anmeldung](docs/screenshots/public-storefront.png)
+
+![Buchvorschlags-Formular mit Benutzerauswahl und Pflichtfeld Name](docs/screenshots/public-suggestions.png)
+
+### Verwaltungs-Übersicht (`/app`, Tag- & Nachtmodus)
+Eingeloggte Benutzer verwalten ihre Regale, physische und digitale Bücher, Bewertungen sowie eingehende Buchvorschläge mit 1-Klick-Übernahme:
+
+![Bibliotheks-Übersicht im Tagmodus](docs/screenshots/app-overview.png)
+
+![Bibliotheks-Übersicht im Nachtmodus](docs/screenshots/app-overview-dark.png)
+
+### Lesestatistik & Jahresziele (`/app#/stats`)
+Konfigurierbare Bücher- und Seitenziele, Tempo-Indikator, Monatsdiagramme sowie Genre- und Bewertungsauswertungen:
+
+![Lesestatistik mit Jahresziel und Monatsdiagrammen](docs/screenshots/app-stats.png)
+
 ## Features
 
 - **E-Book-Bibliothek (`.epub`, `.mobi`, `.azw3`):** Multi-File-Upload per Drag & Drop, Auswahldialog oder **BookDrop-Inbox** (`/data/inbox` mit optionalem Auto-Import, inspiriert von BookLore & Tome). Titel, Autoren, ISBN, Genres, Cover und geschätzte Seitenzahl werden direkt aus den Dateien gelesen. SHA-256-Deduplizierung verhindert doppelte Dateien.
