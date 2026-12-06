@@ -431,33 +431,54 @@ async fn handle_upload(
         }
 
         match ingest::ingest_temp_file(state, user_id, tmp_path, &filename, target_book_id.as_deref(), None).await {
-            Ok(outcome) => results.push(UploadItemResult {
-                filename,
-                ok: true,
-                outcome: Some(outcome),
-                error: None,
-                existing_id: None,
-            }),
-            Err(AppError::Conflict { message, existing_id }) => results.push(UploadItemResult {
-                filename,
-                ok: false,
-                outcome: None,
-                error: Some(message),
-                existing_id,
-            }),
-            Err(err) => results.push(UploadItemResult {
-                filename,
-                ok: false,
-                outcome: None,
-                error: Some(err.user_message()),
-                existing_id: None,
-            }),
+            Ok(outcome) => {
+                tracing::info!(
+                    user_id,
+                    filename = %filename,
+                    book_id = %outcome.book.id,
+                    title = %outcome.book.title,
+                    format = %outcome.format,
+                    attached = outcome.attached_to_existing,
+                    "ebook upload imported"
+                );
+                results.push(UploadItemResult {
+                    filename,
+                    ok: true,
+                    outcome: Some(outcome),
+                    error: None,
+                    existing_id: None,
+                });
+            }
+            Err(AppError::Conflict { message, existing_id }) => {
+                tracing::warn!(user_id, filename = %filename, existing_id = existing_id.as_deref().unwrap_or("-"), "ebook upload skipped (duplicate)");
+                results.push(UploadItemResult {
+                    filename,
+                    ok: false,
+                    outcome: None,
+                    error: Some(message),
+                    existing_id,
+                });
+            }
+            Err(err) => {
+                let msg = err.user_message();
+                tracing::warn!(user_id, filename = %filename, error = %msg, "ebook upload failed");
+                results.push(UploadItemResult {
+                    filename,
+                    ok: false,
+                    outcome: None,
+                    error: Some(msg),
+                    existing_id: None,
+                });
+            }
         }
     }
 
     if results.is_empty() {
         return Err(AppError::bad("Keine Datei im Upload enthalten."));
     }
+    let ok_count = results.iter().filter(|r| r.ok).count();
+    let err_count = results.len() - ok_count;
+    tracing::info!(user_id, total = results.len(), ok_count, err_count, "upload batch completed");
     Ok(Json(results))
 }
 
@@ -612,5 +633,67 @@ pub async fn delete_cover(State(state): State<AppState>, Path(id): Path<String>)
 
 pub async fn backfill_covers(State(state): State<AppState>) -> AppResult<Json<serde_json::Value>> {
     let (queued, cleaned_placeholders) = covers::backfill_missing_covers(&state).await?;
+    tracing::info!(queued, cleaned_placeholders, "cover backfill triggered");
     Ok(Json(json!({ "queued": queued, "cleaned_placeholders": cleaned_placeholders })))
+}
+
+#[derive(Deserialize)]
+pub struct SeriesAssignItem {
+    pub book_id: String,
+    pub series_index: Option<f64>,
+}
+
+#[derive(Deserialize)]
+pub struct SeriesAssignBody {
+    pub series_name: String,
+    #[serde(default)]
+    pub items: Vec<SeriesAssignItem>,
+    #[serde(default)]
+    pub remove_book_ids: Vec<String>,
+}
+
+/// Assigns selected library books (with optional volume numbers) to a series and
+/// removes unchecked books from that series in a single atomic transaction.
+pub async fn assign_series(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Json(body): Json<SeriesAssignBody>,
+) -> AppResult<Json<serde_json::Value>> {
+    let name = body.series_name.trim().to_string();
+    if name.is_empty() {
+        return Err(AppError::bad("Bitte einen Namen für die Buchserie angeben."));
+    }
+    let now = now_iso();
+    let mut tx = state.db.begin().await?;
+    let mut assigned = 0usize;
+    let mut removed = 0usize;
+
+    for item in &body.items {
+        let idx = item.series_index.filter(|n| n.is_finite() && *n > 0.0 && *n < 10_000.0);
+        let res = sqlx::query("UPDATE books SET series = ?, series_index = ?, updated_at = ? WHERE id = ?")
+            .bind(&name)
+            .bind(idx)
+            .bind(&now)
+            .bind(&item.book_id)
+            .execute(&mut *tx)
+            .await?;
+        if res.rows_affected() > 0 {
+            assigned += 1;
+        }
+    }
+
+    for bid in &body.remove_book_ids {
+        let res = sqlx::query("UPDATE books SET series = NULL, series_index = NULL, updated_at = ? WHERE id = ?")
+            .bind(&now)
+            .bind(bid)
+            .execute(&mut *tx)
+            .await?;
+        if res.rows_affected() > 0 {
+            removed += 1;
+        }
+    }
+
+    tx.commit().await?;
+    tracing::info!(user = %user.username, series = %name, assigned, removed, "series books updated");
+    Ok(Json(json!({ "series_name": name, "assigned": assigned, "removed": removed })))
 }

@@ -21,7 +21,7 @@ mod stats;
 mod transfer;
 mod util;
 
-use std::{net::SocketAddr, time::Duration};
+use std::{io::IsTerminal, net::SocketAddr, time::{Duration, Instant}};
 
 use axum::{
     extract::Request,
@@ -30,22 +30,40 @@ use axum::{
     response::Response,
     Router,
 };
-use tower_http::{compression::CompressionLayer, trace::TraceLayer};
+use tower_http::compression::CompressionLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 use crate::{config::Config, state::AppState};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let env_filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| "library=info,tower_http=warn,sqlx=warn".into());
     tracing_subscriber::registry()
-        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| "library=info,tower_http=info".into()))
-        .with(tracing_subscriber::fmt::layer().compact())
+        .with(env_filter)
+        .with(
+            tracing_subscriber::fmt::layer()
+                .compact()
+                .with_ansi(std::io::stdout().is_terminal())
+                .with_target(true),
+        )
         .init();
 
     let cfg = Config::from_env()?;
     let bind: SocketAddr = cfg.bind_addr.parse()?;
     let auth_mode = cfg.auth_mode;
     let ingest_interval = cfg.ingest_interval_secs;
+    let data_dir = cfg.data_dir.display().to_string();
+    let max_upload_mb = cfg.max_upload_bytes / (1024 * 1024);
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        %bind,
+        ?auth_mode,
+        %data_dir,
+        max_upload_mb,
+        ingest_interval,
+        "starting library server"
+    );
     let state = AppState::init(cfg).await?;
 
     // Optional BookDrop / Bindery watch-folder background task.
@@ -99,16 +117,52 @@ async fn main() -> anyhow::Result<()> {
         .fallback(assets::serve)
         .layer(middleware::from_fn(security_headers))
         .layer(CompressionLayer::new())
-        .layer(TraceLayer::new_for_http())
+        .layer(middleware::from_fn(request_logger))
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(bind).await?;
-    tracing::info!(%bind, ?auth_mode, ingest_interval, "library server listening");
+    tracing::info!(%bind, "library server listening and ready");
 
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
+}
+
+/// Logs HTTP traffic cleanly to stdout for `docker logs`, skipping noisy static asset 200s.
+async fn request_logger(req: Request, next: Next) -> Response {
+    let method = req.method().clone();
+    let path = req.uri().path().to_string();
+    let user = req
+        .headers()
+        .get("remote-user")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("-")
+        .to_string();
+    let start = Instant::now();
+    let resp = next.run(req).await;
+    let status = resp.status().as_u16();
+    let latency_ms = start.elapsed().as_millis() as u64;
+
+    let is_static = path.starts_with("/css/")
+        || path.starts_with("/js/")
+        || path.starts_with("/fonts/")
+        || path.starts_with("/icons/")
+        || path == "/favicon.svg"
+        || path == "/manifest.webmanifest"
+        || path == "/sw.js";
+    let is_health = path == "/api/health" || path == "/healthz";
+
+    if status >= 500 {
+        tracing::error!(target: "library::http", %method, %path, status, latency_ms, %user, "request failed");
+    } else if status >= 400 {
+        tracing::warn!(target: "library::http", %method, %path, status, latency_ms, %user, "client/upstream error");
+    } else if is_static || is_health {
+        tracing::debug!(target: "library::http", %method, %path, status, latency_ms, %user, "ok");
+    } else {
+        tracing::info!(target: "library::http", %method, %path, status, latency_ms, %user, "ok");
+    }
+    resp
 }
 
 async fn security_headers(req: Request, next: Next) -> Response {

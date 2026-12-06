@@ -21,6 +21,7 @@ function fmtDate(iso) {
 
 const feedState = {
   selectedFeedId: 'all',
+  presetCategory: 'all', // all | booktok | de | en
   bundle: null,
   presetsOpen: false,
   refreshing: false,
@@ -30,7 +31,7 @@ export async function renderFeedsView({ viewRoot, toast, onOpenWishlistSearch })
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
-        <span class="meta-label">Buchblogs &amp; Rezensionen</span>
+        <span class="meta-label">Buchblogs, BookTok &amp; Rezensionen</span>
         <h1 class="section-title">Feeds</h1>
       </div>
     </div>
@@ -50,22 +51,30 @@ export async function renderFeedsView({ viewRoot, toast, onOpenWishlistSearch })
   paint({ viewRoot, toast, onOpenWishlistSearch });
 }
 
+function filterPresets(presets, cat) {
+  if (cat === 'booktok') return presets.filter((p) => p.category.toLowerCase().includes('booktok'));
+  if (cat === 'de') return presets.filter((p) => p.category.toLowerCase().includes('deutsch'));
+  if (cat === 'en') return presets.filter((p) => p.category.toLowerCase().includes('englisch') || p.category.toLowerCase().includes('community'));
+  return presets;
+}
+
 function paint({ viewRoot, toast, onOpenWishlistSearch }) {
   const { feeds, items, presets } = feedState.bundle;
   const subscribedUrls = new Set(feeds.map((f) => f.url.replace(/\/+$/, '').toLowerCase()));
   const visibleItems = feedState.selectedFeedId === 'all'
     ? items
     : items.filter((i) => i.feed_id === feedState.selectedFeedId);
+  const visiblePresets = filterPresets(presets, feedState.presetCategory);
 
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
-        <span class="meta-label">${feeds.length} Abonnierte Blogs · ${items.length} Artikel</span>
-        <h1 class="section-title">Buch-Feeds</h1>
+        <span class="meta-label">${feeds.length} Abonnierte Feeds · ${items.length} Artikel</span>
+        <h1 class="section-title">Buch-Feeds &amp; BookTok</h1>
       </div>
       <div class="page-head-meta">
         <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-presets" aria-expanded="${feedState.presetsOpen}">
-          ${feedState.presetsOpen ? 'Empfehlungen schließen' : '+ Empfohlene Buchblogs'}
+          ${feedState.presetsOpen ? 'Empfehlungen schließen' : '+ Buchblogs & BookTok'}
         </button>
         <button type="button" class="btn btn--primary btn--sm" id="btn-refresh-feeds" ${feedState.refreshing || !feeds.length ? 'disabled' : ''}>
           ${feedState.refreshing ? 'Aktualisiere …' : 'Alle aktualisieren'}
@@ -74,13 +83,18 @@ function paint({ viewRoot, toast, onOpenWishlistSearch }) {
     </div>
 
     ${feedState.presetsOpen ? `
-      <section class="panel" aria-label="Empfohlene Buchblogs" style="margin-bottom:24px;">
+      <section class="panel" aria-label="Empfohlene Buchblogs und BookTok-Feeds" style="margin-bottom:24px;">
         <div class="panel-head">
-          <h2 class="shelf-title">Empfohlene Buchblogs</h2>
-          <span class="meta-label">1-Klick-Abo per RSS</span>
+          <h2 class="shelf-title">Empfohlene Buchblogs &amp; BookTok</h2>
+          <div class="seg-group" role="group" aria-label="Feed-Kategorie filtern">
+            <button type="button" data-preset-cat="all" aria-pressed="${feedState.presetCategory === 'all'}">Alle (${presets.length})</button>
+            <button type="button" data-preset-cat="booktok" aria-pressed="${feedState.presetCategory === 'booktok'}">BookTok</button>
+            <button type="button" data-preset-cat="de" aria-pressed="${feedState.presetCategory === 'de'}">Deutsch</button>
+            <button type="button" data-preset-cat="en" aria-pressed="${feedState.presetCategory === 'en'}">Englisch</button>
+          </div>
         </div>
         <div class="feed-preset-grid">
-          ${presets.map((p) => {
+          ${visiblePresets.map((p) => {
             const subbed = subscribedUrls.has(p.url.replace(/\/+$/, '').toLowerCase());
             return `
               <div class="feed-preset-card">
@@ -163,6 +177,13 @@ function paint({ viewRoot, toast, onOpenWishlistSearch }) {
   $('#btn-toggle-presets', viewRoot)?.addEventListener('click', () => {
     feedState.presetsOpen = !feedState.presetsOpen;
     paint({ viewRoot, toast, onOpenWishlistSearch });
+  });
+
+  viewRoot.querySelectorAll('[data-preset-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      feedState.presetCategory = btn.dataset.presetCat || 'all';
+      paint({ viewRoot, toast, onOpenWishlistSearch });
+    });
   });
 
   $('#btn-refresh-feeds', viewRoot)?.addEventListener('click', async () => {

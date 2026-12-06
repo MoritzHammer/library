@@ -8,6 +8,7 @@ pub mod gutendex;
 pub mod hardcover;
 pub mod itunes;
 pub mod openlibrary;
+pub mod series;
 pub mod wikipedia;
 
 use serde::{Deserialize, Serialize};

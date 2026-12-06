@@ -118,16 +118,22 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
       ${reserveBtn}`;
   }
 
+  const detailHref = username
+    ? `/u/${encodeURIComponent(username)}/book/${encodeURIComponent(book.id)}`
+    : `#book-${encodeURIComponent(book.id)}`;
+
   return `
     <article class="book-card${mode === 'wishlist' && book.wishlist_reserved ? ' is-reserved' : ''}">
-      <div class="book-cover-frame">
-        ${cover}
-        <div class="cover-badges">${leftBadge || '<span></span>'}${rightBadge}</div>
-        ${progressBar}
-      </div>
-      <div class="book-title">${esc(book.title)}</div>
-      <div class="book-author">${esc(authors)}</div>
-      <div class="book-foot"><span>${esc(footLeft)}</span><span>${footRight}</span></div>
+      <a class="book-card-link" href="${esc(detailHref)}" data-pub-book="${esc(book.id)}">
+        <div class="book-cover-frame">
+          ${cover}
+          <div class="cover-badges">${leftBadge || '<span></span>'}${rightBadge}</div>
+          ${progressBar}
+        </div>
+        <div class="book-title">${esc(book.title)}</div>
+        <div class="book-author">${esc(authors)}</div>
+        <div class="book-foot"><span>${esc(footLeft)}</span><span>${footRight}</span></div>
+      </a>
       ${wishlistActions}
     </article>`;
 }
@@ -204,6 +210,8 @@ export async function bootPublicView({ viewRoot, toast }) {
   const pubState = {
     users: [],
     selectedUsername: null,
+    selectedBookId: null,
+    bookDetail: null,
     data: null,
     ownershipFilter: 'all', // all | physical | digital | library
     sort: 'added_desc',
@@ -216,8 +224,13 @@ export async function bootPublicView({ viewRoot, toast }) {
     return pathMatch ? decodeURIComponent(pathMatch[1]) : new URLSearchParams(location.search).get('user');
   }
 
+  function urlBookId() {
+    const pathMatch = location.pathname.match(/^\/u\/[^/]+\/book\/([^/]+)/);
+    return pathMatch ? decodeURIComponent(pathMatch[1]) : null;
+  }
+
   function updateSuggestNavVisibility() {
-    const show = Boolean(pubState.data && pubState.data.user.accept_suggestions);
+    const show = Boolean(pubState.data && pubState.data.user.accept_suggestions && !pubState.selectedBookId);
     const navSug = $('#pub-nav-suggest');
     const mobSug = $('#pub-mob-suggest');
     if (navSug) navSug.hidden = !show;
@@ -241,18 +254,33 @@ export async function bootPublicView({ viewRoot, toast }) {
 
       // Only load a user automatically when explicitly specified in the URL (/u/<username> or ?user=<username>).
       const explicitUser = urlUsername();
+      const explicitBookId = urlBookId();
       if (explicitUser) {
         const matched = selectable.find((u) => u.username.toLowerCase() === explicitUser.toLowerCase());
         if (matched) {
           pubState.selectedUsername = matched.username;
           pubState.data = await api.publicLibrary(matched.username);
+          if (explicitBookId) {
+            try {
+              pubState.bookDetail = await api.publicBook(matched.username, explicitBookId);
+              pubState.selectedBookId = explicitBookId;
+            } catch {
+              pubState.bookDetail = null;
+              pubState.selectedBookId = null;
+              toast('Dieses Buch ist nicht öffentlich verfügbar.', 'error');
+            }
+          }
         } else {
           pubState.selectedUsername = null;
+          pubState.selectedBookId = null;
+          pubState.bookDetail = null;
           pubState.data = null;
           toast(`Benutzer „${explicitUser}“ wurde nicht gefunden oder ist nicht öffentlich.`, 'error');
         }
       } else {
         pubState.selectedUsername = null;
+        pubState.selectedBookId = null;
+        pubState.bookDetail = null;
         pubState.data = null;
       }
       render();
@@ -267,6 +295,8 @@ export async function bootPublicView({ viewRoot, toast }) {
   }
 
   async function selectUser(username, pushUrl = true) {
+    pubState.selectedBookId = null;
+    pubState.bookDetail = null;
     if (!username) {
       pubState.selectedUsername = null;
       pubState.data = null;
@@ -295,14 +325,56 @@ export async function bootPublicView({ viewRoot, toast }) {
     }
   }
 
+  async function openPublicBook(bookId, pushUrl = true) {
+    const username = pubState.selectedUsername;
+    if (!username || !bookId) return;
+    viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade Buchübersicht …</p></div>';
+    try {
+      pubState.bookDetail = await api.publicBook(username, bookId);
+      pubState.selectedBookId = bookId;
+      if (pushUrl) {
+        history.pushState(null, '', `/u/${encodeURIComponent(username)}/book/${encodeURIComponent(bookId)}`);
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      render();
+    } catch (err) {
+      pubState.selectedBookId = null;
+      pubState.bookDetail = null;
+      toast(err.message || 'Buchübersicht konnte nicht geladen werden.', 'error');
+      render();
+    }
+  }
+
+  function closePublicBook(pushUrl = true) {
+    pubState.selectedBookId = null;
+    pubState.bookDetail = null;
+    if (pushUrl && pubState.selectedUsername) {
+      history.pushState(null, '', `/u/${encodeURIComponent(pubState.selectedUsername)}`);
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    render();
+  }
+
   window.addEventListener('popstate', () => {
     const u = urlUsername();
+    const bid = urlBookId();
+    const sameUser = (u || null)?.toLowerCase() === (pubState.selectedUsername || null)?.toLowerCase();
+    const sameBook = (bid || null) === (pubState.selectedBookId || null);
     // Ignore same-page anchor/hash jumps (e.g. #suggest-section) so scrolling is never reset.
-    if ((u || null)?.toLowerCase() === (pubState.selectedUsername || null)?.toLowerCase()) {
+    if (sameUser && sameBook) {
       return;
     }
-    if (u) selectUser(u, false);
-    else selectUser(null, false);
+    if (!u) {
+      selectUser(null, false);
+    } else if (sameUser && bid) {
+      openPublicBook(bid, false);
+    } else if (sameUser && !bid) {
+      closePublicBook(false);
+    } else {
+      selectUser(u, false).then(() => {
+        if (bid) openPublicBook(bid, false);
+      });
+    }
   });
 
   function filteredLibrary() {
@@ -407,11 +479,208 @@ export async function bootPublicView({ viewRoot, toast }) {
     });
   }
 
+  function bindPublicBookLinks(container) {
+    container.querySelectorAll('[data-pub-book]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        openPublicBook(link.dataset.pubBook);
+      });
+    });
+  }
+
+  function statusTextDe(status) {
+    if (status === 'read') return 'Gelesen';
+    if (status === 'reading') return 'Wird gerade gelesen';
+    if (status === 'abandoned') return 'Abgebrochen';
+    return 'Ungelesen';
+  }
+
+  function ownershipTextDe(ownership, onWishlist) {
+    if (onWishlist && ownership === 'none') return 'Wunschliste';
+    if (ownership === 'both') return 'Physisch & Digital';
+    if (ownership === 'physical') return 'Physisch im Regal';
+    if (ownership === 'digital') return 'Digitales E-Book';
+    if (ownership === 'library') return 'Aus der Bücherei geliehen';
+    return '';
+  }
+
+  function renderPublicBookDetail(book) {
+    const authors = (book.authors || []).join(', ') || 'Unbekannter Autor';
+    const coverHtml = book.has_cover
+      ? `<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" />`
+      : `<div class="cover-fallback" data-accent="${accentFor(book.title)}">
+           <div class="cover-fallback-title">${esc(book.title)}</div>
+           <div class="cover-fallback-author">${esc(authors)}</div>
+         </div>`;
+
+    const eyebrowParts = [statusTextDe(book.status)];
+    const ownLabel = ownershipTextDe(book.ownership, book.on_wishlist);
+    if (ownLabel) eyebrowParts.push(ownLabel);
+    if (book.series) {
+      eyebrowParts.push(`Reihe: ${book.series}${book.series_index ? ' #' + String(book.series_index).replace(/\.0$/, '') : ''}`);
+    }
+
+    const ownToken = book.on_wishlist ? getOwnReserveToken(book.user.username, book.id) : '';
+    let wishlistPanelHtml = '';
+    if (book.on_wishlist) {
+      const reserveControl = book.wishlist_reserved
+        ? (ownToken
+            ? `<button type="button" class="btn btn--outline btn--sm" id="pub-detail-unreserve">Reservierung aufheben</button>`
+            : `<span class="badge badge--read">Bereits als Geschenk besorgt</span>`)
+        : `<button type="button" class="btn btn--primary btn--sm" id="pub-detail-reserve">Als Geschenk reservieren</button>`;
+      wishlistPanelHtml = `
+        <section class="panel" aria-label="Wunschliste und Geschenkoption">
+          <div class="panel-head">
+            <h2 class="shelf-title">Auf der Wunschliste</h2>
+            ${book.wishlist_rank ? `<span class="badge badge--rank">Wunsch ${book.wishlist_rank}/10</span>` : ''}
+          </div>
+          <p class="body-copy" style="margin-bottom:14px;">
+            Dieses Buch steht auf der Wunschliste von ${esc(book.user.display_name)}. Reservierungen bleiben für ${esc(book.user.display_name)} unsichtbar.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+            <a href="${esc(thaliaUrlFor(book))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Bei Thalia ansehen <span aria-hidden="true">↗</span></a>
+            ${reserveControl}
+          </div>
+        </section>`;
+    }
+
+    viewRoot.innerHTML = `
+      <section id="public-book-detail" aria-label="Buchübersicht">
+        <a href="/u/${esc(encodeURIComponent(book.user.username))}" class="detail-back" id="pub-detail-back">
+          <span aria-hidden="true">←</span> Zurück zur Übersicht von ${esc(book.user.display_name)}
+        </a>
+
+        <div class="detail-layout">
+          <div class="detail-main">
+            <div class="detail-main-head">
+              <p class="meta-label">${esc(eyebrowParts.join(' · '))}</p>
+              <h1 class="detail-title">${esc(book.title)}</h1>
+              ${book.subtitle ? `<p class="detail-subtitle">${esc(book.subtitle)}</p>` : ''}
+              <p class="detail-authors">${esc(authors)}</p>
+
+              ${book.rating || (book.status === 'reading' && book.progress_pct != null) ? `
+                <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:18px;">
+                  ${book.rating ? `<span class="badge badge--read" title="Bewertung von ${esc(book.user.display_name)}">${(book.rating / 2).toFixed(1).replace('.', ',')} ★ Bewertung</span>` : ''}
+                  ${book.status === 'reading' && book.progress_pct != null ? `<span class="badge badge--reading">Lesefortschritt: ${book.progress_pct}%${book.current_page && book.page_count ? ` (${book.current_page}/${book.page_count} S.)` : ''}</span>` : ''}
+                </div>
+              ` : ''}
+
+              <div class="meta-strip">
+                <div class="meta-cell">
+                  <span class="meta-label">Seiten</span>
+                  <strong>${book.page_count ? `${book.page_count}` : '–'}</strong>
+                </div>
+                <div class="meta-cell">
+                  <span class="meta-label">Verlag</span>
+                  <strong>${esc(book.publisher || '–')}</strong>
+                </div>
+                <div class="meta-cell">
+                  <span class="meta-label">Erschienen</span>
+                  <strong>${esc(book.published_date || '–')}</strong>
+                </div>
+                <div class="meta-cell">
+                  <span class="meta-label">Sprache</span>
+                  <strong>${esc((book.language || '–').toUpperCase())}</strong>
+                </div>
+                <div class="meta-cell">
+                  <span class="meta-label">ISBN-13</span>
+                  <strong>${esc(book.isbn13 || '–')}</strong>
+                </div>
+              </div>
+
+              ${(book.genres && book.genres.length) ? `
+                <div class="genre-list" aria-label="Genres">
+                  ${book.genres.map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('')}
+                </div>
+              ` : ''}
+            </div>
+
+            <section class="panel" aria-label="Inhalt und Beschreibung">
+              <div class="panel-head"><h2 class="shelf-title">Inhalt</h2></div>
+              <p class="body-copy">${book.description ? esc(book.description) : 'Für dieses Buch ist noch keine Beschreibung hinterlegt.'}</p>
+            </section>
+
+            ${wishlistPanelHtml}
+
+            ${(book.series_books && book.series_books.length) ? `
+              <section class="panel" aria-label="Weitere Bände dieser Reihe">
+                <div class="panel-head">
+                  <h2 class="shelf-title">Reihe: ${esc(book.series)}</h2>
+                  <span class="meta-label">${book.series_books.length} weitere</span>
+                </div>
+                <div class="shelf-row">
+                  ${book.series_books.map((sb) => renderPublicCard(sb, 'library', 'title', book.user.username)).join('')}
+                </div>
+              </section>
+            ` : ''}
+          </div>
+
+          <aside class="detail-aside">
+            <div class="detail-cover-wrap">
+              <div class="book-cover-frame">${coverHtml}</div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    `;
+
+    $('#pub-detail-back', viewRoot)?.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      closePublicBook(true);
+    });
+    bindPublicBookLinks(viewRoot);
+
+    $('#pub-detail-reserve', viewRoot)?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (!confirm(`„${book.title}“ als Geschenk reservieren?\n\nAndere Besucher sehen, dass es schon besorgt wird. ${book.user.display_name} selbst sieht davon nichts, damit die Überraschung bleibt.`)) {
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const res = await api.reserveWishlist(book.user.username, book.id, {});
+        if (res?.cancel_token) setOwnReserveToken(book.user.username, book.id, res.cancel_token);
+        book.wishlist_reserved = true;
+        const wlItem = pubState.data?.wishlist?.find((x) => x.id === book.id);
+        if (wlItem) wlItem.wishlist_reserved = true;
+        toast('Als Geschenk reserviert (spoilerfrei).', 'ok');
+        renderPublicBookDetail(book);
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+
+    $('#pub-detail-unreserve', viewRoot)?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const token = getOwnReserveToken(book.user.username, book.id);
+      if (!token) return;
+      btn.disabled = true;
+      try {
+        await api.cancelWishlistReservation(book.user.username, book.id, token);
+        setOwnReserveToken(book.user.username, book.id, '');
+        book.wishlist_reserved = false;
+        const wlItem = pubState.data?.wishlist?.find((x) => x.id === book.id);
+        if (wlItem) wlItem.wishlist_reserved = false;
+        toast('Reservierung aufgehoben.', 'ok');
+        renderPublicBookDetail(book);
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+  }
+
   function render() {
     updateSuggestNavVisibility();
     const d = pubState.data;
     if (!d) {
       renderUserPicker();
+      return;
+    }
+    if (pubState.selectedBookId && pubState.bookDetail) {
+      renderPublicBookDetail(pubState.bookDetail);
       return;
     }
 
@@ -471,7 +740,7 @@ export async function bootPublicView({ viewRoot, toast }) {
               </div>
             </div>
             ${d.currently_reading.length
-              ? `<div class="book-grid">${d.currently_reading.map((b) => renderPublicCard(b, 'reading')).join('')}</div>`
+              ? `<div class="book-grid">${d.currently_reading.map((b) => renderPublicCard(b, 'reading', pubState.sort, d.user.username)).join('')}</div>`
               : `<div class="state-box" style="padding:24px;"><p class="body-copy">${esc(d.user.display_name)} liest gerade kein Buch aktiv.</p></div>`}
           </section>
 
@@ -501,7 +770,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             </div>
             <div id="pub-library-grid">
               ${filtered.length
-                ? `<div class="book-grid">${filtered.map((b) => renderPublicCard(b, 'library', pubState.sort)).join('')}</div>`
+                ? `<div class="book-grid">${filtered.map((b) => renderPublicCard(b, 'library', pubState.sort, d.user.username)).join('')}</div>`
                 : '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>'}
             </div>
           </section>
@@ -566,6 +835,8 @@ export async function bootPublicView({ viewRoot, toast }) {
       ` : ''}
     `;
 
+    bindPublicBookLinks(viewRoot);
+
     $('#pub-user-select', viewRoot)?.addEventListener('change', (e) => {
       selectUser(e.target.value);
     });
@@ -582,8 +853,9 @@ export async function bootPublicView({ viewRoot, toast }) {
         const list = filteredLibrary();
         if (gridEl) {
           gridEl.innerHTML = list.length
-            ? `<div class="book-grid">${list.map((b) => renderPublicCard(b, 'library', pubState.sort)).join('')}</div>`
+            ? `<div class="book-grid">${list.map((b) => renderPublicCard(b, 'library', pubState.sort, d.user.username)).join('')}</div>`
             : '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>';
+          bindPublicBookLinks(gridEl);
         }
       });
     }

@@ -90,12 +90,15 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/search/annas/import", post(search::annas_import))
         .route("/search/gutenberg", get(search::gutenberg))
         .route("/search/gutenberg/import", post(search::gutenberg_import))
+        .route("/series/discover", get(search::series_discover))
+        .route("/series/assign", put(books::assign_series))
         .route("/authors/{name}", get(search::author_info))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_user));
 
     let public_routes = Router::new()
         .route("/public/users", get(crate::public::list_public_users))
         .route("/public/users/{username}/library", get(crate::public::get_public_library))
+        .route("/public/users/{username}/books/{book_id}", get(crate::public::get_public_book))
         .route(
             "/public/users/{username}/wishlist/{book_id}/reserve",
             post(crate::public::reserve_wishlist_book).delete(crate::public::cancel_wishlist_reservation),

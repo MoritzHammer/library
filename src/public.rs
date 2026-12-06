@@ -260,9 +260,155 @@ pub async fn get_public_library(
     }))
 }
 
+#[derive(Debug, Serialize)]
+pub struct PublicBookDetail {
+    pub user: PublicUserSummary,
+    pub id: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub authors: Vec<String>,
+    pub description: Option<String>,
+    pub publisher: Option<String>,
+    pub published_date: Option<String>,
+    pub language: Option<String>,
+    pub isbn13: Option<String>,
+    pub page_count: Option<i64>,
+    pub current_page: Option<i64>,
+    pub progress_pct: Option<i64>,
+    pub series: Option<String>,
+    pub series_index: Option<f64>,
+    pub genres: Vec<String>,
+    pub ownership: String,
+    pub status: String,
+    pub rating: Option<i64>,
+    pub on_wishlist: bool,
+    pub wishlist_rank: Option<i64>,
+    pub wishlist_reserved: bool,
+    pub has_cover: bool,
+    pub cover_version: i64,
+    pub series_books: Vec<PublicBook>,
+}
+
+pub async fn get_public_book(
+    State(state): State<AppState>,
+    Path((username, book_id)): Path<(String, String)>,
+) -> AppResult<Json<PublicBookDetail>> {
+    let user: UserRow = sqlx::query_as(
+        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
+         FROM users WHERE username = ? COLLATE NOCASE",
+    )
+    .bind(username.trim())
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound)?;
+
+    if !user.public_profile && !user.public_wishlist {
+        return Err(AppError::NotFound);
+    }
+
+    let (raw_reading, raw_library, raw_wishlist) = partition_user_catalog(&state.db, user.id).await?;
+    let currently_reading = if user.public_profile { raw_reading } else { Vec::new() };
+    let library = if user.public_profile { raw_library } else { Vec::new() };
+    let wishlist = if user.public_wishlist { raw_wishlist } else { Vec::new() };
+
+    let in_wishlist = wishlist.iter().find(|b| b.id == book_id).cloned();
+    let in_library = library
+        .iter()
+        .find(|b| b.id == book_id)
+        .or_else(|| currently_reading.iter().find(|b| b.id == book_id))
+        .cloned();
+
+    let Some(pub_book) = in_library.clone().or_else(|| in_wishlist.clone()) else {
+        return Err(AppError::NotFound);
+    };
+
+    // Fetch public-safe rich fields (description, publisher, language) directly from `books` (never private notes/files).
+    #[derive(FromRow)]
+    struct BookExtra {
+        description: Option<String>,
+        publisher: Option<String>,
+        language: Option<String>,
+    }
+    let extra: BookExtra = sqlx::query_as(
+        "SELECT description, publisher, language FROM books WHERE id = ?",
+    )
+    .bind(&book_id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound)?;
+
+    let series_books: Vec<PublicBook> = if let Some(ref sname) = pub_book.series {
+        let mut related: Vec<PublicBook> = library
+            .iter()
+            .chain(wishlist.iter())
+            .filter(|b| b.id != book_id && b.series.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(sname)))
+            .cloned()
+            .collect();
+        related.sort_by(|a, b| {
+            a.series_index
+                .unwrap_or(9999.0)
+                .partial_cmp(&b.series_index.unwrap_or(9999.0))
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+        });
+        related
+    } else {
+        Vec::new()
+    };
+
+    let summary = PublicUserSummary {
+        display_name: user
+            .display_name
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| user.username.clone()),
+        username: user.username,
+        public_profile: user.public_profile,
+        public_wishlist: user.public_wishlist,
+        accept_suggestions: user.accept_suggestions,
+        reading_count: currently_reading.len(),
+        library_count: library.len(),
+        wishlist_count: wishlist.len(),
+    };
+
+    Ok(Json(PublicBookDetail {
+        user: summary,
+        id: pub_book.id,
+        title: pub_book.title,
+        subtitle: pub_book.subtitle,
+        authors: pub_book.authors,
+        description: extra.description,
+        publisher: extra.publisher,
+        published_date: pub_book.published_date,
+        language: extra.language,
+        isbn13: pub_book.isbn13,
+        page_count: pub_book.page_count,
+        current_page: pub_book.current_page,
+        progress_pct: pub_book.progress_pct,
+        series: pub_book.series,
+        series_index: pub_book.series_index,
+        genres: pub_book.genres,
+        ownership: pub_book.ownership,
+        status: pub_book.status,
+        rating: pub_book.rating,
+        on_wishlist: in_wishlist.is_some(),
+        wishlist_rank: in_wishlist.as_ref().and_then(|w| w.wishlist_rank).or(pub_book.wishlist_rank),
+        wishlist_reserved: in_wishlist.as_ref().is_some_and(|w| w.wishlist_reserved),
+        has_cover: pub_book.has_cover,
+        cover_version: pub_book.cover_version,
+        series_books,
+    }))
+}
+
+#[derive(Deserialize, Default)]
+pub struct PublicCoverQuery {
+    pub size: Option<String>,
+}
+
 pub async fn get_public_cover(
     State(state): State<AppState>,
     Path(book_id): Path<String>,
+    Query(q): Query<PublicCoverQuery>,
 ) -> AppResult<Response> {
     // Only serve cover publicly if at least one user with a public profile or public wishlist
     // has not marked this book private.
@@ -284,7 +430,8 @@ pub async fn get_public_cover(
         return Err(AppError::NotFound);
     }
 
-    let data = covers::read_cover_bytes(&state, &book_id, true).await?;
+    let thumb = q.size.as_deref() != Some("full");
+    let data = covers::read_cover_bytes(&state, &book_id, thumb).await?;
     Ok(Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "image/jpeg")

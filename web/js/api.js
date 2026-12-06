@@ -181,6 +181,18 @@ export const api = {
     body: JSON.stringify(payload),
   }),
   authorInfo: (name) => request(`/api/authors/${encodeURIComponent(name)}`),
+  discoverSeries: (params = {}) => {
+    const p = new URLSearchParams();
+    if (params.book_id) p.set('book_id', params.book_id);
+    if (params.series) p.set('series', params.series);
+    if (params.author) p.set('author', params.author);
+    return request(`/api/series/discover?${p.toString()}`);
+  },
+  assignSeries: (payload) => request('/api/series/assign', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   updateMySettings: (payload) => request('/api/me/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -200,7 +212,11 @@ export const api = {
   }),
   publicUsers: () => request('/api/public/users'),
   publicLibrary: (username) => request(`/api/public/users/${encodeURIComponent(username)}/library`),
-  publicCoverUrl: (book) => `/api/public/covers/${encodeURIComponent(book.id)}?v=${book.cover_version}`,
+  publicBook: (username, bookId) => request(
+    `/api/public/users/${encodeURIComponent(username)}/books/${encodeURIComponent(bookId)}`,
+  ),
+  publicCoverUrl: (book, full = false) =>
+    `/api/public/covers/${encodeURIComponent(book.id)}?v=${book.cover_version}${full ? '&size=full' : ''}`,
   publicSearch: (q) => request(`/api/public/search?q=${encodeURIComponent(q)}`),
   submitSuggestion: (payload) => request('/api/public/suggestions', {
     method: 'POST',

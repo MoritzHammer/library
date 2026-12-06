@@ -57,6 +57,7 @@ impl AppState {
             .context("cannot open SQLite database")?;
 
         sqlx::migrate!("./migrations").run(&db).await.context("database migration failed")?;
+        tracing::info!(database_url = %config.database_url, "database connected and migrations applied");
 
         // Ensure at least the default user exists so the public storefront is ready on first boot,
         // and guarantee every existing user has the default "Wunschliste" shelf.
@@ -74,11 +75,13 @@ impl AppState {
             .fetch_all(&db)
             .await
             .unwrap_or_default();
-        for uid in user_ids {
-            let _ = shelves::ensure_default_wishlist(&db, uid).await;
+        for uid in &user_ids {
+            let _ = shelves::ensure_default_wishlist(&db, *uid).await;
         }
         let _ = crate::books::sync_kindle_digital_ownership(&db).await;
         let _ = shelves::prune_owned_from_wishlists(&db).await;
+        let book_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM books").fetch_one(&db).await.unwrap_or(0);
+        tracing::info!(users = user_ids.len(), books = book_count, "library state initialized");
 
         let http = reqwest::Client::builder()
             .user_agent(concat!("MH-Bibliothek/", env!("CARGO_PKG_VERSION"), " (self-hosted)"))

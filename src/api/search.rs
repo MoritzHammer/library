@@ -235,3 +235,33 @@ pub async fn author_info(
     Ok(Json(providers::wikipedia::author_info(&state, user.id, &name).await?))
 }
 
+// ─── SERIES DISCOVERY (WIKIDATA + OPENLIBRARY + LOCAL MATCHING) ───
+
+#[derive(Deserialize)]
+pub struct SeriesDiscoverQuery {
+    pub book_id: Option<String>,
+    pub series: Option<String>,
+    pub author: Option<String>,
+}
+
+pub async fn series_discover(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Query(q): Query<SeriesDiscoverQuery>,
+) -> AppResult<Json<providers::series::SeriesDiscoveryResponse>> {
+    if q.book_id.as_deref().map(str::trim).filter(|s| !s.is_empty()).is_none()
+        && q.series.as_deref().map(str::trim).filter(|s| !s.is_empty()).is_none()
+    {
+        return Err(AppError::bad("Bitte ein Buch oder einen Seriennamen angeben."));
+    }
+    let res = providers::series::discover_series(
+        &state,
+        user.id,
+        q.book_id.as_deref(),
+        q.series.as_deref(),
+        q.author.as_deref(),
+    )
+    .await?;
+    Ok(Json(res))
+}
+

@@ -74,6 +74,34 @@ pub const PRESET_FEEDS: &[FeedPreset] = &[
         description: "Empfehlungslisten & Rezensionen für Science-Fiction und Fantasy.",
     },
     FeedPreset {
+        title: "BookTok Trends (DE)",
+        url: "https://news.google.com/rss/search?q=BookTok+B%C3%BCcher+OR+BookTok+Bestseller&hl=de&gl=DE&ceid=DE:de",
+        site_url: "https://news.google.com/search?q=BookTok%20B%C3%BCcher&hl=de&gl=DE",
+        category: "BookTok · Deutsch",
+        description: "Aktuelle deutschsprachige BookTok-Trends, Bestsellerlisten & virale Buchempfehlungen.",
+    },
+    FeedPreset {
+        title: "Book Riot · BookTok",
+        url: "https://bookriot.com/tag/booktok/feed/",
+        site_url: "https://bookriot.com/tag/booktok/",
+        category: "BookTok · Englisch",
+        description: "Kuratierte BookTok-Leselisten, Romantasy, Thriller & Hype-Checks.",
+    },
+    FeedPreset {
+        title: "Reddit r/BookTok (Top)",
+        url: "https://www.reddit.com/r/booktok/top/.rss?t=week",
+        site_url: "https://www.reddit.com/r/booktok/",
+        category: "BookTok · Community",
+        description: "Die meistdiskutierten BookTok-Empfehlungen der Woche aus der Community.",
+    },
+    FeedPreset {
+        title: "Reddit r/booksuggestions",
+        url: "https://www.reddit.com/r/booksuggestions/top/.rss?t=week",
+        site_url: "https://www.reddit.com/r/booksuggestions/",
+        category: "BookTok · Community",
+        description: "Wöchentliche Top-Buchempfehlungen nach Tropes, Stimmung und Genre.",
+    },
+    FeedPreset {
         title: "Book Riot",
         url: "https://bookriot.com/feed/",
         site_url: "https://bookriot.com/",
@@ -300,6 +328,7 @@ pub async fn refresh_single_feed(state: &AppState, user_id: i64, feed_id: &str) 
         Ok(text) => text,
         Err(err) => {
             let msg = err.to_string();
+            tracing::warn!(feed_id, %url, error = %msg, "rss feed fetch failed");
             let _ = sqlx::query("UPDATE rss_feeds SET last_fetched_at = ?, last_error = ? WHERE id = ?")
                 .bind(&now)
                 .bind(&msg)
@@ -311,6 +340,7 @@ pub async fn refresh_single_feed(state: &AppState, user_id: i64, feed_id: &str) 
     };
 
     let parsed = parse_feed_xml(&xml);
+    tracing::info!(feed_id, %url, items = parsed.items.len(), "rss feed fetched");
     let next_title = if current_title.contains('.') || current_title == "RSS-Feed" {
         parsed.title.clone().unwrap_or(current_title)
     } else {

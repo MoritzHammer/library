@@ -365,14 +365,18 @@ function filteredBooks() {
   });
 
   const isWishlistFilter = f.files === 'wishlist' || (wlId && f.shelf === wlId);
+  const isUnreadFilter = f.status === 'unread';
+  const effectiveSort = (isWishlistFilter || isUnreadFilter) && f.sort === 'added_desc'
+    ? 'wishlist_rank'
+    : f.sort;
   const cmp = {
     added_desc: (a, b) => (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at),
     added_asc: (a, b) => (a.added_at || '').localeCompare(b.added_at || '') || a.created_at.localeCompare(b.created_at),
     title: (a, b) => a.title.localeCompare(b.title, 'de'),
     rating: (a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title, 'de'),
     finished: (a, b) => (b.finished_at || '').localeCompare(a.finished_at || '') || b.created_at.localeCompare(a.created_at),
-    wishlist_rank: (a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || ''),
-  }[isWishlistFilter && f.sort === 'added_desc' ? 'wishlist_rank' : f.sort] || ((a, b) => 0);
+    wishlist_rank: (a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at),
+  }[effectiveSort] || ((a, b) => 0);
 
   return [...list].sort(cmp);
 }
@@ -426,21 +430,37 @@ function renderSeriesTrackerHtml(list) {
     groups.get(key).books.push(b);
   }
   const seriesList = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+
+  const headerBar = `
+    <div class="shelf-header" style="margin-bottom:16px;">
+      <div class="shelf-header-left">
+        <h2 class="shelf-title">Buchserien</h2>
+        <span class="meta-label">${seriesList.length} ${seriesList.length === 1 ? 'Serie' : 'Serien'} · fehlende Bände per API prüfen oder Bücher manuell zuordnen</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button type="button" class="btn btn--primary btn--sm" id="btn-new-series-manual">+ Bücher zu Serie zuordnen</button>
+      </div>
+    </div>`;
+
   if (!seriesList.length) {
     return `
+      ${headerBar}
       <div class="state-box">
         <h2 class="serif-heading">Noch keine Buchserien gepflegt.</h2>
-        <p class="body-copy">Trage bei einem Buch unter „Metadaten“ einen Reihennamen und die Bandnummer ein (z. B. <em>Dune · Band 1</em>), um hier deinen Serienfortschritt und fehlende Bände zu sehen.</p>
+        <p class="body-copy">Klicke oben auf <strong>+ Bücher zu Serie zuordnen</strong>, um Bücher aus deiner Bibliothek manuell zu einer Reihe zusammenzufassen, oder prüfe bei einem einzelnen Buch im Detail per API, zu welcher Serie es gehört.</p>
       </div>`;
   }
   return `
+    ${headerBar}
     <div class="series-tracker-list">
-      ${seriesList.map((grp) => {
+      ${seriesList.map((grp, idx) => {
         const sorted = [...grp.books].sort((a, b) => (a.series_index ?? 9999) - (b.series_index ?? 9999) || a.title.localeCompare(b.title, 'de'));
         const readCnt = sorted.filter((b) => b.status === 'read').length;
         const pct = Math.round((readCnt / sorted.length) * 100);
         const rated = sorted.filter((b) => b.rating);
         const avg = rated.length ? (rated.reduce((s, b) => s + b.rating, 0) / rated.length / 2).toFixed(1).replace('.', ',') : null;
+        const primaryAuthor = sorted.find((b) => b.authors && b.authors.length)?.authors[0] || '';
+        const seedBookId = sorted[0]?.id || '';
 
         const intVols = new Set(
           sorted
@@ -461,11 +481,17 @@ function renderSeriesTrackerHtml(list) {
               <div>
                 <h2 class="shelf-title">${esc(grp.name)}</h2>
                 <span class="meta-label">
-                  ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? ` · Ø ${avg} ★` : ''}
+                  ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? ` · Ø ${avg} ★` : ''}${primaryAuthor ? ` · ${esc(primaryAuthor)}` : ''}
                 </span>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
                 ${missing.length ? `<span class="badge badge--abandoned">Fehlt: Band ${missing.join(', ')}</span>` : ''}
+                <button type="button" class="btn btn--outline btn--sm" data-discover-series="${esc(grp.name)}" data-discover-book="${esc(seedBookId)}" data-discover-author="${esc(primaryAuthor)}" data-discover-idx="${idx}">
+                  Weitere Bände (API)
+                </button>
+                <button type="button" class="btn btn--outline btn--sm" data-edit-series="${esc(grp.name)}">
+                  Bücher auswählen
+                </button>
                 <button type="button" class="btn btn--outline btn--sm" data-search-series="${esc(`${grp.name} ${missing.length ? missing[0] : nextVol}`)}">
                   Band ${missing.length ? missing[0] : nextVol} suchen
                 </button>
@@ -482,6 +508,7 @@ function renderSeriesTrackerHtml(list) {
                 </div>
               `).join('')}
             </div>
+            <div class="series-discover-box" id="series-discover-${idx}" hidden style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);"></div>
           </section>`;
       }).join('')}
     </div>`;
@@ -537,7 +564,10 @@ function renderOverview() {
       .filter((b) => (b.rating || 0) >= 8)
       .sort((a, b) => (b.rating || 0) - (a.rating || 0))
       .slice(0, 18);
-    const unread = state.books.filter((b) => b.status === 'unread').slice(0, 18);
+    const unread = state.books
+      .filter((b) => b.status === 'unread')
+      .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at))
+      .slice(0, 18);
 
     // Pinned shelves (e.g. Favoriten, Kindle, plus any user-pinned shelf) appear prominently at the top.
     const pinnedShelves = state.shelves.filter((sh) => sh.is_pinned);
@@ -582,7 +612,7 @@ function renderOverview() {
       otherShelvesStrip,
       renderShelf('Zuletzt hinzugefügt', `${recent.length} Bücher`, recent),
       renderShelf('Bestbewertet', '4,0 ★ und höher', topRated),
-      renderShelf('Ungelesen', `${unread.length} auf dem Stapel`, unread),
+      renderShelf('Ungelesen', `Nach Lesepriorität · ${unread.length} auf dem Stapel`, unread),
       ...topGenres.map(([g, cnt]) => renderShelf(g, `${cnt} Bücher`, state.books.filter((b) => (b.genres || []).includes(g)))),
       `
       <section class="shelf-section">
@@ -787,6 +817,40 @@ function renderOverview() {
   viewRoot.querySelectorAll('[data-search-series]').forEach((btn) => {
     btn.addEventListener('click', () => {
       openAddModal('search', { initialSearch: btn.dataset.searchSeries });
+    });
+  });
+
+  $('#btn-new-series-manual')?.addEventListener('click', () => {
+    openSeriesAssignModal('');
+  });
+  viewRoot.querySelectorAll('[data-edit-series]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openSeriesAssignModal(btn.dataset.editSeries || '');
+    });
+  });
+  viewRoot.querySelectorAll('[data-discover-series]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idx = btn.dataset.discoverIdx;
+      const box = $(`#series-discover-${idx}`, viewRoot);
+      if (!box) return;
+      box.hidden = false;
+      box.innerHTML = '<p class="meta-label">Suche weitere Bände dieser Serie über Wikidata &amp; OpenLibrary …</p>';
+      btn.disabled = true;
+      try {
+        const res = await api.discoverSeries({
+          series: btn.dataset.discoverSeries || undefined,
+          book_id: btn.dataset.discoverBook || undefined,
+          author: btn.dataset.discoverAuthor || undefined,
+        });
+        renderSeriesDiscoverContent(box, res, btn.dataset.discoverSeries || res.series_name, async () => {
+          await refreshLibrary();
+          renderOverview();
+        });
+      } catch (err) {
+        box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
     });
   });
 
@@ -1004,6 +1068,345 @@ function renderOverview() {
         row.scrollBy({ left: dir * Math.max(360, row.clientWidth * 0.75), behavior: 'smooth' });
       });
     });
+  });
+}
+
+// ─── SERIES DISCOVERY & MANUAL LIBRARY BOOK PICKER ───
+function renderSeriesDiscoverContent(container, res, fallbackSeriesName, onUpdated) {
+  const seriesName = (res.series_name || fallbackSeriesName || '').trim();
+  const vols = res.volumes || [];
+  const suggested = res.suggested_library_books || [];
+  const unlinkedMatched = vols.filter((v) => v.owned_book_id && !v.in_series_already);
+
+  container.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:15px;">${seriesName ? `Serie: ${esc(seriesName)}` : 'Serien-Ergebnis'}</strong>
+        <span class="meta-label" style="margin-left:8px;">Quelle: ${esc(res.source || 'API')} · ${vols.length} ${vols.length === 1 ? 'Band' : 'Bände'} gefunden</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        ${unlinkedMatched.length ? `<button type="button" class="btn btn--primary btn--sm" data-link-all-vols>Alle ${unlinkedMatched.length} gefundenen Bibliotheksbücher zuordnen</button>` : ''}
+        <button type="button" class="btn btn--outline btn--sm" data-open-manual-picker>Manuell aus Bibliothek wählen</button>
+      </div>
+    </div>
+
+    ${vols.length ? `
+      <div class="result-list" style="margin-bottom:${suggested.length ? '14px' : '0'};">
+        ${vols.map((v, idx) => {
+          const volLabel = v.volume != null ? `Band ${String(v.volume).replace(/\.0$/, '')}` : `Eintrag ${idx + 1}`;
+          const meta = [
+            v.alt_title ? `Original: ${v.alt_title}` : '',
+            (v.authors || []).join(', '),
+            v.published_date || '',
+          ].filter(Boolean).join(' · ');
+          let statusHtml = '';
+          let actionHtml = '';
+          if (v.owned_book_id && v.in_series_already) {
+            statusHtml = '<span class="badge badge--read">In Serie</span>';
+            actionHtml = `<a href="#/book/${esc(v.owned_book_id)}" class="btn btn--outline btn--sm">Öffnen</a>`;
+          } else if (v.owned_book_id) {
+            statusHtml = '<span class="badge badge--reading">In deiner Bibliothek</span>';
+            actionHtml = `<button type="button" class="btn btn--primary btn--sm" data-link-vol="${idx}">+ Zuordnen</button>`;
+          } else {
+            statusHtml = '<span class="badge badge--abandoned">Fehlt</span>';
+            const searchQ = [v.title, (v.authors || [])[0] || ''].filter(Boolean).join(' ');
+            actionHtml = `<button type="button" class="btn btn--outline btn--sm" data-search-missing="${esc(searchQ)}">Suchen / Wunschliste</button>`;
+          }
+          return `
+            <div class="file-row">
+              <div class="file-row-info">
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                  <span class="meta-label">${esc(volLabel)}</span>
+                  <span class="file-row-name">${esc(v.title)}</span>
+                  ${statusHtml}
+                </div>
+                ${meta ? `<span class="meta-label">${esc(meta)}</span>` : ''}
+                ${v.owned_title && v.owned_title !== v.title ? `<span class="meta-label">In Bibliothek als: „${esc(v.owned_title)}“</span>` : ''}
+              </div>
+              <div class="file-row-actions">${actionHtml}</div>
+            </div>`;
+        }).join('')}
+      </div>
+    ` : '<p class="body-copy" style="margin-bottom:12px;">Über die externen APIs wurden keine weiteren Bände gefunden. Du kannst Bücher jederzeit manuell aus deiner Bibliothek zuordnen.</p>'}
+
+    ${suggested.length ? `
+      <div style="padding-top:10px;border-top:1px dashed var(--line);">
+        <p class="meta-label" style="margin-bottom:8px;">Weitere Bücher desselben Autors in deiner Bibliothek (noch nicht in dieser Serie):</p>
+        <div class="result-list">
+          ${suggested.map((sb) => `
+            <div class="file-row">
+              <div class="file-row-info">
+                <span class="file-row-name">${esc(sb.title)}</span>
+                <span class="meta-label">${esc((sb.authors || []).join(', '))}${sb.series ? ` · aktuell in „${esc(sb.series)}“` : ''}</span>
+              </div>
+              <button type="button" class="btn btn--outline btn--sm" data-link-suggested="${esc(sb.id)}">+ Zur Serie</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    ` : ''}
+  `;
+
+  container.querySelector('[data-open-manual-picker]')?.addEventListener('click', () => {
+    openSeriesAssignModal(seriesName);
+  });
+
+  container.querySelector('[data-link-all-vols]')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (!seriesName) {
+      openSeriesAssignModal('');
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const items = unlinkedMatched.map((v) => ({
+        book_id: v.owned_book_id,
+        series_index: v.volume ?? null,
+      }));
+      await api.assignSeries({ series_name: seriesName, items, remove_book_ids: [] });
+      toast(`${items.length} Buch/Bücher der Serie „${seriesName}“ zugeordnet.`, 'ok');
+      await onUpdated?.();
+    } catch (err) {
+      toast(err.message, 'error');
+      btn.disabled = false;
+    }
+  });
+
+  container.querySelectorAll('[data-link-vol]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const v = vols[Number(btn.dataset.linkVol)];
+      if (!v || !v.owned_book_id) return;
+      const targetName = seriesName || prompt('Name der Buchserie:', v.title);
+      if (!targetName || !targetName.trim()) return;
+      btn.disabled = true;
+      try {
+        await api.assignSeries({
+          series_name: targetName.trim(),
+          items: [{ book_id: v.owned_book_id, series_index: v.volume ?? null }],
+          remove_book_ids: [],
+        });
+        toast(`„${v.owned_title || v.title}“ zugeordnet.`, 'ok');
+        await onUpdated?.();
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-link-suggested]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const bid = btn.dataset.linkSuggested;
+      const targetName = seriesName || prompt('Name der Buchserie:', '');
+      if (!targetName || !targetName.trim()) return;
+      btn.disabled = true;
+      try {
+        await api.assignSeries({
+          series_name: targetName.trim(),
+          items: [{ book_id: bid, series_index: null }],
+          remove_book_ids: [],
+        });
+        toast(`Buch zur Serie „${targetName.trim()}“ hinzugefügt.`, 'ok');
+        await onUpdated?.();
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-search-missing]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openAddModal('search', { initialSearch: btn.dataset.searchMissing });
+    });
+  });
+}
+
+function openSeriesAssignModal(initialSeriesName = '') {
+  const trimmedInit = initialSeriesName.trim();
+  const initKey = trimmedInit.toLowerCase();
+
+  // Map bookId -> { selected: bool, index: string }
+  const selection = new Map();
+  const originallyInSeries = new Set();
+  for (const b of state.books) {
+    const inThis = Boolean(initKey && (b.series || '').trim().toLowerCase() === initKey);
+    if (inThis) originallyInSeries.add(b.id);
+    selection.set(b.id, {
+      selected: inThis,
+      index: inThis && b.series_index != null ? String(b.series_index).replace(/\.0$/, '') : '',
+    });
+  }
+
+  let query = '';
+  let seriesNameVal = trimmedInit;
+
+  openModal(trimmedInit ? `Serie bearbeiten: ${trimmedInit}` : 'Bücher zu einer Serie zuordnen', (body) => {
+    function renderPicker() {
+      const q = query.trim().toLowerCase();
+      const filtered = state.books.filter((b) => {
+        if (!q) return true;
+        const hay = `${b.title} ${(b.authors || []).join(' ')} ${b.series || ''}`.toLowerCase();
+        return hay.includes(q);
+      });
+      // Sort currently selected books first (by volume index), then remaining books alphabetically.
+      filtered.sort((a, b) => {
+        const sa = selection.get(a.id);
+        const sb = selection.get(b.id);
+        if (sa?.selected !== sb?.selected) return sa?.selected ? -1 : 1;
+        if (sa?.selected && sb?.selected) {
+          const na = parseFloat(sa.index) || 9999;
+          const nb = parseFloat(sb.index) || 9999;
+          if (na !== nb) return na - nb;
+        }
+        return a.title.localeCompare(b.title, 'de');
+      });
+
+      const selectedCount = [...selection.values()].filter((v) => v.selected).length;
+
+      body.innerHTML = `
+        <form id="series-assign-form" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="form-grid">
+            <div class="field">
+              <label for="sa-name">Serienname *</label>
+              <input type="text" id="sa-name" class="input" required maxlength="120" value="${esc(seriesNameVal)}" placeholder="z. B. Dune" />
+            </div>
+            <div class="field">
+              <label for="sa-filter">Bibliothek filtern (${selectedCount} ausgewählt)</label>
+              <input type="search" id="sa-filter" class="input" value="${esc(query)}" placeholder="Titel oder Autor suchen …" />
+            </div>
+          </div>
+
+          <div class="series-picker-list" style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px;">
+            ${filtered.length ? filtered.map((b) => {
+              const st = selection.get(b.id) || { selected: false, index: '' };
+              return `
+                <div class="file-row" style="gap:10px;align-items:center;">
+                  <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer;">
+                    <input type="checkbox" data-sa-check="${esc(b.id)}" ${st.selected ? 'checked' : ''} />
+                    <span class="file-row-info" style="min-width:0;">
+                      <span class="file-row-name">${esc(b.title)}</span>
+                      <span class="meta-label">${esc((b.authors || []).join(', ') || 'Ohne Autor')}${b.series && b.series.toLowerCase() !== initKey ? ` · aktuell: ${esc(b.series)}` : ''}</span>
+                    </span>
+                  </label>
+                  <input type="number" step="0.5" min="0.5" max="999" class="input" style="width:90px;padding:6px 8px;" placeholder="Band #" aria-label="Bandnummer für ${esc(b.title)}" data-sa-idx="${esc(b.id)}" value="${esc(st.index)}" />
+                </div>`;
+            }).join('') : '<p class="body-copy">Keine passenden Bücher in deiner Bibliothek gefunden.</p>'}
+          </div>
+
+          <div class="form-actions" style="justify-content:space-between;align-items:center;">
+            <span class="meta-label">${selectedCount} ${selectedCount === 1 ? 'Buch' : 'Bücher'} ausgewählt</span>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn--outline btn--sm" id="sa-cancel">Abbrechen</button>
+              <button type="submit" class="btn btn--primary btn--sm" id="sa-save">Serie speichern</button>
+            </div>
+          </div>
+        </form>
+      `;
+
+      $('#sa-name', body)?.addEventListener('input', (e) => { seriesNameVal = e.target.value; });
+      const filterEl = $('#sa-filter', body);
+      filterEl?.addEventListener('input', (e) => {
+        query = e.target.value;
+        const pos = e.target.selectionStart;
+        renderPicker();
+        const again = $('#sa-filter', body);
+        if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+      });
+
+      body.querySelectorAll('[data-sa-check]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          const bid = cb.dataset.saCheck;
+          const st = selection.get(bid) || { selected: false, index: '' };
+          st.selected = cb.checked;
+          if (st.selected && !st.index) {
+            // Auto-suggest next sequential volume number.
+            const maxNum = [...selection.values()]
+              .filter((v) => v.selected && v.index)
+              .map((v) => parseFloat(v.index))
+              .filter((n) => Number.isFinite(n))
+              .reduce((m, n) => Math.max(m, n), 0);
+            st.index = String(Math.floor(maxNum) + 1);
+          }
+          selection.set(bid, st);
+          renderPicker();
+        });
+      });
+
+      body.querySelectorAll('[data-sa-idx]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const bid = inp.dataset.saIdx;
+          const st = selection.get(bid) || { selected: false, index: '' };
+          st.index = inp.value;
+          if (inp.value.trim() && !st.selected) {
+            st.selected = true;
+            const cb = body.querySelector(`[data-sa-check="${CSS.escape(bid)}"]`);
+            if (cb) cb.checked = true;
+          }
+          selection.set(bid, st);
+        });
+      });
+
+      $('#sa-cancel', body)?.addEventListener('click', () => closeModal());
+      $('#series-assign-form', body)?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = seriesNameVal.trim();
+        if (!name) {
+          toast('Bitte einen Seriennamen eingeben.', 'error');
+          $('#sa-name', body)?.focus();
+          return;
+        }
+        const items = [];
+        const removeIds = [];
+        for (const [bid, st] of selection.entries()) {
+          if (st.selected) {
+            const num = st.index.trim() ? Number(st.index.replace(',', '.')) : null;
+            items.push({ book_id: bid, series_index: Number.isFinite(num) && num > 0 ? num : null });
+          } else if (originallyInSeries.has(bid)) {
+            removeIds.push(bid);
+          }
+        }
+        const saveBtn = $('#sa-save', body);
+        if (saveBtn) saveBtn.disabled = true;
+        try {
+          await api.assignSeries({ series_name: name, items, remove_book_ids: removeIds });
+          toast(`Serie „${name}“ gespeichert (${items.length} Bücher).`, 'ok');
+          closeModal();
+          await refreshLibrary();
+          if (location.hash.startsWith('#/book/')) {
+            const bid = decodeURIComponent(location.hash.slice('#/book/'.length));
+            await renderBookDetail(bid);
+          } else {
+            renderOverview();
+          }
+        } catch (err) {
+          toast(err.message, 'error');
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      });
+    }
+
+    renderPicker();
+  });
+}
+
+function openBookSeriesDiscoverModal(book) {
+  openModal(`Serie prüfen: ${book.title}`, async (body) => {
+    body.innerHTML = '<p class="meta-label">Frage Wikidata &amp; OpenLibrary nach Serienteilen ab …</p>';
+    try {
+      const res = await api.discoverSeries({
+        book_id: book.id,
+        series: book.series || undefined,
+        author: (book.authors || [])[0] || undefined,
+      });
+      renderSeriesDiscoverContent(body, res, book.series || res.series_name, async () => {
+        closeModal();
+        await refreshLibrary();
+        await renderBookDetail(book.id);
+      });
+    } catch (err) {
+      body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+    }
   });
 }
 
@@ -1623,6 +2026,8 @@ async function renderBookDetail(bookId) {
         <section class="panel" aria-label="Buchaktionen">
           <div class="panel-head"><h2 class="shelf-title">Verwaltung</h2></div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="button" class="btn btn--outline btn--sm" id="btn-book-discover-series">Serie per API prüfen</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-book-assign-series">Bücher zur Serie auswählen</button>
             <button type="button" class="btn btn--outline btn--sm" id="btn-enrich-meta">Metadaten aus Web abgleichen</button>
             <button type="button" class="btn btn--danger btn--sm" id="btn-delete-book">Buch löschen</button>
           </div>
@@ -2067,6 +2472,8 @@ async function renderBookDetail(bookId) {
 
   $('#btn-change-cover').addEventListener('click', () => openCoverModal(book));
   $('#btn-edit-meta').addEventListener('click', () => openEditMetaModal(book));
+  $('#btn-book-discover-series')?.addEventListener('click', () => openBookSeriesDiscoverModal(book));
+  $('#btn-book-assign-series')?.addEventListener('click', () => openSeriesAssignModal(book.series || ''));
   $('#btn-enrich-meta').addEventListener('click', () => openEnrichModal(book));
   viewRoot.querySelectorAll('[data-author]').forEach((btn) => {
     btn.addEventListener('click', () => openAuthorModal(btn.dataset.author));

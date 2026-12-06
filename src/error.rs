@@ -94,6 +94,11 @@ impl IntoResponse for AppError {
             Self::NotConfigured(_) => (StatusCode::SERVICE_UNAVAILABLE, "not_configured", json!({})),
             Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal", json!({})),
         };
+        if status.is_server_error() {
+            tracing::error!(status = status.as_u16(), code, message = %message, "server error response");
+        } else if !matches!(self, Self::NotFound | Self::Unauthorized(_)) {
+            tracing::warn!(status = status.as_u16(), code, message = %message, "api error response");
+        }
         let mut body = json!({ "error": code, "message": message });
         if let (Some(obj), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
             for (k, v) in extra {
