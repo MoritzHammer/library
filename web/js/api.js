@@ -94,6 +94,7 @@ export const api = {
     return request(`/api/books/${encodeURIComponent(bookId)}/cover`, { method: 'POST', body: fd });
   },
   deleteCover: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/cover`, { method: 'DELETE' }),
+  backfillCovers: () => request('/api/covers/backfill', { method: 'POST' }),
   getStats: (year, mode) => {
     const p = new URLSearchParams();
     if (year && year !== 'all') p.set('year', String(year));

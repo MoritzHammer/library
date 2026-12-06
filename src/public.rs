@@ -20,9 +20,8 @@ use sqlx::{FromRow, SqlitePool};
 use crate::{
     auth::CurrentUser,
     books::{self, BookInput, BookSummary},
-    covers::{self, MAX_COVER_BYTES},
+    covers,
     error::{AppError, AppResult},
-    net,
     providers::{self, MetadataQuery},
     shelves,
     state::AppState,
@@ -242,8 +241,7 @@ pub async fn get_public_cover(
         return Err(AppError::NotFound);
     }
 
-    let path = covers::cover_path(&state, &book_id, true);
-    let data = tokio::fs::read(&path).await.map_err(|_| AppError::NotFound)?;
+    let data = covers::read_cover_bytes(&state, &book_id, true).await?;
     Ok(Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "image/jpeg")
@@ -542,15 +540,23 @@ pub async fn accept_suggestion_in_db(
         let id = books::insert(&mut tx, &input, user_id).await?;
         tx.commit().await?;
 
-        if let Some(url) = row.cover_url.clone() {
-            let st = state.clone();
-            let bid = id.clone();
-            tokio::spawn(async move {
-                if let Ok((bytes, _)) = net::fetch_image(&st, &url, MAX_COVER_BYTES).await {
-                    let _ = covers::store_cover(&st, &bid, bytes).await;
-                }
-            });
-        }
+        let st = state.clone();
+        let bid = id.clone();
+        let preferred: Vec<String> = row.cover_url.clone().into_iter().collect();
+        let title_clone = row.title.clone();
+        let first_author = input.authors.first().cloned();
+        let isbn_clone = row.isbn13.clone();
+        tokio::spawn(async move {
+            let _ = covers::resolve_and_store_cover(
+                &st,
+                &bid,
+                &preferred,
+                &title_clone,
+                first_author.as_deref(),
+                isbn_clone.as_deref(),
+            )
+            .await;
+        });
         id
     };
 

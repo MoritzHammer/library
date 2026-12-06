@@ -31,7 +31,7 @@ function ownershipBadge(ownership) {
 function renderPublicCard(book, mode = 'library') {
   const authors = (book.authors || []).join(', ') || 'Unbekannter Autor';
   const cover = book.has_cover
-    ? `<img class="book-cover-img" src="${api.publicCoverUrl(book)}" alt="Cover von ${esc(book.title)}" loading="lazy" width="360" height="540" />`
+    ? `<img class="book-cover-img" src="${api.publicCoverUrl(book)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" loading="lazy" width="360" height="540" />`
     : `<div class="cover-fallback" data-accent="${accentFor(book.title)}">
          <div class="cover-fallback-title">${esc(book.title)}</div>
          <div class="cover-fallback-author">${esc(authors)}</div>

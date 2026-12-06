@@ -119,7 +119,7 @@ fn parse_oai_dc(xml: &str) -> Vec<MetadataCandidate> {
                             .to_string();
                         if !clean_title.is_empty() {
                             let cover_url = isbn13.as_ref().map(|i| {
-                                format!("https://covers.openlibrary.org/b/isbn/{i}-L.jpg?default=false")
+                                format!("https://portal.dnb.de/opac/mvb/cover?isbn={i}")
                             });
                             out.push(MetadataCandidate {
                                 source: "DNB (DE)".into(),

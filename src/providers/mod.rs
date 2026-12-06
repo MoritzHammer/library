@@ -182,6 +182,13 @@ pub async fn search_covers(state: &AppState, q: &str, author: Option<&str>, isbn
     if let Some(raw_isbn) = isbn {
         if let Some((i13, _)) = normalize_isbn(raw_isbn) {
             push_unique(CoverCandidate {
+                source: "DNB / VLB".into(),
+                title: q.to_string(),
+                author: author.map(str::to_string),
+                url: format!("https://portal.dnb.de/opac/mvb/cover?isbn={i13}"),
+                thumb_url: format!("https://portal.dnb.de/opac/mvb/cover?isbn={i13}"),
+            });
+            push_unique(CoverCandidate {
                 source: "OpenLibrary".into(),
                 title: q.to_string(),
                 author: author.map(str::to_string),

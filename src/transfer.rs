@@ -9,9 +9,8 @@ use tokio::sync::Semaphore;
 
 use crate::{
     books::{self, BookInput, ReadingInput},
-    covers::{self, MAX_COVER_BYTES},
+    covers,
     error::{AppError, AppResult},
-    net,
     shelves,
     state::AppState,
     util::{clean, normalize_isbn},
@@ -591,7 +590,7 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
         covers_queued: 0,
         errors: Vec::new(),
     };
-    let mut cover_jobs: Vec<(String, Vec<String>)> = Vec::new();
+    let mut cover_jobs: Vec<(String, Vec<String>, String, Option<String>, Option<String>)> = Vec::new();
 
     for (line_idx, row) in rows.iter().skip(1).enumerate() {
         let title = get_any(row, &["title", "titel", "original title", "originaltitel"]);
@@ -685,7 +684,7 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
             let input = BookInput {
                 title: title.clone(),
                 subtitle,
-                authors,
+                authors: authors.clone(),
                 isbn13: isbn13.clone(),
                 isbn10,
                 publisher,
@@ -847,12 +846,13 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
                     "https://books.google.com/books/content?id={gvol}&printsec=frontcover&img=1&zoom=1"
                 ));
             }
-            if let Some(ref i13) = isbn13 {
-                urls.push(format!("https://covers.openlibrary.org/b/isbn/{i13}-L.jpg?default=false"));
-            }
-            if !urls.is_empty() {
-                cover_jobs.push((book_id, urls));
-            }
+            cover_jobs.push((
+                book_id,
+                urls,
+                title,
+                authors.first().cloned(),
+                isbn13,
+            ));
         }
     }
 
@@ -862,7 +862,7 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
         tokio::spawn(async move {
             let sem = Arc::new(Semaphore::new(4));
             let mut handles = Vec::new();
-            for (book_id, urls) in cover_jobs {
+            for (book_id, urls, title, first_author, isbn13) in cover_jobs {
                 let st2 = st.clone();
                 let permit = match sem.clone().acquire_owned().await {
                     Ok(p) => p,
@@ -870,13 +870,15 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
                 };
                 handles.push(tokio::spawn(async move {
                     let _permit = permit;
-                    for url in urls {
-                        if let Ok((bytes, _)) = net::fetch_image(&st2, &url, MAX_COVER_BYTES).await {
-                            if covers::store_cover(&st2, &book_id, bytes).await.is_ok() {
-                                break;
-                            }
-                        }
-                    }
+                    let _ = covers::resolve_and_store_cover(
+                        &st2,
+                        &book_id,
+                        &urls,
+                        &title,
+                        first_author.as_deref(),
+                        isbn13.as_deref(),
+                    )
+                    .await;
                 }));
             }
             for h in handles {

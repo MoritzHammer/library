@@ -147,10 +147,10 @@ function closeModal(restoreFocus = true) {
 
 // ─── BOOK CARD RENDERING ───
 function renderCoverMarkup(book, thumb = true) {
-  if (book.has_cover) {
-    return `<img class="book-cover-img" src="${api.coverUrl(book, thumb)}" alt="Cover von ${esc(book.title)}" loading="lazy" width="360" height="540" />`;
-  }
   const author = (book.authors || [])[0] || '';
+  if (book.has_cover) {
+    return `<img class="book-cover-img" src="${api.coverUrl(book, thumb)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(author || 'Ohne Autor')}" data-accent="${accentFor(book.id)}" loading="lazy" width="360" height="540" />`;
+  }
   return `
     <div class="cover-fallback" data-accent="${accentFor(book.id)}">
       <span class="cover-fallback-title">${esc(book.title)}</span>
@@ -1522,6 +1522,18 @@ function openToolsModal() {
 
       <section class="panel">
         <div class="panel-head">
+          <h3 class="shelf-title">Buchcover automatisch nachladen</h3>
+          <span class="meta-label">${state.books.filter((b) => !b.has_cover).length} ohne Cover</span>
+        </div>
+        <p class="body-copy" style="margin-bottom:12px;">
+          Sucht für alle Bücher ohne lokales Cover automatisch passende Cover über <strong>DNB / VLB</strong>, <strong>Goodreads</strong>, <strong>Apple Books</strong> und <strong>OpenLibrary</strong>.
+        </p>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers" ${state.books.some((b) => !b.has_cover) ? '' : 'disabled'}>Fehlende Cover nachladen</button>
+        <div id="backfill-result" style="margin-top:10px;"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
           <h3 class="shelf-title">BookDrop / Inbox-Ordner</h3>
           <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto-Watch aktiv' : 'Manuell'}</span>
         </div>
@@ -1596,6 +1608,31 @@ function openToolsModal() {
         toast(err.message, 'error');
       } finally {
         if (btn) btn.disabled = false;
+      }
+    });
+
+    $('#btn-backfill-covers', body)?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      const out = $('#backfill-result', body);
+      out.innerHTML = '<p class="meta-label">Starte Cover-Suche im Hintergrund …</p>';
+      try {
+        const res = await api.backfillCovers();
+        if (res.queued > 0) {
+          out.innerHTML = `<p class="meta-label">${res.queued} ${res.queued === 1 ? 'Buch wird' : 'Bücher werden'} im Hintergrund nachgeladen. Die Übersicht aktualisiert sich automatisch.</p>`;
+          toast(`Cover-Suche für ${res.queued} Bücher gestartet.`, 'ok');
+          setTimeout(async () => {
+            try {
+              await refreshLibrary();
+              if (!location.hash || location.hash === '#/') renderOverview();
+            } catch {}
+          }, 5000);
+        } else {
+          out.innerHTML = '<p class="meta-label">Alle Bücher haben bereits ein Cover.</p>';
+        }
+      } catch (err) {
+        out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        btn.disabled = false;
       }
     });
 
@@ -2636,8 +2673,43 @@ function initGlobalDrop() {
   });
 }
 
+function initImageFallback() {
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    if (img.classList.contains('book-cover-img')) {
+      const fb = document.createElement('div');
+      fb.className = 'cover-fallback';
+      fb.dataset.accent = img.dataset.accent || 'ink';
+      const titleEl = document.createElement('span');
+      titleEl.className = 'cover-fallback-title';
+      titleEl.textContent = img.dataset.title || img.alt.replace(/^Cover von\s+/i, '') || 'Buch';
+      const authorEl = document.createElement('span');
+      authorEl.className = 'cover-fallback-author';
+      authorEl.textContent = img.dataset.author || 'Ohne Autor';
+      fb.append(titleEl, authorEl);
+      img.replaceWith(fb);
+    } else if (img.closest('.cover-option')) {
+      // Remove broken external cover preview options from the cover picker grid.
+      img.closest('.cover-option').remove();
+    } else if (img.classList.contains('result-thumb')) {
+      const fb = document.createElement('div');
+      fb.className = 'result-thumb';
+      fb.style.display = 'flex';
+      fb.style.alignItems = 'center';
+      fb.style.justifyContent = 'center';
+      fb.style.fontFamily = 'var(--font-serif)';
+      fb.style.fontSize = '22px';
+      fb.style.color = 'var(--muted)';
+      fb.textContent = (img.alt || '?').trim().slice(0, 1).toUpperCase() || '?';
+      img.replaceWith(fb);
+    }
+  }, true);
+}
+
 async function boot() {
   initTheme();
+  initImageFallback();
 
   $('#menu-btn').addEventListener('click', () => {
     const mm = $('#mobile-menu');

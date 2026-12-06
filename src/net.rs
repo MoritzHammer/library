@@ -87,7 +87,16 @@ pub async fn guard_public_url(state: &AppState, raw: &str) -> AppResult<Url> {
 
 /// Downloads at most `max` bytes. Returns body and content type.
 pub async fn fetch_limited(state: &AppState, url: Url, max: usize) -> AppResult<(Vec<u8>, Option<String>)> {
-    let mut resp = state.http.get(url).send().await?.error_for_status()?;
+    let mut resp = state
+        .http
+        .get(url)
+        .header(
+            reqwest::header::ACCEPT,
+            "image/webp,image/png,image/jpeg,image/gif,*/*;q=0.8",
+        )
+        .send()
+        .await?
+        .error_for_status()?;
     if resp.content_length().is_some_and(|len| len as usize > max) {
         return Err(AppError::bad("Die Datei ist zu groß."));
     }
@@ -106,10 +115,16 @@ pub async fn fetch_limited(state: &AppState, url: Url, max: usize) -> AppResult<
     Ok((body, content_type))
 }
 
-/// Fetches an image from a public URL and verifies it decodes as an image format.
+/// Fetches an image from a public URL and verifies it is a real, non-placeholder image (>= 40x40 px).
 pub async fn fetch_image(state: &AppState, raw_url: &str, max: usize) -> AppResult<(Vec<u8>, String)> {
     let url = guard_public_url(state, raw_url).await?;
     let (bytes, _) = fetch_limited(state, url, max).await?;
     let format = image::guess_format(&bytes).map_err(|_| AppError::bad("Die Adresse liefert kein Bild."))?;
+    let reader = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format);
+    if let Ok((w, h)) = reader.into_dimensions() {
+        if w < 40 || h < 40 {
+            return Err(AppError::bad("Die Adresse liefert nur ein Platzhalter-Bild."));
+        }
+    }
     Ok((bytes, format.to_mime_type().to_string()))
 }

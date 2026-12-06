@@ -68,6 +68,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/search/isbn/{isbn}", get(search::isbn))
         .route("/search/covers", get(search::covers))
         .route("/covers/proxy", get(search::cover_proxy))
+        .route("/covers/backfill", post(books::backfill_covers))
         .route("/search/annas", get(search::annas))
         .route("/search/annas/import", post(search::annas_import))
         .route("/search/gutenberg", get(search::gutenberg))

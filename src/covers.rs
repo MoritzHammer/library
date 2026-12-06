@@ -70,3 +70,172 @@ pub async fn remove_cover_files(state: &AppState, book_id: &str) {
     let _ = tokio::fs::remove_file(cover_path(state, book_id, false)).await;
     let _ = tokio::fs::remove_file(cover_path(state, book_id, true)).await;
 }
+
+/// Reads the requested cover variant and falls back to the other variant if one file is missing.
+pub async fn read_cover_bytes(state: &AppState, book_id: &str, thumb: bool) -> AppResult<Vec<u8>> {
+    let primary = cover_path(state, book_id, thumb);
+    if let Ok(bytes) = tokio::fs::read(&primary).await {
+        return Ok(bytes);
+    }
+    let fallback = cover_path(state, book_id, !thumb);
+    tokio::fs::read(&fallback).await.map_err(|_| AppError::NotFound)
+}
+
+async fn try_fetch_and_store(state: &AppState, book_id: &str, url: &str) -> bool {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return false;
+    }
+    if let Ok((bytes, _)) = crate::net::fetch_image(state, trimmed, MAX_COVER_BYTES).await {
+        if store_cover(state, book_id, bytes).await.is_ok() {
+            return true;
+        }
+    }
+    // If a Google Books URL used zoom=0 or fife=, retry with standard zoom=1.
+    if trimmed.contains("books.google.") && (trimmed.contains("zoom=0") || trimmed.contains("fife=")) {
+        let fallback = trimmed
+            .replace("zoom=0", "zoom=1")
+            .replace("&fife=w800", "")
+            .replace("&edge=curl", "");
+        if fallback != trimmed {
+            if let Ok((bytes, _)) = crate::net::fetch_image(state, &fallback, MAX_COVER_BYTES).await {
+                if store_cover(state, book_id, bytes).await.is_ok() {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Attempts to download and store a valid cover for a book using preferred URLs first,
+/// then falling back across DNB/MVB (DE publisher covers), Goodreads Bookcover API,
+/// Apple Books (iTunes), and OpenLibrary.
+pub async fn resolve_and_store_cover(
+    state: &AppState,
+    book_id: &str,
+    preferred_urls: &[String],
+    title: &str,
+    author: Option<&str>,
+    isbn: Option<&str>,
+) -> bool {
+    for url in preferred_urls {
+        if try_fetch_and_store(state, book_id, url).await {
+            return true;
+        }
+    }
+
+    let normalized_isbn = isbn.and_then(|raw| crate::util::normalize_isbn(raw).map(|(i13, _)| i13));
+
+    // 1. Official German publisher cover via DNB / MVB (VLB)
+    if let Some(ref i13) = normalized_isbn {
+        let dnb_url = format!("https://portal.dnb.de/opac/mvb/cover?isbn={i13}");
+        if try_fetch_and_store(state, book_id, &dnb_url).await {
+            return true;
+        }
+    }
+
+    // 2. Goodreads Bookcover API (ISBN first, then title + author)
+    if let Ok(Some(cand)) = crate::providers::bookcover::search_cover(
+        state,
+        title,
+        author,
+        normalized_isbn.as_deref(),
+    )
+    .await
+    {
+        if try_fetch_and_store(state, book_id, &cand.url).await {
+            return true;
+        }
+    }
+    if normalized_isbn.is_some() && author.is_some() {
+        if let Ok(Some(cand)) = crate::providers::bookcover::search_cover(state, title, author, None).await {
+            if try_fetch_and_store(state, book_id, &cand.url).await {
+                return true;
+            }
+        }
+    }
+
+    // 3. Apple Books / iTunes high-res cover search
+    let clean_title = title.trim();
+    if !clean_title.is_empty() {
+        let term = match author.map(str::trim).filter(|a| !a.is_empty()) {
+            Some(a) => format!("{clean_title} {a}"),
+            None => clean_title.to_string(),
+        };
+        if let Ok(cands) = crate::providers::itunes::search_covers(state, &term).await {
+            let needle = clean_title.to_lowercase();
+            // Prefer a candidate whose title closely matches the book title.
+            let best = cands
+                .iter()
+                .find(|c| {
+                    let t = c.title.to_lowercase();
+                    t == needle || t.starts_with(&needle) || needle.starts_with(&t)
+                })
+                .or_else(|| cands.first());
+            if let Some(cand) = best {
+                if try_fetch_and_store(state, book_id, &cand.url).await {
+                    return true;
+                }
+            }
+        }
+    }
+
+    // 4. OpenLibrary ISBN cover fallback
+    if let Some(ref i13) = normalized_isbn {
+        let ol_url = format!("https://covers.openlibrary.org/b/isbn/{i13}-L.jpg?default=false");
+        if try_fetch_and_store(state, book_id, &ol_url).await {
+            return true;
+        }
+    }
+
+    false
+}
+
+/// Queues background cover downloads for every book in the database currently lacking a cover.
+/// Returns how many books were queued.
+pub async fn backfill_missing_covers(state: &AppState) -> AppResult<usize> {
+    let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, title, authors, isbn13 FROM books WHERE has_cover = 0 ORDER BY created_at DESC",
+    )
+    .fetch_all(&state.db)
+    .await?;
+
+    let queued = rows.len();
+    if queued == 0 {
+        return Ok(0);
+    }
+
+    let st = state.clone();
+    tokio::spawn(async move {
+        let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
+        let mut handles = Vec::new();
+        for (book_id, title, authors_json, isbn13) in rows {
+            let st2 = st.clone();
+            let permit = match sem.clone().acquire_owned().await {
+                Ok(p) => p,
+                Err(_) => break,
+            };
+            let first_author = serde_json::from_str::<Vec<String>>(&authors_json)
+                .ok()
+                .and_then(|v| v.into_iter().next());
+            handles.push(tokio::spawn(async move {
+                let _permit = permit;
+                let _ = resolve_and_store_cover(
+                    &st2,
+                    &book_id,
+                    &[],
+                    &title,
+                    first_author.as_deref(),
+                    isbn13.as_deref(),
+                )
+                .await;
+            }));
+        }
+        for h in handles {
+            let _ = h.await;
+        }
+    });
+
+    Ok(queued)
+}

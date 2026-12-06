@@ -77,16 +77,17 @@ pub async fn create(
         }
     }
 
-    if let Some(url) = cover_url {
-        match net::fetch_image(&state, &url, MAX_COVER_BYTES).await {
-            Ok((bytes, _)) => {
-                if let Err(err) = covers::store_cover(&state, &id, bytes).await {
-                    tracing::warn!(error = %err, "could not store cover on create");
-                }
-            }
-            Err(err) => tracing::warn!(error = %err, "could not fetch cover_url on create"),
-        }
-    }
+    let preferred: Vec<String> = cover_url.into_iter().collect();
+    let first_author = input.authors.first().map(String::as_str);
+    let _ = covers::resolve_and_store_cover(
+        &state,
+        &id,
+        &preferred,
+        &input.title,
+        first_author,
+        input.isbn13.as_deref().or(input.isbn10.as_deref()),
+    )
+    .await;
 
     let detail = books::detail(&state.db, user.id, &id).await?;
     Ok((StatusCode::CREATED, Json(detail)))
@@ -422,8 +423,7 @@ pub async fn get_cover(
     Query(q): Query<CoverQuery>,
 ) -> AppResult<Response> {
     let thumb = q.size.as_deref() == Some("thumb");
-    let path = covers::cover_path(&state, &id, thumb);
-    let bytes = tokio::fs::read(&path).await.map_err(|_| AppError::NotFound)?;
+    let bytes = covers::read_cover_bytes(&state, &id, thumb).await?;
     let resp = Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "image/jpeg")
@@ -494,4 +494,9 @@ pub async fn delete_cover(State(state): State<AppState>, Path(id): Path<String>)
     let version = version.ok_or(AppError::NotFound)?;
     covers::remove_cover_files(&state, &id).await;
     Ok(Json(json!({ "has_cover": false, "cover_version": version })))
+}
+
+pub async fn backfill_covers(State(state): State<AppState>) -> AppResult<Json<serde_json::Value>> {
+    let queued = covers::backfill_missing_covers(&state).await?;
+    Ok(Json(json!({ "queued": queued })))
 }

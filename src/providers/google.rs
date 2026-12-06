@@ -86,15 +86,7 @@ fn upgrade_cover(links: &ImageLinks) -> Option<String> {
         .or(links.thumbnail.as_ref())
         .or(links.small_thumbnail.as_ref())?;
     let https = raw.replace("http://", "https://").replace("&edge=curl", "");
-    // Request a sharper resolution than Google's default zoom=1 thumbnail.
-    let upgraded = if https.contains("zoom=1") {
-        format!("{}&fife=w800", https.replace("zoom=1", "zoom=0"))
-    } else if !https.contains("fife=") {
-        format!("{https}&fife=w800")
-    } else {
-        https
-    };
-    Some(upgraded)
+    Some(https)
 }
 
 pub async fn search(state: &AppState, query: &MetadataQuery) -> AppResult<Vec<MetadataCandidate>> {
