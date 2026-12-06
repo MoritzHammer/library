@@ -1,5 +1,7 @@
 import { api, ApiError } from './api.js';
+import { renderFeedsView } from './feeds.js';
 import { bootPublicView } from './public.js';
+import { renderQuotesView } from './quotes.js';
 import { mountReader } from './reader.js';
 import { createScanner } from './scanner.js';
 import { renderStatsView } from './stats.js';
@@ -8,6 +10,8 @@ const state = {
   me: null,
   books: [],
   shelves: [],
+  quotes: [],
+  featuredQuoteIdx: 0,
   filter: { q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', sort: 'added_desc', view: 'shelves' },
   mobileFiltersOpen: false,
   stats: { year: String(new Date().getFullYear()), mode: 'finished', initialized: false },
@@ -184,16 +188,94 @@ function progressPercent(book) {
   return Math.min(100, Math.max(1, Math.round((book.current_page / book.page_count) * 100)));
 }
 
+function daysUntilDue(ymd) {
+  if (!ymd || ymd.length < 10) return null;
+  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const dueUtc = Date.UTC(y, m - 1, d);
+  return Math.round((dueUtc - todayUtc) / 86400000);
+}
+
+function renderDueBadge(ymd) {
+  const diff = daysUntilDue(ymd);
+  if (diff === null) return '';
+  if (diff < 0) return `<span class="badge badge--abandoned" title="Leihfrist abgelaufen am ${esc(fmtDateDe(ymd))}">Überfällig (${Math.abs(diff)} T.)</span>`;
+  if (diff === 0) return `<span class="badge badge--abandoned" title="Heute fällig (${esc(fmtDateDe(ymd))})">Heute fällig</span>`;
+  if (diff <= 3) return `<span class="badge badge--abandoned" title="Fällig am ${esc(fmtDateDe(ymd))}">Noch ${diff} T.</span>`;
+  if (diff <= 14) return `<span class="badge badge--library" title="Fällig am ${esc(fmtDateDe(ymd))}">Noch ${diff} T.</span>`;
+  return `<span class="badge badge--library" title="Fällig am ${esc(fmtDateDe(ymd))}">Bis ${esc(fmtDateDe(ymd).slice(0, 5))}</span>`;
+}
+
+function priorityConfig(status, ownership, onWishlist) {
+  if (status === 'read') {
+    return {
+      mode: 'reread',
+      label: 'Wann wieder lesen Priorität (1–10)',
+      highHint: 'Bald wieder',
+      lowHint: 'Irgendwann',
+      showOnCover: false,
+      badgePrefix: '',
+      badgeTitlePrefix: 'Wann wieder lesen Priorität',
+    };
+  }
+  if (ownership && ownership !== 'none') {
+    return {
+      mode: 'reading',
+      label: 'Lesepriorität (1–10)',
+      highHint: 'Als Nächstes',
+      lowHint: 'Irgendwann',
+      showOnCover: true,
+      badgePrefix: 'Prio',
+      badgeTitlePrefix: 'Lesepriorität',
+    };
+  }
+  if (onWishlist) {
+    return {
+      mode: 'wishlist',
+      label: 'Wunschlisten-Priorität (1–10)',
+      highHint: 'Unbedingt',
+      lowHint: 'Irgendwann',
+      showOnCover: true,
+      badgePrefix: 'Wunsch',
+      badgeTitlePrefix: 'Wunsch-Priorität',
+    };
+  }
+  return {
+    mode: 'reading',
+    label: 'Lesepriorität (1–10)',
+    highHint: 'Als Nächstes',
+    lowHint: 'Irgendwann',
+    showOnCover: true,
+    badgePrefix: 'Prio',
+    badgeTitlePrefix: 'Lesepriorität',
+  };
+}
+
+function renderPriorityOptions(selectedRank, cfg) {
+  return `
+    <option value="">Ohne Rang</option>
+    ${Array.from({ length: 10 }, (_, idx) => 10 - idx).map((n) => {
+      const hint = n === 10 ? ` (${cfg.highHint})` : n === 1 ? ` (${cfg.lowHint})` : '';
+      return `<option value="${n}" ${selectedRank === n ? 'selected' : ''}>${n} / 10${hint}</option>`;
+    }).join('')}
+  `;
+}
+
 function renderBookCard(book) {
   const statusBadge = book.status === 'reading'
     ? '<span class="badge badge--reading">Liest</span>'
     : book.status === 'read'
-      ? '<span class="badge badge--read">Gelesen</span>'
+      ? `<span class="badge badge--read">Gelesen${book.read_count > 1 ? ` ×${book.read_count}` : ''}</span>`
       : book.status === 'abandoned'
         ? '<span class="badge badge--abandoned">Abgebrochen</span>'
         : '';
   const wlId = state.me?.wishlist_shelf_id;
-  const onWishlist = wlId && (book.shelf_ids || []).includes(wlId);
+  const onWishlist = Boolean(wlId && (book.shelf_ids || []).includes(wlId));
+  const prioCfg = priorityConfig(book.status, book.ownership, onWishlist);
+  const dueBadge = book.ownership === 'library' && book.library_due_at ? renderDueBadge(book.library_due_at) : '';
+  const isWishlistOnly = book.ownership === 'none' && !(book.formats && book.formats.length) && onWishlist;
   const formatBadge = (book.formats && book.formats.length)
     ? `<span class="badge">${esc(book.ownership === 'both' ? 'Physisch + ' + book.formats.join('/') : book.formats.join(' / '))}</span>`
     : book.ownership === 'physical'
@@ -203,14 +285,20 @@ function renderBookCard(book) {
         : book.ownership === 'digital'
           ? '<span class="badge badge--nofile">Digital</span>'
           : book.ownership === 'library'
-            ? '<span class="badge badge--library" title="Geliehen aus der Bücherei">Bücherei</span>'
+            ? (dueBadge || '<span class="badge badge--library" title="Geliehen aus der Bücherei">Bücherei</span>')
             : onWishlist
-              ? (book.wishlist_rank
-                  ? `<span class="badge badge--rank" title="Wunsch-Priorität ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
+              ? (prioCfg.showOnCover && book.wishlist_rank
+                  ? `<span class="badge badge--rank" title="${esc(prioCfg.badgeTitlePrefix)} ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
                   : '<span class="badge badge--nofile">Wunsch</span>')
               : '<span class="badge badge--nofile">Ohne Datei</span>';
+  const priorityBadge = (!isWishlistOnly && prioCfg.showOnCover && book.wishlist_rank)
+    ? `<span class="badge badge--rank" title="${esc(prioCfg.badgeTitlePrefix)} ${book.wishlist_rank} von 10">${esc(prioCfg.badgePrefix)} ${book.wishlist_rank}/10</span>`
+    : '';
   const privateBadge = book.is_private
     ? '<span class="badge badge--private" title="Privat (nicht öffentlich sichtbar)">Privat</span>'
+    : '';
+  const lentBadge = book.lent_to
+    ? `<span class="badge badge--lent" title="Verliehen an ${esc(book.lent_to)}${book.lent_at ? ` seit ${fmtDateDe(book.lent_at)}` : ''}">Verliehen</span>`
     : '';
   const pct = progressPercent(book);
   const selected = state.bulkMode && state.selectedIds.has(book.id);
@@ -228,7 +316,7 @@ function renderBookCard(book) {
           ${renderCoverMarkup(book, true)}
           ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
           <div class="cover-badges">
-            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${privateBadge}`}</span>
+            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${lentBadge}`}</span>
             <span>${formatBadge}</span>
           </div>
           ${!state.bulkMode ? `<button type="button" class="card-quick-btn" data-quick-rate="${esc(book.id)}" aria-label="Schnell bewerten oder Status ändern für ${esc(book.title)}" title="Schnell bewerten &amp; Status">${book.rating ? (book.rating / 2).toFixed(1).replace('.', ',') + '★' : '★'}</button>` : ''}
@@ -244,7 +332,7 @@ function renderBookCard(book) {
     </article>`;
 }
 
-// ─── OVERVIEW TAB (NETFLIX SHELVES + PINNED SHELVES + FILTERABLE GRID) ───
+// ─── OVERVIEW TAB (NETFLIX SHELVES + PINNED SHELVES + FILTERABLE GRID + SERIES) ───
 function allGenres() {
   const set = new Set();
   for (const b of state.books) for (const g of b.genres || []) set.add(g);
@@ -264,10 +352,12 @@ function filteredBooks() {
     if (f.files === 'physical' && b.ownership !== 'physical' && b.ownership !== 'both') return false;
     if (f.files === 'digital' && b.ownership !== 'digital' && b.ownership !== 'both') return false;
     if (f.files === 'library' && b.ownership !== 'library') return false;
+    if (f.files === 'due' && !(b.ownership === 'library' && b.library_due_at)) return false;
+    if (f.files === 'lent' && !b.lent_to) return false;
     if (f.files === 'private' && !b.is_private) return false;
     if (f.files === 'wishlist' && !(wlId && (b.shelf_ids || []).includes(wlId))) return false;
     if (q) {
-      const hay = [b.title, b.subtitle, ...(b.authors || []), ...(b.genres || []), b.series]
+      const hay = [b.title, b.subtitle, ...(b.authors || []), ...(b.genres || []), b.series, b.lent_to]
         .filter(Boolean).join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
@@ -326,6 +416,77 @@ function renderShelf(title, subtitle, books, opts = {}) {
     </section>`;
 }
 
+function renderSeriesTrackerHtml(list) {
+  const groups = new Map();
+  for (const b of list) {
+    const raw = (b.series || '').trim();
+    if (!raw) continue;
+    const key = raw.toLowerCase();
+    if (!groups.has(key)) groups.set(key, { name: raw, books: [] });
+    groups.get(key).books.push(b);
+  }
+  const seriesList = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  if (!seriesList.length) {
+    return `
+      <div class="state-box">
+        <h2 class="serif-heading">Noch keine Buchserien gepflegt.</h2>
+        <p class="body-copy">Trage bei einem Buch unter „Metadaten“ einen Reihennamen und die Bandnummer ein (z. B. <em>Dune · Band 1</em>), um hier deinen Serienfortschritt und fehlende Bände zu sehen.</p>
+      </div>`;
+  }
+  return `
+    <div class="series-tracker-list">
+      ${seriesList.map((grp) => {
+        const sorted = [...grp.books].sort((a, b) => (a.series_index ?? 9999) - (b.series_index ?? 9999) || a.title.localeCompare(b.title, 'de'));
+        const readCnt = sorted.filter((b) => b.status === 'read').length;
+        const pct = Math.round((readCnt / sorted.length) * 100);
+        const rated = sorted.filter((b) => b.rating);
+        const avg = rated.length ? (rated.reduce((s, b) => s + b.rating, 0) / rated.length / 2).toFixed(1).replace('.', ',') : null;
+
+        const intVols = new Set(
+          sorted
+            .map((b) => b.series_index)
+            .filter((n) => typeof n === 'number' && Number.isFinite(n) && n >= 1 && Math.abs(n - Math.round(n)) < 0.01)
+            .map((n) => Math.round(n)),
+        );
+        const maxVol = intVols.size ? Math.max(...intVols) : 0;
+        const missing = [];
+        for (let i = 1; i <= Math.min(maxVol, 30); i += 1) {
+          if (!intVols.has(i)) missing.push(i);
+        }
+        const nextVol = maxVol > 0 ? maxVol + 1 : sorted.length + 1;
+
+        return `
+          <section class="panel series-card" aria-label="Buchserie ${esc(grp.name)}">
+            <div class="series-card-head">
+              <div>
+                <h2 class="shelf-title">${esc(grp.name)}</h2>
+                <span class="meta-label">
+                  ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? ` · Ø ${avg} ★` : ''}
+                </span>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                ${missing.length ? `<span class="badge badge--abandoned">Fehlt: Band ${missing.join(', ')}</span>` : ''}
+                <button type="button" class="btn btn--outline btn--sm" data-search-series="${esc(`${grp.name} ${missing.length ? missing[0] : nextVol}`)}">
+                  Band ${missing.length ? missing[0] : nextVol} suchen
+                </button>
+              </div>
+            </div>
+            <div class="bar-track" style="margin-bottom:16px;">
+              <div class="bar-fill bar-fill--blue" style="width:${pct}%"></div>
+            </div>
+            <div class="shelf-row">
+              ${sorted.map((b) => `
+                <div class="series-item-wrap">
+                  ${b.series_index != null ? `<span class="meta-label series-vol-tag">Band ${esc(String(b.series_index).replace(/\.0$/, ''))}</span>` : ''}
+                  ${renderBookCard(b)}
+                </div>
+              `).join('')}
+            </div>
+          </section>`;
+      }).join('')}
+    </div>`;
+}
+
 function renderOverview() {
   const f = state.filter;
   const genres = allGenres();
@@ -334,6 +495,18 @@ function renderOverview() {
   const readCount = state.books.filter((b) => b.status === 'read').length;
   const readingCount = state.books.filter((b) => b.status === 'reading').length;
   const filterCnt = activeFilterCount();
+
+  const dueSoonBooks = state.books
+    .filter((b) => b.ownership === 'library' && b.library_due_at)
+    .map((b) => ({ book: b, diff: daysUntilDue(b.library_due_at) }))
+    .filter((x) => x.diff !== null && x.diff <= 7)
+    .sort((a, b) => a.diff - b.diff);
+
+  const favQuotes = (state.quotes || []).filter((q) => q.is_favorite);
+  const quotePool = favQuotes.length ? favQuotes : (state.quotes || []);
+  const featuredQuote = quotePool.length
+    ? quotePool[state.featuredQuoteIdx % quotePool.length]
+    : null;
 
   let contentHtml = '';
   if (total === 0) {
@@ -353,6 +526,8 @@ function renderOverview() {
         <p class="serif-heading">Keine Treffer für diesen Filter.</p>
         <button type="button" class="btn btn--outline" id="reset-filters">Filter zurücksetzen</button>
       </div>`;
+  } else if (f.view === 'series') {
+    contentHtml = renderSeriesTrackerHtml(list);
   } else if (f.view === 'shelves' && !hasActiveFilter()) {
     const reading = state.books.filter((b) => b.status === 'reading');
     const recent = [...state.books]
@@ -467,6 +642,42 @@ function renderOverview() {
       </div>
     ` : ''}
 
+    ${dueSoonBooks.length ? `
+      <div class="panel due-alert-strip" role="region" aria-label="Bücherei-Leihfristen">
+        <div class="due-alert-left">
+          <span class="badge badge--abandoned">Bücherei-Leihfrist</span>
+          <div class="due-alert-items">
+            ${dueSoonBooks.map(({ book, diff }) => `
+              <a href="#/book/${esc(book.id)}" class="due-alert-link">
+                <strong>${esc(book.title)}</strong>
+                <span class="meta-label">
+                  ${diff < 0 ? `überfällig (${Math.abs(diff)} T.)` : diff === 0 ? 'heute fällig' : `noch ${diff} ${diff === 1 ? 'Tag' : 'Tage'}`} (${fmtDateDe(book.library_due_at)})
+                </span>
+              </a>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    ` : ''}
+
+    ${featuredQuote ? `
+      <aside class="quote-spotlight" aria-label="Lieblingszitat">
+        <div class="quote-spotlight-head">
+          <span class="meta-label">${featuredQuote.is_favorite ? '★ Lieblingszitat' : 'Gespeichertes Zitat'}</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            ${quotePool.length > 1 ? '<button type="button" class="btn btn--outline btn--sm" id="btn-next-quote">Nächstes Zitat</button>' : ''}
+            <a href="#/quotes" class="btn btn--outline btn--sm">Alle Zitate</a>
+          </div>
+        </div>
+        <blockquote class="quote-spotlight-text">„${esc(featuredQuote.quote_text)}“</blockquote>
+        <div class="quote-spotlight-meta">
+          <a href="#/book/${esc(featuredQuote.book_id)}" style="font-weight:700;text-decoration:underline;text-underline-offset:0.2em;">${esc(featuredQuote.book_title)}</a>
+          ${featuredQuote.book_authors?.length ? `<span class="meta-label">${esc(featuredQuote.book_authors.join(', '))}</span>` : ''}
+          ${featuredQuote.page_ref ? `<span class="meta-label">${esc(featuredQuote.page_ref)}</span>` : ''}
+        </div>
+      </aside>
+    ` : ''}
+
     <div class="quick-add-bar" aria-label="Schnell hinzufügen">
       <form class="quick-add-form" id="quick-add-form">
         <input type="search" id="quick-add-input" class="input" placeholder="Buch schnell hinzufügen: Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" />
@@ -514,6 +725,8 @@ function renderOverview() {
           <option value="physical" ${f.files === 'physical' ? 'selected' : ''}>Physisch im Besitz</option>
           <option value="digital" ${f.files === 'digital' ? 'selected' : ''}>Digital im Besitz</option>
           <option value="library" ${f.files === 'library' ? 'selected' : ''}>Bücherei (Geliehen)</option>
+          <option value="due" ${f.files === 'due' ? 'selected' : ''}>Bücherei mit Leihfrist</option>
+          <option value="lent" ${f.files === 'lent' ? 'selected' : ''}>Verliehene Bücher</option>
           <option value="wishlist" ${f.files === 'wishlist' ? 'selected' : ''}>Wunschliste</option>
           <option value="private" ${f.files === 'private' ? 'selected' : ''}>Nur private Bücher</option>
           <option value="with" ${f.files === 'with' ? 'selected' : ''}>Mit E-Book-Datei</option>
@@ -525,11 +738,12 @@ function renderOverview() {
           <option value="title" ${f.sort === 'title' ? 'selected' : ''}>Titel A–Z</option>
           <option value="rating" ${f.sort === 'rating' ? 'selected' : ''}>Beste Bewertung</option>
           <option value="finished" ${f.sort === 'finished' ? 'selected' : ''}>Zuletzt beendet</option>
-          <option value="wishlist_rank" ${f.sort === 'wishlist_rank' ? 'selected' : ''}>Wunsch-Priorität</option>
+          <option value="wishlist_rank" ${f.sort === 'wishlist_rank' ? 'selected' : ''}>Priorität (10 → 1)</option>
         </select>
         <div class="seg-group view-toggle" role="group" aria-label="Ansicht">
           <button type="button" data-view="shelves" aria-pressed="${f.view === 'shelves'}">Regale</button>
           <button type="button" data-view="grid" aria-pressed="${f.view === 'grid'}">Raster</button>
+          <button type="button" data-view="series" aria-pressed="${f.view === 'series'}">Serien</button>
         </div>
       </div>
     </div>
@@ -564,6 +778,17 @@ function renderOverview() {
       </div>
     ` : ''}
   `;
+
+  $('#btn-next-quote')?.addEventListener('click', () => {
+    state.featuredQuoteIdx = (state.featuredQuoteIdx + 1) % Math.max(1, quotePool.length);
+    renderOverview();
+  });
+
+  viewRoot.querySelectorAll('[data-search-series]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openAddModal('search', { initialSearch: btn.dataset.searchSeries });
+    });
+  });
 
   // Smart Quick-Add Bar: unified ISBN or title/author search in 1 step
   $('#quick-add-form')?.addEventListener('submit', (e) => {
@@ -857,11 +1082,10 @@ function openQuickRateModal(book) {
       </div>
 
       <div class="reading-grid" style="margin-bottom:0;align-items:end;">
-        <div class="field" id="qr-wl-rank-wrap" ${wlId && assignedShelves.has(wlId) ? '' : 'hidden'}>
-          <label for="qr-wishlist-rank">Wunsch-Priorität (1–10)</label>
+        <div class="field" id="qr-wl-rank-wrap">
+          <label for="qr-wishlist-rank" id="qr-wl-rank-label">${esc(priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).label)}</label>
           <select id="qr-wishlist-rank" class="select" style="width:100%;">
-            <option value="">Ohne Rang</option>
-            ${Array.from({ length: 10 }, (_, idx) => 10 - idx).map((n) => `<option value="${n}" ${draftWishlistRank === n ? 'selected' : ''}>${n} / 10${n === 10 ? ' (Unbedingt)' : n === 1 ? ' (Irgendwann)' : ''}</option>`).join('')}
+            ${renderPriorityOptions(draftWishlistRank, priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))))}
           </select>
         </div>
         <label class="checkbox-row">
@@ -893,7 +1117,13 @@ function openQuickRateModal(book) {
     const pageEl = $('#qr-page', body);
     const privEl = $('#qr-private', body);
     const rankEl = $('#qr-wishlist-rank', body);
-    const rankWrap = $('#qr-wl-rank-wrap', body);
+    const rankLabelEl = $('#qr-wl-rank-label', body);
+
+    function syncQuickPriorityUi() {
+      const cfg = priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId)));
+      if (rankLabelEl) rankLabelEl.textContent = cfg.label;
+      if (rankEl) rankEl.innerHTML = renderPriorityOptions(draftWishlistRank, cfg);
+    }
 
     async function persistNow() {
       statusHint.textContent = 'Speichert …';
@@ -920,7 +1150,7 @@ function openQuickRateModal(book) {
           body.querySelectorAll('[data-qr-sid]').forEach((b) => {
             b.setAttribute('aria-pressed', String(assignedShelves.has(b.dataset.qrSid)));
           });
-          if (rankWrap && wlId) rankWrap.hidden = !assignedShelves.has(wlId);
+          syncQuickPriorityUi();
         }
         if (!location.hash || location.hash === '#/') renderOverview();
       } catch (err) {
@@ -948,6 +1178,7 @@ function openQuickRateModal(book) {
       btn.addEventListener('click', () => {
         draftOwnership = btn.dataset.own;
         $('#qr-ownership', body).querySelectorAll('[data-own]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        syncQuickPriorityUi();
         persistNow();
       });
     });
@@ -972,11 +1203,20 @@ function openQuickRateModal(book) {
       btn.addEventListener('click', () => {
         draftStatus = btn.dataset.st;
         $('#qr-status', body).querySelectorAll('[data-st]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-        if (draftStatus === 'reading' && !startedEl.value) startedEl.value = todayStr;
-        if (draftStatus === 'reading' || draftStatus === 'abandoned') finishedEl.value = '';
-        if (draftStatus === 'read' && !finishedEl.value) finishedEl.value = todayStr;
-        if (draftStatus === 'read' && book.page_count) pageEl.value = String(book.page_count);
-        if (draftStatus === 'unread') pageEl.value = '';
+        if (draftStatus === 'unread') {
+          startedEl.value = '';
+          finishedEl.value = '';
+          pageEl.value = '';
+        } else if (draftStatus === 'reading') {
+          if (!startedEl.value) startedEl.value = todayStr;
+          finishedEl.value = '';
+        } else if (draftStatus === 'read') {
+          if (!finishedEl.value) finishedEl.value = todayStr;
+          if (book.page_count) pageEl.value = String(book.page_count);
+        } else if (draftStatus === 'abandoned') {
+          finishedEl.value = '';
+        }
+        syncQuickPriorityUi();
         persistNow();
       });
     });
@@ -999,7 +1239,7 @@ function openQuickRateModal(book) {
         if (assignedShelves.has(sid)) assignedShelves.delete(sid);
         else assignedShelves.add(sid);
         btn.setAttribute('aria-pressed', String(assignedShelves.has(sid)));
-        if (rankWrap && wlId) rankWrap.hidden = !assignedShelves.has(wlId);
+        syncQuickPriorityUi();
         try {
           await api.setBookShelves(book.id, [...assignedShelves]);
           statusHint.textContent = 'Regal gespeichert ✓';
@@ -1099,7 +1339,7 @@ async function renderBookDetail(bookId) {
     <div class="detail-layout">
       <div class="detail-main">
         <div class="detail-main-head">
-          <p class="meta-label">${esc(statusLabel(book.status))}${book.is_private ? ' · Privat' : ''}${book.series ? ` · Reihe: ${esc(book.series)}${book.series_index ? ' #' + book.series_index : ''}` : ''}</p>
+          <p class="meta-label" id="detail-status-eyebrow">${esc(statusLabel(book.status))}${book.is_private ? ' · Privat' : ''}${book.series ? ` · Reihe: ${esc(book.series)}${book.series_index ? ' #' + book.series_index : ''}` : ''}</p>
           <h1 class="detail-title">${esc(book.title)}</h1>
           ${book.subtitle ? `<p class="detail-subtitle">${esc(book.subtitle)}</p>` : ''}
           <p class="detail-authors">
@@ -1203,17 +1443,42 @@ async function renderBookDetail(bookId) {
             </div>
 
             <div class="reading-grid" style="align-items:end;">
-              <div class="field" id="detail-wl-rank-wrap" ${(wlId && assignedShelves.has(wlId)) || draftWishlistRank ? '' : 'hidden'}>
-                <label for="input-wishlist-rank">Wunschlisten-Priorität (1–10)</label>
+              <div class="field" id="detail-wl-rank-wrap">
+                <label for="input-wishlist-rank" id="detail-wl-rank-label">${esc(priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).label)}</label>
                 <select id="input-wishlist-rank" class="select" style="width:100%;">
-                  <option value="">Ohne Rang</option>
-                  ${Array.from({ length: 10 }, (_, idx) => 10 - idx).map((n) => `<option value="${n}" ${draftWishlistRank === n ? 'selected' : ''}>${n} / 10${n === 10 ? ' (Unbedingt)' : n === 1 ? ' (Irgendwann)' : ''}</option>`).join('')}
+                  ${renderPriorityOptions(draftWishlistRank, priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))))}
                 </select>
               </div>
               <label class="checkbox-row">
                 <input type="checkbox" id="input-private" ${draftPrivate ? 'checked' : ''} />
                 <span>Privat (nicht auf der öffentlichen Seite anzeigen)</span>
               </label>
+            </div>
+
+            <div class="reading-grid" id="detail-library-due-wrap" ${draftOwnership === 'library' || book.library_due_at ? '' : 'hidden'} style="align-items:end;">
+              <div class="field">
+                <label for="input-library-due">Bücherei-Leihfrist (Rückgabe bis)</label>
+                <input type="date" id="input-library-due" class="input" value="${esc(book.library_due_at || '')}" />
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <a href="${api.bookDueIcsUrl(book.id)}" class="btn btn--outline btn--sm" id="btn-due-ics" ${book.library_due_at ? '' : 'hidden'}>
+                  Als Termin (.ics)
+                </a>
+              </div>
+            </div>
+
+            <div class="reading-grid" id="detail-lent-wrap" ${draftOwnership === 'physical' || draftOwnership === 'both' || book.lent_to ? '' : 'hidden'} style="align-items:end;">
+              <div class="field">
+                <label for="input-lent-to">Verliehen an</label>
+                <input type="text" id="input-lent-to" class="input" maxlength="120" value="${esc(book.lent_to || '')}" placeholder="Name (leer = im eigenen Regal)" />
+              </div>
+              <div class="field">
+                <label for="input-lent-at">Verliehen am</label>
+                <input type="date" id="input-lent-at" class="input" value="${esc(book.lent_at || '')}" />
+              </div>
+              <div>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-return-lent" ${book.lent_to ? '' : 'hidden'}>Zurückerhalten</button>
+              </div>
             </div>
 
             <div class="field" style="margin-bottom:14px;">
@@ -1230,6 +1495,112 @@ async function renderBookDetail(bookId) {
             <h3 class="meta-label">Bewertungsverlauf</h3>
             <div id="rating-history-box">${renderRatingHistoryHtml(book.rating_history)}</div>
           </div>
+        </section>
+
+        <section class="panel" aria-label="Lesedurchgänge und Re-Reads">
+          <div class="panel-head">
+            <h2 class="shelf-title">Lesedurchgänge (Re-Reads)</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn--primary btn--sm" id="btn-start-reread" ${draftStatus === 'read' ? '' : 'hidden'}>Erneut lesen (Re-Read)</button>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-add-session">+ Durchgang</button>
+            </div>
+          </div>
+          <form id="session-add-form" hidden style="margin-bottom:14px;padding:12px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-sm);">
+            <div class="form-grid" style="margin-bottom:10px;">
+              <div class="field">
+                <label for="ses-start">Begonnen am</label>
+                <input type="date" id="ses-start" class="input" />
+              </div>
+              <div class="field">
+                <label for="ses-end">Beendet am</label>
+                <input type="date" id="ses-end" class="input" />
+              </div>
+              <div class="field">
+                <label for="ses-rating">Bewertung (optional)</label>
+                <select id="ses-rating" class="select" style="width:100%;">
+                  <option value="">Ohne Bewertung</option>
+                  ${[10, 9, 8, 7, 6, 5, 4, 3, 2].map((v) => `<option value="${v}">${(v / 2).toFixed(1).replace('.', ',')} ★</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:10px;">
+              <label for="ses-notes">Notiz zum Durchgang (optional)</label>
+              <input type="text" id="ses-notes" class="input" placeholder="z. B. Erstlektüre, Re-Read im Urlaub …" />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn--primary btn--sm">Durchgang speichern</button>
+            </div>
+          </form>
+          <div id="sessions-list-box">
+          ${(book.sessions && book.sessions.length) ? `
+            <ol class="rating-history-list">
+              ${book.sessions.map((ses, idx) => `
+                <li class="rating-history-item">
+                  <div>
+                    <strong>${book.sessions.length - idx}. Durchgang</strong>
+                    <span class="meta-label" style="margin-left:8px;">
+                      ${ses.started_at ? fmtDateDe(ses.started_at) : '?'} – ${ses.finished_at ? fmtDateDe(ses.finished_at) : 'offen'}
+                    </span>
+                    ${ses.notes ? `<p class="result-meta" style="margin-top:3px;">${esc(ses.notes)}</p>` : ''}
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    ${ses.rating ? `<span class="star-inline">${fmtStars(ses.rating)}</span>` : ''}
+                    <button type="button" class="icon-btn" data-del-session="${esc(ses.id)}" aria-label="Lesedurchgang löschen" title="Durchgang löschen">✕</button>
+                  </div>
+                </li>
+              `).join('')}
+            </ol>
+          ` : '<p class="body-copy">Noch keine abgeschlossenen Lesedurchgänge verzeichnet. Sobald du ein Buch abschließt oder „Erneut lesen“ startest, wird der Verlauf hier festgehalten.</p>'}
+          </div>
+        </section>
+
+        <section class="panel" aria-label="Zitate und Lieblingszitate">
+          <div class="panel-head">
+            <h2 class="shelf-title">Zitate &amp; Lieblingszitate</h2>
+            <span class="meta-label">${(book.quotes || []).length} gespeichert · <a href="#/quotes" style="text-decoration:underline;">Alle Zitate</a></span>
+          </div>
+          <form id="detail-quote-form" style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
+            <div class="field">
+              <label for="dq-text">Neues Zitat aus diesem Buch</label>
+              <textarea id="dq-text" class="textarea" style="min-height:76px;" required placeholder="Zitat oder Lieblingsstelle eintragen …"></textarea>
+            </div>
+            <div class="form-grid" style="align-items:end;">
+              <div class="field">
+                <label for="dq-page">Seite / Position</label>
+                <input type="text" id="dq-page" class="input" placeholder="z. B. S. 84" maxlength="64" />
+              </div>
+              <div class="field">
+                <label for="dq-note">Notiz (optional)</label>
+                <input type="text" id="dq-note" class="input" placeholder="Kontext oder Gedanke …" />
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="dq-fav" checked />
+                <span>Lieblingszitat (★)</span>
+              </label>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn--primary btn--sm">Zitat speichern</button>
+            </div>
+          </form>
+          ${(book.quotes && book.quotes.length) ? `
+            <div class="detail-quotes-list">
+              ${book.quotes.map((q) => `
+                <article class="quote-card${q.is_favorite ? ' is-favorite' : ''}">
+                  <blockquote class="quote-blockquote">„${esc(q.quote_text)}“</blockquote>
+                  ${q.note ? `<p class="quote-note">${esc(q.note)}</p>` : ''}
+                  <div class="quote-card-foot">
+                    <span class="meta-label">${[q.page_ref, fmtDateDe(q.created_at)].filter(Boolean).join(' · ')}</span>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-detail-fav-quote="${esc(q.id)}" data-cur-fav="${q.is_favorite ? '1' : '0'}" aria-pressed="${q.is_favorite ? 'true' : 'false'}">
+                        ${q.is_favorite ? '★ Lieblingszitat' : '☆ Favorit'}
+                      </button>
+                      <button type="button" class="btn btn--danger btn--sm" data-detail-del-quote="${esc(q.id)}">Löschen</button>
+                    </div>
+                  </div>
+                </article>
+              `).join('')}
+            </div>
+          ` : '<p class="body-copy">Noch keine Zitate für dieses Buch gespeichert.</p>'}
         </section>
 
         ${book.description ? `
@@ -1293,7 +1664,7 @@ async function renderBookDetail(bookId) {
           `}
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
             <label class="btn btn--outline btn--sm" for="attach-file-input">+ Datei hochladen</label>
-            <input type="file" id="attach-file-input" accept=".epub,.mobi,.azw3" multiple hidden />
+            <input type="file" id="attach-file-input" multiple hidden />
             <button type="button" class="btn btn--outline btn--sm" id="btn-find-annas">Auf Anna's Archive suchen</button>
           </div>
         </section>
@@ -1323,11 +1694,80 @@ async function renderBookDetail(bookId) {
   const notesEl = $('#input-notes');
   const privEl = $('#input-private');
   const rankEl = $('#input-wishlist-rank');
-  const rankWrap = $('#detail-wl-rank-wrap');
+  const rankLabelEl = $('#detail-wl-rank-label');
+  const dueWrap = $('#detail-library-due-wrap');
+  const dueEl = $('#input-library-due');
+  const dueIcsBtn = $('#btn-due-ics');
+  const lentWrap = $('#detail-lent-wrap');
+  const lentToEl = $('#input-lent-to');
+  const lentAtEl = $('#input-lent-at');
+  const returnLentBtn = $('#btn-return-lent');
   const hintEl = $('#reading-saved-hint');
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const eyebrowEl = $('#detail-status-eyebrow');
+  const rereadBtn = $('#btn-start-reread');
+  const sessionsBox = $('#sessions-list-box');
+  const nowDate = new Date();
+  const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
 
-  async function saveReadingState(silent = true, ratingChanged = false) {
+  function syncDetailPriorityUi() {
+    const cfg = priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId)));
+    if (rankLabelEl) rankLabelEl.textContent = cfg.label;
+    if (rankEl) rankEl.innerHTML = renderPriorityOptions(draftWishlistRank, cfg);
+  }
+
+  function updateDetailEyebrow() {
+    if (!eyebrowEl) return;
+    const parts = [statusLabel(draftStatus)];
+    if (draftPrivate) parts.push('Privat');
+    if (book.series) parts.push(`Reihe: ${book.series}${book.series_index ? ' #' + book.series_index : ''}`);
+    eyebrowEl.textContent = parts.join(' · ');
+    if (rereadBtn) rereadBtn.hidden = draftStatus !== 'read';
+  }
+
+  function renderSessionsBox(sessions) {
+    if (!sessionsBox) return;
+    sessionsBox.innerHTML = (sessions && sessions.length) ? `
+      <ol class="rating-history-list">
+        ${sessions.map((ses, idx) => `
+          <li class="rating-history-item">
+            <div>
+              <strong>${sessions.length - idx}. Durchgang</strong>
+              <span class="meta-label" style="margin-left:8px;">
+                ${ses.started_at ? fmtDateDe(ses.started_at) : '?'} – ${ses.finished_at ? fmtDateDe(ses.finished_at) : 'offen'}
+              </span>
+              ${ses.notes ? `<p class="result-meta" style="margin-top:3px;">${esc(ses.notes)}</p>` : ''}
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${ses.rating ? `<span class="star-inline">${fmtStars(ses.rating)}</span>` : ''}
+              <button type="button" class="icon-btn" data-del-session="${esc(ses.id)}" aria-label="Lesedurchgang löschen" title="Durchgang löschen">✕</button>
+            </div>
+          </li>
+        `).join('')}
+      </ol>
+    ` : '<p class="body-copy">Noch keine abgeschlossenen Lesedurchgänge verzeichnet. Sobald du ein Buch abschließt oder „Erneut lesen“ startest, wird der Verlauf hier festgehalten.</p>';
+    sessionsBox.querySelectorAll('[data-del-session]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Diesen Lesedurchgang löschen?')) return;
+        try {
+          await api.deleteSession(book.id, btn.dataset.delSession);
+          toast('Lesedurchgang entfernt.', 'ok');
+          await refreshLibrary();
+          await renderBookDetail(book.id);
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
+  }
+
+  function syncOwnershipSubfields() {
+    if (dueWrap) dueWrap.hidden = !(draftOwnership === 'library' || Boolean(dueEl?.value));
+    if (dueIcsBtn) dueIcsBtn.hidden = !dueEl?.value;
+    if (lentWrap) lentWrap.hidden = !(draftOwnership === 'physical' || draftOwnership === 'both' || Boolean(lentToEl?.value.trim()));
+    if (returnLentBtn) returnLentBtn.hidden = !lentToEl?.value.trim();
+  }
+
+  async function saveReadingState(silent = true, ratingChanged = false, statusChanged = false) {
     hintEl.textContent = 'Speichert …';
     try {
       const cpRaw = curPageEl.value.trim();
@@ -1341,29 +1781,41 @@ async function renderBookDetail(bookId) {
         notes: notesEl.value,
         is_private: draftPrivate,
         wishlist_rank: draftWishlistRank,
+        library_due_at: dueEl?.value || null,
+        lent_to: lentToEl?.value.trim() || null,
+        lent_at: lentAtEl?.value || null,
       });
+      draftStatus = saved.status;
+      draftPrivate = Boolean(saved.is_private);
       startedEl.value = saved.started_at || '';
       finishedEl.value = saved.finished_at || '';
       curPageEl.value = saved.current_page ?? '';
+      if (dueEl) dueEl.value = saved.library_due_at || '';
+      if (lentToEl) lentToEl.value = saved.lent_to || '';
+      if (lentAtEl) lentAtEl.value = saved.lent_at || '';
+      syncOwnershipSubfields();
+      updateDetailEyebrow();
+      syncDetailPriorityUi();
       hintEl.textContent = 'Gespeichert ✓';
       if (!silent) toast('Gespeichert.', 'ok');
       await refreshLibrary();
 
-      // Sync shelves (e.g. automatic wishlist removal when marked physical/digital/both) and rating history.
+      // Sync shelves (e.g. automatic wishlist removal when marked physical/digital/both), rating history & sessions.
       const freshSummary = state.books.find((x) => x.id === book.id);
       if (freshSummary) {
         assignedShelves = new Set(freshSummary.shelf_ids || []);
         viewRoot.querySelectorAll('[data-sid]').forEach((b) => {
           b.setAttribute('aria-pressed', String(assignedShelves.has(b.dataset.sid)));
         });
-        if (rankWrap && wlId) rankWrap.hidden = !assignedShelves.has(wlId) && !draftWishlistRank;
+        syncDetailPriorityUi();
       }
-      if (ratingChanged) {
+      if (ratingChanged || statusChanged) {
         try {
           const freshDetail = await api.getBook(book.id);
           const histBox = $('#rating-history-box');
           if (histBox) histBox.innerHTML = renderRatingHistoryHtml(freshDetail.rating_history);
-        } catch { /* ignore history refresh error */ }
+          renderSessionsBox(freshDetail.sessions);
+        } catch { /* ignore detail refresh error */ }
       }
     } catch (err) {
       hintEl.textContent = 'Fehler';
@@ -1390,7 +1842,119 @@ async function renderBookDetail(bookId) {
     btn.addEventListener('click', () => {
       draftOwnership = btn.dataset.own;
       $('#ownership-seg').querySelectorAll('[data-own]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      syncOwnershipSubfields();
+      syncDetailPriorityUi();
       saveReadingState(true, false);
+    });
+  });
+
+  dueEl?.addEventListener('change', () => {
+    syncOwnershipSubfields();
+    saveReadingState(true, false);
+  });
+  lentToEl?.addEventListener('blur', () => {
+    if (lentToEl.value.trim() && lentAtEl && !lentAtEl.value) lentAtEl.value = todayStr;
+    syncOwnershipSubfields();
+    saveReadingState(true, false);
+  });
+  lentAtEl?.addEventListener('change', () => saveReadingState(true, false));
+  returnLentBtn?.addEventListener('click', () => {
+    if (lentToEl) lentToEl.value = '';
+    if (lentAtEl) lentAtEl.value = '';
+    syncOwnershipSubfields();
+    saveReadingState(false, false);
+  });
+
+  // Re-Read & Sessions handlers
+  $('#btn-start-reread')?.addEventListener('click', async () => {
+    if (!confirm('Neuen Lesedurchgang (Re-Read) starten? Der abgeschlossene Durchgang bleibt im Verlauf gespeichert.')) return;
+    try {
+      await api.startReread(book.id);
+      toast('Neuer Lesedurchgang gestartet.', 'ok');
+      await refreshLibrary();
+      await renderBookDetail(book.id);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+  $('#btn-toggle-add-session')?.addEventListener('click', () => {
+    const form = $('#session-add-form');
+    if (form) form.hidden = !form.hidden;
+  });
+  $('#session-add-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const rVal = $('#ses-rating').value;
+      await api.createSession(book.id, {
+        started_at: $('#ses-start').value || null,
+        finished_at: $('#ses-end').value || null,
+        rating: rVal ? Number(rVal) : null,
+        notes: $('#ses-notes').value.trim() || null,
+      });
+      toast('Lesedurchgang gespeichert.', 'ok');
+      await refreshLibrary();
+      await renderBookDetail(book.id);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+  viewRoot.querySelectorAll('[data-del-session]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Diesen Lesedurchgang löschen?')) return;
+      try {
+        await api.deleteSession(book.id, btn.dataset.delSession);
+        toast('Lesedurchgang entfernt.', 'ok');
+        await refreshLibrary();
+        await renderBookDetail(book.id);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  });
+
+  // Book Detail Quotes & Lieblingszitate handlers
+  $('#detail-quote-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const txt = $('#dq-text').value.trim();
+    if (!txt) return;
+    try {
+      await api.createQuote(book.id, {
+        quote_text: txt,
+        page_ref: $('#dq-page').value.trim() || null,
+        note: $('#dq-note').value.trim() || null,
+        is_favorite: $('#dq-fav').checked,
+      });
+      toast('Zitat gespeichert.', 'ok');
+      await refreshLibrary();
+      await renderBookDetail(book.id);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+  viewRoot.querySelectorAll('[data-detail-fav-quote]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const qid = btn.dataset.detailFavQuote;
+      const nextFav = btn.dataset.curFav !== '1';
+      try {
+        await api.updateQuote(qid, { is_favorite: nextFav });
+        await refreshLibrary();
+        await renderBookDetail(book.id);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  });
+  viewRoot.querySelectorAll('[data-detail-del-quote]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Dieses Zitat löschen?')) return;
+      try {
+        await api.deleteQuote(btn.dataset.detailDelQuote);
+        toast('Zitat gelöscht.', 'ok');
+        await refreshLibrary();
+        await renderBookDetail(book.id);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     });
   });
 
@@ -1414,12 +1978,22 @@ async function renderBookDetail(bookId) {
     btn.addEventListener('click', () => {
       draftStatus = btn.dataset.st;
       $('#status-seg').querySelectorAll('[data-st]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-      if (draftStatus === 'reading' && !startedEl.value) startedEl.value = todayStr;
-      if (draftStatus === 'reading' || draftStatus === 'abandoned') finishedEl.value = '';
-      if (draftStatus === 'read' && !finishedEl.value) finishedEl.value = todayStr;
-      if (draftStatus === 'read' && book.page_count) curPageEl.value = String(book.page_count);
-      if (draftStatus === 'unread') curPageEl.value = '';
-      saveReadingState(true, false);
+      if (draftStatus === 'unread') {
+        startedEl.value = '';
+        finishedEl.value = '';
+        curPageEl.value = '';
+      } else if (draftStatus === 'reading') {
+        if (!startedEl.value) startedEl.value = todayStr;
+        finishedEl.value = '';
+      } else if (draftStatus === 'read') {
+        if (!finishedEl.value) finishedEl.value = todayStr;
+        if (book.page_count) curPageEl.value = String(book.page_count);
+      } else if (draftStatus === 'abandoned') {
+        finishedEl.value = '';
+      }
+      updateDetailEyebrow();
+      syncDetailPriorityUi();
+      saveReadingState(true, false, true);
     });
   });
 
@@ -1429,6 +2003,7 @@ async function renderBookDetail(bookId) {
   notesEl.addEventListener('blur', () => saveReadingState(true, false));
   privEl.addEventListener('change', () => {
     draftPrivate = privEl.checked;
+    updateDetailEyebrow();
     saveReadingState(true, false);
   });
   rankEl?.addEventListener('change', () => {
@@ -1448,7 +2023,7 @@ async function renderBookDetail(bookId) {
       if (assignedShelves.has(sid)) assignedShelves.delete(sid);
       else assignedShelves.add(sid);
       btn.setAttribute('aria-pressed', String(assignedShelves.has(sid)));
-      if (rankWrap && wlId) rankWrap.hidden = !assignedShelves.has(wlId) && !draftWishlistRank;
+      syncDetailPriorityUi();
       try {
         await api.setBookShelves(book.id, [...assignedShelves]);
         await refreshLibrary();
@@ -1771,18 +2346,20 @@ function openToolsModal() {
           </div>
           <label class="checkbox-row">
             <input type="checkbox" id="prof-public" ${state.me?.public_profile !== false ? 'checked' : ''} />
-            <span>Öffentliche Bibliothek freigeben</span>
+            <span>Öffentliche Bibliothek freigeben (deaktiviert = Bibliothek privat)</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="prof-public-wishlist" ${state.me?.public_wishlist !== false ? 'checked' : ''} />
-            <span>Wunschliste öffentlich anzeigen (mit Priorität 1–10 &amp; Thalia-Link)</span>
+            <span>Wunschliste öffentlich anzeigen (auch bei privater Bibliothek eigenständig einstellbar, inkl. Priorität 1–10 &amp; Thalia-Link)</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="prof-suggestions" ${state.me?.accept_suggestions !== false ? 'checked' : ''} />
             <span>Buchvorschläge von Besuchern annehmen</span>
           </label>
+          <p class="meta-label" id="prof-visibility-summary" style="margin-top:-4px;"></p>
           <div class="form-actions" style="justify-content:flex-start;">
             <button type="submit" class="btn btn--primary btn--sm">Profil speichern</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res" title="Setzt alle anonymen Geschenk-Reservierungen deiner Wunschliste zurück (z. B. nach Geburtstag oder Weihnachten)">Geschenk-Reservierungen zurücksetzen</button>
           </div>
         </form>
       </section>
@@ -1875,12 +2452,34 @@ function openToolsModal() {
       </section>
     `;
 
+    function syncVisibilitySummary() {
+      const el = $('#prof-visibility-summary', body);
+      if (!el) return;
+      const libPub = $('#prof-public', body).checked;
+      const wlPub = $('#prof-public-wishlist', body).checked;
+      const sugPub = $('#prof-suggestions', body).checked;
+      el.textContent = `Aktuelle Sichtbarkeit: Bibliothek ${libPub ? 'Öffentlich' : 'Privat'} · Wunschliste ${wlPub ? 'Öffentlich' : 'Privat'} · Buchvorschläge ${sugPub ? 'Aktiv' : 'Aus'}`;
+    }
+    syncVisibilitySummary();
+    ['#prof-public', '#prof-public-wishlist', '#prof-suggestions'].forEach((sel) => {
+      $(sel, body)?.addEventListener('change', syncVisibilitySummary);
+    });
+
     $('#btn-copy-pub', body).addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(pubUrl);
         toast('Öffentliche Bibliotheks-Adresse kopiert.', 'ok');
       } catch {
         toast(pubUrl);
+      }
+    });
+    $('#btn-clear-wl-res', body)?.addEventListener('click', async () => {
+      if (!confirm('Alle anonymen Geschenk-Reservierungen deiner öffentlichen Wunschliste zurücksetzen?')) return;
+      try {
+        await api.clearWishlistReservations();
+        toast('Wunschlisten-Reservierungen wurden zurückgesetzt.', 'ok');
+      } catch (err) {
+        toast(err.message, 'error');
       }
     });
 
@@ -2326,15 +2925,14 @@ function openAddModal(initialTab = 'upload', opts = {}) {
 }
 
 function renderUploadTab(panel, targetBookId) {
-  const accept = targetBookId ? '.epub,.mobi,.azw3,.azw,.prc' : '.epub,.mobi,.azw3,.azw,.prc,.zip';
   panel.innerHTML = `
     <div class="dropzone" id="modal-dropzone">
       <p class="serif-heading">${targetBookId ? 'E-Book hier ablegen' : 'E-Books oder Kindle-ZIP ablegen'}</p>
       <p class="body-copy">${targetBookId
-        ? 'Unterstützt .epub-, .mobi- und .azw3-Dateien. Die Datei wird direkt an dieses Buch angehängt.'
-        : 'Unterstützt .epub-, .mobi-, .azw3-Dateien sowie deinen gezippten Kindle-<code>documents</code>-Ordner (.zip). Alle enthaltenen .mobi/.azw3-Dateien werden rekursiv gefunden, als <strong>Digital</strong> markiert und automatisch ins Regal <strong>Kindle</strong> einsortiert.'}</p>
+        ? 'Unterstützt .epub-, .mobi- und .azw3-Dateien (auch ohne Dateiendung per Inhalterkennung). Die Datei wird direkt an dieses Buch angehängt.'
+        : 'Unterstützt .epub-, .mobi-, .azw3-Dateien (auch ohne Dateiendung) sowie gezippte Ordner (.zip). Bei fehlerhaften oder unpassenden Dateien wird der Rest trotzdem automatisch weiterverarbeitet.'}</p>
       <label class="btn btn--primary" for="modal-file-input">${targetBookId ? 'Datei auswählen' : 'Dateien oder .zip auswählen'}</label>
-      <input type="file" id="modal-file-input" accept="${accept}" multiple hidden />
+      <input type="file" id="modal-file-input" multiple hidden />
     </div>
     <div id="upload-results" class="result-list"></div>
   `;
@@ -2342,13 +2940,15 @@ function renderUploadTab(panel, targetBookId) {
   async function doUpload(files) {
     if (!files.length) return;
     const out = $('#upload-results', panel);
-    out.innerHTML = `<p class="meta-label">Lade ${files.length} Datei(en) hoch und extrahiere E-Books …</p>`;
+    out.innerHTML = `<p class="meta-label">Starte Upload von ${files.length} Datei(en) …</p>`;
     try {
-      const results = await api.uploadBooks(files, targetBookId);
+      const results = await api.uploadBooks(files, targetBookId, ({ current, total, filename }) => {
+        out.innerHTML = `<p class="meta-label">Verarbeite Datei ${current} von ${total}: ${esc(filename)} …</p>`;
+      });
       const okCount = results.filter((r) => r.ok).length;
       const errCount = results.length - okCount;
-      const summaryHtml = results.length > 3
-        ? `<div class="panel" style="padding:12px 14px;"><p class="meta-label">Import abgeschlossen: ${okCount} importiert${errCount ? ` · ${errCount} übersprungen/Fehler` : ''}</p></div>`
+      const summaryHtml = (results.length > 1 || errCount > 0)
+        ? `<div class="panel" style="padding:12px 14px;"><p class="meta-label">Import abgeschlossen: ${okCount} importiert${errCount ? ` · ${errCount} übersprungen/Fehler (Rest fortgeführt)` : ''}</p></div>`
         : '';
       out.innerHTML = summaryHtml + results.map((r) => {
         if (r.ok && r.outcome) {
@@ -2383,7 +2983,10 @@ function renderUploadTab(panel, targetBookId) {
   dz.addEventListener('dragleave', () => dz.classList.remove('is-over'));
   dz.addEventListener('drop', (e) => {
     e.preventDefault();
+    e.stopPropagation();
     dz.classList.remove('is-over');
+    const ov = $('#drop-overlay');
+    if (ov) ov.hidden = true;
     doUpload([...(e.dataTransfer?.files || [])]);
   });
   $('#modal-file-input', panel).addEventListener('change', (e) => doUpload([...(e.target.files || [])]));
@@ -2915,9 +3518,14 @@ async function renderStatsRoute() {
 
 // ─── ROUTER & BOOTSTRAP ───
 async function refreshLibrary() {
-  const [books, shelves] = await Promise.all([api.listBooks(), api.listShelves()]);
+  const [books, shelves, quotes] = await Promise.all([
+    api.listBooks(),
+    api.listShelves(),
+    api.listQuotes().catch(() => []),
+  ]);
   state.books = books;
   state.shelves = shelves;
+  state.quotes = quotes;
 }
 
 function updateNavActive(tab) {
@@ -2939,6 +3547,25 @@ async function route() {
   if (hash.startsWith('#/stats')) {
     updateNavActive('stats');
     await renderStatsRoute();
+  } else if (hash.startsWith('#/quotes')) {
+    updateNavActive('quotes');
+    await renderQuotesView({
+      viewRoot,
+      books: state.books,
+      toast,
+      onQuotesChanged: (items) => { state.quotes = items; },
+    });
+  } else if (hash.startsWith('#/feeds')) {
+    updateNavActive('feeds');
+    await renderFeedsView({
+      viewRoot,
+      toast,
+      onOpenWishlistSearch: (hint) => {
+        const digits = String(hint || '').replace(/[^0-9Xx]/g, '');
+        const isIsbn = digits.length === 10 || digits.length === 13;
+        openAddModal('search', { initialSearch: hint, initialIsbn: isIsbn ? digits : '' });
+      },
+    });
   } else if (hash.startsWith('#/read/')) {
     updateNavActive('overview');
     const [bookId, fileId] = hash.slice('#/read/'.length).split('/').map(decodeURIComponent);
@@ -2954,6 +3581,23 @@ async function route() {
   } else {
     updateNavActive('overview');
     renderOverview();
+  }
+}
+
+function initOfflineSupport() {
+  const banner = $('#offline-banner');
+  const syncOnline = () => {
+    if (banner) banner.hidden = navigator.onLine !== false;
+  };
+  window.addEventListener('online', () => {
+    syncOnline();
+    toast('Wieder online.', 'ok');
+  });
+  window.addEventListener('offline', syncOnline);
+  syncOnline();
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
   }
 }
 
@@ -2975,7 +3619,8 @@ function initGlobalDrop() {
     e.preventDefault();
     depth = 0;
     overlay.hidden = true;
-    const files = [...(e.dataTransfer?.files || [])].filter((f) => /\.(epub|mobi|azw3|azw|prc|zip)$/i.test(f.name));
+    if (e.target instanceof Element && e.target.closest('#modal-dropzone')) return;
+    const files = [...(e.dataTransfer?.files || [])];
     if (!files.length) return;
     toast(`Lade ${files.length} Datei(en) hoch …`);
     try {
@@ -2983,7 +3628,7 @@ function initGlobalDrop() {
       const ok = res.filter((r) => r.ok).length;
       const fail = res.filter((r) => !r.ok);
       if (ok) toast(`${ok} Buch/Bücher hinzugefügt.`, 'ok');
-      if (fail.length) toast(fail.map((f) => `${f.filename}: ${f.error}`).join(' | '), 'error');
+      if (fail.length) toast(`${fail.length} Datei(en) übersprungen: ${fail.map((f) => `${f.filename}: ${f.error}`).join(' | ')}`, 'error');
       await refreshLibrary();
       if (!location.hash || location.hash === '#/') renderOverview();
     } catch (err) {
@@ -3029,6 +3674,7 @@ function initImageFallback() {
 async function boot() {
   initTheme();
   initImageFallback();
+  initOfflineSupport();
 
   $('#menu-btn').addEventListener('click', () => {
     const mm = $('#mobile-menu');
@@ -3054,11 +3700,6 @@ async function boot() {
       $('#mobile-menu').hidden = true;
       $('#menu-btn').setAttribute('aria-expanded', 'false');
       openAddModal('upload');
-    });
-    $('#mbn-profile')?.addEventListener('click', () => {
-      $('#mobile-menu').hidden = true;
-      $('#menu-btn').setAttribute('aria-expanded', 'false');
-      openToolsModal();
     });
   }
 

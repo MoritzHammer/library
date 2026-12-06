@@ -43,7 +43,27 @@ function ownershipBadge(ownership) {
   return '';
 }
 
-function renderPublicCard(book, mode = 'library', sortKey = 'added_desc') {
+function reservationStorageKey(username, bookId) {
+  return `lib_wl_res_${String(username || '').toLowerCase()}_${bookId}`;
+}
+
+function getOwnReserveToken(username, bookId) {
+  try {
+    return localStorage.getItem(reservationStorageKey(username, bookId)) || '';
+  } catch {
+    return '';
+  }
+}
+
+function setOwnReserveToken(username, bookId, token) {
+  try {
+    const k = reservationStorageKey(username, bookId);
+    if (token) localStorage.setItem(k, token);
+    else localStorage.removeItem(k);
+  } catch { /* ignore */ }
+}
+
+function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', username = '') {
   const authors = (book.authors || []).join(', ') || 'Unbekannter Autor';
   const cover = book.has_cover
     ? `<img class="book-cover-img" src="${api.publicCoverUrl(book)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" loading="lazy" width="360" height="540" />`
@@ -65,7 +85,12 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc') {
           : book.status === 'abandoned'
             ? '<span class="badge badge--abandoned">Abgebrochen</span>'
             : '';
-  const rightBadge = mode === 'wishlist' ? '' : ownershipBadge(book.ownership);
+  const ownToken = mode === 'wishlist' ? getOwnReserveToken(username, book.id) : '';
+  const rightBadge = mode === 'wishlist'
+    ? (book.wishlist_reserved
+        ? `<span class="badge badge--read" title="Bereits als Geschenk reserviert">${ownToken ? 'Reserviert (Du)' : 'Reserviert'}</span>`
+        : '')
+    : ownershipBadge(book.ownership);
 
   const progressBar = (mode === 'reading' && book.progress_pct != null)
     ? `<div class="cover-progress" title="Lesefortschritt ${book.progress_pct}%" aria-label="Lesefortschritt ${book.progress_pct}%"><div class="cover-progress-fill" style="width:${book.progress_pct}%"></div></div>`
@@ -81,12 +106,20 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc') {
         : '';
   const footRight = book.rating ? `<span class="star-inline">${(book.rating / 2).toFixed(1).replace('.', ',')} ★</span>` : '';
 
-  const thaliaAction = mode === 'wishlist'
-    ? `<a href="${esc(thaliaUrlFor(book))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm wishlist-buy-btn">Bei Thalia ansehen <span aria-hidden="true">↗</span></a>`
-    : '';
+  let wishlistActions = '';
+  if (mode === 'wishlist') {
+    const reserveBtn = book.wishlist_reserved
+      ? (ownToken
+          ? `<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-unreserve-wl="${esc(book.id)}">Reservierung aufheben</button>`
+          : `<span class="wishlist-reserved-note">Bereits als Geschenk besorgt</span>`)
+      : `<button type="button" class="btn btn--primary btn--sm wishlist-buy-btn" data-reserve-wl="${esc(book.id)}" data-reserve-title="${esc(book.title)}">Als Geschenk reservieren</button>`;
+    wishlistActions = `
+      <a href="${esc(thaliaUrlFor(book))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm wishlist-buy-btn">Bei Thalia ansehen <span aria-hidden="true">↗</span></a>
+      ${reserveBtn}`;
+  }
 
   return `
-    <article class="book-card">
+    <article class="book-card${mode === 'wishlist' && book.wishlist_reserved ? ' is-reserved' : ''}">
       <div class="book-cover-frame">
         ${cover}
         <div class="cover-badges">${leftBadge || '<span></span>'}${rightBadge}</div>
@@ -95,7 +128,7 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc') {
       <div class="book-title">${esc(book.title)}</div>
       <div class="book-author">${esc(authors)}</div>
       <div class="book-foot"><span>${esc(footLeft)}</span><span>${footRight}</span></div>
-      ${thaliaAction}
+      ${wishlistActions}
     </article>`;
 }
 
@@ -106,12 +139,35 @@ export async function bootPublicView({ viewRoot, toast }) {
   const bottomNav = $('#mobile-bottom-nav');
   if (bottomNav) bottomNav.hidden = true;
 
+  function scrollToSection(id, focusId = null) {
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (focusId) {
+      setTimeout(() => {
+        const el = document.getElementById(focusId);
+        if (el) el.focus({ preventScroll: true });
+      }, 250);
+    }
+  }
+
+  function wirePublicAnchor(el, targetId, focusId = null) {
+    if (!el) return;
+    el.addEventListener('click', (e) => {
+      if (!document.getElementById(targetId)) return;
+      e.preventDefault();
+      scrollToSection(targetId, focusId);
+    });
+  }
+
   const navTabs = $('.nav-tabs');
   if (navTabs) {
     navTabs.innerHTML = `
-      <a href="#public-catalog" class="nav-tab" aria-current="page">Bibliothek</a>
+      <a href="#public-catalog" class="nav-tab" id="pub-nav-catalog" aria-current="page">Bibliothek</a>
       <a href="#suggest-section" class="nav-tab" id="pub-nav-suggest" hidden>Buch vorschlagen</a>
     `;
+    wirePublicAnchor($('#pub-nav-catalog'), 'public-catalog');
+    wirePublicAnchor($('#pub-nav-suggest'), 'suggest-section', 'pub-sug-name');
   }
   const addBtn = $('#btn-open-add');
   if (addBtn) {
@@ -125,9 +181,11 @@ export async function bootPublicView({ viewRoot, toast }) {
   const mobileLinks = $('.mobile-links');
   if (mobileLinks) {
     mobileLinks.innerHTML = `
-      <a href="#public-catalog">Bibliothek</a>
+      <a href="#public-catalog" id="pub-mob-catalog">Bibliothek</a>
       <a href="#suggest-section" id="pub-mob-suggest" hidden>Buch vorschlagen</a>
     `;
+    wirePublicAnchor($('#pub-mob-catalog'), 'public-catalog');
+    wirePublicAnchor($('#pub-mob-suggest'), 'suggest-section', 'pub-sug-name');
     mobileLinks.querySelectorAll('a').forEach((a) => {
       a.addEventListener('click', () => {
         const mm = $('#mobile-menu');
@@ -170,7 +228,7 @@ export async function bootPublicView({ viewRoot, toast }) {
     viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade öffentliche Übersicht …</p></div>';
     try {
       pubState.users = await api.publicUsers();
-      const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist);
+      const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
       if (!selectable.length) {
         viewRoot.innerHTML = `
           <div class="state-box">
@@ -239,6 +297,10 @@ export async function bootPublicView({ viewRoot, toast }) {
 
   window.addEventListener('popstate', () => {
     const u = urlUsername();
+    // Ignore same-page anchor/hash jumps (e.g. #suggest-section) so scrolling is never reset.
+    if ((u || null)?.toLowerCase() === (pubState.selectedUsername || null)?.toLowerCase()) {
+      return;
+    }
     if (u) selectUser(u, false);
     else selectUser(null, false);
   });
@@ -266,7 +328,7 @@ export async function bootPublicView({ viewRoot, toast }) {
   }
 
   function renderUserPicker() {
-    const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist);
+    const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
     const q = pubState.userSearch.trim().toLowerCase();
     const visible = q
       ? selectable.filter((u) => u.display_name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q))
@@ -353,7 +415,7 @@ export async function bootPublicView({ viewRoot, toast }) {
       return;
     }
 
-    const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist);
+    const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
     const filtered = filteredLibrary();
 
     const userSelectHtml = selectable.length > 1 ? `
@@ -363,11 +425,13 @@ export async function bootPublicView({ viewRoot, toast }) {
       </select>` : '';
 
     const metaParts = [];
-    if (d.user.public_profile) {
-      metaParts.push(`${d.currently_reading.length} aktiv`, `${d.library.length} im Bestand`);
-    }
     if (d.user.public_wishlist) {
       metaParts.push(`${d.wishlist.length} Wunschliste`);
+    }
+    if (d.user.public_profile) {
+      metaParts.push(`${d.currently_reading.length} aktiv`, `${d.library.length} im Bestand`);
+    } else {
+      metaParts.push('Bibliothek privat');
     }
 
     viewRoot.innerHTML = `
@@ -380,9 +444,23 @@ export async function bootPublicView({ viewRoot, toast }) {
           <div class="page-head-meta">
             ${userSelectHtml}
             <button type="button" class="btn btn--outline btn--sm" id="pub-change-user">Nutzer wechseln</button>
-            ${d.user.accept_suggestions ? '<a href="#suggest-section" class="btn btn--primary btn--sm">Buch vorschlagen</a>' : ''}
+            ${d.user.accept_suggestions ? '<a href="#suggest-section" id="btn-pub-suggest" class="btn btn--primary btn--sm">Buch vorschlagen</a>' : ''}
           </div>
         </div>
+
+        ${d.user.public_wishlist ? `
+          <section class="shelf-section" id="wishlist" aria-label="Wunschliste">
+            <div class="shelf-header">
+              <div class="shelf-header-left">
+                <h2 class="shelf-title">Wunschliste</h2>
+                <span class="meta-label">${d.wishlist.length} ${d.wishlist.length === 1 ? 'Buch' : 'Bücher'} · nach Priorität sortiert · Reservierungen bleiben für ${esc(d.user.display_name)} unsichtbar</span>
+              </div>
+            </div>
+            ${d.wishlist.length
+              ? `<div class="book-grid">${d.wishlist.map((b) => renderPublicCard(b, 'wishlist', pubState.sort, d.user.username)).join('')}</div>`
+              : `<div class="state-box" style="padding:24px;"><p class="body-copy">Die Wunschliste von ${esc(d.user.display_name)} ist aktuell leer.</p></div>`}
+          </section>
+        ` : ''}
 
         ${d.user.public_profile ? `
           <section class="shelf-section" aria-label="Aktuell am Lesen">
@@ -397,7 +475,7 @@ export async function bootPublicView({ viewRoot, toast }) {
               : `<div class="state-box" style="padding:24px;"><p class="body-copy">${esc(d.user.display_name)} liest gerade kein Buch aktiv.</p></div>`}
           </section>
 
-          <section class="shelf-section" aria-label="In der Bibliothek">
+          <section class="shelf-section" id="public-library-section" aria-label="In der Bibliothek">
             <div class="shelf-header">
               <div class="shelf-header-left">
                 <h2 class="shelf-title">In der Bibliothek</h2>
@@ -426,20 +504,6 @@ export async function bootPublicView({ viewRoot, toast }) {
                 ? `<div class="book-grid">${filtered.map((b) => renderPublicCard(b, 'library', pubState.sort)).join('')}</div>`
                 : '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>'}
             </div>
-          </section>
-        ` : ''}
-
-        ${d.user.public_wishlist ? `
-          <section class="shelf-section" id="wishlist" aria-label="Wunschliste">
-            <div class="shelf-header">
-              <div class="shelf-header-left">
-                <h2 class="shelf-title">Wunschliste</h2>
-                <span class="meta-label">${d.wishlist.length} ${d.wishlist.length === 1 ? 'Buch' : 'Bücher'} · nach Priorität sortiert</span>
-              </div>
-            </div>
-            ${d.wishlist.length
-              ? `<div class="book-grid">${d.wishlist.map((b) => renderPublicCard(b, 'wishlist')).join('')}</div>`
-              : `<div class="state-box" style="padding:24px;"><p class="body-copy">Die Wunschliste von ${esc(d.user.display_name)} ist aktuell leer.</p></div>`}
           </section>
         ` : ''}
       </section>
@@ -508,6 +572,7 @@ export async function bootPublicView({ viewRoot, toast }) {
     $('#pub-change-user', viewRoot)?.addEventListener('click', () => {
       selectUser(null);
     });
+    wirePublicAnchor($('#btn-pub-suggest', viewRoot), 'suggest-section', 'pub-sug-name');
 
     const filterInput = $('#pub-filter-q', viewRoot);
     if (filterInput) {
@@ -532,6 +597,50 @@ export async function bootPublicView({ viewRoot, toast }) {
       btn.addEventListener('click', () => {
         pubState.ownershipFilter = btn.dataset.pubOwn;
         render();
+      });
+    });
+
+    viewRoot.querySelectorAll('[data-reserve-wl]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const bookId = btn.dataset.reserveWl;
+        const title = btn.dataset.reserveTitle || 'dieses Buch';
+        if (!confirm(`„${title}“ als Geschenk reservieren?\n\nAndere Besucher sehen, dass es schon besorgt wird. ${d.user.display_name} selbst sieht davon nichts, damit die Überraschung bleibt.`)) {
+          return;
+        }
+        btn.disabled = true;
+        try {
+          const res = await api.reserveWishlist(d.user.username, bookId, {});
+          if (res?.cancel_token) {
+            setOwnReserveToken(d.user.username, bookId, res.cancel_token);
+          }
+          const target = pubState.data?.wishlist?.find((x) => x.id === bookId);
+          if (target) target.wishlist_reserved = true;
+          toast('Als Geschenk reserviert (spoilerfrei).', 'ok');
+          render();
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+    });
+
+    viewRoot.querySelectorAll('[data-unreserve-wl]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const bookId = btn.dataset.unreserveWl;
+        const token = getOwnReserveToken(d.user.username, bookId);
+        if (!token) return;
+        btn.disabled = true;
+        try {
+          await api.cancelWishlistReservation(d.user.username, bookId, token);
+          setOwnReserveToken(d.user.username, bookId, '');
+          const target = pubState.data?.wishlist?.find((x) => x.id === bookId);
+          if (target) target.wishlist_reserved = false;
+          toast('Reservierung aufgehoben.', 'ok');
+          render();
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
       });
     });
 

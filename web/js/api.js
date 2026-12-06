@@ -72,11 +72,35 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
-  uploadBooks: (files, bookId = null) => {
-    const fd = new FormData();
-    for (const f of files) fd.append('file', f, f.name);
+  uploadBooks: async (files, bookId = null, onProgress = null) => {
     const url = bookId ? `/api/books/${encodeURIComponent(bookId)}/files` : '/api/books/upload';
-    return request(url, { method: 'POST', body: fd });
+    const list = [...files];
+    const allResults = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const f = list[i];
+      if (typeof onProgress === 'function') {
+        onProgress({ current: i + 1, total: list.length, filename: f.name });
+      }
+      try {
+        const fd = new FormData();
+        fd.append('file', f, f.name);
+        const res = await request(url, { method: 'POST', body: fd });
+        if (Array.isArray(res)) {
+          allResults.push(...res);
+        } else if (res && typeof res === 'object') {
+          allResults.push(res);
+        }
+      } catch (err) {
+        allResults.push({
+          filename: f.name,
+          ok: false,
+          error: err?.message || 'Upload fehlgeschlagen.',
+          outcome: null,
+          existing_id: null,
+        });
+      }
+    }
+    return allResults;
   },
   deleteFile: (bookId, fileId) => request(
     `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}`,
@@ -183,6 +207,66 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  reserveWishlist: (username, bookId, payload = {}) => request(
+    `/api/public/users/${encodeURIComponent(username)}/wishlist/${encodeURIComponent(bookId)}/reserve`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  ),
+  cancelWishlistReservation: (username, bookId, token) => request(
+    `/api/public/users/${encodeURIComponent(username)}/wishlist/${encodeURIComponent(bookId)}/reserve?token=${encodeURIComponent(token)}`,
+    { method: 'DELETE' },
+  ),
+  clearWishlistReservations: () => request('/api/wishlist/reservations', { method: 'DELETE' }),
+  bookDueIcsUrl: (bookId) => `/api/books/${encodeURIComponent(bookId)}/due.ics`,
+  createSession: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  deleteSession: (bookId, sessionId) => request(
+    `/api/books/${encodeURIComponent(bookId)}/sessions/${encodeURIComponent(sessionId)}`,
+    { method: 'DELETE' },
+  ),
+  startReread: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/reread`, { method: 'POST' }),
+  listQuotes: (params = {}) => {
+    const p = new URLSearchParams();
+    if (params.book_id) p.set('book_id', params.book_id);
+    if (params.favorite) p.set('favorite', 'true');
+    if (params.q) p.set('q', params.q);
+    const qs = p.toString();
+    return request(`/api/quotes${qs ? `?${qs}` : ''}`);
+  },
+  createQuote: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/quotes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  updateQuote: (quoteId, payload) => request(`/api/quotes/${encodeURIComponent(quoteId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  deleteQuote: (quoteId) => request(`/api/quotes/${encodeURIComponent(quoteId)}`, { method: 'DELETE' }),
+  importClippings: (file) => {
+    const fd = new FormData();
+    fd.append('file', file, file.name);
+    return request('/api/quotes/import-clippings', { method: 'POST', body: fd });
+  },
+  listFeeds: (feedId = null) => {
+    const qs = feedId ? `?feed_id=${encodeURIComponent(feedId)}` : '';
+    return request(`/api/feeds${qs}`);
+  },
+  addFeed: (payload) => request('/api/feeds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  deleteFeed: (id) => request(`/api/feeds/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  refreshFeeds: () => request('/api/feeds/refresh', { method: 'POST' }),
+  refreshFeed: (id) => request(`/api/feeds/${encodeURIComponent(id)}/refresh`, { method: 'POST' }),
   coverUrl: (book, thumb = true) =>
     `/api/books/${encodeURIComponent(book.id)}/cover?v=${book.cover_version}${thumb ? '&size=thumb' : ''}`,
   proxyCoverUrl: (url) => `/api/covers/proxy?url=${encodeURIComponent(url)}`,

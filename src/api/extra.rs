@@ -220,3 +220,190 @@ pub async fn scan_inbox(
 ) -> AppResult<Json<InboxScanReport>> {
     Ok(Json(ingest::scan_inbox(&state, user.id).await?))
 }
+
+// ─── LIBRARY DUE DATE .ICS CALENDAR EXPORT ───
+
+pub async fn download_due_ics(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(book_id): Path<String>,
+) -> AppResult<Response> {
+    let detail = crate::books::detail(&state.db, user.id, &book_id).await?;
+    let ics = crate::books::build_due_ics(&detail)?;
+    Ok(Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/calendar; charset=utf-8")
+        .header(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=\"leihfrist-{book_id}.ics\""),
+        )
+        .body(Body::from(ics))
+        .unwrap())
+}
+
+// ─── RE-READ SESSIONS (LESEDURCHGÄNGE) ───
+
+pub async fn create_session(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(book_id): Path<String>,
+    Json(input): Json<crate::books::SessionInput>,
+) -> AppResult<(StatusCode, Json<crate::books::ReadingSession>)> {
+    let session = crate::books::create_session(&state.db, user.id, &book_id, input).await?;
+    Ok((StatusCode::CREATED, Json(session)))
+}
+
+pub async fn delete_session(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path((book_id, session_id)): Path<(String, String)>,
+) -> AppResult<StatusCode> {
+    crate::books::delete_session(&state.db, user.id, &book_id, &session_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn start_reread(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(book_id): Path<String>,
+) -> AppResult<Json<crate::books::BookDetail>> {
+    let detail = crate::books::start_reread(&state.db, user.id, &book_id).await?;
+    Ok(Json(detail))
+}
+
+// ─── QUOTES & FAVORITE QUOTES (LIEBLINGSZITATE) ───
+
+#[derive(Deserialize, Default)]
+pub struct QuotesQuery {
+    #[serde(default)]
+    pub book_id: Option<String>,
+    #[serde(default)]
+    pub favorite: Option<bool>,
+    #[serde(default)]
+    pub q: Option<String>,
+}
+
+pub async fn list_quotes(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    axum::extract::Query(q): axum::extract::Query<QuotesQuery>,
+) -> AppResult<Json<Vec<crate::quotes::BookQuote>>> {
+    let items = crate::quotes::list_quotes(
+        &state.db,
+        user.id,
+        q.book_id.as_deref(),
+        q.favorite.unwrap_or(false),
+        q.q.as_deref(),
+    )
+    .await?;
+    Ok(Json(items))
+}
+
+pub async fn create_quote(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(book_id): Path<String>,
+    Json(input): Json<crate::quotes::QuoteInput>,
+) -> AppResult<(StatusCode, Json<crate::quotes::BookQuote>)> {
+    let created = crate::quotes::create_quote(&state.db, user.id, &book_id, input).await?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+pub async fn update_quote(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(quote_id): Path<String>,
+    Json(patch): Json<crate::quotes::QuotePatch>,
+) -> AppResult<Json<crate::quotes::BookQuote>> {
+    let updated = crate::quotes::update_quote(&state.db, user.id, &quote_id, patch).await?;
+    Ok(Json(updated))
+}
+
+pub async fn delete_quote(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(quote_id): Path<String>,
+) -> AppResult<StatusCode> {
+    crate::quotes::delete_quote(&state.db, user.id, &quote_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn import_clippings(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    mut multipart: Multipart,
+) -> AppResult<Json<crate::quotes::ClippingsImportReport>> {
+    let mut txt_bytes: Option<Vec<u8>> = None;
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| AppError::bad("Clippings-Upload fehlgeschlagen."))?
+    {
+        let data = field
+            .bytes()
+            .await
+            .map_err(|_| AppError::bad("Datei konnte nicht gelesen werden."))?;
+        if !data.is_empty() {
+            txt_bytes = Some(data.to_vec());
+            break;
+        }
+    }
+    let bytes = txt_bytes.ok_or_else(|| AppError::bad("Keine My Clippings.txt ausgewählt."))?;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let report = crate::quotes::import_kindle_clippings(&state.db, user.id, &text).await?;
+    Ok(Json(report))
+}
+
+// ─── INTEGRATED RSS BOOK-BLOG FEEDS ───
+
+#[derive(Deserialize, Default)]
+pub struct FeedsQuery {
+    #[serde(default)]
+    pub feed_id: Option<String>,
+    #[serde(default)]
+    pub limit: Option<i64>,
+}
+
+pub async fn list_feeds(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    axum::extract::Query(q): axum::extract::Query<FeedsQuery>,
+) -> AppResult<Json<crate::feeds::FeedsBundle>> {
+    let bundle = crate::feeds::list_bundle(&state.db, user.id, q.feed_id.as_deref(), q.limit.unwrap_or(80)).await?;
+    Ok(Json(bundle))
+}
+
+pub async fn add_feed(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Json(input): Json<crate::feeds::FeedInput>,
+) -> AppResult<(StatusCode, Json<crate::feeds::RssFeed>)> {
+    let feed = crate::feeds::add_feed(&state, user.id, input).await?;
+    Ok((StatusCode::CREATED, Json(feed)))
+}
+
+pub async fn delete_feed(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(feed_id): Path<String>,
+) -> AppResult<StatusCode> {
+    crate::feeds::delete_feed(&state.db, user.id, &feed_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn refresh_feeds(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<crate::feeds::RefreshReport>> {
+    let report = crate::feeds::refresh_all_feeds(&state, user.id).await?;
+    Ok(Json(report))
+}
+
+pub async fn refresh_one_feed(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(feed_id): Path<String>,
+) -> AppResult<Json<serde_json::Value>> {
+    let added = crate::feeds::refresh_single_feed(&state, user.id, &feed_id).await?;
+    Ok(Json(serde_json::json!({ "new_items": added })))
+}

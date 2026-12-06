@@ -188,8 +188,7 @@ pub async fn bulk_action(
                         started_at,
                         finished_at,
                         notes,
-                        is_private: None,
-                        wishlist_rank: None,
+                        ..Default::default()
                     },
                 )
                 .await
@@ -300,14 +299,39 @@ async fn handle_upload(
     target_book_id: Option<String>,
 ) -> AppResult<Json<Vec<UploadItemResult>>> {
     let mut results = Vec::new();
-    while let Some(mut field) = multipart
-        .next_field()
-        .await
-        .map_err(|e| AppError::bad(format!("Upload konnte nicht gelesen werden: {e}")))?
-    {
+    loop {
+        let mut field = match multipart.next_field().await {
+            Ok(Some(f)) => f,
+            Ok(None) => break,
+            Err(e) => {
+                if results.is_empty() {
+                    return Err(AppError::bad(format!("Upload konnte nicht gelesen werden: {e}")));
+                }
+                results.push(UploadItemResult {
+                    filename: "Upload-Stream".into(),
+                    ok: false,
+                    outcome: None,
+                    error: Some(format!("Weitere Datei im Upload konnte nicht gelesen werden: {e}")),
+                    existing_id: None,
+                });
+                break;
+            }
+        };
         let filename = field.file_name().unwrap_or("buch.epub").to_string();
         let tmp_path = state.config.tmp_dir().join(format!("up_{}", new_id()));
-        let mut out = tokio::fs::File::create(&tmp_path).await?;
+        let mut out = match tokio::fs::File::create(&tmp_path).await {
+            Ok(f) => f,
+            Err(e) => {
+                results.push(UploadItemResult {
+                    filename,
+                    ok: false,
+                    outcome: None,
+                    error: Some(format!("Temporäre Datei konnte nicht erstellt werden: {e}")),
+                    existing_id: None,
+                });
+                continue;
+            }
+        };
         let mut written: usize = 0;
         let mut read_err: Option<String> = None;
 
@@ -323,9 +347,12 @@ async fn handle_upload(
                 read_err = Some("Die Datei überschreitet das Upload-Limit.".into());
                 break;
             }
-            out.write_all(&chunk).await?;
+            if let Err(e) = out.write_all(&chunk).await {
+                read_err = Some(format!("Fehler beim Speichern der Upload-Datei: {e}"));
+                break;
+            }
         }
-        out.flush().await?;
+        let _ = out.flush().await;
         drop(out);
 
         if let Some(err) = read_err {

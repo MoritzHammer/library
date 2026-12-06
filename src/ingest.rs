@@ -13,7 +13,7 @@ use crate::{
     ebook,
     error::{AppError, AppResult},
     state::AppState,
-    util::{new_id, normalize_isbn, now_iso, sanitize_filename, split_subjects, title_from_filename},
+    util::{new_id, normalize_isbn, now_iso, sanitize_filename, split_subjects},
 };
 
 #[derive(Debug, Serialize)]
@@ -92,16 +92,29 @@ async fn ingest_inner(
         let format = ebook::detect(&path_for_parse, &name_for_parse).ok_or_else(|| {
             AppError::bad("Nicht unterstütztes Dateiformat. Erlaubt sind .epub, .mobi und .azw3.")
         })?;
-        let meta = ebook::extract(&path_for_parse, format, page_chars).unwrap_or_else(|err| {
-            tracing::warn!(error = %err, "ebook metadata extraction failed, falling back to filename");
-            ebook::ExtractedMeta::default()
-        });
+        let extracted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            ebook::extract(&path_for_parse, format, page_chars)
+        }));
+        let meta = match extracted {
+            Ok(Ok(m)) => m,
+            Ok(Err(err)) => {
+                tracing::warn!(error = %err, "ebook metadata extraction failed, falling back to filename");
+                ebook::ExtractedMeta::default()
+            }
+            Err(_) => {
+                tracing::warn!("ebook metadata extraction panicked, falling back to filename");
+                ebook::ExtractedMeta::default()
+            }
+        };
         Ok((format, meta))
     })
     .await??;
 
     // Determine whether we attach to an existing book (explicit target, ISBN match, or exact title match).
-    let parsed_input = meta_to_input(&meta, &safe_name).ok();
+    let fn_fallback = crate::util::parse_filename_fallback(original_name);
+    let effective_isbn = meta.isbn.as_deref().or(fn_fallback.isbn.as_deref());
+    let effective_md5 = annas_md5.or(fn_fallback.md5.as_deref());
+    let parsed_input = meta_to_input(&meta, original_name).ok();
     let (book_id, attached_to_existing) = if let Some(tid) = target_book_id {
         let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")
             .bind(tid)
@@ -111,11 +124,11 @@ async fn ingest_inner(
             return Err(AppError::NotFound);
         }
         (tid.to_string(), true)
-    } else if let Some(isbn13) = meta.isbn.as_deref() {
+    } else if let Some(isbn13) = effective_isbn {
         if let Some(existing) = books::find_by_isbn(&state.db, isbn13).await? {
             (existing, true)
         } else {
-            let input = meta_to_input(&meta, &safe_name)?;
+            let input = meta_to_input(&meta, original_name)?;
             if let Some(existing) = books::find_by_title(&state.db, &input.title).await? {
                 (existing, true)
             } else {
@@ -126,7 +139,7 @@ async fn ingest_inner(
             }
         }
     } else {
-        let input = meta_to_input(&meta, &safe_name)?;
+        let input = meta_to_input(&meta, original_name)?;
         if let Some(existing) = books::find_by_title(&state.db, &input.title).await? {
             (existing, true)
         } else {
@@ -180,7 +193,7 @@ async fn ingest_inner(
     }
 
     // Backfill annas_md5 and estimated pages if missing.
-    if let Some(md5) = annas_md5 {
+    if let Some(md5) = effective_md5 {
         let _ = sqlx::query("UPDATE books SET annas_md5 = COALESCE(annas_md5, ?), updated_at = ? WHERE id = ?")
             .bind(md5)
             .bind(now_iso())
@@ -217,9 +230,17 @@ async fn ingest_inner(
     if !has_cover {
         let st = state.clone();
         let bid = book_id.clone();
-        let title = meta.title.clone().unwrap_or_else(|| title_from_filename(&safe_name));
-        let author = meta.authors.first().cloned();
-        let isbn = meta.isbn.clone();
+        let title = meta
+            .title
+            .clone()
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| fn_fallback.title.clone());
+        let author = meta
+            .authors
+            .first()
+            .cloned()
+            .or_else(|| fn_fallback.authors.first().cloned());
+        let isbn = meta.isbn.clone().or(fn_fallback.isbn.clone());
         tokio::spawn(async move {
             let Ok(_permit) = st.cover_semaphore.clone().acquire_owned().await else { return };
             let _ = covers::resolve_and_store_cover(
@@ -244,9 +265,9 @@ async fn ingest_inner(
     })
 }
 
-/// Recursively extracts `.mobi`, `.azw3`, `.azw`, `.prc`, and `.epub` files from a ZIP archive
-/// (such as a zipped Kindle `documents/` folder) into temporary files, ignoring sidecar `.sdr/`
-/// folders and macOS resource forks (`__MACOSX/`, `._*`).
+/// Recursively extracts `.mobi`, `.azw3`, `.azw`, `.prc`, and `.epub` files (plus extensionless EPUB/MOBI
+/// files detected by magic bytes) from a ZIP archive into short-named temporary files, ignoring sidecar
+/// `.sdr/` folders and macOS resource forks (`__MACOSX/`, `._*`).
 pub async fn extract_ebooks_from_zip(
     tmp_dir: PathBuf,
     zip_path: PathBuf,
@@ -295,19 +316,25 @@ pub async fn extract_ebooks_from_zip(
             if file_name.is_empty() || file_name.starts_with('.') {
                 continue;
             }
-            let ext = Path::new(&file_name)
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| e.to_ascii_lowercase())
-                .unwrap_or_default();
-            if !matches!(ext.as_str(), "mobi" | "azw3" | "azw" | "prc" | "epub") {
-                continue;
-            }
             if entry.size() == 0 || entry.size() > MAX_SINGLE_BYTES {
                 continue;
             }
+            let ext = Path::new(&file_name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .filter(|e| e.len() <= 8 && e.chars().all(|c| c.is_ascii_alphanumeric()))
+                .map(|e| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            let known_ext = matches!(ext.as_str(), "mobi" | "azw3" | "azw" | "prc" | "epub");
+            // Skip clearly unrelated extensions (e.g. .jpg, .pdf, .txt, .mbp, .apnx),
+            // but allow extensionless files (e.g. truncated Anna's Archive names) to be checked by magic bytes.
+            if !known_ext && !ext.is_empty() {
+                continue;
+            }
 
-            let out_path = tmp_dir.join(format!("zip_{}_{}", new_id(), sanitize_filename(&file_name)));
+            // Always use a short ASCII temporary filename so 160+ char UTF-8 names never hit ENAMETOOLONG.
+            let tmp_ext = if known_ext { ext.as_str() } else { "bin" };
+            let out_path = tmp_dir.join(format!("zip_{}.{tmp_ext}", new_id()));
             let mut out_file = match std::fs::File::create(&out_path) {
                 Ok(f) => f,
                 Err(_) => continue,
@@ -315,6 +342,11 @@ pub async fn extract_ebooks_from_zip(
             let mut limited = (&mut entry).take(MAX_SINGLE_BYTES + 1);
             match std::io::copy(&mut limited, &mut out_file) {
                 Ok(n) if n > 0 && n <= MAX_SINGLE_BYTES && total_written + n <= MAX_TOTAL_BYTES => {
+                    drop(out_file);
+                    if !known_ext && ebook::detect(&out_path, &file_name).is_none() {
+                        let _ = std::fs::remove_file(&out_path);
+                        continue;
+                    }
                     total_written += n;
                     extracted.push((out_path, file_name));
                 }
@@ -329,25 +361,38 @@ pub async fn extract_ebooks_from_zip(
     .await?
 }
 
-fn meta_to_input(meta: &ebook::ExtractedMeta, filename: &str) -> AppResult<BookInput> {
+fn meta_to_input(meta: &ebook::ExtractedMeta, original_name: &str) -> AppResult<BookInput> {
+    let fb = crate::util::parse_filename_fallback(original_name);
     let (isbn13, isbn10) = meta
         .isbn
         .as_deref()
+        .or(fb.isbn.as_deref())
         .and_then(normalize_isbn)
         .map(|(i13, i10)| (Some(i13), i10))
         .unwrap_or((None, None));
+    let title = meta
+        .title
+        .clone()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| fb.title.clone());
+    let authors = if meta.authors.is_empty() {
+        fb.authors.clone()
+    } else {
+        meta.authors.clone()
+    };
     let input = BookInput {
-        title: meta.title.clone().unwrap_or_else(|| title_from_filename(filename)),
+        title,
         subtitle: None,
-        authors: meta.authors.clone(),
+        authors,
         isbn13,
         isbn10,
-        publisher: meta.publisher.clone(),
-        published_date: meta.published_date.clone(),
+        publisher: meta.publisher.clone().or(fb.publisher),
+        published_date: meta.published_date.clone().or(fb.published_date),
         language: meta.language.clone(),
         description: meta.description.clone(),
-        page_count: meta.estimated_pages,
-        page_count_source: meta.estimated_pages.map(|_| "estimate".into()),
+        page_count: meta.estimated_pages.filter(|&p| (0..=100_000).contains(&p)),
+        page_count_source: meta.estimated_pages.filter(|&p| (0..=100_000).contains(&p)).map(|_| "estimate".into()),
         series: meta.series.clone(),
         series_index: meta.series_index,
         genres: split_subjects(&meta.subjects),

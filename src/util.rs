@@ -165,21 +165,124 @@ fn decode_entities(input: &str) -> String {
     out
 }
 
-/// Makes an uploaded file name safe for the file system.
+/// Makes an uploaded file name safe for the file system while preserving its extension
+/// and staying well below Linux's 255-byte filename limit (even with UTF-8 umlauts).
 pub fn sanitize_filename(name: &str) -> String {
-    let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
-    let cleaned: String = base
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
+    let (raw_stem, raw_ext) = match base.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() && !e.is_empty() && e.len() <= 8 && e.chars().all(|c| c.is_ascii_alphanumeric()) => {
+            (s, Some(e.to_ascii_lowercase()))
+        }
+        _ => (base, None),
+    };
+    let clean_stem: String = raw_stem
         .chars()
-        .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ' | '(' | ')') { c } else { '_' })
+        .map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | ' ' | '(' | ')' | '.') { c } else { '_' })
         .collect();
-    let cleaned = cleaned.trim().trim_start_matches('.').to_string();
-    let cleaned: String = cleaned.chars().take(150).collect();
-    if cleaned.is_empty() { "buch".into() } else { cleaned }
+    let clean_stem = clean_stem.trim().trim_start_matches('.').trim();
+    // Truncate stem safely by both char count (120) and UTF-8 byte length (160).
+    let mut stem = String::new();
+    for ch in clean_stem.chars().take(120) {
+        if stem.len() + ch.len_utf8() > 160 {
+            break;
+        }
+        stem.push(ch);
+    }
+    let stem = stem.trim().trim_end_matches('.');
+    let final_stem = if stem.is_empty() { "buch" } else { stem };
+    match raw_ext {
+        Some(ext) => format!("{final_stem}.{ext}"),
+        None => final_stem.to_string(),
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct FilenameFallbackMeta {
+    pub title: String,
+    pub authors: Vec<String>,
+    pub published_date: Option<String>,
+    pub publisher: Option<String>,
+    pub isbn: Option<String>,
+    pub md5: Option<String>,
+}
+
+/// Parses Anna's Archive style filenames:
+/// `005 - Die Dame vom See -- Andrzej Sapkowski -- 2012 -- Publisher -- 9783423406758 -- <md5> -- Anna’s Archive.epub`
+/// Falls back cleanly to `title_from_filename` for normal filenames.
+pub fn parse_filename_fallback(name: &str) -> FilenameFallbackMeta {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
+    let stem = match base.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() && e.len() <= 8 && e.chars().all(|c| c.is_ascii_alphanumeric()) => s,
+        _ => base,
+    };
+    if stem.contains(" -- ") {
+        let parts: Vec<&str> = stem.split(" -- ").map(str::trim).filter(|s| !s.is_empty()).collect();
+        if parts.len() >= 2 {
+            let mut out = FilenameFallbackMeta::default();
+            // Strip leading numeric index prefix like "005 - " from the title if present.
+            let raw_title = parts[0];
+            let cleaned_title = raw_title
+                .split_once(" - ")
+                .filter(|(prefix, rest)| !rest.trim().is_empty() && prefix.chars().all(|c| c.is_ascii_digit()))
+                .map(|(_, rest)| rest.trim())
+                .unwrap_or(raw_title);
+            out.title = cleaned_title.to_string();
+
+            let mut free_parts: Vec<&str> = Vec::new();
+            for &p in &parts[1..] {
+                let lower = p.to_ascii_lowercase();
+                if lower.contains("anna") && lower.contains("archive") {
+                    continue;
+                }
+                if p.len() == 32 && p.chars().all(|c| c.is_ascii_hexdigit()) {
+                    out.md5 = Some(lower);
+                    continue;
+                }
+                if out.isbn.is_none() {
+                    if let Some((i13, _)) = normalize_isbn(p) {
+                        out.isbn = Some(i13);
+                        continue;
+                    }
+                }
+                if out.published_date.is_none()
+                    && p.len() == 4
+                    && p.chars().all(|c| c.is_ascii_digit())
+                    && (p.starts_with("19") || p.starts_with("20"))
+                {
+                    out.published_date = Some(p.to_string());
+                    continue;
+                }
+                free_parts.push(p);
+            }
+            if let Some(&author) = free_parts.first() {
+                out.authors = author
+                    .split([';', '&'])
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .collect();
+            }
+            if let Some(&publisher) = free_parts.get(1) {
+                out.publisher = Some(publisher.to_string());
+            }
+            if !out.title.is_empty() {
+                return out;
+            }
+        }
+    }
+    FilenameFallbackMeta {
+        title: title_from_filename(name),
+        ..Default::default()
+    }
 }
 
 /// Turns "hesse_steppenwolf-v2" into "hesse steppenwolf v2" as a title fallback.
 pub fn title_from_filename(name: &str) -> String {
-    let stem = std::path::Path::new(name).file_stem().and_then(|s| s.to_str()).unwrap_or(name);
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
+    let stem = match base.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() && e.len() <= 8 && e.chars().all(|c| c.is_ascii_alphanumeric()) => s,
+        _ => base,
+    };
     let t = stem.replace(['_', '.'], " ");
     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     if t.is_empty() { "Unbenanntes Buch".into() } else { t }
@@ -245,5 +348,28 @@ mod tests {
     fn subjects() {
         let s = split_subjects(&["Fiction / Fantasy".into(), "fantasy; Roman".into()]);
         assert_eq!(s, vec!["Fiction", "Fantasy", "Roman"]);
+    }
+
+    #[test]
+    fn annas_archive_filename() {
+        let raw_no_ext = "005 - Die Dame vom See -- Andrzej Sapkowski -- 2012 -- Deutscher Taschenbuch Verlag GmbH & Co. -- 9783423406758 -- 0e4e3576769acc9e217b40fa8727c6e9 -- Anna’s Archive";
+        let raw_with_ext = format!("{raw_no_ext}.epub");
+
+        let safe_ext = sanitize_filename(&raw_with_ext);
+        assert!(safe_ext.ends_with(".epub"), "extension must be preserved: {safe_ext}");
+        assert!(safe_ext.len() <= 170, "must stay well below 255 bytes: {}", safe_ext.len());
+
+        let safe_no_ext = sanitize_filename(raw_no_ext);
+        assert!(safe_no_ext.len() <= 170);
+
+        for name in [raw_no_ext, raw_with_ext.as_str()] {
+            let meta = parse_filename_fallback(name);
+            assert_eq!(meta.title, "Die Dame vom See");
+            assert_eq!(meta.authors, vec!["Andrzej Sapkowski"]);
+            assert_eq!(meta.published_date.as_deref(), Some("2012"));
+            assert_eq!(meta.publisher.as_deref(), Some("Deutscher Taschenbuch Verlag GmbH & Co."));
+            assert_eq!(meta.isbn.as_deref(), Some("9783423406758"));
+            assert_eq!(meta.md5.as_deref(), Some("0e4e3576769acc9e217b40fa8727c6e9"));
+        }
     }
 }

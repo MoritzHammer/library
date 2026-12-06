@@ -34,6 +34,8 @@ pub async fn serve(uri: Uri) -> Response {
 fn response_for(path: &str, bytes: Vec<u8>) -> Response {
     let mime = if path.ends_with(".webmanifest") {
         "application/manifest+json; charset=utf-8".to_string()
+    } else if path == "sw.js" {
+        "application/javascript; charset=utf-8".to_string()
     } else {
         mime_guess::from_path(path).first_or_octet_stream().to_string()
     };
@@ -43,15 +45,17 @@ fn response_for(path: &str, bytes: Vec<u8>) -> Response {
         || path.ends_with(".svg")
     {
         "public, max-age=31536000, immutable"
-    } else if path.ends_with(".html") || path.ends_with(".webmanifest") {
+    } else if path.ends_with(".html") || path.ends_with(".webmanifest") || path == "sw.js" {
         "no-cache"
     } else {
         "public, max-age=300"
     };
-    Response::builder()
+    let mut builder = Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, mime)
-        .header(header::CACHE_CONTROL, cache)
-        .body(Body::from(bytes))
-        .unwrap()
+        .header(header::CACHE_CONTROL, cache);
+    if path == "sw.js" {
+        builder = builder.header("Service-Worker-Allowed", "/");
+    }
+    builder.body(Body::from(bytes)).unwrap()
 }

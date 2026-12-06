@@ -826,12 +826,10 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
                             ownership: merged_own,
                             rating: ex_rat.or(rating),
                             current_page: ex_pg.or(current_page),
-                            current_chapter: None,
                             started_at: ex_start.or(started_at),
                             finished_at: ex_fin.or(finished_at),
                             notes: ex_notes.or(notes),
-                            is_private: None,
-                            wishlist_rank: None,
+                            ..Default::default()
                         },
                     )
                     .await;
@@ -845,12 +843,10 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
                             ownership: inferred_ownership,
                             rating,
                             current_page,
-                            current_chapter: None,
                             started_at,
                             finished_at,
                             notes,
-                            is_private: None,
-                            wishlist_rank: None,
+                            ..Default::default()
                         },
                     )
                     .await;
@@ -865,12 +861,10 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
                         ownership: inferred_ownership,
                         rating,
                         current_page,
-                        current_chapter: None,
                         started_at,
                         finished_at,
                         notes,
-                        is_private: None,
-                        wishlist_rank: None,
+                        ..Default::default()
                     },
                 )
                 .await;

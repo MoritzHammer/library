@@ -37,6 +37,10 @@ pub struct BookSummary {
     pub finished_at: Option<String>,
     pub is_private: bool,
     pub wishlist_rank: Option<i64>,
+    pub library_due_at: Option<String>,
+    pub lent_to: Option<String>,
+    pub lent_at: Option<String>,
+    pub read_count: i64,
     pub added_at: String,
     pub created_at: String,
 }
@@ -67,6 +71,10 @@ struct SummaryRow {
     finished_at: Option<String>,
     is_private: Option<bool>,
     wishlist_rank: Option<i64>,
+    library_due_at: Option<String>,
+    lent_to: Option<String>,
+    lent_at: Option<String>,
+    read_count: i64,
     genres: Option<String>,
     formats: Option<String>,
     shelf_ids: Option<String>,
@@ -117,6 +125,10 @@ impl From<SummaryRow> for BookSummary {
             finished_at: r.finished_at,
             is_private: r.is_private.unwrap_or(false),
             wishlist_rank: r.wishlist_rank,
+            library_due_at: r.library_due_at,
+            lent_to: r.lent_to,
+            lent_at: r.lent_at,
+            read_count: r.read_count,
             added_at: r.added_at,
             created_at: r.created_at,
         }
@@ -139,6 +151,28 @@ pub struct RatingHistoryEntry {
     pub changed_at: String,
 }
 
+#[derive(Debug, Serialize, FromRow, Clone)]
+pub struct ReadingSession {
+    pub id: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub rating: Option<i64>,
+    pub notes: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SessionInput {
+    #[serde(default)]
+    pub started_at: Option<String>,
+    #[serde(default)]
+    pub finished_at: Option<String>,
+    #[serde(default)]
+    pub rating: Option<i64>,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct BookDetail {
     #[serde(flatten)]
@@ -152,6 +186,8 @@ pub struct BookDetail {
     pub files: Vec<BookFile>,
     pub series_books: Vec<BookSummary>,
     pub rating_history: Vec<RatingHistoryEntry>,
+    pub sessions: Vec<ReadingSession>,
+    pub quotes: Vec<crate::quotes::BookQuote>,
 }
 
 #[derive(FromRow)]
@@ -251,6 +287,8 @@ const SUMMARY_SELECT: &str = "
            b.created_at,
            rs.status, rs.ownership, rs.rating, rs.current_page, rs.current_chapter,
            rs.started_at, rs.finished_at, rs.is_private, rs.wishlist_rank,
+           rs.library_due_at, rs.lent_to, rs.lent_at,
+           (SELECT COUNT(*) FROM reading_sessions rses WHERE rses.book_id = b.id AND rses.user_id = ?) AS read_count,
            (SELECT group_concat(g.name, char(31)) FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
              WHERE bg.book_id = b.id) AS genres,
            (SELECT group_concat(f.format) FROM book_files f WHERE f.book_id = b.id) AS formats,
@@ -269,6 +307,7 @@ pub async fn list(db: &SqlitePool, user_id: i64) -> AppResult<Vec<BookSummary>> 
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
+        .bind(user_id)
         .fetch_all(db)
         .await?;
     Ok(rows.into_iter().map(Into::into).collect())
@@ -277,6 +316,7 @@ pub async fn list(db: &SqlitePool, user_id: i64) -> AppResult<Vec<BookSummary>> 
 pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookSummary> {
     let sql = format!("{SUMMARY_SELECT} WHERE b.id = ?");
     let row: Option<SummaryRow> = sqlx::query_as(&sql)
+        .bind(user_id)
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
@@ -316,12 +356,25 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
     .fetch_all(db)
     .await?;
 
+    let sessions: Vec<ReadingSession> = sqlx::query_as(
+        "SELECT id, started_at, finished_at, rating, notes, created_at FROM reading_sessions
+         WHERE user_id = ? AND book_id = ?
+         ORDER BY COALESCE(finished_at, started_at, substr(created_at, 1, 10)) DESC, created_at DESC",
+    )
+    .bind(user_id)
+    .bind(id)
+    .fetch_all(db)
+    .await?;
+
+    let quotes = crate::quotes::list_for_book(db, user_id, id).await?;
+
     let series_books = if let Some(series) = &summary.series {
         let sql = format!(
             "{SUMMARY_SELECT} WHERE b.series = ? COLLATE NOCASE AND b.id != ?
              ORDER BY COALESCE(b.series_index, 9999), b.title COLLATE NOCASE"
         );
         let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
+            .bind(user_id)
             .bind(user_id)
             .bind(user_id)
             .bind(user_id)
@@ -345,6 +398,8 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
         files,
         series_books,
         rating_history,
+        sessions,
+        quotes,
     })
 }
 
@@ -564,6 +619,12 @@ pub struct ReadingInput {
     pub is_private: Option<bool>,
     #[serde(default, deserialize_with = "deserialize_opt_opt")]
     pub wishlist_rank: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "deserialize_opt_opt")]
+    pub library_due_at: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_opt_opt")]
+    pub lent_to: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_opt_opt")]
+    pub lent_at: Option<Option<String>>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -578,6 +639,9 @@ pub struct ReadingState {
     pub notes: Option<String>,
     pub is_private: bool,
     pub wishlist_rank: Option<i64>,
+    pub library_due_at: Option<String>,
+    pub lent_to: Option<String>,
+    pub lent_at: Option<String>,
 }
 
 pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: ReadingInput) -> AppResult<ReadingState> {
@@ -598,7 +662,7 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     }
     if let Some(Some(wr)) = input.wishlist_rank {
         if !(1..=10).contains(&wr) {
-            return Err(AppError::bad("Das Wunschlisten-Ranking muss zwischen 1 und 10 liegen."));
+            return Err(AppError::bad("Die Priorität muss zwischen 1 und 10 liegen."));
         }
     }
     if let Some(p) = input.current_page {
@@ -614,6 +678,10 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
                 return Err(AppError::bad(format!("Das Datum für {label} ist ungültig.")));
             }
         }
+    }
+    if status == "unread" {
+        started = None;
+        finished = None;
     }
     if status == "reading" && started.is_none() {
         started = Some(today());
@@ -638,20 +706,66 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
         return Err(AppError::NotFound);
     };
 
-    // Fetch previous state so we can track rating changes and preserve omitted optional flags.
-    let prev: Option<(Option<i64>, bool, Option<i64>)> = sqlx::query_as(
-        "SELECT rating, is_private, wishlist_rank FROM reading_states WHERE user_id = ? AND book_id = ?",
+    // Fetch previous state so we can track rating/status transitions and preserve omitted optional fields.
+    #[derive(FromRow)]
+    struct PrevState {
+        status: String,
+        rating: Option<i64>,
+        is_private: bool,
+        wishlist_rank: Option<i64>,
+        library_due_at: Option<String>,
+        lent_to: Option<String>,
+        lent_at: Option<String>,
+    }
+    let prev: Option<PrevState> = sqlx::query_as(
+        "SELECT status, rating, is_private, wishlist_rank, library_due_at, lent_to, lent_at
+         FROM reading_states WHERE user_id = ? AND book_id = ?",
     )
     .bind(user_id)
     .bind(book_id)
     .fetch_optional(db)
     .await?;
-    let (prev_rating, prev_private, prev_wishlist_rank) = prev.unwrap_or((None, false, None));
-    let next_private = input.is_private.unwrap_or(prev_private);
+
+    let prev_status = prev.as_ref().map(|p| p.status.as_str()).unwrap_or("unread").to_string();
+    let prev_rating = prev.as_ref().and_then(|p| p.rating);
+    let next_private = input.is_private.unwrap_or_else(|| prev.as_ref().is_some_and(|p| p.is_private));
     let next_wishlist_rank = match input.wishlist_rank {
         Some(explicit) => explicit,
-        None => prev_wishlist_rank,
+        None => prev.as_ref().and_then(|p| p.wishlist_rank),
     };
+    let next_due = match input.library_due_at {
+        Some(explicit) => {
+            let cleaned = clean(explicit);
+            if let Some(ref d) = cleaned {
+                if parse_date(d).is_none() {
+                    return Err(AppError::bad("Die Leihfrist ist ungültig (erwartet JJJJ-MM-TT)."));
+                }
+            }
+            cleaned
+        }
+        None => prev.as_ref().and_then(|p| p.library_due_at.clone()),
+    };
+    let next_lent_to = match input.lent_to {
+        Some(explicit) => clean(explicit).map(|s| s.chars().take(120).collect::<String>()),
+        None => prev.as_ref().and_then(|p| p.lent_to.clone()),
+    };
+    let mut next_lent_at = match input.lent_at {
+        Some(explicit) => {
+            let cleaned = clean(explicit);
+            if let Some(ref d) = cleaned {
+                if parse_date(d).is_none() {
+                    return Err(AppError::bad("Das Ausleihdatum ist ungültig (erwartet JJJJ-MM-TT)."));
+                }
+            }
+            cleaned
+        }
+        None => prev.as_ref().and_then(|p| p.lent_at.clone()),
+    };
+    if next_lent_to.is_none() {
+        next_lent_at = None;
+    } else if next_lent_at.is_none() {
+        next_lent_at = Some(today());
+    }
 
     let current_page = match status.as_str() {
         "read" => book_pages.or(input.current_page),
@@ -663,8 +777,9 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     let insert_ownership = ownership_override.unwrap_or("none");
     let state: ReadingState = sqlx::query_as(
         "INSERT INTO reading_states (user_id, book_id, status, ownership, rating, current_page, current_chapter,
-                                     started_at, finished_at, notes, is_private, wishlist_rank, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                     started_at, finished_at, notes, is_private, wishlist_rank,
+                                     library_due_at, lent_to, lent_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id, book_id) DO UPDATE SET
             status = excluded.status,
             ownership = CASE WHEN ? IS NOT NULL THEN ? ELSE reading_states.ownership END,
@@ -675,8 +790,12 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
             notes = excluded.notes,
             is_private = excluded.is_private,
             wishlist_rank = excluded.wishlist_rank,
+            library_due_at = excluded.library_due_at,
+            lent_to = excluded.lent_to,
+            lent_at = excluded.lent_at,
             updated_at = excluded.updated_at
-         RETURNING status, ownership, rating, current_page, current_chapter, started_at, finished_at, notes, is_private, wishlist_rank",
+         RETURNING status, ownership, rating, current_page, current_chapter, started_at, finished_at, notes,
+                   is_private, wishlist_rank, library_due_at, lent_to, lent_at",
     )
     .bind(user_id)
     .bind(book_id)
@@ -690,6 +809,9 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     .bind(clean(input.notes))
     .bind(next_private)
     .bind(next_wishlist_rank)
+    .bind(&next_due)
+    .bind(&next_lent_to)
+    .bind(&next_lent_at)
     .bind(&now)
     .bind(ownership_override)
     .bind(ownership_override)
@@ -709,11 +831,209 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
         .await;
     }
 
+    // Auto-record a reading session when transitioning into 'read'.
+    if state.status == "read" && prev_status != "read" {
+        let already: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM reading_sessions
+             WHERE user_id = ? AND book_id = ? AND COALESCE(finished_at, '') = COALESCE(?, '')",
+        )
+        .bind(user_id)
+        .bind(book_id)
+        .bind(&state.finished_at)
+        .fetch_one(db)
+        .await
+        .unwrap_or(0);
+        if already == 0 {
+            let _ = sqlx::query(
+                "INSERT INTO reading_sessions (id, user_id, book_id, started_at, finished_at, rating, notes, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
+            )
+            .bind(new_id())
+            .bind(user_id)
+            .bind(book_id)
+            .bind(&state.started_at)
+            .bind(&state.finished_at)
+            .bind(state.rating)
+            .bind(&now)
+            .execute(db)
+            .await;
+        }
+    }
+
     if is_owned_in_library(&state.ownership) {
         let _ = crate::shelves::remove_from_wishlist(db, user_id, book_id).await;
     }
 
     Ok(state)
+}
+
+pub async fn create_session(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    input: SessionInput,
+) -> AppResult<ReadingSession> {
+    use crate::util::parse_date;
+
+    let exists: Option<String> = sqlx::query_scalar("SELECT id FROM books WHERE id = ?")
+        .bind(book_id)
+        .fetch_optional(db)
+        .await?;
+    if exists.is_none() {
+        return Err(AppError::NotFound);
+    }
+
+    let started = clean(input.started_at);
+    let finished = clean(input.finished_at);
+    for (label, value) in [("Beginn", &started), ("Ende", &finished)] {
+        if let Some(v) = value {
+            if parse_date(v).is_none() {
+                return Err(AppError::bad(format!("Das Datum für {label} ist ungültig.")));
+            }
+        }
+    }
+    if let (Some(s), Some(f)) = (started.as_deref().and_then(parse_date), finished.as_deref().and_then(parse_date)) {
+        if f < s {
+            return Err(AppError::bad("Das Enddatum liegt vor dem Beginn."));
+        }
+    }
+    if let Some(r) = input.rating {
+        if !(2..=10).contains(&r) {
+            return Err(AppError::bad("Die Bewertung muss zwischen 1 und 5 Sternen liegen."));
+        }
+    }
+    let notes = clean(input.notes).map(|s| s.chars().take(1000).collect::<String>());
+    let id = new_id();
+    let now = now_iso();
+
+    sqlx::query(
+        "INSERT INTO reading_sessions (id, user_id, book_id, started_at, finished_at, rating, notes, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(user_id)
+    .bind(book_id)
+    .bind(&started)
+    .bind(&finished)
+    .bind(input.rating)
+    .bind(&notes)
+    .bind(&now)
+    .execute(db)
+    .await?;
+
+    Ok(ReadingSession {
+        id,
+        started_at: started,
+        finished_at: finished,
+        rating: input.rating,
+        notes,
+        created_at: now,
+    })
+}
+
+pub async fn delete_session(db: &SqlitePool, user_id: i64, book_id: &str, session_id: &str) -> AppResult<()> {
+    let res = sqlx::query("DELETE FROM reading_sessions WHERE id = ? AND user_id = ? AND book_id = ?")
+        .bind(session_id)
+        .bind(user_id)
+        .bind(book_id)
+        .execute(db)
+        .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
+/// Archives the current completed read into reading_sessions (if not already recorded) and starts a fresh re-read.
+pub async fn start_reread(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<BookDetail> {
+    use crate::util::today;
+
+    let cur = summary(db, user_id, book_id).await?;
+    let now = now_iso();
+    if cur.status == "read" {
+        let already: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM reading_sessions
+             WHERE user_id = ? AND book_id = ? AND COALESCE(finished_at, '') = COALESCE(?, '')",
+        )
+        .bind(user_id)
+        .bind(book_id)
+        .bind(&cur.finished_at)
+        .fetch_one(db)
+        .await
+        .unwrap_or(0);
+        if already == 0 {
+            let _ = sqlx::query(
+                "INSERT INTO reading_sessions (id, user_id, book_id, started_at, finished_at, rating, notes, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
+            )
+            .bind(new_id())
+            .bind(user_id)
+            .bind(book_id)
+            .bind(&cur.started_at)
+            .bind(&cur.finished_at)
+            .bind(cur.rating)
+            .bind(&now)
+            .execute(db)
+            .await;
+        }
+    }
+
+    let start_day = today();
+    sqlx::query(
+        "INSERT INTO reading_states (user_id, book_id, status, started_at, finished_at, current_page, updated_at)
+         VALUES (?, ?, 'reading', ?, NULL, 0, ?)
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+            status = 'reading',
+            started_at = excluded.started_at,
+            finished_at = NULL,
+            current_page = 0,
+            updated_at = excluded.updated_at",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(&start_day)
+    .bind(&now)
+    .execute(db)
+    .await?;
+
+    detail(db, user_id, book_id).await
+}
+
+/// Builds a standards-compliant RFC 5545 .ics calendar reminder for a library due date.
+pub fn build_due_ics(book: &BookDetail) -> AppResult<String> {
+    let due_str = book
+        .summary
+        .library_due_at
+        .as_deref()
+        .ok_or_else(|| AppError::bad("Für dieses Buch ist keine Leihfrist hinterlegt."))?;
+    let due = crate::util::parse_date(due_str)
+        .ok_or_else(|| AppError::bad("Ungültiges Leihfrist-Datum."))?;
+    let next_day = due
+        .succ_opt()
+        .unwrap_or(due);
+    let dtstart = due.format("%Y%m%d");
+    let dtend = next_day.format("%Y%m%d");
+    let dtstamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
+    let escape = |s: &str| {
+        s.replace('\\', "\\\\")
+            .replace(';', "\\;")
+            .replace(',', "\\,")
+            .replace('\n', "\\n")
+    };
+    let authors = if book.summary.authors.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", book.summary.authors.join(", "))
+    };
+    let summary = escape(&format!("Bücherei-Rückgabe: {}{}", book.summary.title, authors));
+    let desc = escape(&format!(
+        "Leihfrist für {} endet am {}.",
+        book.summary.title, due_str
+    ));
+    Ok(format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Bibliothek//Leihfrist//DE\r\nCALSCALE:GREGORIAN\r\nBEGIN:VEVENT\r\nUID:due-{}@bibliothek.local\r\nDTSTAMP:{dtstamp}\r\nDTSTART;VALUE=DATE:{dtstart}\r\nDTEND;VALUE=DATE:{dtend}\r\nSUMMARY:{summary}\r\nDESCRIPTION:{desc}\r\nBEGIN:VALARM\r\nTRIGGER:-P2D\r\nACTION:DISPLAY\r\nDESCRIPTION:{summary}\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        book.summary.id
+    ))
 }
 
 /// Sets per-user physical/digital/library ownership without modifying reading progress or notes.

@@ -8,7 +8,7 @@ mod stats;
 use axum::{
     extract::{DefaultBodyLimit, Extension, State},
     middleware,
-    routing::{delete, get, post, put},
+    routing::{delete, get, patch, post, put},
     Json, Router,
 };
 use serde_json::{json, Value};
@@ -25,6 +25,7 @@ pub fn router(state: AppState) -> Router<AppState> {
     let protected = Router::new()
         .route("/me", get(me))
         .route("/me/settings", put(crate::public::update_my_settings))
+        .route("/wishlist/reservations", delete(crate::public::clear_my_wishlist_reservations))
         .route("/suggestions", get(crate::public::list_my_suggestions))
         .route("/suggestions/{id}/accept", post(crate::public::accept_suggestion))
         .route("/suggestions/{id}/dismiss", post(crate::public::dismiss_suggestion))
@@ -34,6 +35,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/upload", post(books::upload_many).layer(DefaultBodyLimit::max(max_body)))
         .route("/books/{id}", get(books::get_one).put(books::update).delete(books::delete_one))
         .route("/books/{id}/reading", put(books::update_reading))
+        .route("/books/{id}/due.ics", get(extra::download_due_ics))
+        .route("/books/{id}/sessions", post(extra::create_session))
+        .route("/books/{id}/sessions/{session_id}", delete(extra::delete_session))
+        .route("/books/{id}/reread", post(extra::start_reread))
+        .route("/books/{id}/quotes", post(extra::create_quote))
         .route("/books/{id}/shelves", put(extra::set_book_shelves))
         .route("/books/{id}/files", post(books::upload_for_book).layer(DefaultBodyLimit::max(max_body)))
         .route("/books/{id}/files/{file_id}/download", get(books::download_file))
@@ -48,6 +54,16 @@ pub fn router(state: AppState) -> Router<AppState> {
                 .delete(books::delete_cover)
                 .layer(DefaultBodyLimit::max(crate::covers::MAX_COVER_BYTES + 1024 * 1024)),
         )
+        .route("/quotes", get(extra::list_quotes))
+        .route("/quotes/{id}", patch(extra::update_quote).delete(extra::delete_quote))
+        .route(
+            "/quotes/import-clippings",
+            post(extra::import_clippings).layer(DefaultBodyLimit::max(15 * 1024 * 1024)),
+        )
+        .route("/feeds", get(extra::list_feeds).post(extra::add_feed))
+        .route("/feeds/refresh", post(extra::refresh_feeds))
+        .route("/feeds/{id}", delete(extra::delete_feed))
+        .route("/feeds/{id}/refresh", post(extra::refresh_one_feed))
         .route("/shelves", get(extra::list_shelves).post(extra::create_shelf))
         .route("/shelves/{id}", delete(extra::delete_shelf))
         .route("/shelves/{id}/pin", put(extra::pin_shelf))
@@ -80,6 +96,10 @@ pub fn router(state: AppState) -> Router<AppState> {
     let public_routes = Router::new()
         .route("/public/users", get(crate::public::list_public_users))
         .route("/public/users/{username}/library", get(crate::public::get_public_library))
+        .route(
+            "/public/users/{username}/wishlist/{book_id}/reserve",
+            post(crate::public::reserve_wishlist_book).delete(crate::public::cancel_wishlist_reservation),
+        )
         .route("/public/covers/{book_id}", get(crate::public::get_public_cover))
         .route("/public/search", get(crate::public::public_search))
         .route("/public/suggestions", post(crate::public::submit_suggestion));

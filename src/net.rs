@@ -128,3 +128,29 @@ pub async fn fetch_image(state: &AppState, raw_url: &str, max: usize) -> AppResu
     }
     Ok((bytes, format.to_mime_type().to_string()))
 }
+
+/// Fetches XML/RSS/Atom text from a public URL with SSRF guard and strict size cap.
+pub async fn fetch_text_limited(state: &AppState, raw_url: &str, max: usize) -> AppResult<String> {
+    let url = guard_public_url(state, raw_url).await?;
+    let mut resp = state
+        .http
+        .get(url)
+        .header(
+            reqwest::header::ACCEPT,
+            "application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.5",
+        )
+        .send()
+        .await?
+        .error_for_status()?;
+    if resp.content_length().is_some_and(|len| len as usize > max) {
+        return Err(AppError::bad("Der Feed ist zu groß."));
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if body.len() + chunk.len() > max {
+            return Err(AppError::bad("Der Feed ist zu groß."));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
