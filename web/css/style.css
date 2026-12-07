@@ -795,6 +795,16 @@ body.is-night .rh-delta--down { background: rgba(242, 92, 92, 0.16); }
 .scanner-reticle {
   position: absolute; inset: 22% 12%;
   border: 2px solid var(--yellow); pointer-events: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.scanner-reticle--hit {
+  border-color: #16a34a;
+  box-shadow: inset 0 0 0 2px #16a34a, 0 0 18px rgba(22, 163, 74, 0.55);
+}
+.scan-batch-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: var(--radius-sm); background: var(--surface-2); margin-bottom: 10px;
 }
 
 /* States, Overlay, Toasts, Footer */

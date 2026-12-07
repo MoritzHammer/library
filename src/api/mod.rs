@@ -198,8 +198,27 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         .await
         .ok()
         .flatten();
-    let (last_opds_at, last_opds_client, last_kosync_at, last_kosync_device) =
+    let (mut last_opds_at, mut last_opds_client, last_kosync_at, last_kosync_device) =
         ping_row.unwrap_or((None, None, None, None));
+
+    // Also reflect OPDS pings recorded on any of the user's own E-Reader devices.
+    let dev_opds: Option<(String, String)> = sqlx::query_as(
+        "SELECT last_opds_at, name FROM ereader_devices
+         WHERE user_id = ? AND kind = 'own' AND last_opds_at IS NOT NULL
+         ORDER BY last_opds_at DESC LIMIT 1",
+    )
+    .bind(user.id)
+    .fetch_optional(&state.db)
+    .await
+    .ok()
+    .flatten();
+    if let Some((dev_at, dev_name)) = dev_opds {
+        let newer = last_opds_at.as_deref().is_none_or(|cur| dev_at.as_str() > cur);
+        if newer {
+            last_opds_at = Some(dev_at);
+            last_opds_client = Some(dev_name);
+        }
+    }
 
     let ko_devices: Vec<(String, i64)> = sqlx::query_as(
         "SELECT COALESCE(NULLIF(TRIM(device), ''), 'KOReader') AS dev, MAX(timestamp) AS last_ts
@@ -245,8 +264,8 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
             AuthMode::None => "none",
         },
         "features": {
-            "annas_search": state.config.annas_base_url.is_some(),
-            "annas_download": state.config.annas_base_url.is_some() && state.config.annas_secret_key.is_some(),
+            "annas_search": true,
+            "annas_download": state.config.annas_secret_key.is_some(),
             "google_api_key": state.config.google_api_key.is_some(),
             "hardcover": state.config.hardcover_api_key.is_some(),
             "opds_token": sync_token.is_some() || state.config.opds_token.is_some(),

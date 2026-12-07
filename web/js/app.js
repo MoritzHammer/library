@@ -3785,15 +3785,19 @@ function renderUploadTab(panel, targetBookId) {
 }
 
 function renderScanTab(panel) {
+  let batchMode = true;
+  const queue = []; // { code, status: 'loading'|'found'|'not_found'|'error'|'saved', candidate, error, bookId }
+
   panel.innerHTML = `
     <div class="scanner-box">
       <video id="scan-video" playsinline muted></video>
-      <div class="scanner-reticle" aria-hidden="true"></div>
+      <div class="scanner-reticle" id="scan-reticle" aria-hidden="true"></div>
     </div>
     <p class="body-copy" id="scan-status" style="text-align:center;">Starte Kamera …</p>
-    <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">
-      <button type="button" class="btn btn--outline btn--sm" id="btn-restart-cam">Kamera neu starten</button>
-      <label class="btn btn--outline btn--sm" for="scan-photo-input">Foto vom Barcode aufnehmen</label>
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;align-items:center;">
+      <button type="button" class="btn btn--primary btn--sm" id="btn-scan-mode" aria-pressed="true">✓ Serien-Scan</button>
+      <button type="button" class="btn btn--outline btn--sm" id="btn-restart-cam">Kamera neu</button>
+      <label class="btn btn--outline btn--sm" for="scan-photo-input">Foto</label>
       <input type="file" id="scan-photo-input" accept="image/*" capture="environment" hidden />
     </div>
     <form id="manual-isbn-form" class="form-grid" style="margin-top:8px;">
@@ -3802,20 +3806,200 @@ function renderScanTab(panel) {
         <input id="scan-isbn-input" class="input" placeholder="978-3-…" inputmode="numeric" />
       </div>
       <div class="field" style="justify-content:flex-end;">
-        <button type="submit" class="btn btn--primary">ISBN nachschlagen</button>
+        <button type="submit" class="btn btn--primary" id="btn-isbn-submit">+ Zur Liste</button>
       </div>
     </form>
     <div id="scan-results" class="result-list"></div>
   `;
 
   const videoEl = $('#scan-video', panel);
+  const reticleEl = $('#scan-reticle', panel);
   const statusEl = $('#scan-status', panel);
   const isbnInput = $('#scan-isbn-input', panel);
   const resultsEl = $('#scan-results', panel);
+  const modeBtn = $('#btn-scan-mode', panel);
+  const submitBtn = $('#btn-isbn-submit', panel);
 
-  async function lookup(code) {
+  async function saveCandidate(c, { markRead = false, wishlist = false } = {}) {
+    const created = await api.createBook({
+      title: c.title,
+      subtitle: c.subtitle,
+      authors: c.authors,
+      isbn13: c.isbn13,
+      isbn10: c.isbn10,
+      publisher: c.publisher,
+      published_date: c.published_date,
+      language: c.language,
+      description: c.description,
+      page_count: c.page_count,
+      page_count_source: c.page_count ? 'metadata' : null,
+      genres: c.genres,
+      cover_url: c.cover_url,
+      add_to_wishlist: wishlist,
+    });
+    if (markRead) {
+      await api.updateReading(created.id, { status: 'read', finished_at: new Date().toISOString().slice(0, 10) });
+    }
+    return created;
+  }
+
+  function renderQueue() {
+    if (!queue.length) {
+      resultsEl.innerHTML = '';
+      return;
+    }
+    const readyNew = queue.filter((it) => it.status === 'found' && it.candidate && !it.candidate.existing_book_id);
+    const loadingCount = queue.filter((it) => it.status === 'loading').length;
+
+    resultsEl.innerHTML = `
+      <div class="scan-batch-bar">
+        <span class="meta-label"><strong>${queue.length}</strong> gescannt${loadingCount ? ` · ${loadingCount} lädt …` : ''}</span>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" class="btn btn--primary btn--sm" id="btn-batch-add" ${readyNew.length ? '' : 'disabled'}>Alle hinzufügen (${readyNew.length})</button>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-batch-wish" ${readyNew.length ? '' : 'disabled'}>+ Wunschliste</button>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-batch-read" ${readyNew.length ? '' : 'disabled'}>✓ Gelesen</button>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-batch-clear">Leeren</button>
+        </div>
+      </div>
+      ${queue.map((it, idx) => {
+        const c = it.candidate;
+        if (it.status === 'loading') {
+          return `
+            <div class="result-card">
+              <div class="result-thumb"></div>
+              <div class="result-info">
+                <div class="result-title">ISBN ${esc(it.code)}</div>
+                <div class="result-meta">Suche Metadaten …</div>
+              </div>
+              <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen">✕</button>
+            </div>`;
+        }
+        if (it.status === 'not_found' || it.status === 'error') {
+          return `
+            <div class="result-card">
+              <div class="result-thumb"></div>
+              <div class="result-info">
+                <div class="result-title">ISBN ${esc(it.code)}</div>
+                <div class="result-meta">${esc(it.error || 'Kein Treffer gefunden')}</div>
+              </div>
+              <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen">✕</button>
+            </div>`;
+        }
+        const thumb = c?.cover_url
+          ? `<img class="result-thumb" src="${api.proxyCoverUrl(c.cover_url)}" alt="${esc(c.title)}" loading="lazy" width="64" height="96" />`
+          : '<div class="result-thumb"></div>';
+        const bits = [
+          (c?.authors || []).join(', '),
+          c?.published_date,
+          c?.isbn13 || it.code,
+        ].filter(Boolean).join(' · ');
+        const badge = it.status === 'saved'
+          ? ' <span class="badge badge--read">Gespeichert ✓</span>'
+          : (c?.existing_book_id ? ' <span class="badge badge--read">Bereits vorhanden</span>' : '');
+        return `
+          <div class="result-card">
+            ${thumb}
+            <div class="result-info">
+              <div class="result-title">${esc(c?.title || it.code)}${badge}</div>
+              <div class="result-meta">${esc(bits)}</div>
+            </div>
+            <div class="result-actions" style="display:flex;gap:6px;align-items:center;">
+              ${it.status === 'found' && !c?.existing_book_id ? `<button type="button" class="btn btn--primary btn--sm" data-q-add="${idx}">+</button>` : ''}
+              ${it.bookId || c?.existing_book_id ? `<a href="#/book/${esc(it.bookId || c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
+              <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen">✕</button>
+            </div>
+          </div>`;
+      }).join('')}
+    `;
+
+    resultsEl.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
+    resultsEl.querySelectorAll('[data-q-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        queue.splice(Number(btn.dataset.qDel), 1);
+        renderQueue();
+      });
+    });
+    resultsEl.querySelectorAll('[data-q-add]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const it = queue[Number(btn.dataset.qAdd)];
+        if (!it?.candidate) return;
+        btn.disabled = true;
+        try {
+          const created = await saveCandidate(it.candidate);
+          it.status = 'saved';
+          it.bookId = created.id;
+          await refreshLibrary();
+          toast(`„${created.title}“ aufgenommen.`, 'ok');
+          renderQueue();
+        } catch (err) {
+          btn.disabled = false;
+          toast(err.message, 'error');
+        }
+      });
+    });
+
+    async function runBatch(opts, btnEl) {
+      const targets = queue.filter((it) => it.status === 'found' && it.candidate && !it.candidate.existing_book_id);
+      if (!targets.length) return;
+      if (btnEl) btnEl.disabled = true;
+      let added = 0;
+      let failed = 0;
+      for (const it of targets) {
+        try {
+          const created = await saveCandidate(it.candidate, opts);
+          it.status = 'saved';
+          it.bookId = created.id;
+          added += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      await refreshLibrary();
+      renderQueue();
+      if (!location.hash || location.hash === '#/') renderOverview();
+      const label = opts.wishlist ? 'auf Wunschliste' : (opts.markRead ? 'als gelesen' : 'hinzugefügt');
+      toast(`${added} ${added === 1 ? 'Buch' : 'Bücher'} ${label}${failed ? ` (${failed} Fehler)` : ''}.`, added ? 'ok' : 'error');
+    }
+
+    $('#btn-batch-add', resultsEl)?.addEventListener('click', (e) => runBatch({}, e.currentTarget));
+    $('#btn-batch-wish', resultsEl)?.addEventListener('click', (e) => runBatch({ wishlist: true }, e.currentTarget));
+    $('#btn-batch-read', resultsEl)?.addEventListener('click', (e) => runBatch({ markRead: true }, e.currentTarget));
+    $('#btn-batch-clear', resultsEl)?.addEventListener('click', () => {
+      queue.length = 0;
+      renderQueue();
+    });
+  }
+
+  async function enqueueIsbn(rawCode) {
+    const code = String(rawCode || '').replace(/[^0-9Xx]/g, '').toUpperCase();
+    if (!code) return;
+    isbnInput.value = '';
+    if (queue.some((it) => it.code === code)) {
+      statusEl.textContent = `Bereits in der Liste: ${code}`;
+      return;
+    }
+    const entry = { code, status: 'loading', candidate: null, error: null, bookId: null };
+    queue.unshift(entry);
+    renderQueue();
+    try {
+      const list = await api.lookupIsbn(code);
+      if (list && list.length) {
+        entry.status = 'found';
+        entry.candidate = list[0];
+      } else {
+        entry.status = 'not_found';
+        entry.error = 'Keine Metadaten gefunden';
+      }
+    } catch (err) {
+      entry.status = 'error';
+      entry.error = err.message;
+    }
+    renderQueue();
+  }
+
+  async function lookupSingle(code) {
     isbnInput.value = code;
-    resultsEl.innerHTML = `<p class="meta-label">Suche Metadaten für ISBN ${esc(code)} (Google Books, DNB, OpenLibrary) …</p>`;
+    resultsEl.innerHTML = `<p class="meta-label">Suche Metadaten für ISBN ${esc(code)} …</p>`;
     try {
       const list = await api.lookupIsbn(code);
       renderCandidateAdder(resultsEl, list);
@@ -3824,17 +4008,47 @@ function renderScanTab(panel) {
     }
   }
 
-  state.activeScanner = createScanner({ videoEl, statusEl, onDetected: lookup });
+  function handleDetected(code) {
+    if (batchMode) {
+      enqueueIsbn(code);
+    } else {
+      lookupSingle(code);
+    }
+  }
+
+  state.activeScanner = createScanner({
+    videoEl,
+    statusEl,
+    reticleEl,
+    continuous: batchMode,
+    onDetected: handleDetected,
+  });
   state.activeScanner.start();
+
+  modeBtn.addEventListener('click', () => {
+    batchMode = !batchMode;
+    modeBtn.setAttribute('aria-pressed', String(batchMode));
+    modeBtn.className = batchMode ? 'btn btn--primary btn--sm' : 'btn btn--outline btn--sm';
+    modeBtn.textContent = batchMode ? '✓ Serien-Scan' : 'Einzel-Scan';
+    submitBtn.textContent = batchMode ? '+ Zur Liste' : 'Nachschlagen';
+    state.activeScanner?.setContinuous(batchMode);
+    if (batchMode) {
+      renderQueue();
+      state.activeScanner?.start();
+    } else {
+      resultsEl.innerHTML = '';
+    }
+  });
 
   $('#btn-restart-cam', panel).addEventListener('click', () => state.activeScanner?.start());
   $('#scan-photo-input', panel).addEventListener('change', (e) => {
     const f = e.target.files?.[0];
     if (f) state.activeScanner?.scanPhotoFile(f);
+    e.target.value = '';
   });
   $('#manual-isbn-form', panel).addEventListener('submit', (e) => {
     e.preventDefault();
-    if (isbnInput.value.trim()) lookup(isbnInput.value.trim());
+    if (isbnInput.value.trim()) handleDetected(isbnInput.value.trim());
   });
 }
 
@@ -4077,17 +4291,11 @@ function renderGutenbergTab(panel) {
 }
 
 function renderAnnasTab(panel, opts = {}) {
-  const configured = state.me?.features?.annas_search;
   const dlEnabled = state.me?.features?.annas_download;
   panel.innerHTML = `
-    ${!configured ? `
+    ${!dlEnabled ? `
       <div class="alert-box alert-box--info">
-        <strong>Anna's Archive ist noch nicht konfiguriert.</strong>
-        <span>Setze <code>ANNAS_BASE_URL</code> (und optional <code>ANNAS_SECRET_KEY</code> für den Fast-Download) in der <code>docker-compose.yml</code>.</span>
-      </div>
-    ` : !dlEnabled ? `
-      <div class="alert-box alert-box--info">
-        <span>Direkter Download in die Bibliothek benötigt <code>ANNAS_SECRET_KEY</code>. Die Suche und Links zu den Detailseiten funktionieren auch ohne Key (sofern kein Browser-Check greift).</span>
+        <span>Mirrors werden automatisch über Wikipedia bezogen. Für 1-Klick-Import zusätzlich <code>ANNAS_SECRET_KEY</code> setzen.</span>
       </div>
     ` : ''}
     <form id="annas-form" class="form-grid">
@@ -4127,15 +4335,20 @@ function renderAnnasTab(panel, opts = {}) {
         ext: $('#aa-ext', panel).value,
         lang: $('#aa-lang', panel).value,
       });
+      const mirrorHost = String(data.base_url || '').replace(/^https?:\/\//, '');
+      const mirrorInfo = mirrorHost
+        ? `<p class="meta-label" style="margin-bottom:6px;">Mirror: <strong>${esc(mirrorHost)}</strong>${data.mirror_source === 'wikipedia' ? ' (via Wikipedia)' : ''}</p>`
+        : '';
       if (!data.results.length) {
         box.innerHTML = `
+          ${mirrorInfo}
           <div class="alert-box alert-box--info">
             <span>Keine Ergebnisse gefunden.</span>
             <a href="${esc(data.search_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Direkt im Browser suchen <span aria-hidden="true">↗</span></a>
           </div>`;
         return;
       }
-      box.innerHTML = data.results.map((r, idx) => `
+      box.innerHTML = mirrorInfo + data.results.map((r, idx) => `
         <div class="result-card">
           ${r.cover_url ? `<img class="result-thumb" src="${api.proxyCoverUrl(r.cover_url)}" alt="${esc(r.title)}" loading="lazy" width="64" height="96" />` : '<div class="result-thumb"></div>'}
           <div class="result-info">
@@ -4186,7 +4399,7 @@ function renderAnnasTab(panel, opts = {}) {
   }
 
   $('#annas-form', panel).addEventListener('submit', (e) => { e.preventDefault(); runAnnas(); });
-  if (opts.initialQuery && configured) runAnnas();
+  if (opts.initialQuery) runAnnas();
 }
 
 function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew = false) {

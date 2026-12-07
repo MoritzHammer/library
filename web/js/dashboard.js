@@ -47,10 +47,12 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
   const year = new Date().getFullYear();
   let activity = null;
   let stats = null;
+  let freshMe = me;
   try {
-    [activity, stats] = await Promise.all([
+    [activity, stats, freshMe] = await Promise.all([
       api.getActivity(365),
       api.getStats(year, 'finished').catch(() => null),
+      api.me().catch(() => me),
     ]);
   } catch (err) {
     viewRoot.innerHTML = `<div class="alert-box"><strong>Dashboard konnte nicht geladen werden</strong><span>${esc(err.message)}</span></div>`;
@@ -71,7 +73,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
   const defaultBookId = reading[0]?.id || upNext[0]?.id || '';
   const todayStr = activity.today || new Date().toISOString().slice(0, 10);
 
-  const sync = me?.sync_status || {};
+  const sync = freshMe?.sync_status || {};
   const fmtAgo = (iso) => {
     if (!iso) return null;
     const ts = Math.floor(Date.parse(iso) / 1000);

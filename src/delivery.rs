@@ -716,13 +716,26 @@ pub async fn device_download_item(
     let file = tokio::fs::File::open(&full_path).await.map_err(|_| AppError::NotFound)?;
     let size = file.metadata().await?.len();
 
+    let now = now_iso();
     let _ = sqlx::query("UPDATE ereader_queue_items SET downloaded_at = ? WHERE id = ?")
-        .bind(now_iso())
+        .bind(&now)
         .bind(&item_id)
         .execute(&state.db)
         .await;
 
+    let _ = sqlx::query("UPDATE ereader_devices SET last_opds_at = ? WHERE id = ?")
+        .bind(&now)
+        .bind(&dev.id)
+        .execute(&state.db)
+        .await;
+
     if dev.kind == "own" {
+        let _ = sqlx::query("UPDATE users SET last_opds_at = ?, last_opds_client = ? WHERE id = ?")
+            .bind(&now)
+            .bind(&dev.name)
+            .bind(dev.user_id)
+            .execute(&state.db)
+            .await;
         if let Some(ref bid) = row.book_id {
             let _ = crate::shelves::ensure_and_attach(&state.db, dev.user_id, bid, "Kindle", "blue").await;
         }

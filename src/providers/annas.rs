@@ -4,8 +4,14 @@
 //! attempt to bypass it: we return `AppError::Blocked` together with the direct
 //! search URL so the user can open it in their own browser.
 
+use std::{
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
+
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
+use tokio::sync::RwLock;
 use url::Url;
 
 use crate::{
@@ -13,6 +19,25 @@ use crate::{
     state::AppState,
     util::clean,
 };
+
+/// MediaWiki API returning ONLY section 0 (Infobox + lead, ~4 KB JSON instead of full HTML).
+const WIKIPEDIA_API_URL: &str = "https://en.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvsection=0&rvslots=main&format=json&formatversion=2&titles=Anna%27s_Archive";
+const WIKIPEDIA_HTML_URL: &str = "https://en.wikipedia.org/wiki/Anna%27s_Archive";
+const CACHE_TTL_OK: Duration = Duration::from_secs(6 * 3600);
+const CACHE_TTL_ERR: Duration = Duration::from_secs(10 * 60);
+
+#[derive(Debug, Clone)]
+struct MirrorCache {
+    mirrors: Vec<String>,
+    preferred_idx: usize,
+    fetched_at: Instant,
+    ttl: Duration,
+}
+
+fn mirror_cache() -> &'static RwLock<Option<MirrorCache>> {
+    static CACHE: OnceLock<RwLock<Option<MirrorCache>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(None))
+}
 
 #[derive(Debug, Serialize)]
 pub struct AnnasSearchResult {
@@ -32,6 +57,8 @@ pub struct AnnasSearchResult {
 #[derive(Debug, Serialize)]
 pub struct AnnasSearchResponse {
     pub base_url: String,
+    pub mirror_source: String,
+    pub mirrors: Vec<String>,
     pub search_url: String,
     pub fast_download_enabled: bool,
     pub results: Vec<AnnasSearchResult>,
@@ -43,16 +70,261 @@ struct FastDownloadApi {
     error: Option<String>,
 }
 
-fn require_base_url(state: &AppState) -> AppResult<&str> {
-    state.config.annas_base_url.as_deref().ok_or_else(|| {
-        AppError::NotConfigured(
-            "Anna's Archive ist nicht konfiguriert. Setze ANNAS_BASE_URL in docker-compose.yml.".into(),
-        )
-    })
+/// Extracts root `annas-archive.<tld>` mirror URLs from arbitrary text/markup,
+/// skipping subdomains like `software.annas-archive.org` or `blog.annas-archive.org`.
+pub fn extract_annas_domains(text: &str) -> Vec<String> {
+    let lower = text.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let needle = "annas-archive.";
+    let mut out: Vec<String> = Vec::new();
+    let mut pos = 0;
+
+    while let Some(rel) = lower[pos..].find(needle) {
+        let start = pos + rel;
+        pos = start + needle.len();
+
+        // Skip subdomains (e.g. `software.annas-archive.org` or `my-annas-archive.org`)
+        if start > 0 {
+            let prev = bytes[start - 1];
+            if prev.is_ascii_alphanumeric() || prev == b'-' || prev == b'.' {
+                continue;
+            }
+        }
+
+        // Read TLD label (2..=12 ASCII letters, e.g. pk, gd, gl, org, li, se, gs)
+        let tld_start = start + needle.len();
+        let mut tld_end = tld_start;
+        while tld_end < bytes.len() && bytes[tld_end].is_ascii_alphabetic() && tld_end - tld_start < 12 {
+            tld_end += 1;
+        }
+        let tld = &lower[tld_start..tld_end];
+        if tld.len() < 2 {
+            continue;
+        }
+        // Reject if immediately followed by hyphen/digit (broken token)
+        if tld_end < bytes.len() && (bytes[tld_end].is_ascii_alphanumeric() || bytes[tld_end] == b'-') {
+            continue;
+        }
+        // Skip common non-TLD file extensions
+        if matches!(tld, "png" | "jpg" | "jpeg" | "svg" | "webp" | "gif" | "pdf" | "html" | "htm") {
+            continue;
+        }
+
+        let url = format!("https://annas-archive.{tld}");
+        if !out.contains(&url) {
+            out.push(url);
+            if out.len() >= 5 {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Extracts the mirror links from the Wikipedia Infobox Wikitext (Section 0).
+pub fn extract_annas_mirrors_from_wikitext(wikitext: &str) -> Vec<String> {
+    // Prefer the Infobox `| website = ...` / `| url = ...` field so historical domains in prose aren't picked first.
+    let lower = wikitext.to_ascii_lowercase();
+    for key in ["| website", "|website", "| url", "|url"] {
+        if let Some(idx) = lower.find(key) {
+            let slice = &wikitext[idx..];
+            // Track nested `{{ ... }}` depth so multi-line `{{ubl | {{URL|...}} }}` isn't cut short.
+            let bytes = slice.as_bytes();
+            let mut depth: i32 = 0;
+            let mut end = slice.len();
+            let mut i = 1usize;
+            while i < bytes.len() {
+                if i + 1 < bytes.len() && bytes[i] == b'{' && bytes[i + 1] == b'{' {
+                    depth += 1;
+                    i += 2;
+                    continue;
+                }
+                if i + 1 < bytes.len() && bytes[i] == b'}' && bytes[i + 1] == b'}' {
+                    if depth == 0 {
+                        end = i;
+                        break;
+                    }
+                    depth -= 1;
+                    i += 2;
+                    continue;
+                }
+                if bytes[i] == b'\n' && depth == 0 {
+                    let next_line = slice[i + 1..].trim_start();
+                    if next_line.starts_with('|') || next_line.starts_with("}}") {
+                        end = i;
+                        break;
+                    }
+                }
+                i += 1;
+            }
+            let found = extract_annas_domains(&slice[..end]);
+            if !found.is_empty() {
+                return found;
+            }
+        }
+    }
+    extract_annas_domains(wikitext)
+}
+
+/// Fallback HTML parser for the Wikipedia Infobox Website row.
+pub fn extract_annas_mirrors_from_html(html: &str) -> Vec<String> {
+    let doc = Html::parse_document(html);
+    if let (Ok(tr_sel), Ok(th_sel), Ok(td_sel), Ok(a_sel)) = (
+        Selector::parse("table.infobox tr"),
+        Selector::parse("th"),
+        Selector::parse("td"),
+        Selector::parse("a[href]"),
+    ) {
+        for tr in doc.select(&tr_sel) {
+            let is_website = tr
+                .select(&th_sel)
+                .any(|th| th.text().collect::<String>().trim().eq_ignore_ascii_case("website"));
+            if !is_website {
+                continue;
+            }
+            let mut urls = Vec::new();
+            for td in tr.select(&td_sel) {
+                for a in td.select(&a_sel) {
+                    if let Some(href) = a.value().attr("href") {
+                        for u in extract_annas_domains(href) {
+                            if !urls.contains(&u) {
+                                urls.push(u);
+                            }
+                        }
+                    }
+                }
+                if urls.is_empty() {
+                    urls = extract_annas_domains(&td.text().collect::<String>());
+                }
+            }
+            if !urls.is_empty() {
+                return urls;
+            }
+        }
+    }
+    Vec::new()
+}
+
+async fn fetch_wikipedia_mirrors(state: &AppState) -> Vec<String> {
+    // 1. Fast path: MediaWiki section-0 JSON (~4 KB, zero HTML DOM parsing)
+    if let Ok(resp) = state
+        .http
+        .get(WIKIPEDIA_API_URL)
+        .timeout(Duration::from_secs(6))
+        .header("Accept", "application/json")
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(val) = resp.json::<serde_json::Value>().await {
+                let wikitext = val
+                    .pointer("/query/pages/0/revisions/0/slots/main/content")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let found = extract_annas_mirrors_from_wikitext(wikitext);
+                if !found.is_empty() {
+                    tracing::info!(mirrors = ?found, "resolved Anna's Archive mirrors via Wikipedia API");
+                    return found;
+                }
+            }
+        }
+    }
+
+    // 2. Fallback: Wikipedia HTML infobox
+    if let Ok(resp) = state
+        .http
+        .get(WIKIPEDIA_HTML_URL)
+        .timeout(Duration::from_secs(7))
+        .header("Accept", "text/html")
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(html) = resp.text().await {
+                let found = extract_annas_mirrors_from_html(&html);
+                if !found.is_empty() {
+                    tracing::info!(mirrors = ?found, "resolved Anna's Archive mirrors via Wikipedia HTML");
+                    return found;
+                }
+            }
+        }
+    }
+
+    Vec::new()
+}
+
+/// Resolves ordered Anna's Archive base URLs: live Wikipedia Infobox mirrors (cached 6h)
+/// with the last working mirror prioritized, plus optional `ANNAS_BASE_URL` as fallback.
+async fn resolve_mirrors(state: &AppState) -> AppResult<(Vec<String>, &'static str)> {
+    let mut wiki_mirrors: Vec<String> = Vec::new();
+    let mut preferred_idx = 0usize;
+    let mut cache_hit = false;
+
+    {
+        let guard = mirror_cache().read().await;
+        if let Some(entry) = guard.as_ref() {
+            if entry.fetched_at.elapsed() < entry.ttl {
+                wiki_mirrors = entry.mirrors.clone();
+                preferred_idx = entry.preferred_idx;
+                cache_hit = true;
+            }
+        }
+    }
+
+    if !cache_hit {
+        let fetched = fetch_wikipedia_mirrors(state).await;
+        let ttl = if fetched.is_empty() { CACHE_TTL_ERR } else { CACHE_TTL_OK };
+        let mut guard = mirror_cache().write().await;
+        *guard = Some(MirrorCache {
+            mirrors: fetched.clone(),
+            preferred_idx: 0,
+            fetched_at: Instant::now(),
+            ttl,
+        });
+        wiki_mirrors = fetched;
+        preferred_idx = 0;
+    }
+
+    let mut ordered: Vec<String> = Vec::new();
+    let source = if !wiki_mirrors.is_empty() { "wikipedia" } else { "config" };
+
+    if !wiki_mirrors.is_empty() {
+        let idx = preferred_idx.min(wiki_mirrors.len() - 1);
+        ordered.push(wiki_mirrors[idx].clone());
+        for (i, m) in wiki_mirrors.iter().enumerate() {
+            if i != idx && !ordered.contains(m) {
+                ordered.push(m.clone());
+            }
+        }
+    }
+
+    if let Some(cfg) = state.config.annas_base_url.as_deref() {
+        let clean_cfg = cfg.trim_end_matches('/').to_string();
+        if !clean_cfg.is_empty() && !ordered.contains(&clean_cfg) {
+            ordered.push(clean_cfg);
+        }
+    }
+
+    if ordered.is_empty() {
+        return Err(AppError::Upstream(
+            "Konnte keine aktuellen Anna's-Archive-Mirrors von Wikipedia laden und ANNAS_BASE_URL ist nicht gesetzt.".into(),
+        ));
+    }
+
+    Ok((ordered, source))
+}
+
+async fn mark_preferred_mirror(base: &str) {
+    let mut guard = mirror_cache().write().await;
+    if let Some(entry) = guard.as_mut() {
+        if let Some(idx) = entry.mirrors.iter().position(|m| m == base) {
+            entry.preferred_idx = idx;
+        }
+    }
 }
 
 pub fn build_search_url(base: &str, q: &str, ext: Option<&str>, lang: Option<&str>) -> AppResult<Url> {
-    let mut url = Url::parse(&format!("{base}/search")).map_err(|_| AppError::bad("Ungültige ANNAS_BASE_URL."))?;
+    let mut url = Url::parse(&format!("{base}/search")).map_err(|_| AppError::bad("Ungültige Anna's-Archive-URL."))?;
     {
         let mut pairs = url.query_pairs_mut();
         pairs.append_pair("q", q.trim());
@@ -70,62 +342,105 @@ pub async fn search(state: &AppState, q: &str, ext: Option<&str>, lang: Option<&
     if q.trim().is_empty() {
         return Err(AppError::bad("Bitte einen Suchbegriff angeben."));
     }
-    let base = require_base_url(state)?;
-    let url = build_search_url(base, q, ext, lang)?;
-    let search_url = url.to_string();
+    let (mirrors, mirror_source) = resolve_mirrors(state).await?;
 
-    let mut req = state.http.get(url).header("Accept", "text/html,application/xhtml+xml");
-    if let Some(key) = &state.config.annas_secret_key {
-        req = req.header("Cookie", format!("aa_account_id2={key}"));
-    }
-    let resp = req.send().await?;
-    let status = resp.status();
-    let body = resp.text().await?;
+    let mut first_blocked_url: Option<String> = None;
+    let mut last_err: Option<String> = None;
 
-    // Detect Cloudflare / DDoS-Guard / browser challenge cleanly without bypassing it.
-    let lower = body.to_ascii_lowercase();
-    if status.as_u16() == 403
-        || status.as_u16() == 429
-        || status.as_u16() == 503
-        || lower.contains("ddos-guard")
-        || lower.contains("cf-challenge")
-        || lower.contains("checking your browser")
-        || lower.contains("verify you are human")
-    {
-        return Err(AppError::Blocked {
-            message: "Anna's Archive verlangt aktuell eine Browser-Prüfung. Öffne die Suche direkt im Browser oder hinterlege einen Member-Key (ANNAS_SECRET_KEY).".into(),
-            url: Some(search_url),
+    for base in &mirrors {
+        let Ok(url) = build_search_url(base, q, ext, lang) else { continue };
+        let search_url = url.to_string();
+
+        let mut req = state
+            .http
+            .get(url)
+            .timeout(Duration::from_secs(10))
+            .header("Accept", "text/html,application/xhtml+xml");
+        if let Some(key) = &state.config.annas_secret_key {
+            req = req.header("Cookie", format!("aa_account_id2={key}"));
+        }
+
+        let resp = match req.send().await {
+            Ok(r) => r,
+            Err(err) => {
+                tracing::warn!(mirror = %base, error = %err, "Anna's Archive mirror unreachable, trying next");
+                last_err = Some(err.to_string());
+                continue;
+            }
+        };
+        let status = resp.status();
+        let body = match resp.text().await {
+            Ok(b) => b,
+            Err(err) => {
+                tracing::warn!(mirror = %base, error = %err, "Anna's Archive body read failed, trying next");
+                last_err = Some(err.to_string());
+                continue;
+            }
+        };
+
+        // Detect Cloudflare / DDoS-Guard / browser challenge cleanly without bypassing it.
+        let lower = body.to_ascii_lowercase();
+        if status.as_u16() == 403
+            || status.as_u16() == 429
+            || status.as_u16() == 503
+            || lower.contains("ddos-guard")
+            || lower.contains("cf-challenge")
+            || lower.contains("checking your browser")
+            || lower.contains("verify you are human")
+        {
+            tracing::info!(mirror = %base, status = status.as_u16(), "Anna's Archive mirror returned browser check");
+            if first_blocked_url.is_none() {
+                first_blocked_url = Some(search_url);
+            }
+            continue;
+        }
+        if !status.is_success() {
+            tracing::warn!(mirror = %base, status = status.as_u16(), "Anna's Archive mirror non-200, trying next");
+            last_err = Some(format!("HTTP {}", status.as_u16()));
+            continue;
+        }
+
+        mark_preferred_mirror(base).await;
+        let mut results = parse_results(&body, base);
+        for item in &mut results {
+            let by_md5: Option<String> = sqlx::query_scalar("SELECT id FROM books WHERE annas_md5 = ? LIMIT 1")
+                .bind(&item.md5)
+                .fetch_optional(&state.db)
+                .await
+                .ok()
+                .flatten();
+            if by_md5.is_some() {
+                item.existing_book_id = by_md5;
+            } else if let Ok(Some(id)) = crate::books::find_by_title(&state.db, &item.title).await {
+                item.existing_book_id = Some(id);
+            }
+        }
+        return Ok(AnnasSearchResponse {
+            base_url: base.clone(),
+            mirror_source: mirror_source.into(),
+            mirrors,
+            search_url,
+            fast_download_enabled: state.config.annas_secret_key.is_some(),
+            results,
         });
     }
-    if !status.is_success() {
-        return Err(AppError::Upstream(format!("Anna's Archive antwortete mit Status {}.", status.as_u16())));
+
+    if let Some(blocked_url) = first_blocked_url {
+        return Err(AppError::Blocked {
+            message: "Anna's Archive verlangt aktuell eine Browser-Prüfung. Öffne die Suche direkt im Browser oder hinterlege einen Member-Key (ANNAS_SECRET_KEY).".into(),
+            url: Some(blocked_url),
+        });
     }
 
-    let mut results = parse_results(&body, base);
-    for item in &mut results {
-        let by_md5: Option<String> = sqlx::query_scalar("SELECT id FROM books WHERE annas_md5 = ? LIMIT 1")
-            .bind(&item.md5)
-            .fetch_optional(&state.db)
-            .await
-            .ok()
-            .flatten();
-        if by_md5.is_some() {
-            item.existing_book_id = by_md5;
-        } else if let Ok(Some(id)) = crate::books::find_by_title(&state.db, &item.title).await {
-            item.existing_book_id = Some(id);
-        }
-    }
-    Ok(AnnasSearchResponse {
-        base_url: base.to_string(),
-        search_url,
-        fast_download_enabled: state.config.annas_secret_key.is_some(),
-        results,
-    })
+    Err(AppError::Upstream(format!(
+        "Kein Anna's-Archive-Mirror erreichbar ({}).",
+        last_err.unwrap_or_else(|| "Timeout".into())
+    )))
 }
 
-/// Resolves an authenticated fast download URL via the official member JSON API.
+/// Resolves an authenticated fast download URL via the official member JSON API,
+/// automatically failing over across live Wikipedia mirrors.
 pub async fn resolve_fast_download(state: &AppState, md5: &str) -> AppResult<Url> {
-    let base = require_base_url(state)?;
     let key = state.config.annas_secret_key.as_deref().ok_or_else(|| {
         AppError::NotConfigured(
             "Für den direkten Download wird ANNAS_SECRET_KEY (Anna's Archive Member Key) in der Container-Konfiguration benötigt.".into(),
@@ -136,22 +451,51 @@ pub async fn resolve_fast_download(state: &AppState, md5: &str) -> AppResult<Url
         return Err(AppError::bad("Ungültige MD5-Prüfsumme."));
     }
 
-    let resp = state
-        .http
-        .get(format!("{base}/dyn/api/fast_download.json"))
-        .query(&[("md5", md5.as_str()), ("key", key)])
-        .send()
-        .await?
-        .json::<FastDownloadApi>()
-        .await?;
+    let (mirrors, _) = resolve_mirrors(state).await?;
+    let mut last_err: Option<String> = None;
 
-    if let Some(err) = resp.error {
-        return Err(AppError::Upstream(format!("Anna's Archive API: {err}")));
+    for base in &mirrors {
+        let resp = match state
+            .http
+            .get(format!("{base}/dyn/api/fast_download.json"))
+            .timeout(Duration::from_secs(10))
+            .query(&[("md5", md5.as_str()), ("key", key)])
+            .send()
+            .await
+        {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => {
+                last_err = Some(format!("HTTP {} ({base})", r.status().as_u16()));
+                continue;
+            }
+            Err(err) => {
+                last_err = Some(format!("{err} ({base})"));
+                continue;
+            }
+        };
+
+        let api_resp = match resp.json::<FastDownloadApi>().await {
+            Ok(j) => j,
+            Err(err) => {
+                last_err = Some(format!("{err} ({base})"));
+                continue;
+            }
+        };
+
+        if let Some(err) = api_resp.error {
+            return Err(AppError::Upstream(format!("Anna's Archive API: {err}")));
+        }
+        if let Some(raw) = api_resp.download_url {
+            mark_preferred_mirror(base).await;
+            return Url::parse(&raw)
+                .map_err(|_| AppError::Upstream("Ungültige Download-URL von Anna's Archive.".into()));
+        }
     }
-    let raw = resp
-        .download_url
-        .ok_or_else(|| AppError::Upstream("Anna's Archive hat keine Download-URL zurückgegeben.".into()))?;
-    Url::parse(&raw).map_err(|_| AppError::Upstream("Ungültige Download-URL von Anna's Archive.".into()))
+
+    Err(AppError::Upstream(format!(
+        "Anna's Archive Fast-Download fehlgeschlagen ({}).",
+        last_err.unwrap_or_else(|| "keine Download-URL".into())
+    )))
 }
 
 fn parse_results(html: &str, base: &str) -> Vec<AnnasSearchResult> {
@@ -245,4 +589,62 @@ fn parse_meta_line(meta: &str) -> (Option<String>, Option<String>, Option<String
         }
     }
     (format, size, language)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_wikipedia_wikitext_infobox_mirrors() {
+        let wikitext = r#"
+{{Infobox website
+| name = Anna's Archive
+| logo = Annas-archive.png
+| url = {{ubl
+  | {{URL|https://annas-archive.pk}}
+  | {{URL|annas-archive.gd}}
+  | {{URL|https://annas-archive.gl}}
+}}
+| advertising = No
+}}
+Historical prose mentioning software.annas-archive.org and annas-archive.org.
+"#;
+        let mirrors = extract_annas_mirrors_from_wikitext(wikitext);
+        assert_eq!(
+            mirrors,
+            vec![
+                "https://annas-archive.pk",
+                "https://annas-archive.gd",
+                "https://annas-archive.gl",
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_wikipedia_html_infobox_mirrors_and_skips_subdomains() {
+        let html = r#"
+<table class="infobox vcard">
+  <tr><th>Founders</th><td>Anna Archivist</td></tr>
+  <tr>
+    <th>Website</th>
+    <td>
+      <a href="https://annas-archive.pk/">annas-archive.pk</a><br/>
+      <a href="https://annas-archive.gd/">annas-archive.gd</a><br/>
+      <a href="https://annas-archive.gl/">annas-archive.gl</a>
+      <a href="https://software.annas-archive.org/">code</a>
+    </td>
+  </tr>
+</table>
+"#;
+        let mirrors = extract_annas_mirrors_from_html(html);
+        assert_eq!(
+            mirrors,
+            vec![
+                "https://annas-archive.pk",
+                "https://annas-archive.gd",
+                "https://annas-archive.gl",
+            ]
+        );
+    }
 }

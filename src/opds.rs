@@ -41,6 +41,7 @@ pub fn router() -> Router<AppState> {
         .route("/cover/{book_id}", get(get_cover))
         // User-scoped path-token routes (ideal for multi-user e-readers behind Authelia)
         .route("/u/{token}", get(u_root_feed))
+        .route("/u/{token}/", get(u_root_feed))
         .route("/u/{token}/all", get(u_all_books_feed))
         .route("/u/{token}/recent", get(u_recent_books_feed))
         .route("/u/{token}/next", get(u_next_books_feed))
@@ -50,6 +51,7 @@ pub fn router() -> Router<AppState> {
         .route("/u/{token}/cover/{book_id}", get(u_get_cover))
         // Per-device Drop-Box OPDS routes (own & external e-readers)
         .route("/d/{token}", get(crate::delivery::device_opds_feed))
+        .route("/d/{token}/", get(crate::delivery::device_opds_feed))
         .route("/d/{token}/download/{item_id}", get(crate::delivery::device_download_item))
 }
 
@@ -133,6 +135,40 @@ async fn ctx_from_path_token(state: &AppState, headers: &HeaderMap, token: &str)
     })
 }
 
+async fn resolve_fallback_user(
+    state: &AppState,
+    hint_username: Option<&str>,
+) -> AppResult<(Option<i64>, Option<String>)> {
+    if let Some(uname) = hint_username.map(str::trim).filter(|s| !s.is_empty()) {
+        let row: Option<(i64, String, Option<String>)> = sqlx::query_as(
+            "SELECT id, username, display_name FROM users WHERE username = ? COLLATE NOCASE LIMIT 1",
+        )
+        .bind(uname)
+        .fetch_optional(&state.db)
+        .await?;
+        if let Some((id, u, dn)) = row {
+            let label = dn.filter(|s| !s.trim().is_empty()).unwrap_or(u);
+            return Ok((Some(id), Some(label)));
+        }
+    }
+    // In single-user setups (most self-hosted instances), safely attribute legacy global OPDS_TOKEN pings.
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(0);
+    if count == 1 {
+        let row: Option<(i64, String, Option<String>)> =
+            sqlx::query_as("SELECT id, username, display_name FROM users ORDER BY id ASC LIMIT 1")
+                .fetch_optional(&state.db)
+                .await?;
+        if let Some((id, u, dn)) = row {
+            let label = dn.filter(|s| !s.trim().is_empty()).unwrap_or(u);
+            return Ok((Some(id), Some(label)));
+        }
+    }
+    Ok((None, None))
+}
+
 async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) -> AppResult<OpdsCtx> {
     // 1. Query `?token=...` matching a per-user sync_token
     if let Some(tok) = q.token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -148,11 +184,11 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
         }
     }
 
-    // 2. HTTP Basic Auth password matching a per-user sync_token
+    // 2. HTTP Basic Auth password matching a per-user sync_token or global OPDS_TOKEN
     if let Some(auth) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
         if let Some(b64) = auth.strip_prefix("Basic ").or_else(|| auth.strip_prefix("basic ")) {
             if let Some(decoded) = decode_basic(b64.trim()) {
-                if let Some((_, pass)) = decoded.split_once(':') {
+                if let Some((basic_user, pass)) = decoded.split_once(':') {
                     if let Some((uid, username, display_name)) = activity::find_user_by_sync_token(&state.db, pass).await? {
                         record_opds_ping(state, uid, headers).await;
                         let label = display_name.filter(|s| !s.trim().is_empty()).unwrap_or(username);
@@ -165,9 +201,18 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
                     }
                     if let Some(expected) = &state.config.opds_token {
                         if pass == expected.as_str() {
+                            let hint = if !basic_user.trim().is_empty() {
+                                Some(basic_user)
+                            } else {
+                                headers.get(&state.config.header_user).and_then(|v| v.to_str().ok())
+                            };
+                            let (uid, label) = resolve_fallback_user(state, hint).await?;
+                            if let Some(id) = uid {
+                                record_opds_ping(state, id, headers).await;
+                            }
                             return Ok(OpdsCtx {
-                                user_id: None,
-                                user_label: None,
+                                user_id: uid,
+                                user_label: label,
                                 prefix: "/opds".into(),
                                 query_token: None,
                             });
@@ -181,9 +226,14 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
     // 3. Global OPDS_TOKEN via query param (backwards compatibility)
     if let Some(expected) = &state.config.opds_token {
         if q.token.as_deref() == Some(expected.as_str()) {
+            let hint = headers.get(&state.config.header_user).and_then(|v| v.to_str().ok());
+            let (uid, label) = resolve_fallback_user(state, hint).await?;
+            if let Some(id) = uid {
+                record_opds_ping(state, id, headers).await;
+            }
             return Ok(OpdsCtx {
-                user_id: None,
-                user_label: None,
+                user_id: uid,
+                user_label: label,
                 prefix: "/opds".into(),
                 query_token: Some(expected.clone()),
             });
@@ -203,6 +253,9 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
                 Some((id, dn)) => (Some(id), Some(dn.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| uname.to_string()))),
                 None => (None, Some(uname.to_string())),
             };
+            if let Some(id) = uid {
+                record_opds_ping(state, id, headers).await;
+            }
             return Ok(OpdsCtx {
                 user_id: uid,
                 user_label: label,
@@ -222,6 +275,9 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
             Some((id, u, dn)) => (Some(id), Some(dn.filter(|s| !s.trim().is_empty()).unwrap_or(u))),
             None => (None, None),
         };
+        if let Some(id) = uid {
+            record_opds_ping(state, id, headers).await;
+        }
         return Ok(OpdsCtx {
             user_id: uid,
             user_label: label,
