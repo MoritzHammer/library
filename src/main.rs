@@ -6,6 +6,7 @@ mod books;
 mod config;
 mod covers;
 mod delivery;
+mod discover;
 mod ebook;
 mod error;
 mod feeds;

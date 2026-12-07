@@ -218,14 +218,18 @@ async fn put_progress(
     .await?;
 
     // Sync percentage straight into reading_states if this file exists in our library!
-    if let Some((book_id, page_count)) = sqlx::query_as::<_, (String, Option<i64>)>(
+    let matched_book = sqlx::query_as::<_, (String, Option<i64>)>(
         "SELECT b.id, b.page_count FROM book_files f JOIN books b ON b.id = f.book_id
          WHERE f.koreader_hash = ? LIMIT 1",
     )
     .bind(&doc)
     .fetch_optional(&state.db)
-    .await?
-    {
+    .await?;
+
+    let mut matched_book_id: Option<String> = None;
+    let mut est_page: Option<i64> = None;
+
+    if let Some((book_id, page_count)) = matched_book {
         let prev_page: Option<i64> = sqlx::query_scalar(
             "SELECT current_page FROM reading_states WHERE user_id = ? AND book_id = ?",
         )
@@ -236,6 +240,9 @@ async fn put_progress(
         .flatten();
 
         let current_page = page_count.map(|p| (pct * p as f64).round().clamp(0.0, p as f64) as i64);
+        est_page = current_page;
+        matched_book_id = Some(book_id.clone());
+
         let new_status = if pct >= 0.98 { "read" } else { "reading" };
         let today_str = today();
         let finished_val = if new_status == "read" { Some(today_str.clone()) } else { None };
@@ -285,6 +292,24 @@ async fn put_progress(
         }
     }
 
+    // Append-only history for multi-device timeline & automatic reading session detection.
+    let device_label = body.device.trim();
+    let _ = sqlx::query(
+        "INSERT INTO koreader_sync_history (id, user_id, document, book_id, percentage, page_estimate, device, timestamp, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(crate::util::new_id())
+    .bind(user_id)
+    .bind(&doc)
+    .bind(&matched_book_id)
+    .bind(pct)
+    .bind(est_page)
+    .bind(device_label)
+    .bind(ts)
+    .bind(now_iso())
+    .execute(&state.db)
+    .await;
+
     Ok(Json(json!({ "document": doc, "timestamp": ts })))
 }
 
@@ -313,4 +338,247 @@ async fn get_progress(
         device_id,
         timestamp,
     }))
+}
+
+// ─── PAKET 6: MULTI-DEVICE HISTORY, AUTO READING SESSIONS & LAST ACTIVE DEVICE ───
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeviceMilestone {
+    pub device: String,
+    pub percentage: f64,
+    pub timestamp: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AutoReadingSession {
+    pub date: String,
+    pub start_time: String,
+    pub end_time: String,
+    pub duration_minutes: i64,
+    pub start_pct: f64,
+    pub end_pct: f64,
+    pub pages_delta: i64,
+    pub device: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BookSyncHistory {
+    pub last_device: Option<String>,
+    pub last_synced_at: Option<i64>,
+    pub last_percentage: Option<f64>,
+    pub total_sessions: usize,
+    pub device_milestones: Vec<DeviceMilestone>,
+    pub sessions: Vec<AutoReadingSession>,
+}
+
+#[derive(sqlx::FromRow, Clone)]
+struct SyncHistEvent {
+    percentage: f64,
+    page_estimate: Option<i64>,
+    device: String,
+    timestamp: i64,
+}
+
+pub async fn get_book_sync_history(
+    db: &sqlx::SqlitePool,
+    user_id: i64,
+    book_id: &str,
+) -> AppResult<BookSyncHistory> {
+    let page_count: Option<i64> = sqlx::query_scalar("SELECT page_count FROM books WHERE id = ?")
+        .bind(book_id)
+        .fetch_optional(db)
+        .await?
+        .flatten();
+
+    let events: Vec<SyncHistEvent> = sqlx::query_as(
+        "SELECT percentage, page_estimate, device, timestamp
+         FROM koreader_sync_history
+         WHERE user_id = ?
+           AND (book_id = ? OR document IN (SELECT koreader_hash FROM book_files WHERE book_id = ? AND koreader_hash IS NOT NULL))
+         ORDER BY timestamp ASC
+         LIMIT 500",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(book_id)
+    .fetch_all(db)
+    .await?;
+
+    // Fallback to latest koreader_sync row if history table is empty (older syncs before migration 0011)
+    let fallback: Option<(f64, String, i64)> = if events.is_empty() {
+        sqlx::query_as(
+            "SELECT ks.percentage, ks.device, ks.timestamp
+             FROM koreader_sync ks
+             JOIN book_files bf ON bf.koreader_hash = ks.document
+             WHERE ks.user_id = ? AND bf.book_id = ?
+             ORDER BY ks.timestamp DESC LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(book_id)
+        .fetch_optional(db)
+        .await?
+    } else {
+        None
+    };
+
+    Ok(summarize_sync_events(&events, fallback, page_count))
+}
+
+fn summarize_sync_events(
+    events: &[SyncHistEvent],
+    fallback: Option<(f64, String, i64)>,
+    page_count: Option<i64>,
+) -> BookSyncHistory {
+    if events.is_empty() {
+        if let Some((pct, dev, ts)) = fallback {
+            let label = if dev.trim().is_empty() { "KOReader".to_string() } else { dev };
+            return BookSyncHistory {
+                last_device: Some(label.clone()),
+                last_synced_at: Some(ts),
+                last_percentage: Some((pct * 1000.0).round() / 10.0),
+                total_sessions: 0,
+                device_milestones: vec![DeviceMilestone {
+                    device: label,
+                    percentage: (pct * 1000.0).round() / 10.0,
+                    timestamp: ts,
+                }],
+                sessions: Vec::new(),
+            };
+        }
+        return BookSyncHistory {
+            last_device: None,
+            last_synced_at: None,
+            last_percentage: None,
+            total_sessions: 0,
+            device_milestones: Vec::new(),
+            sessions: Vec::new(),
+        };
+    }
+
+    let last = events.last().unwrap();
+    let norm_dev = |d: &str| {
+        let t = d.trim();
+        if t.is_empty() { "KOReader".to_string() } else { t.to_string() }
+    };
+
+    // Device milestones: record each device switch or final state
+    let mut milestones: Vec<DeviceMilestone> = Vec::new();
+    for ev in events {
+        let d = norm_dev(&ev.device);
+        let pct100 = (ev.percentage * 1000.0).round() / 10.0;
+        if let Some(prev) = milestones.last_mut() {
+            if prev.device.eq_ignore_ascii_case(&d) {
+                prev.percentage = pct100;
+                prev.timestamp = ev.timestamp;
+                continue;
+            }
+        }
+        milestones.push(DeviceMilestone {
+            device: d,
+            percentage: pct100,
+            timestamp: ev.timestamp,
+        });
+    }
+    if milestones.len() > 10 {
+        let start = milestones.len() - 10;
+        milestones = milestones.split_off(start);
+    }
+
+    // Group events into Reading Sessions (gap <= 45 minutes on same device)
+    const MAX_GAP_SECS: i64 = 45 * 60;
+    let mut groups: Vec<Vec<&SyncHistEvent>> = Vec::new();
+    for ev in events {
+        let can_join = groups.last().and_then(|g| g.last()).is_some_and(|prev| {
+            ev.timestamp >= prev.timestamp
+                && (ev.timestamp - prev.timestamp) <= MAX_GAP_SECS
+                && norm_dev(&ev.device).eq_ignore_ascii_case(&norm_dev(&prev.device))
+        });
+        if can_join {
+            groups.last_mut().unwrap().push(ev);
+        } else {
+            groups.push(vec![ev]);
+        }
+    }
+
+    let mut sessions: Vec<AutoReadingSession> = Vec::new();
+    for g in groups {
+        let first = g.first().unwrap();
+        let last_ev = g.last().unwrap();
+        let dur_mins = ((last_ev.timestamp - first.timestamp).max(60) as f64 / 60.0).round() as i64;
+        let start_pct = (first.percentage * 1000.0).round() / 10.0;
+        let end_pct = (last_ev.percentage * 1000.0).round() / 10.0;
+        let pages_delta = match (first.page_estimate, last_ev.page_estimate) {
+            (Some(a), Some(b)) if b > a => b - a,
+            _ => page_count
+                .map(|p| (((last_ev.percentage - first.percentage).max(0.0)) * p as f64).round() as i64)
+                .unwrap_or(0),
+        };
+        // Only count as a real session if there were >=2 events or meaningful progress
+        if g.len() < 2 && pages_delta == 0 {
+            continue;
+        }
+        let dt_start = chrono::DateTime::from_timestamp(first.timestamp, 0)
+            .map(|d| d.with_timezone(&chrono::Local));
+        let dt_end = chrono::DateTime::from_timestamp(last_ev.timestamp, 0)
+            .map(|d| d.with_timezone(&chrono::Local));
+        let (date, start_time, end_time) = match (dt_start, dt_end) {
+            (Some(s), Some(e)) => (
+                s.format("%Y-%m-%d").to_string(),
+                s.format("%H:%M").to_string(),
+                e.format("%H:%M").to_string(),
+            ),
+            _ => (today(), "00:00".into(), "00:00".into()),
+        };
+        sessions.push(AutoReadingSession {
+            date,
+            start_time,
+            end_time,
+            duration_minutes: dur_mins,
+            start_pct,
+            end_pct,
+            pages_delta,
+            device: norm_dev(&first.device),
+        });
+    }
+    sessions.reverse(); // newest first
+    let total_sessions = sessions.len();
+    sessions.truncate(20);
+
+    BookSyncHistory {
+        last_device: Some(norm_dev(&last.device)),
+        last_synced_at: Some(last.timestamp),
+        last_percentage: Some((last.percentage * 1000.0).round() / 10.0),
+        total_sessions,
+        device_milestones: milestones,
+        sessions,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn groups_kosync_history_into_sessions_and_milestones() {
+        let base = 1_765_138_260i64; // arbitrary epoch
+        let events = vec![
+            SyncHistEvent { percentage: 0.42, page_estimate: Some(210), device: "Kobo Clara".into(), timestamp: base },
+            SyncHistEvent { percentage: 0.50, page_estimate: Some(250), device: "Kobo Clara".into(), timestamp: base + 37 * 60 },
+            SyncHistEvent { percentage: 0.61, page_estimate: Some(305), device: "Android Tablet".into(), timestamp: base + 5 * 3600 },
+            SyncHistEvent { percentage: 0.75, page_estimate: Some(375), device: "Android Tablet".into(), timestamp: base + 5 * 3600 + 25 * 60 },
+        ];
+        let res = summarize_sync_events(&events, None, Some(500));
+        assert_eq!(res.last_device.as_deref(), Some("Android Tablet"));
+        assert_eq!(res.last_percentage, Some(75.0));
+        assert_eq!(res.device_milestones.len(), 2);
+        assert_eq!(res.device_milestones[0].device, "Kobo Clara");
+        assert_eq!(res.device_milestones[0].percentage, 50.0);
+        assert_eq!(res.device_milestones[1].device, "Android Tablet");
+        assert_eq!(res.device_milestones[1].percentage, 75.0);
+        assert_eq!(res.total_sessions, 2);
+        assert_eq!(res.sessions[0].duration_minutes, 25);
+        assert_eq!(res.sessions[0].pages_delta, 70);
+        assert_eq!(res.sessions[1].duration_minutes, 37);
+        assert_eq!(res.sessions[1].pages_delta, 40);
+    }
 }

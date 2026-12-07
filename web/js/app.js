@@ -1,5 +1,6 @@
 import { api, ApiError } from './api.js';
 import { renderDashboardView } from './dashboard.js';
+import { renderDiscoverView } from './discover.js';
 import { renderFeedsView } from './feeds.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
@@ -16,6 +17,7 @@ const state = {
   filter: { q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', sort: 'added_desc', view: 'shelves' },
   mobileFiltersOpen: false,
   stats: { year: String(new Date().getFullYear()), mode: 'finished', initialized: false },
+  discoverMood: 'all',
   bulkMode: false,
   selectedIds: new Set(),
   activeScanner: null,
@@ -340,6 +342,53 @@ function allGenres() {
   return [...set].sort((a, b) => a.localeCompare(b, 'de'));
 }
 
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function daysSince(iso) {
+  if (!iso || typeof iso !== 'string') return null;
+  const d = new Date(iso.slice(0, 10) + 'T12:00:00');
+  if (Number.isNaN(d.getTime())) return null;
+  return Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
+}
+
+function bookAgeLabel(book) {
+  const wlId = state.me?.wishlist_shelf_id;
+  const onWl = Boolean(wlId && (book.shelf_ids || []).includes(wlId));
+  if (book.status === 'unread') {
+    const days = daysSince(book.added_at || book.created_at);
+    if (days == null || days < 7) return '';
+    const dur = days >= 730
+      ? `${Math.floor(days / 365)} Jahren`
+      : days >= 365
+        ? '1 Jahr'
+        : `${days} Tagen`;
+    return onWl && book.ownership === 'none'
+      ? `Seit ${dur} auf Wunschliste`
+      : `Seit ${dur} ungelesen`;
+  }
+  if (book.status === 'reading') {
+    const days = daysSince(book.started_at || book.added_at || book.created_at);
+    if (days == null || days < 14) return '';
+    return `Seit ${days} Tagen am Lesen`;
+  }
+  return '';
+}
+
+function fmtRelativeAgo(epochSec) {
+  if (!epochSec) return '';
+  const diffSec = Math.max(0, Math.floor(Date.now() / 1000) - epochSec);
+  if (diffSec < 60) return 'gerade eben';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `vor ${mins} Min.`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 48) return `vor ${hrs} Std.`;
+  const days = Math.floor(hrs / 24);
+  return `vor ${days} Tagen`;
+}
+
 function filteredBooks() {
   const f = state.filter;
   const q = f.q.trim().toLowerCase();
@@ -358,6 +407,18 @@ function filteredBooks() {
     if (f.files === 'private' && !b.is_private) return false;
     if (f.files === 'wishlist' && !(wlId && (b.shelf_ids || []).includes(wlId))) return false;
     if (f.files === 'next' && !(b.status !== 'read' && b.ownership !== 'none' && b.wishlist_rank != null)) return false;
+    if (f.files === 'stale_unread') {
+      const d = daysSince(b.added_at || b.created_at);
+      if (!(b.status === 'unread' && b.ownership !== 'none' && d != null && d >= 365)) return false;
+    }
+    if (f.files === 'stale_wishlist') {
+      const d = daysSince(b.added_at || b.created_at);
+      if (!(wlId && (b.shelf_ids || []).includes(wlId) && d != null && d >= 180)) return false;
+    }
+    if (f.files === 'stale_reading') {
+      const d = daysSince(b.started_at || b.added_at || b.created_at);
+      if (!(b.status === 'reading' && d != null && d >= 90)) return false;
+    }
     if (q) {
       const hay = [b.title, b.subtitle, ...(b.authors || []), ...(b.genres || []), b.series, b.lent_to]
         .filter(Boolean).join(' ').toLowerCase();
@@ -659,6 +720,7 @@ function renderOverview() {
         <h1 class="section-title">ÜBERSICHT</h1>
       </div>
       <div class="page-head-meta">
+        <button type="button" class="btn btn--outline btn--sm" id="btn-surprise" title="Zufallsauswahl: Was lese ich als Nächstes?">🎲 Überrasch mich</button>
         <button type="button" class="btn ${(state.me?.pending_suggestions || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm" id="btn-open-suggestions">
           Vorschläge${(state.me?.pending_suggestions || 0) > 0 ? ` (${state.me.pending_suggestions})` : ''}
         </button>
@@ -769,6 +831,9 @@ function renderOverview() {
           <option value="due" ${f.files === 'due' ? 'selected' : ''}>Bücherei mit Leihfrist</option>
           <option value="lent" ${f.files === 'lent' ? 'selected' : ''}>Verliehene Bücher</option>
           <option value="wishlist" ${f.files === 'wishlist' ? 'selected' : ''}>Wunschliste</option>
+          <option value="stale_unread" ${f.files === 'stale_unread' ? 'selected' : ''}>Ungelesen &gt; 1 Jahr</option>
+          <option value="stale_wishlist" ${f.files === 'stale_wishlist' ? 'selected' : ''}>Wunschliste &gt; 6 Monate</option>
+          <option value="stale_reading" ${f.files === 'stale_reading' ? 'selected' : ''}>Angefangen &gt; 90 Tage</option>
           <option value="private" ${f.files === 'private' ? 'selected' : ''}>Nur private Bücher</option>
           <option value="with" ${f.files === 'with' ? 'selected' : ''}>Mit E-Book-Datei</option>
           <option value="without" ${f.files === 'without' ? 'selected' : ''}>Ohne Datei</option>
@@ -900,6 +965,7 @@ function renderOverview() {
 
   $('#btn-quick-scan')?.addEventListener('click', () => openAddModal('scan'));
   $('#btn-quick-more')?.addEventListener('click', () => openAddModal('upload'));
+  $('#btn-surprise')?.addEventListener('click', () => openSurpriseModal());
   $('#btn-open-suggestions')?.addEventListener('click', () => openSuggestionsModal());
   $('#btn-banner-suggestions')?.addEventListener('click', () => openSuggestionsModal());
   $('#btn-open-devices')?.addEventListener('click', () => openDevicesModal());
@@ -1767,6 +1833,7 @@ async function renderBookDetail(bookId) {
             <div class="meta-cell">
               <span class="meta-label">Hinzugefügt am</span>
               <strong>${esc(fmtDateDe(book.added_at || book.created_at))}</strong>
+              ${bookAgeLabel(book) ? `<span class="meta-label">${esc(bookAgeLabel(book))}</span>` : ''}
             </div>
             <div class="meta-cell">
               <span class="meta-label">Seiten</span>
@@ -2034,6 +2101,22 @@ async function renderBookDetail(bookId) {
             <div class="shelf-row">${book.series_books.map(renderBookCard).join('')}</div>
           </section>
         ` : ''}
+
+        <section class="panel" id="detail-kosync-panel" hidden aria-label="KOReader Geräte und Lesesessionen">
+          <div class="panel-head">
+            <h2 class="shelf-title">Geräte &amp; KOReader-Sessionen</h2>
+            <span class="meta-label" id="detail-kosync-last"></span>
+          </div>
+          <div id="detail-kosync-body"></div>
+        </section>
+
+        <section class="panel" id="detail-enrichment-panel" aria-label="Book-Score, Auszeichnungen und Wikidata">
+          <div class="panel-head">
+            <h2 class="shelf-title">Score, Auszeichnungen &amp; Wikidata</h2>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-enrichment" title="Neu abfragen">↻</button>
+          </div>
+          <div id="detail-enrichment-body"><p class="meta-label">Lade Community-Score &amp; Wikidata …</p></div>
+        </section>
 
         <section class="panel" aria-label="Buchaktionen">
           <div class="panel-head"><h2 class="shelf-title">Verwaltung</h2></div>
@@ -2454,6 +2537,123 @@ async function renderBookDetail(bookId) {
   $('#btn-new-shelf-inline')?.addEventListener('click', () => openShelvesModal(() => renderBookDetail(book.id)));
   $('#btn-send-ereader')?.addEventListener('click', () => openSendToDeviceModal(book));
 
+  // Lazy-load cached Community Score & Wikidata Enrichment (awards, adaptations, original title, pseudonyms)
+  const enrichBody = $('#detail-enrichment-body');
+  async function loadEnrichment(refresh = false) {
+    if (!enrichBody) return;
+    if (refresh) enrichBody.innerHTML = '<p class="meta-label">Aktualisiere über OpenLibrary &amp; Wikidata …</p>';
+    try {
+      const en = await api.bookEnrichment(book.id, refresh);
+      if (!document.body.contains(enrichBody)) return;
+      const parts = [];
+      if (en.score_avg) {
+        const avgStr = en.score_avg.toFixed(2).replace('.', ',');
+        const cntStr = en.score_count ? ` · ${en.score_count.toLocaleString('de-DE')} Bewertungen` : '';
+        parts.push(`
+          <div class="hm-streak-pills" style="margin-bottom:10px;">
+            <span class="hm-pill hm-pill--hot">Community-Score <strong>★ ${esc(avgStr)} / 5</strong></span>
+            <span class="meta-label">${esc(en.score_source || 'API')}${esc(cntStr)}</span>
+          </div>`);
+      }
+      if (en.awards?.length) {
+        parts.push(`
+          <div style="margin-bottom:10px;">
+            <span class="meta-label" style="display:block;margin-bottom:6px;">Auszeichnungen</span>
+            <div class="continent-chips" style="margin-top:0;">
+              ${en.awards.map((a) => `<span class="continent-chip">🏆 ${esc(a)}</span>`).join('')}
+            </div>
+          </div>`);
+      }
+      if (en.adaptations?.length) {
+        parts.push(`
+          <div style="margin-bottom:10px;">
+            <span class="meta-label" style="display:block;margin-bottom:6px;">Verfilmungen</span>
+            <div class="file-list">
+              ${en.adaptations.map((f) => `
+                <div class="file-row">
+                  <div class="file-row-info">
+                    <span class="file-row-name">🎬 ${esc(f.title)}${f.year ? ` (${esc(f.year)})` : ''}</span>
+                    ${f.director ? `<span class="meta-label">Regie: ${esc(f.director)}</span>` : ''}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>`);
+      }
+      const metaCells = [];
+      if (en.original_title && en.original_title.toLowerCase() !== book.title.toLowerCase()) {
+        metaCells.push(`<div class="meta-cell"><span class="meta-label">Originaltitel</span><strong>${esc(en.original_title)}</strong></div>`);
+      }
+      if (en.original_language) {
+        metaCells.push(`<div class="meta-cell"><span class="meta-label">Originalsprache</span><strong>${esc(en.original_language)}</strong></div>`);
+      }
+      if (en.author_pseudonyms?.length) {
+        metaCells.push(`<div class="meta-cell"><span class="meta-label">Autoren-Pseudonyme</span><strong>${esc(en.author_pseudonyms.join(', '))}</strong></div>`);
+      }
+      if (metaCells.length) {
+        parts.push(`<div class="meta-strip" style="margin-top:8px;">${metaCells.join('')}</div>`);
+      }
+      if (!parts.length) {
+        enrichBody.innerHTML = '<p class="meta-label">Noch kein externer Score oder Wikidata-Eintrag gefunden.</p>';
+      } else {
+        enrichBody.innerHTML = parts.join('');
+      }
+    } catch {
+      if (document.body.contains(enrichBody)) {
+        enrichBody.innerHTML = '<p class="meta-label">Externe Daten derzeit nicht erreichbar.</p>';
+      }
+    }
+  }
+  loadEnrichment(false);
+  $('#btn-refresh-enrichment')?.addEventListener('click', () => loadEnrichment(true));
+
+  // Lazy-load KOSync Multi-Device history, Last Active Device & Auto Reading Sessions
+  const koPanel = $('#detail-kosync-panel');
+  const koLast = $('#detail-kosync-last');
+  const koBody = $('#detail-kosync-body');
+  if (koPanel && koBody) {
+    api.bookSyncHistory(book.id)
+      .then((hist) => {
+        if (!document.body.contains(koPanel) || !hist?.last_device) return;
+        koPanel.hidden = false;
+        const ago = fmtRelativeAgo(hist.last_synced_at);
+        if (koLast) {
+          koLast.textContent = `Zuletzt auf ${hist.last_device}${ago ? ` · ${ago}` : ''}`;
+        }
+        const milestonesHtml = (hist.device_milestones || []).length
+          ? `
+            <div class="continent-chips" style="margin-top:0;margin-bottom:10px;">
+              ${hist.device_milestones.map((m) => `
+                <span class="continent-chip">
+                  <strong>${Math.round(m.percentage)}%</strong>
+                  <span class="meta-label">${esc(m.device)}</span>
+                </span>
+              `).join('')}
+            </div>`
+          : '';
+        const sessionsHtml = (hist.sessions || []).length
+          ? `
+            <details open>
+              <summary class="meta-label" style="cursor:pointer;font-weight:700;margin-bottom:8px;">
+                Lesesessionen (${hist.total_sessions})
+              </summary>
+              <div class="file-list">
+                ${hist.sessions.slice(0, 10).map((s) => `
+                  <div class="file-row">
+                    <div class="file-row-info">
+                      <span class="file-row-name">${esc(fmtDateDe(s.date))} · ${esc(s.start_time)}–${esc(s.end_time)} (${s.duration_minutes} Min.)</span>
+                      <span class="meta-label">${esc(s.device)} · ${Math.round(s.start_pct)}% → ${Math.round(s.end_pct)}%${s.pages_delta > 0 ? ` · +${s.pages_delta} S.` : ''}</span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </details>`
+          : '<p class="meta-label">Noch keine zusammenhängenden Lesesessionen protokolliert.</p>';
+        koBody.innerHTML = milestonesHtml + sessionsHtml;
+      })
+      .catch(() => {});
+  }
+
   $('#attach-file-input').addEventListener('change', async (e) => {
     const files = [...(e.target.files || [])];
     if (!files.length) return;
@@ -2624,7 +2824,10 @@ function openSuggestionsModal() {
                 <div class="panel" style="padding:16px;">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
                     <span class="meta-label">Von ${esc(s.suggester_name)} · ${esc((s.created_at || '').slice(0, 10))}</span>
-                    ${badge}
+                    <div style="display:flex;gap:6px;align-items:center;">
+                      <span class="badge" data-sug-score="${esc(s.id)}" hidden></span>
+                      ${badge}
+                    </div>
                   </div>
                   <div class="result-title" style="font-size:17px;">${esc(s.title)}</div>
                   <div class="result-meta" style="margin-bottom:8px;">
@@ -2644,6 +2847,21 @@ function openSuggestionsModal() {
                 </div>`;
             }).join('')}
           </div>`;
+
+        // Lazy-load cached external Book-Score for each suggestion without blocking modal render
+        items.slice(0, 12).forEach((s) => {
+          api.bookScore({ title: s.title, author: s.author, isbn: s.isbn13 })
+            .then((sc) => {
+              if (!sc || !sc.score_avg) return;
+              const el = body.querySelector(`[data-sug-score="${CSS.escape(s.id)}"]`);
+              if (!el) return;
+              const avg = sc.score_avg.toFixed(1).replace('.', ',');
+              el.textContent = `★ ${avg}${sc.score_count ? ` (${sc.score_count.toLocaleString('de-DE')})` : ''}`;
+              el.title = `Community-Score (${sc.score_source || 'API'})`;
+              el.hidden = false;
+            })
+            .catch(() => {});
+        });
 
         body.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
 
@@ -2735,6 +2953,133 @@ function openAuthorModal(authorName) {
       .catch((err) => {
         body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
       });
+  });
+}
+
+// ─── SURPRISE ME / RANDOM BOOK PICKER (PAKET 6) ───
+function openSurpriseModal() {
+  openModal('🎲 Überrasch mich: Was lese ich als Nächstes?', (body) => {
+    const genres = allGenres();
+    const wlId = state.me?.wishlist_shelf_id;
+
+    body.innerHTML = `
+      <form id="surprise-form" class="panel" style="margin-bottom:14px;">
+        <div class="form-grid" style="margin-bottom:12px;">
+          <div class="field">
+            <label for="surp-status">Status</label>
+            <select id="surp-status" class="select">
+              <option value="unread" selected>Ungelesen</option>
+              <option value="wishlist">Wunschliste</option>
+              <option value="all">Alle Status</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="surp-genre">Genre</label>
+            <select id="surp-genre" class="select">
+              <option value="all">Alle Genres</option>
+              ${genres.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="surp-pages">Max. Seiten</label>
+            <select id="surp-pages" class="select">
+              <option value="0">Egal</option>
+              <option value="250">Bis 250 S. (Kurz)</option>
+              <option value="400">Bis 400 S.</option>
+              <option value="600">Bis 600 S.</option>
+            </select>
+          </div>
+        </div>
+        <label class="checkbox-row" style="margin-bottom:12px;">
+          <input type="checkbox" id="surp-owned" checked />
+          <span>Nur verfügbare Bücher (im Besitz oder Bücherei)</span>
+        </label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn--primary btn--sm" id="btn-surp-one">🎲 1 Buch ziehen</button>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-surp-five">5 zur Auswahl</button>
+          <span class="meta-label" id="surp-pool-count" style="align-self:center;"></span>
+        </div>
+      </form>
+      <div id="surprise-results"></div>
+    `;
+
+    function getPool() {
+      const st = $('#surp-status', body).value;
+      const g = $('#surp-genre', body).value;
+      const maxP = Number($('#surp-pages', body).value || 0);
+      const ownedOnly = $('#surp-owned', body).checked;
+      return state.books.filter((b) => {
+        if (st === 'unread' && b.status !== 'unread') return false;
+        if (st === 'wishlist' && !(wlId && (b.shelf_ids || []).includes(wlId))) return false;
+        if (g !== 'all' && !(b.genres || []).includes(g)) return false;
+        if (maxP > 0 && b.page_count && b.page_count > maxP) return false;
+        if (ownedOnly && st !== 'wishlist' && b.ownership === 'none') return false;
+        return true;
+      });
+    }
+
+    function draw(count) {
+      const pool = getPool();
+      const countEl = $('#surp-pool-count', body);
+      if (countEl) countEl.textContent = `${pool.length} passende Bücher`;
+      const host = $('#surprise-results', body);
+      if (!pool.length) {
+        host.innerHTML = '<p class="body-copy">Keine Bücher passen zu diesen Filtern. Locker einfach einen Filter.</p>';
+        return;
+      }
+      const copy = [...pool];
+      for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      const picks = copy.slice(0, Math.min(count, copy.length));
+      host.innerHTML = `
+        <div class="dash-reading-grid">
+          ${picks.map((b) => {
+            const age = bookAgeLabel(b);
+            return `
+              <article class="dash-reading-card">
+                <a class="dash-reading-thumb" href="#/book/${esc(b.id)}" data-close-surp>
+                  ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="" />` : `<div class="cover-fallback" style="font-size:10px;padding:6px;">${esc(b.title.slice(0, 24))}</div>`}
+                </a>
+                <div class="dash-reading-info">
+                  <a class="dash-reading-title" href="#/book/${esc(b.id)}" data-close-surp>${esc(b.title)}</a>
+                  <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannt')}${b.page_count ? ` · ${b.page_count} S.` : ''}</span>
+                  ${age ? `<span class="meta-label">${esc(age)}</span>` : ''}
+                  <div class="dash-reading-actions">
+                    <button type="button" class="btn btn--primary btn--sm" data-surp-start="${esc(b.id)}">Jetzt lesen</button>
+                    <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-surp>Öffnen</a>
+                  </div>
+                </div>
+              </article>`;
+          }).join('')}
+        </div>`;
+
+      host.querySelectorAll('[data-close-surp]').forEach((el) => el.addEventListener('click', closeModal));
+      host.querySelectorAll('[data-surp-start]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const bid = btn.dataset.surpStart;
+          btn.disabled = true;
+          try {
+            await api.updateReading(bid, { status: 'reading', started_at: todayIso() });
+            await refreshLibrary();
+            toast('Lesestatus auf „Am Lesen“ gesetzt.', 'ok');
+            closeModal();
+            location.hash = `#/book/${bid}`;
+          } catch (err) {
+            toast(err.message, 'error');
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
+    $('#btn-surp-one', body).addEventListener('click', () => draw(1));
+    $('#btn-surp-five', body).addEventListener('click', () => draw(5));
+    ['#surp-status', '#surp-genre', '#surp-pages', '#surp-owned'].forEach((sel) => {
+      $(sel, body)?.addEventListener('change', () => draw(1));
+    });
+    draw(1);
   });
 }
 
@@ -4422,6 +4767,50 @@ function updateNavActive(tab) {
   });
 }
 
+async function renderDiscoverRoute() {
+  viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Berechne Empfehlungen &amp; Buchuniversum …</p></div>';
+  try {
+    const [recs, universe] = await Promise.all([
+      api.discoverRecommendations(state.discoverMood),
+      api.discoverUniverse(),
+    ]);
+    renderDiscoverView(viewRoot, {
+      recs,
+      universe,
+      mood: state.discoverMood,
+      coverUrlFn: (b, thumb) => api.coverUrl(b, thumb),
+      onMoodChange: (m) => {
+        state.discoverMood = m;
+        renderDiscoverRoute();
+      },
+      onLoadExternal: (m) => api.discoverExternal(m),
+      onAddWishlist: async (item) => {
+        const wlId = state.me?.wishlist_shelf_id || null;
+        await api.createBook({
+          title: item.title,
+          authors: item.authors || [],
+          isbn13: item.isbn13 || null,
+          published_date: item.published_year ? String(item.published_year) : null,
+          cover_url: item.cover_url || null,
+          ownership: 'none',
+          status: 'unread',
+          shelf_ids: wlId ? [wlId] : [],
+        });
+        await refreshLibrary();
+        toast(`„${item.title}“ auf die Wunschliste gesetzt.`, 'ok');
+      },
+    });
+  } catch (err) {
+    viewRoot.innerHTML = `
+      <div class="alert-box">
+        <strong>Entdecken konnte nicht geladen werden</strong>
+        <span>${esc(err.message)}</span>
+        <button type="button" class="btn btn--outline btn--sm" id="disc-retry" style="align-self:flex-start;">Erneut versuchen</button>
+      </div>`;
+    $('#disc-retry')?.addEventListener('click', renderDiscoverRoute);
+  }
+}
+
 async function route() {
   if (state.cleanupView) {
     state.cleanupView();
@@ -4444,6 +4833,9 @@ async function route() {
       },
       onOpenAdd: () => openAddModal('upload'),
     });
+  } else if (hash.startsWith('#/discover')) {
+    updateNavActive('discover');
+    await renderDiscoverRoute();
   } else if (hash.startsWith('#/stats')) {
     updateNavActive('stats');
     await renderStatsRoute();

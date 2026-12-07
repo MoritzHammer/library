@@ -265,3 +265,49 @@ pub async fn series_discover(
     Ok(Json(res))
 }
 
+// ─── BOOK SCORE & WIKIDATA ENRICHMENT (PAKET 4) ───
+
+#[derive(Deserialize, Default)]
+pub struct EnrichmentQuery {
+    #[serde(default)]
+    pub refresh: Option<bool>,
+}
+
+pub async fn book_enrichment(
+    State(state): State<AppState>,
+    Path(book_id): Path<String>,
+    Query(q): Query<EnrichmentQuery>,
+) -> AppResult<Json<providers::enrichment::BookEnrichment>> {
+    let data = providers::enrichment::get_or_fetch_book_enrichment(
+        &state,
+        &book_id,
+        q.refresh.unwrap_or(false),
+    )
+    .await?;
+    Ok(Json(data))
+}
+
+#[derive(Deserialize, Default)]
+pub struct ScoreQuery {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub isbn: Option<String>,
+    #[serde(default)]
+    pub refresh: Option<bool>,
+}
+
+pub async fn book_score(
+    State(state): State<AppState>,
+    Query(q): Query<ScoreQuery>,
+) -> AppResult<Json<providers::enrichment::BookScore>> {
+    let score = providers::enrichment::lookup_score(
+        &state,
+        q.title.as_deref(),
+        q.author.as_deref(),
+        q.isbn.as_deref(),
+        q.refresh.unwrap_or(false),
+    )
+    .await;
+    Ok(Json(score))
+}
+

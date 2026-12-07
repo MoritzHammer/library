@@ -34,7 +34,17 @@ pub struct StatsResponse {
     pub continents: Vec<ContinentStat>,
     pub uncached_authors: i64,
     pub reading_dna: ReadingDna,
+    pub backlog: BacklogStats,
     pub recent_finished: Vec<RecentBook>,
+}
+
+#[derive(Debug, Serialize, Default)]
+pub struct BacklogStats {
+    pub unread_books: i64,
+    pub unread_pages: i64,
+    pub unread_books_with_pages: i64,
+    pub estimated_years: Option<f64>,
+    pub basis_pages_per_day: f64,
 }
 
 #[derive(Debug, Serialize, Default)]
@@ -198,6 +208,8 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
     let geo_map: HashMap<String, Option<String>> = geo_rows.into_iter().collect();
 
     let mut totals = Totals::default();
+    let mut unread_pages_known: i64 = 0;
+    let mut unread_books_with_pages: i64 = 0;
     let mut years_set: BTreeMap<i32, ()> = BTreeMap::new();
     let current_year = chrono::Local::now().year();
 
@@ -224,7 +236,13 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
             }
             "reading" => totals.reading_books += 1,
             "abandoned" => totals.abandoned_books += 1,
-            _ => totals.unread_books += 1,
+            _ => {
+                totals.unread_books += 1;
+                if let Some(p) = r.page_count.filter(|&v| v > 0) {
+                    unread_pages_known += p;
+                    unread_books_with_pages += 1;
+                }
+            }
         }
     }
     if years_set.is_empty() {
@@ -528,6 +546,30 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
         &totals,
     );
 
+    let avg_fallback_pages = totals
+        .avg_pages_per_book
+        .filter(|&v| v >= 50.0)
+        .unwrap_or(320.0);
+    let missing_page_books = (totals.unread_books - unread_books_with_pages).max(0);
+    let unread_pages_total =
+        unread_pages_known + (missing_page_books as f64 * avg_fallback_pages).round() as i64;
+    let basis_ppd = totals
+        .pages_per_day
+        .filter(|&v| v >= 2.0)
+        .unwrap_or(25.0);
+    let estimated_years = if unread_pages_total > 0 {
+        Some(((unread_pages_total as f64 / (basis_ppd * 365.25)) * 10.0).round() / 10.0)
+    } else {
+        None
+    };
+    let backlog = BacklogStats {
+        unread_books: totals.unread_books,
+        unread_pages: unread_pages_total,
+        unread_books_with_pages,
+        estimated_years,
+        basis_pages_per_day: (basis_ppd * 10.0).round() / 10.0,
+    };
+
     let goal_year = year.unwrap_or(current_year);
     let goal = crate::shelves::get_goal(db, user_id, goal_year).await?;
 
@@ -547,6 +589,7 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
         continents,
         uncached_authors: uncached_author_keys.len() as i64,
         reading_dna,
+        backlog,
         recent_finished: recent,
     })
 }

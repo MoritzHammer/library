@@ -131,6 +131,13 @@ export const api = {
     return request(`/api/stats?${p.toString()}`);
   },
   enrichContinents: () => request('/api/stats/enrich-continents', { method: 'POST' }),
+  discoverRecommendations: (mood = 'all') => request(
+    `/api/discover/recommendations?mood=${encodeURIComponent(mood)}`,
+  ),
+  discoverExternal: (mood = 'all') => request(
+    `/api/discover/external?mood=${encodeURIComponent(mood)}`,
+  ),
+  discoverUniverse: () => request('/api/discover/universe'),
   importCsv: (file) => {
     const fd = new FormData();
     fd.append('csv', file, file.name);
@@ -194,6 +201,18 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  bookEnrichment: (bookId, refresh = false) => request(
+    `/api/books/${encodeURIComponent(bookId)}/enrichment${refresh ? '?refresh=true' : ''}`,
+  ),
+  bookSyncHistory: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/sync-history`),
+  bookScore: ({ title, author, isbn, refresh = false } = {}) => {
+    const p = new URLSearchParams();
+    if (title) p.set('title', title);
+    if (author) p.set('author', author);
+    if (isbn) p.set('isbn', isbn);
+    if (refresh) p.set('refresh', 'true');
+    return request(`/api/score?${p.toString()}`);
+  },
   updateMySettings: (payload) => request('/api/me/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

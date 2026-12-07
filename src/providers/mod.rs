@@ -3,6 +3,7 @@
 pub mod annas;
 pub mod bookcover;
 pub mod dnb;
+pub mod enrichment;
 pub mod google;
 pub mod gutendex;
 pub mod hardcover;

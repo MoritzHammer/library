@@ -452,3 +452,44 @@ pub async fn delete_activity(
     crate::activity::delete_log(&state.db, user.id, &log_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[derive(Deserialize, Default)]
+pub struct DiscoverQuery {
+    #[serde(default)]
+    pub mood: Option<String>,
+}
+
+pub async fn discover_recommendations(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    axum::extract::Query(q): axum::extract::Query<DiscoverQuery>,
+) -> AppResult<Json<crate::discover::RecommendationsResponse>> {
+    let res = crate::discover::compute_recommendations(&state.db, user.id, q.mood.as_deref()).await?;
+    Ok(Json(res))
+}
+
+pub async fn discover_external(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    axum::extract::Query(q): axum::extract::Query<DiscoverQuery>,
+) -> AppResult<Json<Vec<crate::discover::ExternalDiscovery>>> {
+    let res = crate::discover::discover_external(&state, user.id, q.mood.as_deref()).await?;
+    Ok(Json(res))
+}
+
+pub async fn discover_universe(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<crate::discover::UniverseResponse>> {
+    let res = crate::discover::build_universe(&state.db, user.id).await?;
+    Ok(Json(res))
+}
+
+pub async fn book_sync_history(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(book_id): Path<String>,
+) -> AppResult<Json<crate::koreader::BookSyncHistory>> {
+    let res = crate::koreader::get_book_sync_history(&state.db, user.id, &book_id).await?;
+    Ok(Json(res))
+}

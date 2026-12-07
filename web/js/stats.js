@@ -468,6 +468,41 @@ function renderReadingDnaSection(dna) {
   `;
 }
 
+function renderBacklogSection(backlog, totals) {
+  if (!backlog || !backlog.unread_books) return '';
+  const yrs = backlog.estimated_years != null
+    ? `${fmtDec(backlog.estimated_years, 1)} ${backlog.estimated_years === 1 ? 'Jahr' : 'Jahre'}`
+    : '–';
+  return `
+    <section class="panel" style="margin-bottom:24px;" aria-label="Backlog-Kennzahlen">
+      <div class="panel-head">
+        <div>
+          <h2 class="shelf-title">Backlog-Kennzahlen</h2>
+          <span class="meta-label">Bei aktuellem Tempo (${fmtDec(backlog.basis_pages_per_day, 1)} S./Tag)</span>
+        </div>
+        <span class="hm-pill hm-pill--hot">Restzeit <strong>${esc(yrs)}</strong></span>
+      </div>
+      <div class="meta-strip">
+        <div class="meta-cell">
+          <span class="meta-label">Gesamtbestand</span>
+          <strong>${fmtInt(totals.total_books)} Bücher</strong>
+          <span class="meta-label">${fmtInt(totals.read_books)} gelesen · ${fmtInt(backlog.unread_books)} ungelesen</span>
+        </div>
+        <div class="meta-cell">
+          <span class="meta-label">Ungelesene Seiten</span>
+          <strong>${fmtInt(backlog.unread_pages)} S.</strong>
+          <span class="meta-label">${backlog.unread_books_with_pages < backlog.unread_books ? `inkl. Schätzung für ${fmtInt(backlog.unread_books - backlog.unread_books_with_pages)} ohne Seitenzahl` : 'exakte Seitenzahlen'}</span>
+        </div>
+        <div class="meta-cell">
+          <span class="meta-label">Bis alles gelesen ist</span>
+          <strong>${esc(yrs)}</strong>
+          <span class="meta-label">Basis: Ø ${fmtDec(backlog.basis_pages_per_day, 1)} Seiten / Tag</span>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
 export function renderStatsView(
   container,
   data,
@@ -506,6 +541,8 @@ export function renderStatsView(
     ${renderGoalSection(data, year)}
 
     ${renderReadingDnaSection(data.reading_dna)}
+
+    ${renderBacklogSection(data.backlog, t)}
 
     <section class="kpi-grid" aria-label="Kennzahlen">
       <div class="kpi-card kpi-card--red">

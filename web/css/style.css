@@ -1638,4 +1638,56 @@ html[data-theme="dark"] .hm-cell--4 { background: #39d353; border-color: #5ee375
   font-size: 12px;
 }
 
+/* ─── PAKET 5: BOOK UNIVERSE MAP ─── */
+.universe-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: radial-gradient(circle at center, var(--paper-2) 0%, var(--paper) 85%);
+}
+.universe-svg {
+  display: block;
+  width: 100%;
+  min-width: 560px;
+  height: auto;
+  max-height: 540px;
+}
+.uni-edge {
+  stroke-linecap: round;
+}
+.uni-edge--series {
+  stroke: var(--red);
+  stroke-width: 1.8;
+  stroke-opacity: 0.72;
+}
+.uni-edge--author {
+  stroke: var(--blue);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  stroke-opacity: 0.5;
+}
+.uni-edge--genre {
+  stroke: var(--line);
+  stroke-width: 0.9;
+  stroke-opacity: 0.45;
+}
+.uni-cluster-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+.uni-node-link circle {
+  transition: r 0.14s ease, stroke-width 0.14s ease;
+  cursor: pointer;
+}
+.uni-node-link:hover circle {
+  stroke: var(--ink);
+  stroke-width: 2.6;
+}
+
+
 
