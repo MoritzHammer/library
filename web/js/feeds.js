@@ -153,10 +153,10 @@ function paint({ viewRoot, toast, onOpenWishlistSearch }) {
             ${item.summary ? `<p class="body-copy" style="max-width:none;">${esc(item.summary)}</p>` : ''}
             <div class="feed-item-actions">
               <button type="button" class="btn btn--primary btn--sm" data-wish-hint="${esc(item.book_hint || item.title)}">
-                + Buch suchen / Wunschliste
+                + Wunschliste
               </button>
               <a href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">
-                Artikel lesen <span aria-hidden="true">↗</span>
+                Lesen ↗
               </a>
             </div>
           </article>
@@ -164,11 +164,11 @@ function paint({ viewRoot, toast, onOpenWishlistSearch }) {
       </div>
     ` : `
       <div class="state-box">
-        <h2 class="serif-heading">${feeds.length ? 'Noch keine Artikel geladen' : 'Noch keine Buchblogs abonniert'}</h2>
-        <p class="body-copy">
+        <h2 class="serif-heading">${feeds.length ? 'Keine Artikel geladen' : 'Noch keine Feeds'}</h2>
+        <p class="meta-label">
           ${feeds.length
-            ? 'Klicke oben auf „Alle aktualisieren“, um die neuesten Buchtipps abzurufen.'
-            : 'Abonniere oben per 1-Klick einen der empfohlenen Buchblogs oder füge eine eigene RSS-URL hinzu.'}
+            ? 'Oben auf Aktualisieren tippen.'
+            : 'Buchblog oder BookTok-Feed abonnieren.'}
         </p>
       </div>
     `}

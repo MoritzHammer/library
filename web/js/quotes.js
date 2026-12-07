@@ -143,7 +143,7 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
                 ${q.book_authors?.length ? `<span class="meta-label">${esc(q.book_authors.join(', '))}</span>` : ''}
               </a>
               <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-fav-quote="${esc(q.id)}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
-                ${q.is_favorite ? '★ Lieblingszitat' : '☆ Favorit'}
+                ${q.is_favorite ? '★' : '☆'}<span class="btn-lbl"> ${q.is_favorite ? 'Favorit' : 'Merken'}</span>
               </button>
             </div>
             <blockquote class="quote-blockquote">„${esc(q.quote_text)}“</blockquote>
@@ -159,11 +159,11 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
       </div>
     ` : `
       <div class="state-box">
-        <h2 class="serif-heading">${quotesState.items.length ? 'Keine passenden Zitate' : 'Noch keine Zitate gespeichert'}</h2>
-        <p class="body-copy">
+        <h2 class="serif-heading">${quotesState.items.length ? 'Keine Treffer' : 'Noch keine Zitate'}</h2>
+        <p class="meta-label">
           ${quotesState.items.length
-            ? 'Passe deine Suche oder den Favoriten-Filter an.'
-            : 'Speichere oben dein erstes Lieblingszitat oder importiere deine Kindle-Datei „My Clippings.txt“.'}
+            ? 'Filter anpassen.'
+            : 'Zitat speichern oder Kindle-Clippings importieren.'}
         </p>
       </div>
     `}

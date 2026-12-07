@@ -1689,5 +1689,131 @@ html[data-theme="dark"] .hm-cell--4 { background: #39d353; border-color: #5ee375
   stroke-width: 2.6;
 }
 
+/* ─── PAKET 7: MOBILE ICON-FIRST BUTTONS, 44PX TOUCH TARGETS & COMPACT COPY ─── */
+html, body {
+  overflow-x: clip;
+}
+.btn-ico {
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+.btn-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  background: var(--red);
+  color: #fff;
+  line-height: 1;
+}
+.btn--primary .btn-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+.mode-ico {
+  display: none;
+  font-size: 14px;
+  line-height: 1;
+}
+
+@media (max-width: 860px) {
+  .mobile-bottom-nav {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .mbn-item span {
+    font-size: 9.5px;
+    letter-spacing: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 680px) {
+  .btn-icon-mob {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px !important;
+    gap: 4px;
+    flex: 0 0 auto !important;
+    justify-content: center;
+  }
+  .btn-icon-mob .btn-lbl {
+    display: none;
+  }
+  .mode-switch .btn-lbl {
+    display: none;
+  }
+  .mode-switch .mode-ico {
+    display: inline-block;
+  }
+  .mode-switch button {
+    min-width: 38px;
+    min-height: 36px;
+    padding: 0 8px;
+  }
+  .menu-btn .btn-lbl {
+    display: none;
+  }
+  .menu-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .page-head-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+  .quick-add-bar {
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 10px;
+    gap: 8px;
+  }
+  .quick-add-form {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .quick-add-btns {
+    width: auto;
+    display: flex;
+    flex-shrink: 0;
+    gap: 6px;
+  }
+  .detail-cover-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+  }
+  .file-row-actions {
+    gap: 6px;
+  }
+  .panel-head {
+    gap: 8px;
+  }
+  .hm-streak-pills {
+    gap: 6px;
+  }
+  .hm-pill {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+  .mob-hide-copy {
+    display: none;
+  }
+}
+
+
 
 

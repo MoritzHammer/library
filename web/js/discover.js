@@ -152,7 +152,7 @@ export function renderDiscoverView(
   container.innerHTML = `
     <div class="page-head">
       <div>
-        <p class="meta-label">Ohne KI · Regelbasiert aus deinen Genres, Autoren &amp; Auszeichnungen</p>
+        <p class="meta-label">Regelbasiert · ohne KI</p>
         <h1 class="section-title">ENTDECKEN</h1>
       </div>
       <div class="page-head-meta">
@@ -174,22 +174,22 @@ export function renderDiscoverView(
     <section class="panel" style="margin-bottom:20px;" aria-label="Empfehlungen aus deinem Regal">
       <div class="panel-head">
         <div>
-          <h2 class="shelf-title">Passend aus deinem Regal</h2>
-          <span class="meta-label">${recs.from_library.length} ungelesene Treffer</span>
+          <h2 class="shelf-title">Aus deinem Regal</h2>
+          <span class="meta-label">${recs.from_library.length} Treffer</span>
         </div>
       </div>
       ${recs.from_library.length ? `
         <div class="dash-reading-grid">
           ${recs.from_library.map((b) => renderRecCard(b, coverUrlFn)).join('')}
         </div>
-      ` : '<p class="body-copy">Bewerte ein paar gelesene Bücher oder wähle „Alle“, damit wir passende Empfehlungen aus deinem Regal finden.</p>'}
+      ` : '<p class="meta-label">Noch keine passenden ungelesenen Bücher.</p>'}
     </section>
 
     ${recs.co_readers?.length ? `
       <section class="panel" style="margin-bottom:20px;" aria-label="Leser lasen auch">
         <div class="panel-head">
           <h2 class="shelf-title">Leser von „${esc(recs.co_readers[0].seed_title)}“ lasen auch</h2>
-          <span class="meta-label">Lokale Bibliotheks-Schnittmenge</span>
+          <span class="meta-label">Lokal</span>
         </div>
         <div class="dash-reading-grid">
           ${recs.co_readers.map((c) => renderRecCard(c.book, coverUrlFn)).join('')}
@@ -200,13 +200,13 @@ export function renderDiscoverView(
     <section class="panel" style="margin-bottom:20px;" aria-label="Neue Entdeckungen per OpenLibrary">
       <div class="panel-head">
         <div>
-          <h2 class="shelf-title">Neue Entdeckungen (OpenLibrary)</h2>
-          <span class="meta-label">Ähnliche Autoren &amp; Genres außerhalb deiner Bibliothek</span>
+          <h2 class="shelf-title">OpenLibrary Tipps</h2>
+          <span class="meta-label">Ähnliche Autoren &amp; Genres</span>
         </div>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-load-external">Tipps laden</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-load-external">Laden</button>
       </div>
       <div id="discover-external-body">
-        <p class="meta-label">Klicke auf „Tipps laden“, um passende neue Bücher live über OpenLibrary abzurufen.</p>
+        <p class="meta-label">Tipps on-demand laden.</p>
       </div>
     </section>
 

@@ -44,14 +44,17 @@
       </nav>
 
       <div class="nav-actions">
-        <button type="button" class="btn btn--primary btn--sm" id="btn-open-add">+ Buch</button>
+        <button type="button" class="btn btn--primary btn--sm btn-icon-mob" id="btn-open-add" aria-label="Buch hinzufügen" title="Buch hinzufügen">
+          <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span class="btn-lbl">Buch</span>
+        </button>
         <div class="mode-switch" role="group" aria-label="Darstellung">
-          <button type="button" id="btn-day" aria-pressed="true">Tag</button>
-          <button type="button" id="btn-night" aria-pressed="false">Nacht</button>
+          <button type="button" id="btn-day" aria-pressed="true" aria-label="Tag-Modus" title="Tag-Modus"><span class="mode-ico" aria-hidden="true">☀</span><span class="btn-lbl">Tag</span></button>
+          <button type="button" id="btn-night" aria-pressed="false" aria-label="Nacht-Modus" title="Nacht-Modus"><span class="mode-ico" aria-hidden="true">☾</span><span class="btn-lbl">Nacht</span></button>
         </div>
         <button type="button" class="user-pill" id="user-pill" hidden title="Profil &amp; Einstellungen öffnen"></button>
         <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="mobile-menu" aria-label="Menü öffnen">
-          <span>Menü</span>
+          <span class="btn-lbl">Menü</span>
           <span class="bars" aria-hidden="true"></span>
         </button>
       </div>
@@ -60,7 +63,7 @@
     <div class="mobile-menu" id="mobile-menu" hidden>
       <div class="wrap mobile-menu-inner">
         <div class="mobile-menu-row" id="mobile-user-row" hidden>
-          <span class="meta-label">Angemeldet als</span>
+          <span class="meta-label">Profil</span>
           <button type="button" class="btn btn--outline btn--sm" id="user-pill-mob"></button>
         </div>
         <nav class="mobile-links" aria-label="Mobile Navigation">
@@ -76,10 +79,10 @@
           <button type="button" class="btn btn--outline" id="btn-open-scan-mob">ISBN scannen</button>
         </div>
         <div class="mobile-menu-row">
-          <span class="meta-label">Darstellung</span>
+          <span class="meta-label">Modus</span>
           <div class="mode-switch" role="group" aria-label="Darstellung mobil">
-            <button type="button" id="btn-day-mob" aria-pressed="true">Tag</button>
-            <button type="button" id="btn-night-mob" aria-pressed="false">Nacht</button>
+            <button type="button" id="btn-day-mob" aria-pressed="true">☀ Tag</button>
+            <button type="button" id="btn-night-mob" aria-pressed="false">☾ Nacht</button>
           </div>
         </div>
       </div>
@@ -87,7 +90,7 @@
   </header>
 
   <div class="offline-banner" id="offline-banner" role="status" hidden>
-    <div class="wrap">Offline-Modus aktiv: Zwischengespeicherte Daten werden angezeigt.</div>
+    <div class="wrap">Offline-Modus (Cache)</div>
   </div>
 
   <main id="main" class="main-shell" tabindex="-1">
@@ -100,14 +103,14 @@
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <span class="meta-label">BIBLIOTHEK · RUST / AXUM · SQLITE · DOCKER</span>
+      <span class="meta-label">BIBLIOTHEK</span>
       <span class="meta-label" id="footer-status"></span>
     </div>
   </footer>
 
   <!-- Mobile bottom navigation bar (authenticated app only) -->
   <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Hauptnavigation" hidden>
-    <a href="#/dashboard" class="mbn-item" data-tab="dashboard">
+    <a href="#/dashboard" class="mbn-item" data-tab="dashboard" aria-label="Heute">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <rect x="3" y="3" width="7" height="9" rx="1"/>
         <rect x="14" y="3" width="7" height="5" rx="1"/>
@@ -116,21 +119,28 @@
       </svg>
       <span>Heute</span>
     </a>
-    <a href="#/" class="mbn-item" data-tab="overview">
+    <a href="#/" class="mbn-item" data-tab="overview" aria-label="Bücher">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
         <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
       </svg>
       <span>Bücher</span>
     </a>
-    <a href="#/quotes" class="mbn-item" data-tab="quotes">
+    <a href="#/discover" class="mbn-item" data-tab="discover" aria-label="Entdecken">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/>
+        <polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/>
+      </svg>
+      <span>Tipps</span>
+    </a>
+    <a href="#/quotes" class="mbn-item" data-tab="quotes" aria-label="Zitate">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/>
         <path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/>
       </svg>
       <span>Zitate</span>
     </a>
-    <a href="#/feeds" class="mbn-item" data-tab="feeds">
+    <a href="#/feeds" class="mbn-item" data-tab="feeds" aria-label="Feeds">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M4 11a9 9 0 0 1 9 9"/>
         <path d="M4 4a16 16 0 0 1 16 16"/>
@@ -138,21 +148,21 @@
       </svg>
       <span>Feeds</span>
     </a>
-    <a href="#/stats" class="mbn-item" data-tab="stats">
+    <a href="#/stats" class="mbn-item" data-tab="stats" aria-label="Statistik">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <line x1="18" y1="20" x2="18" y2="10"/>
         <line x1="12" y1="20" x2="12" y2="4"/>
         <line x1="6" y1="20" x2="6" y2="14"/>
       </svg>
-      <span>Statistik</span>
+      <span>Stats</span>
     </a>
   </nav>
 
   <!-- Global drag-and-drop overlay -->
   <div class="drop-overlay" id="drop-overlay" hidden>
     <div class="drop-overlay-card">
-      <p class="section-title">E-BOOKS ODER KINDLE-ZIP ABLEGEN</p>
-      <p class="body-copy">Lasse .epub-, .mobi-, .azw3-Dateien oder deinen gezippten Kindle-documents-Ordner (.zip) los, um alle Bücher direkt zu importieren.</p>
+      <p class="section-title">E-BOOKS ABLEGEN</p>
+      <p class="body-copy">.epub, .mobi, .azw3 oder Kindle-ZIP direkt importieren.</p>
     </div>
   </div>
 

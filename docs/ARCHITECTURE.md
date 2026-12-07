@@ -1,0 +1,56 @@
+# Architektur-Review & Systemstruktur (Paket 8)
+
+## Gesamtbewertung
+
+Die Grundarchitektur (**einzelnes Rust/Axum-Binary + eingebettetes Vanilla-JS/CSS-Frontend + SQLite im WAL-Modus**) passt hervorragend zum Zielprofil (**<= 5 Nutzer, geringe CPU-/RAM-Ressourcen, Docker + Authelia**):
+
+- **RAM-Bedarf:** ~15–25 MB im Leerlauf (kein JVM-, Node-, Python-, Redis- oder Postgres-Overhead).
+- **CPU-Last:** Keine lokalen ML-/KI-Modelle, keine Dauer-Polling-Jobs (alle externen APIs wie Wikidata, OpenLibrary, Google Books, RSS laufen strikt on-demand und werden in SQLite gecacht).
+- **Deployment:** 1 Container, 1 Volume (`/data`), automatische SQLite-Migrationen beim Start, automatischer CI-Test + GHCR-Image-Build bei Push auf `main`.
+- **Abhängigkeiten:** Schlanke `Cargo.toml` (~25 fokussierte Crates), Frontend 100 % Vanilla ES-Module ohne Bundler- oder Framework-Ketten.
+
+## Modulstruktur
+
+### Backend (`src/`)
+
+| Bereich | Module | Verantwortung |
+| :--- | :--- | :--- |
+| **Kern & HTTP** | `main.rs`, `config.rs`, `state.rs`, `auth.rs`, `error.rs`, `assets.rs`, `net.rs`, `util.rs` | Axum-Router, Tracing/Docker-Logging, Authelia-Header-Auth, SSRF-Schutz, `rust-embed` |
+| **Bibliothek & Dateien** | `books.rs`, `shelves.rs`, `covers.rs`, `ingest.rs`, `reader.rs`, `ebook/*`, `transfer.rs` | Bücher, Regale, Cover-Proxy/Cache, EPUB/MOBI-Parser, Browser-Reader, CSV/JSON-Transfer |
+| **Sync & Auslieferung** | `opds.rs`, `koreader.rs`, `delivery.rs` | User-OPDS `/opds/u/{token}`, Geräte-OPDS `/opds/d/{token}`, KOSync + Historie/Sessionen, Drop-Boxen & `bibliothek.koplugin.zip` |
+| **Tracking & Auswertung** | `activity.rs`, `stats.rs`, `discover.rs` | Tägliche Leselogs, vergangenheitskompatible Heatmap & Streaks, Multi-Ziele, Kontinente, Reading DNA, Backlog, Empfehlungen & Buchuniversum |
+| **Inhalte & Öffentlich** | `quotes.rs`, `feeds.rs`, `public.rs` | Lieblingszitate + Kindle-Clippings, RSS/BookTok-Feeds, öffentliches Profil + Vorschläge + Wunschlisten-Reservierung |
+| **Externe Provider** | `providers/{dnb,google,openlibrary,hardcover,itunes,bookcover,wikipedia,series,enrichment,annas,gutendex}.rs` | Metadaten, Cover, Serien-Erkennung, Community-Score & Wikidata-Fakten |
+| **REST-Handler** | `api/{mod,books,extra,search,stats}.rs` | Dünne HTTP-Adapter zwischen Axum und den Fachmodulen |
+
+### Datenbank (`migrations/0001` bis `0011`)
+
+SQLite läuft im WAL-Modus mit `FOREIGN KEY`-Enforcement. Die 11 inkrementellen Migrationen sind rückwärtskompatibel und decken alle Tabellen sauber ab (`users`, `books`, `book_files`, `reading_states`, `reading_sessions`, `reading_logs`, `shelves`, `shelf_books`, `reading_goals`, `book_quotes`, `rss_feeds`, `rss_items`, `book_suggestions`, `wishlist_reservations`, `koreader_sync`, `koreader_sync_history`, `ereader_devices`, `ereader_queue_items`, `ereader_requests`, `author_geo`, `book_enrichment`, `book_score_cache`).
+
+### Frontend (`web/js/`)
+
+| Datei | Rolle |
+| :--- | :--- |
+| `api.js` | Zentraler Fetch-Client für alle `/api/*`-Endpunkte |
+| `app.js` | Router, Übersicht, Buchdetail, Regale-/Tools-/Add-Modals |
+| `modals.js` | Ausgelagerte Feature-Modals: E-Reader-Manager, Drop-Box, KOReader-Plugin & Überrasch-mich |
+| `dashboard.js` | Minimalistisches „Heute“-Dashboard (`#/dashboard`) |
+| `discover.js` | Regelbasierte Empfehlungen & SVG-Buchuniversum (`#/discover`) |
+| `stats.js` | GitHub-Heatmap, Streaks, Multi-Ziele, Reading DNA, Backlog & Diagramme (`#/stats`) |
+| `quotes.js` | Zitate-Tab & Kindle-Clippings-Import (`#/quotes`) |
+| `feeds.js` | RSS-/BookTok-Feeds-Tab (`#/feeds`) |
+| `public.js` | Öffentliche Bibliotheks- und Wunschlisten-Ansicht (`/`, `/u/{user}`) |
+| `reader.js`, `scanner.js` | EPUB-Reader & mobiler ISBN-Kamera-Scanner |
+| `sw.js` | Offline-PWA Service Worker (Shell-, Cover- & Read-Only-API-Cache) |
+
+## Umgesetzte Strukturverbesserungen (Paket 8)
+
+1. **CI-Qualitätstor in `.github/workflows/docker.yml`:** Vor jedem Docker-Build & GHCR-Push laufen nun automatisch `node --check web/sw.js web/js/*.js` und `cargo test` (inkl. Cargo-Cache).
+2. **Modularisierung von `web/js/app.js`:** E-Reader-Auslieferung, KOReader-Plugin-Manager und Überrasch-mich wurden sauber in `web/js/modals.js` ausgelagert (~500 Zeilen weniger in `app.js`).
+3. **Dokumentation synchronisiert:** `README.md` und diese Architektur-Übersicht entsprechen dem aktuellen Stand aller 8 Pakete.
+
+## Empfohlene nächste Ausbaustufen (nur bei weiterem Wachstum)
+
+- **Frontend-Split (optional):** Sollten weitere große Views hinzukommen, lassen sich `renderBookDetail` (`web/js/detail.js`) und `openToolsModal`/`openAddModal` (`web/js/tools.js`) nach demselben Muster wie `modals.js` ohne Build-Tool auslagern.
+- **SQLite-Backup:** Ein täglicher Cron/Host-Job mit `sqlite3 /data/library.sqlite ".backup /backups/library.sqlite"` sichert die Datenbank konsistent im laufenden Betrieb (WAL-sicher).
+- **Keine Framework-Migration nötig:** Ein Wechsel zu React/Next.js oder einer externen Datenbank würde den Speicherbedarf vervielfachen, ohne bei <= 5 Nutzern funktionalen Mehrwert zu bringen.

@@ -1,57 +1,59 @@
 # Bibliothek
 
-Leichtgewichtige, selbst gehostete E-Book-Bibliothek und Lesestatistik in **Rust (Axum)** und **SQLite (WAL-Modus)** für Docker-Umgebungen mit **Authelia ForwardAuth**.
+Leichtgewichtige, selbst gehostete E-Book-Bibliothek, E-Reader-Auslieferung und Lesestatistik in **Rust (Axum)** und **SQLite (WAL-Modus)** für Docker-Umgebungen mit **Authelia ForwardAuth** (optimiert für <= 5 Nutzer bei minimalem CPU- und RAM-Bedarf).
 
-Gestaltet im Bauhaus-/Swiss-Grid-Design mit lokal gehosteten Schriften (`Big Shoulders Display`, `Instrument Sans`, `Instrument Serif`) sowie Tag- und Nachtmodus.
+Gestaltet im Bauhaus-/Swiss-Grid-Design mit lokal gehosteten Schriften (`Big Shoulders Display`, `Instrument Sans`, `Instrument Serif`), Tag-/Nachtmodus und mobiloptimierter Icon-Bedienung.
 
 ## Screenshots
 
 ### Öffentliche Ansicht (`/`) & Buchvorschläge
-Besucher sehen ohne Anmeldung aktuelle Lektüre, den physischen und digitalen Bestand, die Wunschliste sowie das Multi-User-Vorschlagsformular:
+Besucher sehen ohne Anmeldung aktuelle Lektüre, freigegebene Bücher (inkl. schreibgeschützter Buchübersicht), die Wunschliste sowie das Multi-User-Vorschlagsformular:
 
 ![Öffentliche Bibliothek ohne Anmeldung](docs/screenshots/public-storefront.png)
 
 ![Buchvorschlags-Formular mit Benutzerauswahl und Pflichtfeld Name](docs/screenshots/public-suggestions.png)
 
 ### Verwaltungs-Übersicht (`/app`, Tag- & Nachtmodus)
-Eingeloggte Benutzer verwalten ihre Regale, physische und digitale Bücher, Bewertungen sowie eingehende Buchvorschläge mit 1-Klick-Übernahme:
+Eingeloggte Benutzer verwalten Regale, physische und digitale Bücher, Bewertungen, E-Reader-Profile und Buchvorschläge:
 
 ![Bibliotheks-Übersicht im Tagmodus](docs/screenshots/app-overview.png)
 
 ![Bibliotheks-Übersicht im Nachtmodus](docs/screenshots/app-overview-dark.png)
 
 ### Lesestatistik & Jahresziele (`/app#/stats`)
-Konfigurierbare Bücher- und Seitenziele, Tempo-Indikator, Monatsdiagramme sowie Genre- und Bewertungsauswertungen:
+GitHub-Heatmap, Reading Streaks, Multi-Ziele (Bücher, Seiten, Autoren, Genres, Kontinente), Reading DNA, Backlog-Kennzahlen und Monatsdiagramme:
 
 ![Lesestatistik mit Jahresziel und Monatsdiagrammen](docs/screenshots/app-stats.png)
 
 ## Features
 
-- **E-Book-Bibliothek (`.epub`, `.mobi`, `.azw3`):** Multi-File-Upload per Drag & Drop, Auswahldialog oder **BookDrop-Inbox** (`/data/inbox` mit optionalem Auto-Import, inspiriert von BookLore & Tome). Titel, Autoren, ISBN, Genres, Cover und geschätzte Seitenzahl werden direkt aus den Dateien gelesen. SHA-256-Deduplizierung verhindert doppelte Dateien.
-- **Eingebauter EPUB-Browser-Reader:** Direktes Lesen im Browser (`#/read/{id}/{file_id}`) mit Kapitelnavigation, Schriftgrößenwahl, Tastenkürzeln (`←`/`→`) und automatischer Fortschrittsspeicherung.
-- **OPDS 1.2 Katalog (`/opds`):** Direkte Anbindung für KOReader, Panels, Moon+ Reader & andere E-Reader-Apps (inspiriert von Stump, BookLore & Tome), abgesichert per `OPDS_TOKEN` oder Authelia.
-- **Einträge auch ohne Datei & Library Check:** Physische Bücher oder Wunschlisten-Titel können per mobilem **ISBN-Kamera-Scanner**, **Google Books + Deutsche Nationalbibliothek (DNB) + OpenLibrary Suche** oder manuell angelegt werden. Suchergebnisse markieren automatisch bereits vorhandene Bücher (inspiriert von Shelfmark).
-- **Übersicht im Regal- & Raster-Stil + Eigene Regale:** Horizontal scrollbare Cover-Reihen (*Wird gelesen* inkl. Netflix-Fortschrittsbalken, eigene Regale wie *Favoriten* / *Wunschliste*, *Zuletzt hinzugefügt*, *Bestbewertet*, *Ungelesen*, Top-Genres), Reihen-Verknüpfung auf der Detailseite sowie filterbares Raster.
-- **Lesestatus, Bewertung, Fortschritt & Zeiträume:** Markieren als *Ungelesen*, *Wird gelesen* (mit aktueller Seite) oder *Gelesen*; Bewertung von **1,0 bis 5,0 Sternen in 0,5-Schritten**; frei anpassbare Daten für **Begonnen am** und **Beendet am** sowie persönliche Notizen.
-- **Statistik-Tab & Jahres-Leseziele:** Konfigurierbare Bücher- und Seitenziele pro Jahr inkl. Tempo-Indikator (*voraus / hinter Schnitt*, inspiriert von Tome), Jahresfilter, *Abschlussmonat* vs. *Anteilig pro Lesetag*, Monatsdiagramme, Genre-Auswertung, Bewertungs-Histogramm, Top-Autoren und Rekorde.
-- **BookBuddy+ & Goodreads Kompatibilität:** Bidirektionaler CSV-Import & -Export für **BookBuddy+** (DE & EN, inkl. Status, 0,5-Sterne, Start-/Enddatum, aktueller Seite, Serie/Band, Kategorien/Tags/Favoriten/Wunschliste als Regale & automatischem Cover-Download) sowie Goodreads-Import und JSON-Backup.
-- **Anpassbare Cover:** Integrierte Cover-Websuche (Apple Books, Google Books, OpenLibrary via serverseitigem Proxy), eigener Bildupload oder direkte Bild-URL.
-- **Öffentliche Ansicht (`/`) & Buchvorschläge:** Besucher sehen ohne Anmeldung, was aktive Benutzer aktuell lesen, welche **physischen & digitalen** Bücher im Bestand sind sowie die Wunschliste, und können direkt Buchvorschläge einreichen (Ziel-Benutzer aus allen aktiven Benutzern wählbar, Pflichtfeld eigener Name, Spam-Schutz per Honeypot & Rate-Limit). Im geschützten Bereich (`/app`) lassen sich Vorschläge mit 1 Klick auf die Wunschliste oder als physisches/digitales Buch übernehmen.
-- **Standard-Wunschliste & Multi-User:** Jeder Authelia-Benutzer erhält automatisch eine geschützte Standard-**Wunschliste** (`Wunschliste`), getrennt verwaltete Besitzarten (*Physisch*, *Digital*, *Beides*), eigene Regale, Ziele, Bewertungen, Vorschlags-Postfächer und individuelle Sichtbarkeits-Einstellungen.
-- **Authelia-kompatibel:** Liest `Remote-User`, `Remote-Name` und `Remote-Email` aus dem Reverse Proxy (Nginx Proxy Manager, Traefik, Caddy) auf `/app` und `/api/*`, während `/` öffentlich zugänglich bleibt.
+- **Minimalistisches Heute-Dashboard (`#/dashboard`):** BookOrbit-inspiriertes Dashboard mit `+ Heute gelesen`-Quick-Action, Direkt-Fortschritt für aktive Bücher, Streak-/Ziel-KPIs und automatischem Regal **„Als Nächstes“** (alle ungelesenen Bücher mit Lesepriorität).
+- **E-Book-Bibliothek (`.epub`, `.mobi`, `.azw3`):** Multi-File-Upload (fehlertolerant pro Datei), Drag & Drop, **BookDrop-Inbox** (`/data/inbox` mit optionalem Auto-Import), SHA-256-Deduplizierung, eingebauter EPUB-Browser-Reader (`#/read/{id}/{file_id}`), ISBN-Kamera-Scanner, Serien-Erkennung per Wikidata/OpenLibrary inkl. manueller Buchauswahl sowie **🎲 Überrasch mich**-Zufallsauswahl und Aufräum-Filter (*Ungelesen > 1 Jahr*, *Wunschliste > 6 Monate*, *Angefangen > 90 Tage*).
+- **E-Reader-Auslieferung, Fremdgerät-Drop-Box & KOReader-Plugin:** Jedes Buch lässt sich per Klick an konfigurierte E-Reader senden. Fremdgeräte (z. B. Familie) erhalten eigene isolierte Drop-Box-Ordner (`/data/deliveries/<device_id>/`) und OPDS-URLs (`/opds/d/<token>`), ohne dass Dateien in der eigenen Bibliothek landen. Pro Gerät lässt sich ein vorkonfiguriertes **`bibliothek.koplugin.zip`** für KOReader herunterladen (Downloads & Buchanfragen direkt vom E-Reader).
+- **User-basiertes OPDS 1.2 & KOSync mit Multi-Device-Historie:** Persönliche OPDS-URLs (`/opds/u/<token>`) und user-basierter KOReader-Fortschrittssync (`/koreader`) inkl. append-only Sync-Historie, automatischer Lesesession-Erkennung (`<= 45 Min.`), Geräte-Meilensteinen und Anzeige des zuletzt aktiven Geräts.
+- **GitHub-Heatmap, Streaks, Multi-Ziele, Reading DNA & Backlog (`#/stats`):** Vergangenheitskompatible 12-Monats- bzw. Jahres-Heatmap (aus KOSync, historischen Lesezeiträumen & analogem Nachtragen), aktuelle/längste Serie, Ziele für **Bücher, Seiten, Autoren, Genres & Kontinente** (on-demand Wikidata-Cache), **Leseprofil (Reading DNA)** und **Backlog-Kennzahlen** (ungelesene Seiten & Restzeit in Jahren).
+- **Community Book-Score & Wikidata-Enrichment:** On-demand gecachter Book-Score (OpenLibrary & Google Books) für Bücher und eingehende Vorschläge sowie Wikidata-Fakten (**Auszeichnungen**, **Verfilmungen** mit Jahr & Regie, **Originaltitel**, **Originalsprache**, **Autoren-Pseudonyme**).
+- **Deterministische Empfehlungen & Buchuniversum (`#/discover`):** Regelbasierte Empfehlungen ohne KI/ML (Lieblingsautoren, Top-Genres, Reihen, Auszeichnungen, Mood-Filter, lokale Multi-User-Überschneidungen & OpenLibrary-Entdeckungen) plus interaktive **Buchuniversum-Karte** (SVG-Galaxie nach Genre-Clustern).
+- **Lieblingszitate (`#/quotes`) & RSS-/BookTok-Feeds (`#/feeds`):** Eigene Tabs für Zitate (inkl. Kindle `My Clippings.txt`-Import) und Buchblogs/BookTok-RSS-Feeds mit 1-Klick-Wunschliste.
+- **BookBuddy+ & Goodreads Kompatibilität:** Bidirektionaler CSV-Import & -Export (DE & EN), JSON-Backup und automatischer Cover-Nachlader (DNB/VLB, Goodreads, Apple Books, OpenLibrary).
+- **Öffentliche Ansicht (`/`) & Multi-User:** Getrennte Sichtbarkeits-Schalter für öffentliche Bibliothek und Wunschliste (inkl. anonymer Geschenk-Reservierung), schreibgeschützte Buchübersicht und Besucher-Buchvorschläge mit 1-Klick-Übernahme.
+- **Mobile-First PWA:** Offline-Service-Worker, 6-Tab-Bottom-Navigation, 44px-Icon-Buttons auf Mobilgeräten und kompakte UI-Texte.
 
 ## Architektur
 
-- **Einzelnes Binary:** Statische Web-Assets inkl. WOFF2-Schriften sind via `rust-embed` eingebettet; SQLite-Migrationen laufen automatisch beim Start.
+Eine detaillierte Bewertung von Architektur, Modulstruktur, Datenmodell und Skalierungsgrenzen steht in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+- **Einzelnes Binary:** Statische Web-Assets inkl. WOFF2-Schriften sind via `rust-embed` eingebettet; 11 SQLite-Migrationen laufen automatisch beim Start.
 - **Persistenz:** Alle Daten liegen in einem einzigen Docker-Volume unter `/data`:
   - `/data/library.sqlite` (SQLite im WAL-Modus)
   - `/data/books/{book_id}/{file_id}.{ext}`
   - `/data/covers/{book_id}.jpg` & `{book_id}_thumb.jpg`
-  - `/data/inbox/` (BookDrop-Ordner für automatischen Datei-Import)
+  - `/data/deliveries/{device_id}/{item_id}.{ext}` (Fremdgerät-Drop-Boxen)
+  - `/data/inbox/` (BookDrop-Ordner)
 
 ## Schnellstart mit Docker
 
-> Eine ausführliche Schritt-für-Schritt-Anleitung für **Docker, Portainer, Authelia, Reverse Proxy (Nginx/Traefik), Anna's Archive, OPDS, BookDrop und Backups** findest du in **[SETUP.md](SETUP.md)**.
+> Eine ausführliche Anleitung für **Docker, Portainer, Authelia, Reverse Proxy (Nginx/Traefik), Anna's Archive, OPDS, BookDrop und Backups** findest du in **[SETUP.md](SETUP.md)**.
 
 ```bash
 cp .env.example .env
@@ -61,31 +63,22 @@ docker compose up -d --build
 
 Die Oberfläche ist anschließend unter `http://<host>:8085` erreichbar.
 
-### Betrieb hinter Authelia
-
-1. In `.env` oder `docker-compose.yml` setzen:
-   - `AUTH_MODE=authelia`
-   - optional `TRUSTED_PROXIES=172.18.0.0/16` (Netz des Reverse Proxys)
-   - optional `OPDS_TOKEN=<geheimer-token>` für E-Reader-Apps unter `/opds`
-2. Reverse Proxy mit Authelia ForwardAuth konfigurieren:
-   - Beispiel für Nginx liegt in [deploy/nginx-authelia.conf](deploy/nginx-authelia.conf).
-   - Beispiel-Labels für Traefik stehen als Kommentar in [docker-compose.yml](docker-compose.yml).
-3. Für den mobilen ISBN-Kamera-Scanner ist HTTPS erforderlich (wird vom Reverse Proxy bereitgestellt). Der Container setzt automatisch `Permissions-Policy: camera=(self)`.
-
 ## Umgebungsvariablen
 
 | Variable | Standard | Beschreibung |
 | :--- | :--- | :--- |
 | `BIND_ADDR` | `0.0.0.0:8080` | Bind-Adresse im Container |
-| `DATA_DIR` | `/data` | Verzeichnis für SQLite, Bücher, Cover und Inbox |
+| `DATA_DIR` | `/data` | Verzeichnis für SQLite, Bücher, Cover, Deliveries und Inbox |
 | `DATABASE_URL` | `sqlite:///data/library.sqlite?mode=rwc` | SQLite-Verbindungs-URL |
 | `AUTH_MODE` | `authelia` | `authelia` (Header-Auth) oder `none` (Single-User) |
 | `DEFAULT_USER` | `local` | Benutzername bei `AUTH_MODE=none` |
 | `AUTH_HEADER_USER` | `Remote-User` | Header für den Benutzernamen |
 | `TRUSTED_PROXIES` | *(leer)* | Kommagetrennte Proxy-IPs/CIDRs, die Header setzen dürfen |
-| `GOOGLE_BOOKS_API_KEY` | *(leer)* | Optionaler Google Books API Key für höhere Kontingente |
-| `ANNAS_BASE_URL` | *(leer)* | Optionaler Anna's Archive Mirror (z. B. `https://annas-archive.org`) |
-| `ANNAS_SECRET_KEY` | *(leer)* | Optionaler Anna's Archive Member Key für direkten Fast-Download |
-| `OPDS_TOKEN` | *(leer)* | Optionaler Token für OPDS-Feed (`/opds?token=...` oder Basic Auth) |
-| `INGEST_INTERVAL_SECS` | `0` (`30` in Compose) | BookDrop-Scan-Intervall für `/data/inbox` in Sekunden (`0` = nur manuell) |
+| `GOOGLE_BOOKS_API_KEY` | *(leer)* | Optionaler Google Books API Key |
+| `HARDCOVER_API_KEY` | *(leer)* | Optionaler Hardcover.app API Token |
+| `ANNAS_BASE_URL` | *(leer)* | Optionaler Anna's Archive Mirror |
+| `ANNAS_SECRET_KEY` | *(leer)* | Optionaler Anna's Archive Member Key für Fast-Download |
+| `OPDS_TOKEN` | *(leer)* | Optionaler globaler Fallback-Token für `/opds` (persönliche Tokens automatisch pro User) |
+| `KOREADER_SYNC_KEY` | *(leer)* | Optionaler globaler Fallback-Key für `/koreader` |
+| `INGEST_INTERVAL_SECS` | `0` (`30` in Compose) | BookDrop-Scan-Intervall für `/data/inbox` in Sekunden |
 | `MAX_UPLOAD_MB` | `500` | Maximales Upload-Limit pro Anfrage in MB |

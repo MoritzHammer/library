@@ -81,7 +81,6 @@ pub struct EreaderRequestItem {
 
 #[derive(Debug, Serialize)]
 pub struct EreaderDeviceBundle {
-    #[serde(flatten)]
     pub device: EreaderDeviceRow,
     pub opds_path: String,
     pub items: Vec<EreaderQueueItem>,

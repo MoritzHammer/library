@@ -2,6 +2,7 @@ import { api, ApiError } from './api.js';
 import { renderDashboardView } from './dashboard.js';
 import { renderDiscoverView } from './discover.js';
 import { renderFeedsView } from './feeds.js';
+import { createFeatureModals } from './modals.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
 import { mountReader } from './reader.js';
@@ -25,6 +26,25 @@ const state = {
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
+
+const ICO = {
+  dice: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg>',
+  inbox: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>',
+  check: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="9 12 11 14 15 10"/></svg>',
+  layers: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+  tablet: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
+  sliders: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>',
+  ext: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+  upload: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+  scan: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>',
+  plus: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  search: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  image: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+  edit: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  send: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
+  trash: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
+  refresh: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+};
 const viewRoot = $('#view-root');
 const modalBackdrop = $('#modal-backdrop');
 const modalTitle = $('#modal-title');
@@ -510,7 +530,7 @@ function renderSeriesTrackerHtml(list) {
       ${headerBar}
       <div class="state-box">
         <h2 class="serif-heading">Noch keine Buchserien gepflegt.</h2>
-        <p class="body-copy">Klicke oben auf <strong>+ Bücher zu Serie zuordnen</strong>, um Bücher aus deiner Bibliothek manuell zu einer Reihe zusammenzufassen, oder prüfe bei einem einzelnen Buch im Detail per API, zu welcher Serie es gehört.</p>
+        <p class="body-copy">Bücher manuell zuordnen oder im Buchdetail per API prüfen.</p>
       </div>`;
   }
   return `
@@ -603,7 +623,7 @@ function renderOverview() {
     contentHtml = `
       <div class="state-box">
         <h2 class="serif-heading">Deine Bibliothek ist noch leer.</h2>
-        <p class="body-copy">Lade eine oder mehrere .epub- oder .mobi-Dateien per Drag &amp; Drop hoch, scanne mobil einen ISBN-Barcode, suche bei Google/DNB/Anna's Archive oder importiere deinen BookBuddy+- oder Goodreads-CSV-Export.</p>
+        <p class="body-copy">EPUB/MOBI hochladen, ISBN scannen oder CSV importieren.</p>
         <div class="form-actions">
           <button type="button" class="btn btn--primary" id="empty-upload">Dateien hochladen</button>
           <button type="button" class="btn btn--outline" id="empty-search">Buch suchen / ISBN scannen</button>
@@ -720,40 +740,47 @@ function renderOverview() {
         <h1 class="section-title">ÜBERSICHT</h1>
       </div>
       <div class="page-head-meta">
-        <button type="button" class="btn btn--outline btn--sm" id="btn-surprise" title="Zufallsauswahl: Was lese ich als Nächstes?">🎲 Überrasch mich</button>
-        <button type="button" class="btn ${(state.me?.pending_suggestions || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm" id="btn-open-suggestions">
-          Vorschläge${(state.me?.pending_suggestions || 0) > 0 ? ` (${state.me.pending_suggestions})` : ''}
+        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-surprise" aria-label="Überrasch mich" title="Zufallsauswahl">
+          ${ICO.dice}<span class="btn-lbl">Zufall</span>
         </button>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-bulk" aria-pressed="${state.bulkMode}">${state.bulkMode ? 'Fertig' : 'Auswählen'}</button>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-manage-shelves">Regale (${state.shelves.length})</button>
-        <button type="button" class="btn ${(state.me?.open_device_requests || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm" id="btn-open-devices">
-          E-Reader${(state.me?.open_device_requests || 0) > 0 ? ` (${state.me.open_device_requests})` : ''}
+        <button type="button" class="btn ${(state.me?.pending_suggestions || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm btn-icon-mob" id="btn-open-suggestions" aria-label="Buchvorschläge" title="Buchvorschläge">
+          ${ICO.inbox}<span class="btn-lbl">Vorschläge</span>${(state.me?.pending_suggestions || 0) > 0 ? `<span class="btn-badge">${state.me.pending_suggestions}</span>` : ''}
         </button>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-open-tools">Tools / OPDS</button>
-        <a href="/u/${encodeURIComponent(state.me?.username || '')}" class="btn btn--outline btn--sm" title="Eigene öffentliche Ansicht">Öffentlich <span aria-hidden="true">↗</span></a>
+        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-toggle-bulk" aria-pressed="${state.bulkMode}" aria-label="Mehrfachauswahl" title="Auswählen">
+          ${ICO.check}<span class="btn-lbl">${state.bulkMode ? 'Fertig' : 'Auswählen'}</span>
+        </button>
+        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-manage-shelves" aria-label="Regale" title="Regale">
+          ${ICO.layers}<span class="btn-lbl">Regale (${state.shelves.length})</span>
+        </button>
+        <button type="button" class="btn ${(state.me?.open_device_requests || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm btn-icon-mob" id="btn-open-devices" aria-label="E-Reader" title="E-Reader &amp; Plugin">
+          ${ICO.tablet}<span class="btn-lbl">E-Reader</span>${(state.me?.open_device_requests || 0) > 0 ? `<span class="btn-badge">${state.me.open_device_requests}</span>` : ''}
+        </button>
+        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-tools" aria-label="Tools und OPDS" title="Profil, OPDS &amp; Import">
+          ${ICO.sliders}<span class="btn-lbl">Tools</span>
+        </button>
+        <a href="/u/${encodeURIComponent(state.me?.username || '')}" class="btn btn--outline btn--sm btn-icon-mob" aria-label="Öffentliche Ansicht" title="Öffentliche Ansicht">
+          ${ICO.ext}<span class="btn-lbl">Öffentlich</span>
+        </a>
       </div>
     </div>
 
     ${(state.me?.pending_suggestions || 0) > 0 ? `
-      <div class="panel" style="margin-bottom:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border-left:4px solid var(--red);padding:14px 18px;">
-        <div>
-          <strong style="font-size:15px;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
-          <p class="body-copy" style="margin-top:2px;">Besucher haben dir Bücher empfohlen. Du kannst sie mit einem Klick auf deine Wunschliste oder in die Bibliothek übernehmen.</p>
-        </div>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-banner-suggestions">Vorschläge ansehen</button>
+      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--red);padding:12px 14px;">
+        <strong style="font-size:14px;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-banner-suggestions">Ansehen</button>
       </div>
     ` : ''}
 
     ${dueSoonBooks.length ? `
       <div class="panel due-alert-strip" role="region" aria-label="Bücherei-Leihfristen">
         <div class="due-alert-left">
-          <span class="badge badge--abandoned">Bücherei-Leihfrist</span>
+          <span class="badge badge--abandoned">Leihfrist</span>
           <div class="due-alert-items">
             ${dueSoonBooks.map(({ book, diff }) => `
               <a href="#/book/${esc(book.id)}" class="due-alert-link">
                 <strong>${esc(book.title)}</strong>
                 <span class="meta-label">
-                  ${diff < 0 ? `überfällig (${Math.abs(diff)} T.)` : diff === 0 ? 'heute fällig' : `noch ${diff} ${diff === 1 ? 'Tag' : 'Tage'}`} (${fmtDateDe(book.library_due_at)})
+                  ${diff < 0 ? `überfällig (${Math.abs(diff)} T.)` : diff === 0 ? 'heute' : `noch ${diff} T.`} (${fmtDateDe(book.library_due_at)})
                 </span>
               </a>
             `).join('')}
@@ -765,10 +792,10 @@ function renderOverview() {
     ${featuredQuote ? `
       <aside class="quote-spotlight" aria-label="Lieblingszitat">
         <div class="quote-spotlight-head">
-          <span class="meta-label">${featuredQuote.is_favorite ? '★ Lieblingszitat' : 'Gespeichertes Zitat'}</span>
-          <div style="display:flex;gap:8px;align-items:center;">
-            ${quotePool.length > 1 ? '<button type="button" class="btn btn--outline btn--sm" id="btn-next-quote">Nächstes Zitat</button>' : ''}
-            <a href="#/quotes" class="btn btn--outline btn--sm">Alle Zitate</a>
+          <span class="meta-label">${featuredQuote.is_favorite ? '★ Lieblingszitat' : 'Zitat'}</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${quotePool.length > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
+            <a href="#/quotes" class="btn btn--outline btn--sm">Alle</a>
           </div>
         </div>
         <blockquote class="quote-spotlight-text">„${esc(featuredQuote.quote_text)}“</blockquote>
@@ -782,14 +809,14 @@ function renderOverview() {
 
     <div class="quick-add-bar" aria-label="Schnell hinzufügen">
       <form class="quick-add-form" id="quick-add-form">
-        <input type="search" id="quick-add-input" class="input" placeholder="Buch schnell hinzufügen: Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" />
-        <button type="submit" class="btn btn--primary btn--sm">Suchen</button>
+        <input type="search" id="quick-add-input" class="input" placeholder="Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" />
+        <button type="submit" class="btn btn--primary btn--sm btn-icon-mob" aria-label="Suchen" title="Suchen">${ICO.search}<span class="btn-lbl">Suchen</span></button>
       </form>
       <div class="quick-add-btns">
-        <label class="btn btn--outline btn--sm" for="direct-upload-input">+ Datei / ZIP</label>
+        <label class="btn btn--outline btn--sm btn-icon-mob" for="direct-upload-input" aria-label="Datei oder ZIP hochladen" title="Datei / ZIP hochladen">${ICO.upload}<span class="btn-lbl">Upload</span></label>
         <input type="file" id="direct-upload-input" accept=".epub,.mobi,.azw3,.azw,.prc,.zip" multiple hidden />
-        <button type="button" class="btn btn--outline btn--sm" id="btn-quick-scan">ISBN-Kamera</button>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-quick-more">Mehr …</button>
+        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-quick-scan" aria-label="ISBN scannen" title="ISBN-Kamera">${ICO.scan}<span class="btn-lbl">Scan</span></button>
+        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-quick-more" aria-label="Weitere Importoptionen" title="Mehr Optionen">${ICO.plus}<span class="btn-lbl">Mehr</span></button>
       </div>
     </div>
 
@@ -2032,7 +2059,7 @@ async function renderBookDetail(bookId) {
                 </li>
               `).join('')}
             </ol>
-          ` : '<p class="body-copy">Noch keine abgeschlossenen Lesedurchgänge verzeichnet. Sobald du ein Buch abschließt oder „Erneut lesen“ startest, wird der Verlauf hier festgehalten.</p>'}
+          ` : '<p class="meta-label">Noch keine Lesedurchgänge.</p>'}
           </div>
         </section>
 
@@ -2120,11 +2147,11 @@ async function renderBookDetail(bookId) {
 
         <section class="panel" aria-label="Buchaktionen">
           <div class="panel-head"><h2 class="shelf-title">Verwaltung</h2></div>
-          <div style="display:flex;flex-wrap:wrap;gap:10px;">
-            <button type="button" class="btn btn--outline btn--sm" id="btn-book-discover-series">Serie per API prüfen</button>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-book-assign-series">Bücher zur Serie auswählen</button>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-enrich-meta">Metadaten aus Web abgleichen</button>
-            <button type="button" class="btn btn--danger btn--sm" id="btn-delete-book">Buch löschen</button>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-book-discover-series" aria-label="Serie prüfen" title="Serie per API prüfen">${ICO.search}<span class="btn-lbl">Serie prüfen</span></button>
+            <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-book-assign-series" aria-label="Serie zuordnen" title="Bücher zur Serie auswählen">${ICO.layers}<span class="btn-lbl">Serie wählen</span></button>
+            <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-enrich-meta" aria-label="Metadaten abgleichen" title="Metadaten aus Web abgleichen">${ICO.refresh}<span class="btn-lbl">Abgleichen</span></button>
+            <button type="button" class="btn btn--danger btn--sm btn-icon-mob" id="btn-delete-book" aria-label="Buch löschen" title="Buch löschen">${ICO.trash}<span class="btn-lbl">Löschen</span></button>
           </div>
         </section>
       </div>
@@ -2134,14 +2161,14 @@ async function renderBookDetail(bookId) {
           <div class="book-cover-frame">${renderCoverMarkup(book, false)}</div>
         </div>
         <div class="detail-cover-actions">
-          <button type="button" class="btn btn--outline btn--sm" id="btn-change-cover">Cover ändern</button>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-edit-meta">Metadaten</button>
+          <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-change-cover" aria-label="Cover ändern" title="Cover ändern">${ICO.image}<span class="btn-lbl">Cover</span></button>
+          <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-edit-meta" aria-label="Metadaten bearbeiten" title="Metadaten">${ICO.edit}<span class="btn-lbl">Metadaten</span></button>
         </div>
 
         <section class="panel" aria-label="E-Book-Dateien">
           <div class="panel-head">
             <h2 class="shelf-title">Dateien</h2>
-            <span class="meta-label">${book.files.length} ${book.files.length === 1 ? 'Datei' : 'Dateien'}</span>
+            <span class="meta-label">${book.files.length}</span>
           </div>
           ${book.files.length ? `
             <div class="file-list">
@@ -2153,27 +2180,27 @@ async function renderBookDetail(bookId) {
                   </div>
                   <div class="file-row-actions">
                     ${f.format === 'epub' ? `<a class="btn btn--primary btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}">Lesen</a>` : ''}
-                    <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}">Download</a>
+                    <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}">DL</a>
                     <button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen">✕</button>
                   </div>
                 </div>
               `).join('')}
             </div>
           ` : `
-            <p class="body-copy" style="margin-bottom:12px;">Für dieses Buch ist noch keine .epub- oder .mobi-Datei hinterlegt.</p>
+            <p class="meta-label" style="margin-bottom:10px;">Keine Datei hinterlegt.</p>
           `}
-          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
-            ${book.files.length ? '<button type="button" class="btn btn--primary btn--sm" id="btn-send-ereader">An E-Reader senden</button>' : ''}
-            <label class="btn btn--outline btn--sm" for="attach-file-input">+ Datei hochladen</label>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+            ${book.files.length ? `<button type="button" class="btn btn--primary btn--sm btn-icon-mob" id="btn-send-ereader" aria-label="An E-Reader senden" title="An E-Reader senden">${ICO.send}<span class="btn-lbl">E-Reader</span></button>` : ''}
+            <label class="btn btn--outline btn--sm btn-icon-mob" for="attach-file-input" aria-label="Datei hochladen" title="Datei hochladen">${ICO.upload}<span class="btn-lbl">Datei</span></label>
             <input type="file" id="attach-file-input" multiple hidden />
-            <button type="button" class="btn btn--outline btn--sm" id="btn-find-annas">Auf Anna's Archive suchen</button>
+            <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-find-annas" aria-label="Auf Anna's Archive suchen" title="Anna's Archive">${ICO.search}<span class="btn-lbl">Anna's Archive</span></button>
           </div>
         </section>
 
         <section class="panel" aria-label="Eigene Regale">
           <div class="panel-head">
             <h2 class="shelf-title">Regale</h2>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-new-shelf-inline">+ Neu</button>
+            <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-new-shelf-inline" aria-label="Neues Regal" title="Neues Regal">${ICO.plus}<span class="btn-lbl">Neu</span></button>
           </div>
           ${state.shelves.length ? `
             <div class="shelf-chip-group" id="book-shelf-chips">
@@ -2183,7 +2210,7 @@ async function renderBookDetail(bookId) {
                 </button>
               `).join('')}
             </div>
-          ` : '<p class="body-copy">Lege eigene Regale an (z. B. Favoriten, Wunschliste), um Bücher zu gruppieren.</p>'}
+          ` : '<p class="meta-label">Noch keine Regale.</p>'}
         </section>
       </aside>
     </div>
@@ -2956,494 +2983,20 @@ function openAuthorModal(authorName) {
   });
 }
 
-// ─── SURPRISE ME / RANDOM BOOK PICKER (PAKET 6) ───
-function openSurpriseModal() {
-  openModal('🎲 Überrasch mich: Was lese ich als Nächstes?', (body) => {
-    const genres = allGenres();
-    const wlId = state.me?.wishlist_shelf_id;
-
-    body.innerHTML = `
-      <form id="surprise-form" class="panel" style="margin-bottom:14px;">
-        <div class="form-grid" style="margin-bottom:12px;">
-          <div class="field">
-            <label for="surp-status">Status</label>
-            <select id="surp-status" class="select">
-              <option value="unread" selected>Ungelesen</option>
-              <option value="wishlist">Wunschliste</option>
-              <option value="all">Alle Status</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="surp-genre">Genre</label>
-            <select id="surp-genre" class="select">
-              <option value="all">Alle Genres</option>
-              ${genres.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="field">
-            <label for="surp-pages">Max. Seiten</label>
-            <select id="surp-pages" class="select">
-              <option value="0">Egal</option>
-              <option value="250">Bis 250 S. (Kurz)</option>
-              <option value="400">Bis 400 S.</option>
-              <option value="600">Bis 600 S.</option>
-            </select>
-          </div>
-        </div>
-        <label class="checkbox-row" style="margin-bottom:12px;">
-          <input type="checkbox" id="surp-owned" checked />
-          <span>Nur verfügbare Bücher (im Besitz oder Bücherei)</span>
-        </label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn--primary btn--sm" id="btn-surp-one">🎲 1 Buch ziehen</button>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-surp-five">5 zur Auswahl</button>
-          <span class="meta-label" id="surp-pool-count" style="align-self:center;"></span>
-        </div>
-      </form>
-      <div id="surprise-results"></div>
-    `;
-
-    function getPool() {
-      const st = $('#surp-status', body).value;
-      const g = $('#surp-genre', body).value;
-      const maxP = Number($('#surp-pages', body).value || 0);
-      const ownedOnly = $('#surp-owned', body).checked;
-      return state.books.filter((b) => {
-        if (st === 'unread' && b.status !== 'unread') return false;
-        if (st === 'wishlist' && !(wlId && (b.shelf_ids || []).includes(wlId))) return false;
-        if (g !== 'all' && !(b.genres || []).includes(g)) return false;
-        if (maxP > 0 && b.page_count && b.page_count > maxP) return false;
-        if (ownedOnly && st !== 'wishlist' && b.ownership === 'none') return false;
-        return true;
-      });
-    }
-
-    function draw(count) {
-      const pool = getPool();
-      const countEl = $('#surp-pool-count', body);
-      if (countEl) countEl.textContent = `${pool.length} passende Bücher`;
-      const host = $('#surprise-results', body);
-      if (!pool.length) {
-        host.innerHTML = '<p class="body-copy">Keine Bücher passen zu diesen Filtern. Locker einfach einen Filter.</p>';
-        return;
-      }
-      const copy = [...pool];
-      for (let i = copy.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]];
-      }
-      const picks = copy.slice(0, Math.min(count, copy.length));
-      host.innerHTML = `
-        <div class="dash-reading-grid">
-          ${picks.map((b) => {
-            const age = bookAgeLabel(b);
-            return `
-              <article class="dash-reading-card">
-                <a class="dash-reading-thumb" href="#/book/${esc(b.id)}" data-close-surp>
-                  ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="" />` : `<div class="cover-fallback" style="font-size:10px;padding:6px;">${esc(b.title.slice(0, 24))}</div>`}
-                </a>
-                <div class="dash-reading-info">
-                  <a class="dash-reading-title" href="#/book/${esc(b.id)}" data-close-surp>${esc(b.title)}</a>
-                  <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannt')}${b.page_count ? ` · ${b.page_count} S.` : ''}</span>
-                  ${age ? `<span class="meta-label">${esc(age)}</span>` : ''}
-                  <div class="dash-reading-actions">
-                    <button type="button" class="btn btn--primary btn--sm" data-surp-start="${esc(b.id)}">Jetzt lesen</button>
-                    <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-surp>Öffnen</a>
-                  </div>
-                </div>
-              </article>`;
-          }).join('')}
-        </div>`;
-
-      host.querySelectorAll('[data-close-surp]').forEach((el) => el.addEventListener('click', closeModal));
-      host.querySelectorAll('[data-surp-start]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const bid = btn.dataset.surpStart;
-          btn.disabled = true;
-          try {
-            await api.updateReading(bid, { status: 'reading', started_at: todayIso() });
-            await refreshLibrary();
-            toast('Lesestatus auf „Am Lesen“ gesetzt.', 'ok');
-            closeModal();
-            location.hash = `#/book/${bid}`;
-          } catch (err) {
-            toast(err.message, 'error');
-            btn.disabled = false;
-          }
-        });
-      });
-    }
-
-    $('#btn-surp-one', body).addEventListener('click', () => draw(1));
-    $('#btn-surp-five', body).addEventListener('click', () => draw(5));
-    ['#surp-status', '#surp-genre', '#surp-pages', '#surp-owned'].forEach((sel) => {
-      $(sel, body)?.addEventListener('change', () => draw(1));
-    });
-    draw(1);
-  });
-}
-
-// ─── E-READER DELIVERY & KOREADER PLUGIN MODALS (PAKET 2) ───
-async function refreshOpenDeviceRequests() {
-  try {
-    const me = await api.me();
-    state.me = me;
-  } catch { /* ignore */ }
-}
-
-function openSendToDeviceModal(book) {
-  openModal(`An E-Reader senden: ${book.title}`, (body) => {
-    body.innerHTML = '<div class="empty-state"><p>Lade E-Reader …</p></div>';
-    let selectedFileId = book.files[0]?.id || null;
-
-    async function loadAndRender() {
-      let devices = [];
-      try {
-        devices = await api.listDevices();
-      } catch (err) {
-        body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
-        return;
-      }
-
-      body.innerHTML = `
-        ${book.files.length > 1 ? `
-          <div class="field" style="margin-bottom:14px;">
-            <label for="send-file-select">Datei</label>
-            <select id="send-file-select" class="select">
-              ${book.files.map((f) => `<option value="${esc(f.id)}" ${f.id === selectedFileId ? 'selected' : ''}>${esc(f.original_name)} (${esc(f.format.toUpperCase())} · ${fmtSize(f.file_size)})</option>`).join('')}
-            </select>
-          </div>
-        ` : ''}
-
-        ${devices.length ? `
-          <div class="file-list" style="margin-bottom:16px;">
-            ${devices.map(({ device, items }) => `
-              <div class="file-row">
-                <div class="file-row-info">
-                  <span class="file-row-name">${esc(device.name)}</span>
-                  <span class="meta-label">${device.kind === 'own' ? 'Eigenes Gerät' : 'Fremdgerät / Drop-Box'} · ${items.length} bereit</span>
-                </div>
-                <div class="file-row-actions">
-                  <button type="button" class="btn btn--primary btn--sm" data-send-dev="${esc(device.id)}">Senden</button>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        ` : `
-          <p class="body-copy" style="margin-bottom:14px;">Noch kein E-Reader eingerichtet. Lege unten ein Gerät an.</p>
-        `}
-
-        <form id="quick-dev-form" class="panel" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-          <div class="field" style="flex:1 1 180px;">
-            <label for="quick-dev-name">Neuer E-Reader</label>
-            <input type="text" id="quick-dev-name" class="input" maxlength="60" placeholder="z. B. Mein Kobo oder Mamas Tolino" required />
-          </div>
-          <div class="field" style="flex:0 0 160px;">
-            <label for="quick-dev-kind">Typ</label>
-            <select id="quick-dev-kind" class="select">
-              <option value="own">Eigenes Gerät</option>
-              <option value="external">Fremdgerät (Drop-Box)</option>
-            </select>
-          </div>
-          <button type="submit" class="btn btn--outline btn--sm">Anlegen &amp; senden</button>
-        </form>
-
-        <div class="form-actions" style="margin-top:12px;">
-          <button type="button" class="btn btn--outline btn--sm" id="btn-open-all-devices">E-Reader &amp; Plugin verwalten</button>
-        </div>
-      `;
-
-      $('#send-file-select', body)?.addEventListener('change', (e) => {
-        selectedFileId = e.target.value;
-      });
-
-      body.querySelectorAll('[data-send-dev]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
-          try {
-            await api.sendBookToDevice(btn.dataset.sendDev, {
-              book_id: book.id,
-              file_id: selectedFileId,
-            });
-            toast('Für E-Reader bereitgestellt (OPDS & KOReader Plugin).', 'ok');
-            closeModal();
-          } catch (err) {
-            toast(err.message, 'error');
-            btn.disabled = false;
-          }
-        });
-      });
-
-      $('#quick-dev-form', body)?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const name = $('#quick-dev-name', body).value.trim();
-        const kind = $('#quick-dev-kind', body).value;
-        if (!name) return;
-        try {
-          const created = await api.createDevice({ name, kind, allow_library: kind === 'own' });
-          await api.sendBookToDevice(created.device.id, {
-            book_id: book.id,
-            file_id: selectedFileId,
-          });
-          toast(`„${name}“ angelegt und Buch bereitgestellt.`, 'ok');
-          closeModal();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
-      });
-
-      $('#btn-open-all-devices', body)?.addEventListener('click', () => openDevicesModal());
-    }
-
-    loadAndRender();
-  });
-}
-
-function openDevicesModal() {
-  openModal('E-Reader, Drop-Box & KOReader Plugin', (body) => {
-    body.innerHTML = '<div class="empty-state"><p>Lade E-Reader …</p></div>';
-
-    async function loadAndRender() {
-      let devices = [];
-      try {
-        devices = await api.listDevices();
-      } catch (err) {
-        body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
-        return;
-      }
-
-      const openReqs = devices.flatMap(({ device, requests }) =>
-        requests.filter((r) => r.status === 'open').map((r) => ({ ...r, deviceName: device.name, deviceId: device.id })),
-      );
-
-      body.innerHTML = `
-        <section class="panel" style="margin-bottom:14px;">
-          <div class="panel-head">
-            <h3 class="shelf-title">Neuen E-Reader anlegen</h3>
-          </div>
-          <p class="body-copy" style="margin-bottom:10px;">
-            Fremdgeräte (z. B. Familie) haben eine eigene Drop-Box &amp; OPDS-URL. Hochgeladene Dateien landen <strong>nicht</strong> in deiner Bibliothek.
-          </p>
-          <form id="create-device-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-            <div class="field" style="flex:1 1 200px;">
-              <label for="new-dev-name">Gerätename</label>
-              <input type="text" id="new-dev-name" class="input" maxlength="60" placeholder="z. B. Mamas Kobo" required />
-            </div>
-            <div class="field" style="flex:0 0 190px;">
-              <label for="new-dev-kind">Profiltyp</label>
-              <select id="new-dev-kind" class="select">
-                <option value="external">Fremdgerät (Drop-Box)</option>
-                <option value="own">Eigenes Gerät</option>
-              </select>
-            </div>
-            <button type="submit" class="btn btn--primary btn--sm">+ Anlegen</button>
-          </form>
-        </section>
-
-        ${openReqs.length ? `
-          <section class="panel" style="margin-bottom:14px;border-left:4px solid var(--red);">
-            <div class="panel-head">
-              <h3 class="shelf-title">Offene Buchanfragen vom E-Reader</h3>
-              <span class="meta-label">${openReqs.length} offen</span>
-            </div>
-            <div class="file-list">
-              ${openReqs.map((r) => `
-                <div class="file-row">
-                  <div class="file-row-info">
-                    <span class="file-row-name">${esc(r.title)}${r.author ? ` · ${esc(r.author)}` : ''}</span>
-                    <span class="meta-label">${esc(r.deviceName)}${r.note ? ` · „${esc(r.note)}“` : ''}</span>
-                  </div>
-                  <div class="file-row-actions">
-                    <label class="btn btn--primary btn--sm" for="fulfill-req-${esc(r.id)}">EPUB liefern</label>
-                    <input type="file" id="fulfill-req-${esc(r.id)}" data-fulfill-req="${esc(r.id)}" data-fulfill-dev="${esc(r.deviceId)}" data-fulfill-title="${esc(r.title)}" data-fulfill-author="${esc(r.author || '')}" accept=".epub,.mobi,.azw3" hidden />
-                    <button type="button" class="btn btn--outline btn--sm" data-dismiss-req="${esc(r.id)}">Erledigt</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </section>
-        ` : ''}
-
-        ${devices.length ? devices.map(({ device, opds_path, items, requests }) => {
-          const fullOpds = `${location.origin}${opds_path}`;
-          return `
-            <section class="panel" style="margin-bottom:14px;">
-              <div class="panel-head">
-                <div>
-                  <h3 class="shelf-title">${esc(device.name)}</h3>
-                  <span class="meta-label">${device.kind === 'own' ? 'Eigenes Gerät' : 'Fremdgerät / Drop-Box (getrennt von Bibliothek)'}</span>
-                </div>
-                <div style="display:flex;gap:8px;align-items:center;">
-                  <a class="btn btn--primary btn--sm" href="${api.kopluginZipUrl(device.id)}" download="bibliothek.koplugin.zip">KOReader Plugin (.zip)</a>
-                  <button type="button" class="icon-btn" data-del-dev="${esc(device.id)}" aria-label="Gerät löschen">✕</button>
-                </div>
-              </div>
-
-              <div class="file-row" style="margin-bottom:10px;">
-                <span class="meta-label">OPDS</span>
-                <code class="file-row-name">${esc(fullOpds)}</code>
-                <button type="button" class="btn btn--outline btn--sm" data-copy-opds="${esc(fullOpds)}">Kopieren</button>
-              </div>
-
-              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
-                <label class="btn btn--outline btn--sm" for="dev-upload-${esc(device.id)}">+ E-Book direkt in Drop-Box laden</label>
-                <input type="file" id="dev-upload-${esc(device.id)}" data-dev-upload="${esc(device.id)}" accept=".epub,.mobi,.azw3" hidden />
-                <span class="meta-label">ohne Eintrag in eigener Bibliothek</span>
-              </div>
-
-              ${items.length ? `
-                <div class="file-list">
-                  ${items.map((it) => `
-                    <div class="file-row">
-                      <div class="file-row-info">
-                        <span class="file-row-name">${esc(it.title)}${it.author ? ` · ${esc(it.author)}` : ''}</span>
-                        <span class="meta-label">${esc(it.format.toUpperCase())} · ${fmtSize(it.file_size)} · ${it.downloaded_at ? 'Geladen' : 'Bereit'}</span>
-                      </div>
-                      <div class="file-row-actions">
-                        <button type="button" class="icon-btn" data-del-item="${esc(it.id)}" data-del-item-dev="${esc(device.id)}" aria-label="Aus Warteschlange entfernen">✕</button>
-                      </div>
-                    </div>
-                  `).join('')}
-                </div>
-              ` : '<p class="meta-label">Noch keine Bücher bereitgestellt.</p>'}
-
-              ${requests.filter((r) => r.status !== 'open').length ? `
-                <details style="margin-top:10px;">
-                  <summary class="meta-label" style="cursor:pointer;">Erledigte Anfragen (${requests.filter((r) => r.status !== 'open').length})</summary>
-                  <div class="file-list" style="margin-top:8px;">
-                    ${requests.filter((r) => r.status !== 'open').map((r) => `
-                      <div class="file-row">
-                        <div class="file-row-info">
-                          <span class="file-row-name">${esc(r.title)}</span>
-                          <span class="meta-label">${r.status === 'fulfilled' ? 'Geliefert' : 'Erledigt'}</span>
-                        </div>
-                        <button type="button" class="icon-btn" data-del-req="${esc(r.id)}" aria-label="Anfrage löschen">✕</button>
-                      </div>
-                    `).join('')}
-                  </div>
-                </details>
-              ` : ''}
-            </section>
-          `;
-        }).join('') : `
-          <div class="empty-state">
-            <p>Noch keine E-Reader angelegt. Erstelle ein Profil, um Bücher per OPDS oder vorkonfiguriertem KOReader-Plugin auszuliefern.</p>
-          </div>
-        `}
-      `;
-
-      $('#create-device-form', body)?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const name = $('#new-dev-name', body).value.trim();
-        const kind = $('#new-dev-kind', body).value;
-        if (!name) return;
-        try {
-          await api.createDevice({ name, kind, allow_library: kind === 'own' });
-          toast(`Gerät „${name}“ angelegt.`, 'ok');
-          await loadAndRender();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
-      });
-
-      body.querySelectorAll('[data-copy-opds]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          try {
-            await navigator.clipboard.writeText(btn.dataset.copyOpds);
-            toast('Geräte-OPDS-URL kopiert.', 'ok');
-          } catch {
-            toast(btn.dataset.copyOpds);
-          }
-        });
-      });
-
-      body.querySelectorAll('[data-dev-upload]').forEach((inp) => {
-        inp.addEventListener('change', async (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          toast(`Lade „${file.name}“ in Drop-Box …`);
-          try {
-            await api.uploadDeviceBook(inp.dataset.devUpload, file);
-            toast('E-Book in Drop-Box bereitgestellt.', 'ok');
-            await loadAndRender();
-          } catch (err) {
-            toast(err.message, 'error');
-          }
-        });
-      });
-
-      body.querySelectorAll('[data-fulfill-req]').forEach((inp) => {
-        inp.addEventListener('change', async (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          toast(`Liefere „${inp.dataset.fulfillTitle}“ …`);
-          try {
-            await api.uploadDeviceBook(inp.dataset.fulfillDev, file, {
-              title: inp.dataset.fulfillTitle,
-              author: inp.dataset.fulfillAuthor,
-              request_id: inp.dataset.fulfillReq,
-            });
-            toast('Anfrage erfüllt und auf E-Reader bereitgestellt.', 'ok');
-            await refreshOpenDeviceRequests();
-            await loadAndRender();
-          } catch (err) {
-            toast(err.message, 'error');
-          }
-        });
-      });
-
-      body.querySelectorAll('[data-dismiss-req]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          try {
-            await api.updateDeviceRequest(btn.dataset.dismissReq, 'dismissed');
-            await refreshOpenDeviceRequests();
-            await loadAndRender();
-          } catch (err) {
-            toast(err.message, 'error');
-          }
-        });
-      });
-
-      body.querySelectorAll('[data-del-req]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          try {
-            await api.deleteDeviceRequest(btn.dataset.delReq);
-            await loadAndRender();
-          } catch (err) {
-            toast(err.message, 'error');
-          }
-        });
-      });
-
-      body.querySelectorAll('[data-del-item]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          try {
-            await api.deleteDeviceItem(btn.dataset.delItemDev, btn.dataset.delItem);
-            await loadAndRender();
-          } catch (err) {
-            toast(err.message, 'error');
-          }
-        });
-      });
-
-      body.querySelectorAll('[data-del-dev]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          if (!confirm('Dieses E-Reader-Profil inkl. Drop-Box-Dateien löschen?')) return;
-          try {
-            await api.deleteDevice(btn.dataset.delDev);
-            toast('E-Reader entfernt.', 'ok');
-            await refreshOpenDeviceRequests();
-            await loadAndRender();
-          } catch (err) {
-            toast(err.message, 'error');
-          }
-        });
-      });
-    }
-
-    loadAndRender();
-  });
-}
+// ─── EXTRACTED FEATURE MODALS (web/js/modals.js) ───
+const { openSurpriseModal, openSendToDeviceModal, openDevicesModal } = createFeatureModals({
+  api,
+  state,
+  openModal,
+  closeModal,
+  toast,
+  esc,
+  fmtSize,
+  todayIso,
+  bookAgeLabel,
+  allGenres,
+  refreshLibrary,
+});
 
 // ─── TOOLS MODAL (PUBLIC PROFILE, BOOKBUDDY+/GOODREADS IMPORT, EXPORT, BOOKDROP, OPDS, KOREADER) ───
 function openToolsModal() {
@@ -3457,131 +3010,109 @@ function openToolsModal() {
     body.innerHTML = `
       <section class="panel">
         <div class="panel-head">
-          <h3 class="shelf-title">E-Reader Auslieferung &amp; KOReader Plugin</h3>
+          <h3 class="shelf-title">E-Reader &amp; KOReader Plugin</h3>
           ${(state.me?.open_device_requests || 0) > 0 ? `<span class="badge badge--abandoned">${state.me.open_device_requests} offen</span>` : '<span class="meta-label">Drop-Box &amp; OPDS</span>'}
         </div>
-        <p class="body-copy" style="margin-bottom:10px;">
-          Eigene oder fremde E-Reader verwalten, E-Books ohne Bibliothekseintrag ausliefern und das vorkonfigurierte <code>bibliothek.koplugin.zip</code> herunterladen.
-        </p>
         <button type="button" class="btn btn--primary btn--sm" id="btn-tools-devices">E-Reader verwalten</button>
       </section>
 
       <section class="panel">
         <div class="panel-head">
-          <h3 class="shelf-title">Öffentliche Ansicht &amp; Multi-User</h3>
-          <span class="meta-label">${state.me?.active_users || 1} ${(state.me?.active_users || 1) === 1 ? 'aktiver User' : 'aktive User'}</span>
+          <h3 class="shelf-title">Öffentliche Ansicht</h3>
+          <span class="meta-label">${state.me?.active_users || 1} User</span>
         </div>
-        <p class="body-copy" style="margin-bottom:12px;">
-          Besucher wählen unter <code>/</code> zuerst explizit einen Benutzer aus (oder öffnen direkt deinen Link) und sehen dann deine freigegebenen Bereiche. Private Bücher bleiben immer verborgen.
-        </p>
         <div class="file-row" style="margin-bottom:12px;">
           <code class="file-row-name">${esc(pubUrl)}</code>
           <div class="file-row-actions">
             <button type="button" class="btn btn--outline btn--sm" id="btn-copy-pub">Kopieren</button>
-            <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm">Öffnen <span aria-hidden="true">↗</span></a>
+            <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm">↗</a>
           </div>
         </div>
-        <form id="profile-settings-form" style="display:flex;flex-direction:column;gap:12px;">
+        <form id="profile-settings-form" style="display:flex;flex-direction:column;gap:10px;">
           <div class="field">
-            <label for="prof-display-name">Öffentlicher Anzeigename</label>
+            <label for="prof-display-name">Anzeigename</label>
             <input type="text" id="prof-display-name" class="input" maxlength="60" value="${esc(state.me?.display_name || '')}" placeholder="${esc(state.me?.username || '')}" />
           </div>
           <label class="checkbox-row">
             <input type="checkbox" id="prof-public" ${state.me?.public_profile !== false ? 'checked' : ''} />
-            <span>Öffentliche Bibliothek freigeben (deaktiviert = Bibliothek privat)</span>
+            <span>Bibliothek öffentlich</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="prof-public-wishlist" ${state.me?.public_wishlist !== false ? 'checked' : ''} />
-            <span>Wunschliste öffentlich anzeigen (auch bei privater Bibliothek eigenständig einstellbar, inkl. Priorität 1–10 &amp; Thalia-Link)</span>
+            <span>Wunschliste öffentlich</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="prof-suggestions" ${state.me?.accept_suggestions !== false ? 'checked' : ''} />
-            <span>Buchvorschläge von Besuchern annehmen</span>
+            <span>Buchvorschläge erlauben</span>
           </label>
-          <p class="meta-label" id="prof-visibility-summary" style="margin-top:-4px;"></p>
+          <p class="meta-label" id="prof-visibility-summary" style="margin-top:-2px;"></p>
           <div class="form-actions" style="justify-content:flex-start;">
-            <button type="submit" class="btn btn--primary btn--sm">Profil speichern</button>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res" title="Setzt alle anonymen Geschenk-Reservierungen deiner Wunschliste zurück (z. B. nach Geburtstag oder Weihnachten)">Geschenk-Reservierungen zurücksetzen</button>
+            <button type="submit" class="btn btn--primary btn--sm">Speichern</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res">Reservierungen leeren</button>
           </div>
         </form>
       </section>
 
       <section class="panel">
         <div class="panel-head">
-          <h3 class="shelf-title">Persönlicher OPDS 1.2 Katalog</h3>
-          <span class="meta-label">User-basiert</span>
+          <h3 class="shelf-title">OPDS 1.2 Katalog</h3>
+          <span class="meta-label">Persönlich</span>
         </div>
-        <p class="body-copy" style="margin-bottom:10px;">
-          Persönliche OPDS-URL für KOReader, Panels oder Moon+ Reader inkl. <strong>Aktuell am Lesen</strong> und <strong>Als Nächstes</strong>:
-        </p>
         <div class="file-row" style="margin-bottom:10px;">
           <code class="file-row-name" id="tools-opds-url">${esc(opdsUrl)}</code>
           <div class="file-row-actions">
             <button type="button" class="btn btn--outline btn--sm" id="btn-copy-opds">Kopieren</button>
-            <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds">Öffnen <span aria-hidden="true">↗</span></a>
+            <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds">↗</a>
           </div>
         </div>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token">Sync-Token neu generieren</button>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token">Token erneuern</button>
       </section>
 
       <section class="panel">
         <div class="panel-head">
-          <h3 class="shelf-title">KOReader Progress Sync (KOSync)</h3>
-          <span class="meta-label">Aktiv (${esc(state.me?.username || '')})</span>
+          <h3 class="shelf-title">KOReader Sync (KOSync)</h3>
+          <span class="meta-label">${esc(state.me?.username || '')}</span>
         </div>
-        <p class="body-copy" style="margin-bottom:10px;">
-          User-basierter Fortschrittssync. Trage in KOReader unter <em>Progress Sync → Custom sync server</em> ein:
-        </p>
         <div class="file-row" style="margin-bottom:8px;">
           <span class="meta-label">Server</span>
           <code class="file-row-name">${esc(koUrl)}</code>
           <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko">Kopieren</button>
         </div>
         <div class="file-row">
-          <span class="meta-label">User / Key</span>
+          <span class="meta-label">Key</span>
           <code class="file-row-name" id="tools-ko-key">${esc(state.me?.username || '')} · ${esc(syncToken || '–')}</code>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key">Key kopieren</button>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key">Kopieren</button>
         </div>
       </section>
 
       <section class="panel">
         <div class="panel-head">
-          <h3 class="shelf-title">Buchcover automatisch nachladen &amp; bereinigen</h3>
+          <h3 class="shelf-title">Cover nachladen</h3>
           <span class="meta-label">${state.books.filter((b) => !b.has_cover).length} ohne Cover</span>
         </div>
-        <p class="body-copy" style="margin-bottom:12px;">
-          Entfernt automatisch fehlerhafte „image not available“-Platzhalter und lädt fehlende Cover über <strong>DNB / VLB</strong>, <strong>Goodreads</strong>, <strong>Apple Books</strong> und <strong>OpenLibrary</strong> nach.
-        </p>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers">Cover prüfen &amp; nachladen</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers">Prüfen &amp; nachladen</button>
         <div id="backfill-result" style="margin-top:10px;"></div>
       </section>
 
       <section class="panel">
         <div class="panel-head">
-          <h3 class="shelf-title">BookDrop / Inbox-Ordner</h3>
-          <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto-Watch aktiv' : 'Manuell'}</span>
+          <h3 class="shelf-title">BookDrop / Inbox</h3>
+          <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto' : 'Manuell'} · /data/inbox</span>
         </div>
-        <p class="body-copy" style="margin-bottom:12px;">
-          Lege <code>.epub</code>-, <code>.mobi</code>- oder <code>.azw3</code>-Dateien direkt in <code>/data/inbox</code> (Docker-Volume) ab und importiere sie automatisch.
-        </p>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-scan-inbox">Inbox jetzt scannen</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-scan-inbox">Inbox scannen</button>
         <div id="inbox-result" style="margin-top:10px;"></div>
       </section>
 
       <section class="panel">
         <div class="panel-head">
-          <h3 class="shelf-title">BookBuddy+ &amp; Goodreads CSV-Import</h3>
-          <span class="meta-label">Auto-Erkennung (DE &amp; EN)</span>
+          <h3 class="shelf-title">CSV-Import</h3>
+          <span class="meta-label">BookBuddy+ / Goodreads</span>
         </div>
-        <p class="body-copy" style="margin-bottom:10px;">
-          In <strong>BookBuddy+</strong>: <em>Einstellungen → Exportieren → CSV</em> (alle Felder einschließen) und die Datei hier hochladen. Übernimmt Titel, Autoren, ISBN, Seitenzahlen, Serie/Band, Lesestatus, Halb-Sterne-Bewertung, Start-/Enddatum, aktuelle Seite, Notizen, Kategorien/Tags/Favoriten/Wunschliste als Regale und lädt fehlende Cover automatisch nach. Funktioniert ebenso für Goodreads-CSVs.
-        </p>
         <form id="gr-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-          <div class="field" style="flex:1 1 240px;">
-            <label for="gr-file">CSV-Datei (BookBuddy+ / Goodreads)</label>
+          <div class="field" style="flex:1 1 220px;">
             <input type="file" id="gr-file" accept=".csv,text/csv" class="input" required />
           </div>
-          <button type="submit" class="btn btn--primary btn--sm">CSV importieren</button>
+          <button type="submit" class="btn btn--primary btn--sm">Importieren</button>
         </form>
         <div id="gr-result" style="margin-top:10px;"></div>
       </section>
@@ -3590,13 +3121,10 @@ function openToolsModal() {
         <div class="panel-head">
           <h3 class="shelf-title">Export &amp; Backup</h3>
         </div>
-        <p class="body-copy" style="margin-bottom:10px;">
-          Exportiere deine Bibliothek im nativen <strong>BookBuddy+-CSV-Format</strong> (direkt über <em>BookBuddy+ → Einstellungen → Importieren</em> einlesbar) oder als allgemeines Backup.
-        </p>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;">
-          <a href="/api/export/bookbuddy.csv" class="btn btn--primary btn--sm">Für BookBuddy+ (CSV)</a>
-          <a href="/api/export/csv" class="btn btn--outline btn--sm">Bibliothek als CSV</a>
-          <a href="/api/export/json" download="bibliothek-export.json" class="btn btn--outline btn--sm">Bibliothek als JSON</a>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <a href="/api/export/bookbuddy.csv" class="btn btn--primary btn--sm">BookBuddy+ CSV</a>
+          <a href="/api/export/csv" class="btn btn--outline btn--sm">CSV</a>
+          <a href="/api/export/json" download="bibliothek-export.json" class="btn btn--outline btn--sm">JSON</a>
         </div>
       </section>
     `;
@@ -4414,7 +3942,7 @@ function renderCandidateAdder(box, list) {
 
 function renderGutenbergTab(panel) {
   panel.innerHTML = `
-    <p class="body-copy">Durchsuche über 70.000 gemeinfreie Klassiker von Project Gutenberg (über die Gutendex-API, ohne API-Key) und importiere das EPUB mit einem Klick direkt in deine Bibliothek.</p>
+    <p class="meta-label">70.000+ gemeinfreie Klassiker (Project Gutenberg · 1-Klick-EPUB).</p>
     <form id="gt-form" class="form-grid">
       <div class="field"><label for="gt-q">Titel oder Autor</label><input id="gt-q" class="input" placeholder="z. B. Kafka, Goethe, Verne …" required /></div>
       <div class="field">
