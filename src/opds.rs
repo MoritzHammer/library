@@ -25,7 +25,7 @@ use crate::{
     ebook::Format,
     error::{AppError, AppResult},
     state::AppState,
-    util::{encode_rfc5987, now_iso},
+    util::{content_disposition_attachment, encode_rfc5987, ensure_filename_ext, now_iso},
 };
 
 pub fn router() -> Router<AppState> {
@@ -38,6 +38,7 @@ pub fn router() -> Router<AppState> {
         .route("/reading", get(reading_books_feed))
         .route("/search", get(search_books_feed))
         .route("/download/{book_id}/{file_id}", get(download_file))
+        .route("/download/{book_id}/{file_id}/{filename}", get(download_file_named))
         .route("/cover/{book_id}", get(get_cover))
         // User-scoped path-token routes (ideal for multi-user e-readers behind Authelia)
         .route("/u/{token}", get(u_root_feed))
@@ -48,11 +49,13 @@ pub fn router() -> Router<AppState> {
         .route("/u/{token}/reading", get(u_reading_books_feed))
         .route("/u/{token}/search", get(u_search_books_feed))
         .route("/u/{token}/download/{book_id}/{file_id}", get(u_download_file))
+        .route("/u/{token}/download/{book_id}/{file_id}/{filename}", get(u_download_file_named))
         .route("/u/{token}/cover/{book_id}", get(u_get_cover))
         // Per-device Drop-Box OPDS routes (own & external e-readers)
         .route("/d/{token}", get(crate::delivery::device_opds_feed))
         .route("/d/{token}/", get(crate::delivery::device_opds_feed))
         .route("/d/{token}/download/{item_id}", get(crate::delivery::device_download_item))
+        .route("/d/{token}/download/{item_id}/{filename}", get(crate::delivery::device_download_item_named))
 }
 
 #[derive(Deserialize, Default)]
@@ -536,7 +539,8 @@ async fn acquisition_feed(
                 "azw3" => Format::Azw3.mime(),
                 _ => "application/octet-stream",
             };
-            let dl = ctx.href(&format!("/download/{}/{}", b.id, f.id));
+            let fname = ensure_filename_ext(&b.title, &f.format);
+            let dl = ctx.href(&format!("/download/{}/{}/{}", b.id, f.id, encode_rfc5987(&fname)));
             xml.push_str(&format!(
                 "    <link rel=\"http://opds-spec.org/acquisition\" href=\"{}\" type=\"{}\"/>\n",
                 xml_esc(&dl),
@@ -641,7 +645,7 @@ async fn stream_book_file(state: &AppState, book_id: &str, file_id: &str) -> App
         "azw3" => Format::Azw3.mime(),
         _ => "application/octet-stream",
     };
-    let disp = format!("attachment; filename*=UTF-8''{}", encode_rfc5987(&original_name));
+    let disp = content_disposition_attachment(&original_name, &format_str);
     Ok(Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, mime)
@@ -664,10 +668,35 @@ async fn download_file(
     stream_book_file(&state, &book_id, &file_id).await
 }
 
+async fn download_file_named(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((book_id, file_id, _filename)): Path<(String, String, String)>,
+    Query(q): Query<OpdsQuery>,
+) -> AppResult<Response> {
+    let ctx = resolve_opds_ctx(&state, &headers, &q).await?;
+    if let Some(uid) = ctx.user_id {
+        let _ = crate::shelves::ensure_and_attach(&state.db, uid, &book_id, "Kindle", "blue").await;
+    }
+    stream_book_file(&state, &book_id, &file_id).await
+}
+
 async fn u_download_file(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path((token, book_id, file_id)): Path<(String, String, String)>,
+) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &headers, &token).await?;
+    if let Some(uid) = ctx.user_id {
+        let _ = crate::shelves::ensure_and_attach(&state.db, uid, &book_id, "Kindle", "blue").await;
+    }
+    stream_book_file(&state, &book_id, &file_id).await
+}
+
+async fn u_download_file_named(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((token, book_id, file_id, _filename)): Path<(String, String, String, String)>,
 ) -> AppResult<Response> {
     let ctx = ctx_from_path_token(&state, &headers, &token).await?;
     if let Some(uid) = ctx.user_id {

@@ -301,6 +301,50 @@ pub fn encode_rfc5987(value: &str) -> String {
     out
 }
 
+/// Ensures an e-book download filename is sanitized and ALWAYS ends with `.<format>`
+/// (critical for KOReader and other OPDS clients that require a file extension).
+pub fn ensure_filename_ext(name: &str, format: &str) -> String {
+    let ext = format.trim().trim_start_matches('.').to_ascii_lowercase();
+    let safe = sanitize_filename(name);
+    if ext.is_empty() {
+        return safe;
+    }
+    let suffix = format!(".{ext}");
+    if safe.to_ascii_lowercase().ends_with(&suffix) {
+        safe
+    } else {
+        let trimmed = safe.trim_end_matches('.');
+        let stem = if trimmed.is_empty() { "buch" } else { trimmed };
+        format!("{stem}{suffix}")
+    }
+}
+
+/// Builds a standards-compliant `Content-Disposition` header with BOTH an ASCII
+/// `filename="..."` fallback (needed by KOReader/LuaSocket) and RFC 5987 `filename*=UTF-8''...`.
+pub fn content_disposition_attachment(name: &str, format: &str) -> String {
+    let full = ensure_filename_ext(name, format);
+    let mut ascii = String::with_capacity(full.len());
+    for c in full.chars() {
+        match c {
+            'ä' => ascii.push_str("ae"),
+            'ö' => ascii.push_str("oe"),
+            'ü' => ascii.push_str("ue"),
+            'Ä' => ascii.push_str("Ae"),
+            'Ö' => ascii.push_str("Oe"),
+            'Ü' => ascii.push_str("Ue"),
+            'ß' => ascii.push_str("ss"),
+            '"' | '\\' | '\r' | '\n' => ascii.push('_'),
+            c if c.is_ascii() && !c.is_ascii_control() => ascii.push(c),
+            _ => ascii.push('_'),
+        }
+    }
+    let ascii = ensure_filename_ext(&ascii, format);
+    format!(
+        "attachment; filename=\"{ascii}\"; filename*=UTF-8''{}",
+        encode_rfc5987(&full)
+    )
+}
+
 /// Splits subject strings like "Fiction / Fantasy / Epic" or "Roman; Krimi"
 /// into short genre names.
 pub fn split_subjects(subjects: &[String]) -> Vec<String> {
@@ -371,5 +415,15 @@ mod tests {
             assert_eq!(meta.isbn.as_deref(), Some("9783423406758"));
             assert_eq!(meta.md5.as_deref(), Some("0e4e3576769acc9e217b40fa8727c6e9"));
         }
+    }
+
+    #[test]
+    fn opds_filename_and_disposition_preserve_extension() {
+        assert_eq!(ensure_filename_ext("Dune", "epub"), "Dune.epub");
+        assert_eq!(ensure_filename_ext("Dune.epub", "epub"), "Dune.epub");
+        let disp = content_disposition_attachment("Der große Gatsby", "epub");
+        assert!(disp.contains("filename=\"Der grosse Gatsby.epub\""));
+        assert!(disp.contains("filename*=UTF-8''"));
+        assert!(disp.ends_with(".epub"));
     }
 }

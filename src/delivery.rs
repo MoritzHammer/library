@@ -26,7 +26,10 @@ use crate::{
     ebook::Format,
     error::{AppError, AppResult},
     state::AppState,
-    util::{clean, encode_rfc5987, new_id, now_iso, parse_filename_fallback, sanitize_filename},
+    util::{
+        clean, content_disposition_attachment, encode_rfc5987, ensure_filename_ext, new_id,
+        now_iso, parse_filename_fallback, sanitize_filename,
+    },
 };
 
 fn generate_device_token() -> String {
@@ -653,7 +656,13 @@ pub async fn device_opds_feed(
             "azw3" => Format::Azw3.mime(),
             _ => "application/octet-stream",
         };
-        let dl = format!("/opds/d/{}/download/{}", encode_rfc5987(&dev.token), encode_rfc5987(&it.id));
+        let fname = ensure_filename_ext(&it.title, &it.format);
+        let dl = format!(
+            "/opds/d/{}/download/{}/{}",
+            encode_rfc5987(&dev.token),
+            encode_rfc5987(&it.id),
+            encode_rfc5987(&fname)
+        );
         xml.push_str("  <entry>\n");
         xml.push_str(&format!("    <id>urn:mh-bibliothek:delivery:{}</id>\n", xml_esc(&it.id)));
         xml.push_str(&format!("    <title>{}</title>\n", xml_esc(&it.title)));
@@ -677,10 +686,7 @@ pub async fn device_opds_feed(
         .unwrap())
 }
 
-pub async fn device_download_item(
-    State(state): State<AppState>,
-    Path((token, item_id)): Path<(String, String)>,
-) -> AppResult<Response> {
+async fn device_download_item_inner(state: AppState, token: String, item_id: String) -> AppResult<Response> {
     let dev = find_device_by_token(&state, &token).await?;
     #[derive(FromRow)]
     struct DlRow {
@@ -747,7 +753,7 @@ pub async fn device_download_item(
         "azw3" => Format::Azw3.mime(),
         _ => "application/octet-stream",
     };
-    let disp = format!("attachment; filename*=UTF-8''{}", encode_rfc5987(&row.original_name));
+    let disp = content_disposition_attachment(&row.original_name, &row.format);
     tracing::info!(device = %dev.name, item_id = %item_id, "e-reader downloaded queued book");
 
     Ok(Response::builder()
@@ -757,6 +763,20 @@ pub async fn device_download_item(
         .header(header::CONTENT_DISPOSITION, disp)
         .body(Body::from_stream(ReaderStream::new(file)))
         .unwrap())
+}
+
+pub async fn device_download_item(
+    State(state): State<AppState>,
+    Path((token, item_id)): Path<(String, String)>,
+) -> AppResult<Response> {
+    device_download_item_inner(state, token, item_id).await
+}
+
+pub async fn device_download_item_named(
+    State(state): State<AppState>,
+    Path((token, item_id, _filename)): Path<(String, String, String)>,
+) -> AppResult<Response> {
+    device_download_item_inner(state, token, item_id).await
 }
 
 // ─── KOREADER PLUGIN JSON API (`/koreader/plugin/{token}/...`) ───
@@ -1239,9 +1259,20 @@ function Bibliothek:fetchQueueData()
 end
 
 function Bibliothek:downloadItem(item)
-    local dir = Config.download_dir or (DataStorage:getFullDataDir() .. "/bibliothek_downloads")
+    local dir = Config.download_dir
+    if not dir then
+        if lfs.attributes("/mnt/us/documents", "mode") == "directory" then
+            dir = "/mnt/us/documents"
+        else
+            dir = DataStorage:getFullDataDir() .. "/bibliothek_downloads"
+        end
+    end
     lfs.mkdir(dir)
-    local safe = (item.filename or (item.title .. "." .. (item.format or "epub"))):gsub("[/\\:*?\"<>|]", "_")
+    local ext = (item.format or "epub"):lower()
+    local safe = (item.filename or item.title or "buch"):gsub("[/\\:*?\"<>|]", "_")
+    if not safe:lower():match("%." .. ext .. "$") then
+        safe = safe .. "." .. ext
+    end
     local dest = dir .. "/" .. safe
     local fh = io.open(dest, "wb")
     if not fh then
