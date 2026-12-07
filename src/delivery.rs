@@ -8,8 +8,8 @@ use std::{
 };
 
 use axum::{
-    body::Body,
-    extract::{Extension, Multipart, Path, State},
+    body::{Body, Bytes},
+    extract::{Extension, Multipart, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::Response,
     Json,
@@ -684,13 +684,14 @@ pub async fn device_download_item(
     let dev = find_device_by_token(&state, &token).await?;
     #[derive(FromRow)]
     struct DlRow {
+        book_id: Option<String>,
         file_id: Option<String>,
         standalone_path: Option<String>,
         format: String,
         original_name: String,
     }
     let row: Option<DlRow> = sqlx::query_as(
-        "SELECT file_id, standalone_path, format, original_name
+        "SELECT book_id, file_id, standalone_path, format, original_name
          FROM ereader_queue_items WHERE id = ? AND device_id = ?",
     )
     .bind(&item_id)
@@ -720,6 +721,12 @@ pub async fn device_download_item(
         .bind(&item_id)
         .execute(&state.db)
         .await;
+
+    if dev.kind == "own" {
+        if let Some(ref bid) = row.book_id {
+            let _ = crate::shelves::ensure_and_attach(&state.db, dev.user_id, bid, "Kindle", "blue").await;
+        }
+    }
 
     let mime = match row.format.as_str() {
         "epub" => Format::Epub.mime(),
@@ -842,6 +849,113 @@ pub async fn plugin_submit_request(
     ))
 }
 
+#[derive(Deserialize)]
+pub struct PluginUploadQuery {
+    pub filename: Option<String>,
+}
+
+/// Two-way KOReader plugin upload: pushes an e-book directly from an own Kindle/E-Reader
+/// into the owner's library and places it into the "Kindle" shelf (including duplicates).
+/// Strictly restricted to `kind == "own"` devices so external Drop-Boxes stay isolated.
+pub async fn plugin_upload_book(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    Query(q): Query<PluginUploadQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> AppResult<(StatusCode, Json<serde_json::Value>)> {
+    let dev = find_device_by_token(&state, &token).await?;
+    if dev.kind != "own" {
+        return Err(AppError::Forbidden(
+            "Upload in die Bibliothek ist nur für eigene E-Reader erlaubt.".into(),
+        ));
+    }
+
+    let _ = sqlx::query("UPDATE ereader_devices SET last_plugin_at = ? WHERE id = ?")
+        .bind(now_iso())
+        .bind(&dev.id)
+        .execute(&state.db)
+        .await;
+
+    if body.is_empty() {
+        return Err(AppError::bad("Die hochgeladene Datei ist leer."));
+    }
+
+    let raw_name = q
+        .filename
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            headers
+                .get("x-filename")
+                .and_then(|v| v.to_str().ok())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap_or("kindle_book.epub");
+    let safe_name = sanitize_filename(raw_name);
+
+    tokio::fs::create_dir_all(state.config.tmp_dir()).await?;
+    let tmp_path = state
+        .config
+        .tmp_dir()
+        .join(format!("koplugin_{}_{}", new_id(), safe_name));
+    tokio::fs::write(&tmp_path, &body).await?;
+
+    match crate::ingest::ingest_temp_file(&state, dev.user_id, tmp_path, &safe_name, None, None).await {
+        Ok(outcome) => {
+            let _ = crate::shelves::ensure_and_attach(
+                &state.db,
+                dev.user_id,
+                &outcome.book.id,
+                "Kindle",
+                "blue",
+            )
+            .await;
+            tracing::info!(
+                device = %dev.name,
+                book_id = %outcome.book.id,
+                title = %outcome.book.title,
+                "imported e-book from KOReader plugin into Kindle shelf"
+            );
+            Ok((
+                StatusCode::CREATED,
+                Json(serde_json::json!({
+                    "status": "imported",
+                    "book_id": outcome.book.id,
+                    "title": outcome.book.title,
+                    "shelf": "Kindle",
+                })),
+            ))
+        }
+        Err(AppError::Conflict { existing_id: Some(bid), .. }) => {
+            let _ = crate::shelves::ensure_and_attach(
+                &state.db,
+                dev.user_id,
+                &bid,
+                "Kindle",
+                "blue",
+            )
+            .await;
+            tracing::info!(
+                device = %dev.name,
+                book_id = %bid,
+                "linked existing e-book from KOReader plugin to Kindle shelf"
+            );
+            Ok((
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "status": "duplicate",
+                    "book_id": bid,
+                    "shelf": "Kindle",
+                })),
+            ))
+        }
+        Err(err) => Err(err),
+    }
+}
+
 // ─── PRE-CONFIGURED KOREADER PLUGIN ZIP GENERATOR ───
 
 fn infer_origin(headers: &HeaderMap) -> String {
@@ -877,8 +991,8 @@ pub fn build_koplugin_zip(origin: &str, device: &EreaderDeviceRow) -> anyhow::Re
         let meta_lua = r#"return {
     name = "bibliothek",
     fullname = "Bibliothek Sync & Auslieferung",
-    description = "Lädt bereitgestellte E-Books direkt vom eigenen Bibliothek-Server und ermöglicht Buchanfragen vom E-Reader.",
-    version = "1.0.0",
+    description = "Lädt bereitgestellte E-Books vom eigenen Bibliothek-Server, ermöglicht Buchanfragen und synchronisiert eigene Kindle-Bücher zurück ins Regal Kindle.",
+    version = "1.1.0",
 }
 "#;
         zip.start_file("bibliothek.koplugin/_meta.lua", opts)?;
@@ -890,12 +1004,14 @@ return {{
     server_url = "{origin}",
     device_token = "{token}",
     device_name = "{name}",
+    device_kind = "{kind}",
     download_dir = nil, -- Standard: KOReader Home/Download-Ordner
 }}
 "#,
             origin = lua_escape(origin),
             token = lua_escape(&device.token),
             name = lua_escape(&device.name),
+            kind = lua_escape(&device.kind),
         );
         zip.start_file("bibliothek.koplugin/config.lua", opts)?;
         zip.write_all(config_lua.as_bytes())?;
@@ -923,6 +1039,35 @@ local function pickTransport(url)
     return http
 end
 
+local function urlEncode(str)
+    return (tostring(str or ""):gsub("([^%w%-%_%.%~])", function(c)
+        return string.format("%%%02X", string.byte(c))
+    end))
+end
+
+local function isSupportedEbook(filename)
+    local ext = (filename or ""):lower():match("%.([%w]+)$")
+    return ext == "epub" or ext == "mobi" or ext == "azw3" or ext == "azw" or ext == "prc"
+end
+
+local function collectEbooks(dir, out, depth, limit)
+    if depth > 4 or #out >= limit then return end
+    local ok, iter, state = pcall(lfs.dir, dir)
+    if not ok then return end
+    for entry in iter, state do
+        if #out >= limit then break end
+        if entry ~= "." and entry ~= ".." and entry:sub(1, 1) ~= "." and not entry:match("%.sdr$") then
+            local full = dir .. "/" .. entry
+            local mode = lfs.attributes(full, "mode")
+            if mode == "directory" then
+                collectEbooks(full, out, depth + 1, limit)
+            elseif mode == "file" and isSupportedEbook(entry) then
+                table.insert(out, full)
+            end
+        end
+    end
+end
+
 local Bibliothek = WidgetContainer:extend{
     name = "bibliothek",
     is_doc_only = false,
@@ -933,23 +1078,34 @@ function Bibliothek:init()
 end
 
 function Bibliothek:addToMainMenu(menu_items)
+    local items = {
+        {
+            text = "Bereitgestellte Bücher laden",
+            callback = function() self:openQueue() end,
+        },
+        {
+            text = "Buch anfragen",
+            callback = function() self:openRequestDialog() end,
+        },
+        {
+            text = "Meine Buchanfragen",
+            callback = function() self:openRequests() end,
+        },
+    }
+    if Config.device_kind == "own" then
+        table.insert(items, {
+            text = "Aktuelles Buch hochladen (Regal Kindle)",
+            callback = function() self:uploadCurrentBook() end,
+        })
+        table.insert(items, {
+            text = "Ordner in Bibliothek syncen (Regal Kindle)",
+            callback = function() self:syncFolderToLibrary() end,
+        })
+    end
     menu_items.bibliothek = {
         text = "Bibliothek (" .. (Config.device_name or "Sync") .. ")",
         sorting_hint = "tools",
-        sub_item_table = {
-            {
-                text = "Bereitgestellte Bücher laden",
-                callback = function() self:openQueue() end,
-            },
-            {
-                text = "Buch anfragen",
-                callback = function() self:openRequestDialog() end,
-            },
-            {
-                text = "Meine Buchanfragen",
-                callback = function() self:openRequests() end,
-            },
-        },
+        sub_item_table = items,
     }
 end
 
@@ -975,6 +1131,81 @@ function Bibliothek:httpRequest(method, path, payload)
         sink = ltn12.sink.table(chunks),
     }
     return tonumber(code) or 0, table.concat(chunks)
+end
+
+function Bibliothek:uploadFile(filepath)
+    local size = lfs.attributes(filepath, "size")
+    local fh = io.open(filepath, "rb")
+    if not fh or not size or size == 0 then
+        if fh then fh:close() end
+        return 0, "Datei nicht lesbar"
+    end
+    local basename = filepath:match("([^/\\]+)$") or "kindle_book.epub"
+    local url = (Config.server_url or "") .. "/koreader/plugin/" .. Config.device_token .. "/upload?filename=" .. urlEncode(basename)
+    local chunks = {}
+    local transport = pickTransport(url)
+    local _, code = transport.request{
+        url = url,
+        method = "POST",
+        headers = {
+            ["Content-Type"] = "application/octet-stream",
+            ["Content-Length"] = tostring(size),
+            ["Accept"] = "application/json",
+        },
+        source = ltn12.source.file(fh),
+        sink = ltn12.sink.table(chunks),
+    }
+    return tonumber(code) or 0, table.concat(chunks)
+end
+
+function Bibliothek:uploadCurrentBook()
+    local fp = self.ui and self.ui.document and self.ui.document.file
+    if not fp or fp == "" then
+        UIManager:show(InfoMessage:new{ text = "Bitte zuerst ein Buch in KOReader öffnen." })
+        return
+    end
+    local code = self:uploadFile(fp)
+    if code == 201 then
+        UIManager:show(InfoMessage:new{ text = "Buch in Bibliothek importiert (Regal Kindle)." })
+    elseif code == 200 then
+        UIManager:show(InfoMessage:new{ text = "Buch bereits in Bibliothek -> Regal Kindle aktualisiert." })
+    else
+        UIManager:show(InfoMessage:new{ text = "Upload fehlgeschlagen (HTTP " .. tostring(code) .. ")." })
+    end
+end
+
+function Bibliothek:syncFolderToLibrary()
+    local dir = (self.ui and self.ui.file_chooser and self.ui.file_chooser.path) or Config.download_dir
+    if not dir or lfs.attributes(dir, "mode") ~= "directory" then
+        if lfs.attributes("/mnt/us/documents", "mode") == "directory" then
+            dir = "/mnt/us/documents"
+        else
+            dir = DataStorage:getFullDataDir()
+        end
+    end
+    local files = {}
+    collectEbooks(dir, files, 0, 200)
+    if #files == 0 then
+        UIManager:show(InfoMessage:new{ text = "Keine E-Books (.epub/.mobi/.azw3) gefunden in:\n" .. dir })
+        return
+    end
+    local imported, existing, failed = 0, 0, 0
+    for _, fp in ipairs(files) do
+        local code = self:uploadFile(fp)
+        if code == 201 then
+            imported = imported + 1
+        elseif code == 200 then
+            existing = existing + 1
+        else
+            failed = failed + 1
+        end
+    end
+    UIManager:show(InfoMessage:new{
+        text = "Kindle-Sync abgeschlossen:\n" .. dir
+            .. "\n\nNeu importiert: " .. tostring(imported)
+            .. "\nBereits vorhanden (Regal Kindle): " .. tostring(existing)
+            .. "\nFehler: " .. tostring(failed),
+    })
 end
 
 function Bibliothek:fetchQueueData()
@@ -1119,6 +1350,11 @@ return Bibliothek
         zip.start_file("bibliothek.koplugin/main.lua", opts)?;
         zip.write_all(main_lua.as_bytes())?;
 
+        let own_hint = if device.kind == "own" {
+            "   - Aktuelles Buch oder ganzen Kindle-Ordner in die Bibliothek hochladen (automatisch im Regal 'Kindle')\n"
+        } else {
+            ""
+        };
         let readme = format!(
             "Bibliothek KOReader-Plugin ({name})\n\
              ========================================\n\n\
@@ -1128,10 +1364,12 @@ return Bibliothek
              3. KOReader neu starten\n\
              4. Im Werkzeug-Menü 'Bibliothek ({name})' öffnen:\n\
                 - Bereitgestellte Bücher direkt herunterladen\n\
-                - Neue Bücher vom E-Reader aus anfragen\n\n\
+                - Neue Bücher vom E-Reader aus anfragen\n\
+             {own_hint}\n\
              OPDS-Alternative (ohne Plugin):\n\
              {origin}/opds/d/{token}\n",
             name = device.name,
+            own_hint = own_hint,
             origin = origin,
             token = device.token,
         );
@@ -1196,7 +1434,34 @@ mod tests {
         assert!(cfg.contains("https://books.example.com"));
         assert!(cfg.contains("abcdef1234567890"));
         assert!(cfg.contains("Kobo Mama"));
-        assert!(archive.by_name("bibliothek.koplugin/main.lua").is_ok());
+        assert!(cfg.contains("device_kind = \"external\""));
+        let mut main_lua = String::new();
+        archive.by_name("bibliothek.koplugin/main.lua").unwrap().read_to_string(&mut main_lua).unwrap();
+        assert!(main_lua.contains("/upload?filename="));
+        assert!(main_lua.contains("Config.device_kind == \"own\""));
         assert!(archive.by_name("bibliothek.koplugin/_meta.lua").is_ok());
+    }
+
+    #[test]
+    fn own_device_plugin_readme_mentions_kindle_upload() {
+        let dev = EreaderDeviceRow {
+            id: "dev2".into(),
+            user_id: 1,
+            name: "Mein Kindle".into(),
+            kind: "own".into(),
+            token: "1122334455667788".into(),
+            allow_library: true,
+            last_opds_at: None,
+            last_plugin_at: None,
+            created_at: "2026-12-07T00:00:00Z".into(),
+        };
+        let bytes = build_koplugin_zip("https://books.example.com", &dev).unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut cfg = String::new();
+        archive.by_name("bibliothek.koplugin/config.lua").unwrap().read_to_string(&mut cfg).unwrap();
+        assert!(cfg.contains("device_kind = \"own\""));
+        let mut readme = String::new();
+        archive.by_name("bibliothek.koplugin/README.txt").unwrap().read_to_string(&mut readme).unwrap();
+        assert!(readme.contains("Regal 'Kindle'"));
     }
 }

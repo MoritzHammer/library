@@ -31,7 +31,7 @@ use crate::{
     util::{now_iso, today},
 };
 
-pub fn router() -> Router<AppState> {
+pub fn router(max_upload_bytes: usize) -> Router<AppState> {
     Router::new()
         .route("/users/create", post(users_create))
         .route("/users/auth", get(users_auth))
@@ -40,6 +40,11 @@ pub fn router() -> Router<AppState> {
         .route("/plugin/{token}/queue", get(crate::delivery::plugin_queue))
         .route("/plugin/{token}/download/{item_id}", get(crate::delivery::device_download_item))
         .route("/plugin/{token}/request", post(crate::delivery::plugin_submit_request))
+        .route(
+            "/plugin/{token}/upload",
+            post(crate::delivery::plugin_upload_book)
+                .layer(axum::extract::DefaultBodyLimit::max(max_upload_bytes)),
+        )
 }
 
 /// Computes KOReader's exact partial MD5 hash of an e-book file:
@@ -259,6 +264,8 @@ async fn put_progress(
         let current_page = page_count.map(|p| (pct * p as f64).round().clamp(0.0, p as f64) as i64);
         est_page = current_page;
         matched_book_id = Some(book_id.clone());
+
+        let _ = crate::shelves::ensure_and_attach(&state.db, user_id, &book_id, "Kindle", "blue").await;
 
         let new_status = if pct >= 0.98 { "read" } else { "reading" };
         let today_str = today();

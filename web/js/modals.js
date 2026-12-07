@@ -345,6 +345,7 @@ export function createFeatureModals({
                     <div class="continent-chips" style="margin-top:4px;">
                       <span class="conn-pill ${opdsAgo ? 'conn-pill--ok' : ''}"><span class="conn-dot"></span>OPDS: ${opdsAgo ? esc(opdsAgo) : 'nicht verbunden'}</span>
                       <span class="conn-pill ${plugAgo ? 'conn-pill--ok' : ''}"><span class="conn-dot"></span>Plugin: ${plugAgo ? esc(plugAgo) : 'nicht verbunden'}</span>
+                      <span class="conn-pill">${device.kind === 'own' ? '2-Wege · Regal Kindle' : 'Drop-Box isoliert'}</span>
                     </div>
                   </div>
                   <div style="display:flex;gap:8px;align-items:center;">

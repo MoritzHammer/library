@@ -116,7 +116,7 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .nest("/api", api::router(state.clone()))
         .nest("/opds", opds::router())
-        .nest("/koreader", koreader::router())
+        .nest("/koreader", koreader::router(state.config.max_upload_bytes))
         .fallback(assets::serve)
         .layer(middleware::from_fn(security_headers))
         .layer(CompressionLayer::new())

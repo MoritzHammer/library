@@ -601,7 +601,10 @@ async fn download_file(
     Path((book_id, file_id)): Path<(String, String)>,
     Query(q): Query<OpdsQuery>,
 ) -> AppResult<Response> {
-    let _ = resolve_opds_ctx(&state, &headers, &q).await?;
+    let ctx = resolve_opds_ctx(&state, &headers, &q).await?;
+    if let Some(uid) = ctx.user_id {
+        let _ = crate::shelves::ensure_and_attach(&state.db, uid, &book_id, "Kindle", "blue").await;
+    }
     stream_book_file(&state, &book_id, &file_id).await
 }
 
@@ -610,7 +613,10 @@ async fn u_download_file(
     headers: HeaderMap,
     Path((token, book_id, file_id)): Path<(String, String, String)>,
 ) -> AppResult<Response> {
-    let _ = ctx_from_path_token(&state, &headers, &token).await?;
+    let ctx = ctx_from_path_token(&state, &headers, &token).await?;
+    if let Some(uid) = ctx.user_id {
+        let _ = crate::shelves::ensure_and_attach(&state.db, uid, &book_id, "Kindle", "blue").await;
+    }
     stream_book_file(&state, &book_id, &file_id).await
 }
 

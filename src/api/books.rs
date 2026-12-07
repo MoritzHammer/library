@@ -379,18 +379,16 @@ async fn handle_upload(
                     for (item_path, item_name) in items {
                         match ingest::ingest_temp_file(state, user_id, item_path, &item_name, None, None).await {
                             Ok(mut outcome) => {
-                                if matches!(outcome.format.as_str(), "mobi" | "azw3") {
-                                    let _ = crate::shelves::ensure_and_attach(
-                                        &state.db,
-                                        user_id,
-                                        &outcome.book.id,
-                                        "Kindle",
-                                        "blue",
-                                    )
-                                    .await;
-                                    if let Ok(refreshed) = books::summary(&state.db, user_id, &outcome.book.id).await {
-                                        outcome.book = refreshed;
-                                    }
+                                let _ = crate::shelves::ensure_and_attach(
+                                    &state.db,
+                                    user_id,
+                                    &outcome.book.id,
+                                    "Kindle",
+                                    "blue",
+                                )
+                                .await;
+                                if let Ok(refreshed) = books::summary(&state.db, user_id, &outcome.book.id).await {
+                                    outcome.book = refreshed;
                                 }
                                 results.push(UploadItemResult {
                                     filename: item_name,
@@ -400,13 +398,25 @@ async fn handle_upload(
                                     existing_id: None,
                                 });
                             }
-                            Err(AppError::Conflict { message, existing_id }) => results.push(UploadItemResult {
-                                filename: item_name,
-                                ok: false,
-                                outcome: None,
-                                error: Some(message),
-                                existing_id,
-                            }),
+                            Err(AppError::Conflict { message, existing_id }) => {
+                                if let Some(ref bid) = existing_id {
+                                    let _ = crate::shelves::ensure_and_attach(
+                                        &state.db,
+                                        user_id,
+                                        bid,
+                                        "Kindle",
+                                        "blue",
+                                    )
+                                    .await;
+                                }
+                                results.push(UploadItemResult {
+                                    filename: item_name,
+                                    ok: false,
+                                    outcome: None,
+                                    error: Some(message),
+                                    existing_id,
+                                });
+                            }
                             Err(err) => results.push(UploadItemResult {
                                 filename: item_name,
                                 ok: false,
