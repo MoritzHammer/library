@@ -77,6 +77,7 @@ impl AppState {
             .unwrap_or_default();
         for uid in &user_ids {
             let _ = shelves::ensure_default_wishlist(&db, *uid).await;
+            let _ = crate::activity::ensure_user_sync_token(&db, *uid).await;
         }
         let _ = crate::books::sync_kindle_digital_ownership(&db).await;
         let _ = shelves::prune_owned_from_wishlists(&db).await;

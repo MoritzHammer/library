@@ -67,13 +67,15 @@ fn expected_sync_secret(state: &AppState) -> Option<&str> {
         .or(state.config.opds_token.as_deref())
 }
 
+fn matches_key(provided: &str, expected: &str) -> bool {
+    let md5_hex = hex::encode(Md5::digest(expected.as_bytes()));
+    provided == expected || provided.eq_ignore_ascii_case(&md5_hex)
+}
+
 /// KOReader sends `x-auth-user` and `x-auth-key` (MD5 hex of the user's password).
-/// We accept either the raw key or its lowercase MD5 hex so both KOReader clients
-/// and direct API calls work cleanly.
+/// Authenticates against the user's personal `users.sync_token` first, with fallback
+/// to the legacy global `KOREADER_SYNC_KEY` / `OPDS_TOKEN`.
 async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppResult<i64> {
-    let secret = expected_sync_secret(state).ok_or_else(|| {
-        AppError::NotConfigured("KOReader Sync benötigt KOREADER_SYNC_KEY oder OPDS_TOKEN.".into())
-    })?;
     let user = headers
         .get("x-auth-user")
         .and_then(|v| v.to_str().ok())
@@ -84,22 +86,40 @@ async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppResult<i64> {
         .get("x-auth-key")
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
-        .unwrap_or("");
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| AppError::Unauthorized("Header x-auth-key fehlt.".into()))?;
 
-    let secret_md5 = hex::encode(Md5::digest(secret.as_bytes()));
-    if key != secret && !key.eq_ignore_ascii_case(&secret_md5) {
-        return Err(AppError::Unauthorized("Ungültiger KOReader Sync-Key.".into()));
-    }
-
-    let id: i64 = sqlx::query_scalar(
-        "INSERT INTO users (username) VALUES (?)
-         ON CONFLICT(username) DO UPDATE SET username = excluded.username
-         RETURNING id",
+    // 1. Check user's personal sync_token
+    let existing: Option<(i64, Option<String>)> = sqlx::query_as(
+        "SELECT id, sync_token FROM users WHERE username = ? COLLATE NOCASE",
     )
     .bind(user)
-    .fetch_one(&state.db)
+    .fetch_optional(&state.db)
     .await?;
-    Ok(id)
+
+    if let Some((uid, Some(tok))) = &existing {
+        if !tok.trim().is_empty() && matches_key(key, tok) {
+            return Ok(*uid);
+        }
+    }
+
+    // 2. Fallback to legacy global KOREADER_SYNC_KEY / OPDS_TOKEN
+    if let Some(secret) = expected_sync_secret(state) {
+        if matches_key(key, secret) {
+            let id: i64 = sqlx::query_scalar(
+                "INSERT INTO users (username) VALUES (?)
+                 ON CONFLICT(username) DO UPDATE SET username = excluded.username
+                 RETURNING id",
+            )
+            .bind(user)
+            .fetch_one(&state.db)
+            .await?;
+            let _ = crate::activity::ensure_user_sync_token(&state.db, id).await;
+            return Ok(id);
+        }
+    }
+
+    Err(AppError::Unauthorized("Ungültiger KOReader Sync-Key.".into()))
 }
 
 #[derive(Deserialize)]
@@ -112,16 +132,24 @@ async fn users_create(
     State(state): State<AppState>,
     Json(body): Json<CreateUserBody>,
 ) -> AppResult<(StatusCode, Json<Value>)> {
-    let secret = expected_sync_secret(&state).ok_or_else(|| {
-        AppError::NotConfigured("KOReader Sync benötigt KOREADER_SYNC_KEY oder OPDS_TOKEN.".into())
-    })?;
-    let secret_md5 = hex::encode(Md5::digest(secret.as_bytes()));
-    if body.password != secret && !body.password.eq_ignore_ascii_case(&secret_md5) {
-        return Err(AppError::Unauthorized("Ungültiger KOReader Sync-Key.".into()));
-    }
     let username = body.username.trim();
     if username.is_empty() {
         return Err(AppError::bad("Benutzername erforderlich."));
+    }
+    let existing: Option<(i64, Option<String>)> = sqlx::query_as(
+        "SELECT id, sync_token FROM users WHERE username = ? COLLATE NOCASE",
+    )
+    .bind(username)
+    .fetch_optional(&state.db)
+    .await?;
+
+    let valid_personal = existing
+        .as_ref()
+        .and_then(|(_, tok)| tok.as_deref())
+        .is_some_and(|t| matches_key(&body.password, t));
+    let valid_global = expected_sync_secret(&state).is_some_and(|s| matches_key(&body.password, s));
+    if !valid_personal && !valid_global {
+        return Err(AppError::Unauthorized("Ungültiger KOReader Sync-Key.".into()));
     }
     sqlx::query("INSERT INTO users (username) VALUES (?) ON CONFLICT(username) DO NOTHING")
         .bind(username)
@@ -195,6 +223,15 @@ async fn put_progress(
     .fetch_optional(&state.db)
     .await?
     {
+        let prev_page: Option<i64> = sqlx::query_scalar(
+            "SELECT current_page FROM reading_states WHERE user_id = ? AND book_id = ?",
+        )
+        .bind(user_id)
+        .bind(&book_id)
+        .fetch_optional(&state.db)
+        .await?
+        .flatten();
+
         let current_page = page_count.map(|p| (pct * p as f64).round().clamp(0.0, p as f64) as i64);
         let new_status = if pct >= 0.98 { "read" } else { "reading" };
         let today_str = today();
@@ -220,6 +257,29 @@ async fn put_progress(
         .bind(now_iso())
         .execute(&state.db)
         .await;
+
+        // Auto-record reading activity for Heatmap & Streaks when pages advance.
+        let delta_pages = match (current_page, prev_page) {
+            (Some(cur), Some(prev)) if cur > prev => cur - prev,
+            (Some(cur), None) if cur > 0 => cur.min(200),
+            _ => 0,
+        };
+        if delta_pages > 0 {
+            let _ = crate::activity::log_reading(
+                &state.db,
+                user_id,
+                crate::activity::ReadingLogInput {
+                    book_id: Some(book_id.clone()),
+                    log_date: Some(today_str),
+                    pages_read: delta_pages,
+                    minutes_read: 0,
+                    note: if body.device.trim().is_empty() { None } else { Some(format!("KOReader ({})", body.device.trim())) },
+                    update_book_progress: false,
+                },
+                "koreader",
+            )
+            .await;
+        }
     }
 
     Ok(Json(json!({ "document": doc, "timestamp": ts })))

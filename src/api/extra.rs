@@ -407,3 +407,46 @@ pub async fn refresh_one_feed(
     let added = crate::feeds::refresh_single_feed(&state, user.id, &feed_id).await?;
     Ok(Json(serde_json::json!({ "new_items": added })))
 }
+
+// ─── PERSONAL OPDS/KOSYNC TOKEN & READING ACTIVITY ───
+
+pub async fn rotate_sync_token(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<serde_json::Value>> {
+    let tok = crate::activity::rotate_user_sync_token(&state.db, user.id).await?;
+    Ok(Json(serde_json::json!({ "sync_token": tok })))
+}
+
+#[derive(Deserialize, Default)]
+pub struct ActivityQuery {
+    #[serde(default)]
+    pub days: Option<i64>,
+}
+
+pub async fn get_activity(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    axum::extract::Query(q): axum::extract::Query<ActivityQuery>,
+) -> AppResult<Json<crate::activity::ActivitySummary>> {
+    let summary = crate::activity::get_summary(&state.db, user.id, q.days.unwrap_or(365)).await?;
+    Ok(Json(summary))
+}
+
+pub async fn log_activity(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Json(input): Json<crate::activity::ReadingLogInput>,
+) -> AppResult<(StatusCode, Json<crate::activity::ReadingLogItem>)> {
+    let item = crate::activity::log_reading(&state.db, user.id, input, "manual").await?;
+    Ok((StatusCode::CREATED, Json(item)))
+}
+
+pub async fn delete_activity(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(log_id): Path<String>,
+) -> AppResult<StatusCode> {
+    crate::activity::delete_log(&state.db, user.id, &log_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

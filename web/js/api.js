@@ -198,6 +198,14 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  rotateSyncToken: () => request('/api/me/sync-token/rotate', { method: 'POST' }),
+  getActivity: (days = 365) => request(`/api/activity?days=${encodeURIComponent(days)}`),
+  logActivity: (payload) => request('/api/activity', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  deleteActivity: (id) => request(`/api/activity/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   listSuggestions: () => request('/api/suggestions'),
   acceptSuggestion: (id, payload) => request(`/api/suggestions/${encodeURIComponent(id)}/accept`, {
     method: 'POST',

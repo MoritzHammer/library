@@ -35,14 +35,15 @@
       </a>
 
       <nav class="nav-tabs" aria-label="Hauptnavigation">
-        <a href="#/" class="nav-tab" data-tab="overview">Übersicht</a>
+        <a href="#/dashboard" class="nav-tab" data-tab="dashboard">Heute</a>
+        <a href="#/" class="nav-tab" data-tab="overview">Bücher</a>
         <a href="#/quotes" class="nav-tab" data-tab="quotes">Zitate</a>
         <a href="#/feeds" class="nav-tab" data-tab="feeds">Feeds</a>
         <a href="#/stats" class="nav-tab" data-tab="stats">Statistik</a>
       </nav>
 
       <div class="nav-actions">
-        <button type="button" class="btn btn--primary btn--sm" id="btn-open-add">+ Buch / Upload</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-open-add">+ Buch</button>
         <div class="mode-switch" role="group" aria-label="Darstellung">
           <button type="button" id="btn-day" aria-pressed="true">Tag</button>
           <button type="button" id="btn-night" aria-pressed="false">Nacht</button>
@@ -62,14 +63,15 @@
           <button type="button" class="btn btn--outline btn--sm" id="user-pill-mob"></button>
         </div>
         <nav class="mobile-links" aria-label="Mobile Navigation">
-          <a href="#/" data-tab="overview">Übersicht</a>
+          <a href="#/dashboard" data-tab="dashboard">Heute</a>
+          <a href="#/" data-tab="overview">Bücher</a>
           <a href="#/quotes" data-tab="quotes">Zitate</a>
           <a href="#/feeds" data-tab="feeds">Feeds</a>
           <a href="#/stats" data-tab="stats">Statistik</a>
         </nav>
         <div class="mobile-menu-actions">
-          <button type="button" class="btn btn--primary" id="btn-open-add-mob">+ Buch hinzufügen / Upload</button>
-          <button type="button" class="btn btn--outline" id="btn-open-scan-mob">ISBN per Kamera scannen</button>
+          <button type="button" class="btn btn--primary" id="btn-open-add-mob">+ Buch / Upload</button>
+          <button type="button" class="btn btn--outline" id="btn-open-scan-mob">ISBN scannen</button>
         </div>
         <div class="mobile-menu-row">
           <span class="meta-label">Darstellung</span>
@@ -83,7 +85,7 @@
   </header>
 
   <div class="offline-banner" id="offline-banner" role="status" hidden>
-    <div class="wrap">Offline-Modus aktiv: Es werden zwischengespeicherte Bibliotheksdaten angezeigt.</div>
+    <div class="wrap">Offline-Modus aktiv: Zwischengespeicherte Daten werden angezeigt.</div>
   </div>
 
   <main id="main" class="main-shell" tabindex="-1">
@@ -103,6 +105,15 @@
 
   <!-- Mobile bottom navigation bar (authenticated app only) -->
   <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Hauptnavigation" hidden>
+    <a href="#/dashboard" class="mbn-item" data-tab="dashboard">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="9" rx="1"/>
+        <rect x="14" y="3" width="7" height="5" rx="1"/>
+        <rect x="14" y="12" width="7" height="9" rx="1"/>
+        <rect x="3" y="16" width="7" height="5" rx="1"/>
+      </svg>
+      <span>Heute</span>
+    </a>
     <a href="#/" class="mbn-item" data-tab="overview">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
@@ -133,13 +144,6 @@
       </svg>
       <span>Statistik</span>
     </a>
-    <button type="button" class="mbn-item" id="mbn-add">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <line x1="12" y1="5" x2="12" y2="19"/>
-        <line x1="5" y1="12" x2="19" y2="12"/>
-      </svg>
-      <span>+ Buch</span>
-    </button>
   </nav>
 
   <!-- Global drag-and-drop overlay -->

@@ -1,0 +1,309 @@
+// Minimalist BookOrbit-inspired reading dashboard ("Heute") with 1-click "Heute gelesen" quick-action,
+// live reading cards, reading streak status, and "Als Nächstes" priority queue.
+
+import { api } from './api.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+
+function esc(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function fmtDateDe(ymd) {
+  if (!ymd || ymd.length < 10) return '';
+  const [y, m, d] = ymd.slice(0, 10).split('-');
+  return (y && m && d) ? `${d}.${m}.${y}` : ymd;
+}
+
+function accentFor(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i += 1) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  return ['red', 'blue', 'yellow', 'ink'][h % 4];
+}
+
+function coverThumb(book) {
+  if (book.has_cover) {
+    return `<img class="book-cover-img" src="${api.coverUrl(book, true)}" alt="Cover von ${esc(book.title)}" loading="lazy" />`;
+  }
+  return `<div class="cover-fallback" data-accent="${accentFor(book.title)}"><span class="cover-fallback-title">${esc(book.title)}</span></div>`;
+}
+
+export async function renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd }) {
+  viewRoot.innerHTML = `
+    <div class="page-head">
+      <div>
+        <span class="meta-label">Lese-Dashboard</span>
+        <h1 class="section-title">HEUTE</h1>
+      </div>
+    </div>
+    <div class="state-box"><p class="meta-label">Lade Dashboard …</p></div>
+  `;
+
+  const year = new Date().getFullYear();
+  let activity = null;
+  let stats = null;
+  try {
+    [activity, stats] = await Promise.all([
+      api.getActivity(365),
+      api.getStats(year, 'finished').catch(() => null),
+    ]);
+  } catch (err) {
+    viewRoot.innerHTML = `<div class="alert-box"><strong>Dashboard konnte nicht geladen werden</strong><span>${esc(err.message)}</span></div>`;
+    return;
+  }
+
+  const reading = books.filter((b) => b.status === 'reading');
+  const upNext = books
+    .filter((b) => b.status !== 'read' && b.ownership !== 'none' && b.wishlist_rank != null)
+    .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || ''))
+    .slice(0, 8);
+
+  const goalBooks = stats?.goal?.target_books || 0;
+  const readYear = stats?.totals?.read_books || 0;
+  const goalPct = goalBooks > 0 ? Math.min(100, Math.round((readYear / goalBooks) * 100)) : null;
+
+  const todayDone = (activity.today_pages > 0 || activity.today_minutes > 0 || activity.today_entries > 0);
+  const defaultBookId = reading[0]?.id || upNext[0]?.id || '';
+  const todayStr = activity.today || new Date().toISOString().slice(0, 10);
+
+  viewRoot.innerHTML = `
+    <div class="page-head">
+      <div>
+        <span class="meta-label">${esc(fmtDateDe(todayStr))}${me?.display_name ? ` · ${esc(me.display_name)}` : ''}</span>
+        <h1 class="section-title">HEUTE</h1>
+      </div>
+      <div class="page-head-meta">
+        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log">
+          ${todayDone ? '+ Weiteres Lesen loggen' : '+ Heute gelesen'}
+        </button>
+        <button type="button" class="btn btn--outline btn--sm" id="dash-add-book">+ Buch</button>
+      </div>
+    </div>
+
+    <section class="panel dash-log-panel" id="dash-log-panel" ${todayDone ? 'hidden' : ''} aria-label="Lesefortschritt eintragen" style="margin-bottom:24px;">
+      <div class="panel-head">
+        <h2 class="shelf-title">Heute gelesen</h2>
+        <span class="meta-label">Digital &amp; analog · auch rückwirkend</span>
+      </div>
+      <form id="dash-log-form" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="form-grid">
+          <div class="field">
+            <label for="dl-book">Buch</label>
+            <select id="dl-book" class="select" style="width:100%;">
+              <option value="">Allgemeines Lesen</option>
+              ${reading.map((b) => `<option value="${esc(b.id)}" ${b.id === defaultBookId ? 'selected' : ''}>[Liest] ${esc(b.title)}</option>`).join('')}
+              ${books.filter((b) => b.status !== 'reading').map((b) => `<option value="${esc(b.id)}" ${b.id === defaultBookId ? 'selected' : ''}>${esc(b.title)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="dl-pages">Seiten</label>
+            <input type="number" id="dl-pages" class="input" min="0" max="5000" placeholder="z. B. 25" inputmode="numeric" />
+          </div>
+          <div class="field">
+            <label for="dl-minutes">Minuten</label>
+            <input type="number" id="dl-minutes" class="input" min="0" max="1440" placeholder="z. B. 30" inputmode="numeric" />
+          </div>
+          <div class="field">
+            <label for="dl-date">Datum</label>
+            <input type="date" id="dl-date" class="input" value="${esc(todayStr)}" />
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button type="button" class="btn btn--outline btn--sm" data-quick-preset="15,15">+15 S. / 15m</button>
+            <button type="button" class="btn btn--outline btn--sm" data-quick-preset="30,30">+30 S. / 30m</button>
+            <button type="button" class="btn btn--outline btn--sm" data-quick-preset="50,45">+50 S. / 45m</button>
+          </div>
+          <button type="submit" class="btn btn--primary btn--sm" id="dl-submit">Speichern</button>
+        </div>
+      </form>
+    </section>
+
+    <div class="kpi-grid" style="margin-bottom:28px;">
+      <div class="kpi-card">
+        <span class="meta-label">Reading Streak</span>
+        <strong class="kpi-value">${activity.current_streak} ${activity.current_streak === 1 ? 'Tag' : 'Tage'}</strong>
+        <span class="meta-label">Rekord: ${activity.longest_streak} Tage</span>
+      </div>
+      <div class="kpi-card">
+        <span class="meta-label">Heute</span>
+        <strong class="kpi-value">${activity.today_pages} S.</strong>
+        <span class="meta-label">${activity.today_minutes > 0 ? `${activity.today_minutes} Min.` : (todayDone ? 'Aktiv' : 'Noch offen')}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="meta-label">Ziel ${year}</span>
+        <strong class="kpi-value">${goalBooks > 0 ? `${readYear} / ${goalBooks}` : `${readYear} Bücher`}</strong>
+        <span class="meta-label">${goalPct !== null ? `${goalPct}% erreicht` : '<a href="#/stats" style="text-decoration:underline;">Ziel setzen</a>'}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="meta-label">Als Nächstes</span>
+        <strong class="kpi-value">${upNext.length}</strong>
+        <span class="meta-label">${reading.length} aktuell aktiv</span>
+      </div>
+    </div>
+
+    <section class="panel" aria-label="Aktuell am Lesen" style="margin-bottom:24px;">
+      <div class="panel-head">
+        <h2 class="shelf-title">Aktuell am Lesen</h2>
+        <span class="meta-label">${reading.length} aktiv</span>
+      </div>
+      ${reading.length ? `
+        <div class="dash-reading-grid">
+          ${reading.map((b) => {
+            const pct = b.page_count && b.current_page != null
+              ? Math.min(100, Math.round((b.current_page / b.page_count) * 100))
+              : null;
+            return `
+              <article class="dash-reading-card">
+                <a href="#/book/${esc(b.id)}" class="dash-reading-thumb">${coverThumb(b)}</a>
+                <div class="dash-reading-info">
+                  <a href="#/book/${esc(b.id)}" class="dash-reading-title">${esc(b.title)}</a>
+                  <span class="meta-label">${esc((b.authors || []).join(', '))}</span>
+                  ${pct !== null ? `
+                    <div class="bar-track" style="margin:8px 0 4px;"><div class="bar-fill bar-fill--blue" style="width:${pct}%"></div></div>
+                    <span class="meta-label">${pct}% · ${b.current_page}/${b.page_count} S.</span>
+                  ` : '<span class="meta-label" style="margin-top:6px;">Seiten optional nachtragen</span>'}
+                  <div class="dash-reading-actions">
+                    <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="15">+15 S.</button>
+                    <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="30">+30 S.</button>
+                    <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm">Details</a>
+                  </div>
+                </div>
+              </article>`;
+          }).join('')}
+        </div>
+      ` : '<p class="body-copy">Kein Buch aktiv. Starte eines aus „Als Nächstes“.</p>'}
+    </section>
+
+    ${upNext.length ? `
+      <section class="panel" aria-label="Als Nächstes" style="margin-bottom:24px;">
+        <div class="panel-head">
+          <h2 class="shelf-title">Als Nächstes</h2>
+          <a href="#/" class="meta-label" style="text-decoration:underline;">Alle Bücher →</a>
+        </div>
+        <div class="dash-next-list">
+          ${upNext.map((b) => `
+            <a href="#/book/${esc(b.id)}" class="dash-next-row">
+              <span class="badge badge--rank">${b.wishlist_rank}/10</span>
+              <span class="file-row-info">
+                <span class="file-row-name">${esc(b.title)}</span>
+                <span class="meta-label">${esc((b.authors || []).join(', '))}${b.page_count ? ` · ${b.page_count} S.` : ''}</span>
+              </span>
+            </a>
+          `).join('')}
+        </div>
+      </section>
+    ` : ''}
+
+    <section class="panel" aria-label="Letzte Lese-Einträge">
+      <div class="panel-head">
+        <h2 class="shelf-title">Letzte Aktivität</h2>
+        <a href="#/stats" class="meta-label" style="text-decoration:underline;">Heatmap &amp; Statistik →</a>
+      </div>
+      ${activity.recent.length ? `
+        <div class="result-list">
+          ${activity.recent.slice(0, 8).map((item) => `
+            <div class="file-row">
+              <div class="file-row-info">
+                <span class="file-row-name">${esc(item.book_title || 'Allgemeines Lesen')}</span>
+                <span class="meta-label">
+                  ${esc(fmtDateDe(item.log_date))}
+                  ${item.pages_read ? ` · ${item.pages_read} S.` : ''}
+                  ${item.minutes_read ? ` · ${item.minutes_read} Min.` : ''}
+                  ${item.source === 'koreader' ? ' · KOReader' : ''}
+                </span>
+              </div>
+              <button type="button" class="icon-btn" data-del-log="${esc(item.id)}" aria-label="Eintrag löschen">✕</button>
+            </div>
+          `).join('')}
+        </div>
+      ` : '<p class="body-copy">Noch keine Lese-Einträge vorhanden.</p>'}
+    </section>
+  `;
+
+  $('#dash-toggle-log', viewRoot)?.addEventListener('click', () => {
+    const p = $('#dash-log-panel', viewRoot);
+    if (p) {
+      p.hidden = !p.hidden;
+      if (!p.hidden) $('#dl-pages', viewRoot)?.focus();
+    }
+  });
+  $('#dash-add-book', viewRoot)?.addEventListener('click', () => onOpenAdd?.());
+
+  viewRoot.querySelectorAll('[data-quick-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [p, m] = btn.dataset.quickPreset.split(',');
+      const pEl = $('#dl-pages', viewRoot);
+      const mEl = $('#dl-minutes', viewRoot);
+      if (pEl) pEl.value = p;
+      if (mEl) mEl.value = m;
+    });
+  });
+
+  $('#dash-log-form', viewRoot)?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pages = Number($('#dl-pages', viewRoot).value || 0);
+    const minutes = Number($('#dl-minutes', viewRoot).value || 0);
+    const bookId = $('#dl-book', viewRoot).value || null;
+    const logDate = $('#dl-date', viewRoot).value || todayStr;
+    if (pages <= 0 && minutes <= 0) {
+      toast('Bitte Seiten oder Minuten eingeben.', 'error');
+      return;
+    }
+    const subBtn = $('#dl-submit', viewRoot);
+    if (subBtn) subBtn.disabled = true;
+    try {
+      await api.logActivity({
+        book_id: bookId,
+        log_date: logDate,
+        pages_read: pages,
+        minutes_read: minutes,
+        update_book_progress: true,
+      });
+      toast('Lese-Eintrag gespeichert.', 'ok');
+      await onRefresh?.();
+    } catch (err) {
+      toast(err.message, 'error');
+      if (subBtn) subBtn.disabled = false;
+    }
+  });
+
+  viewRoot.querySelectorAll('[data-dash-bump]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const bid = btn.dataset.dashBump;
+      const pages = Number(btn.dataset.bumpPages || 15);
+      btn.disabled = true;
+      try {
+        await api.logActivity({
+          book_id: bid,
+          log_date: todayStr,
+          pages_read: pages,
+          minutes_read: 0,
+          update_book_progress: true,
+        });
+        toast(`+${pages} Seiten geloggt.`, 'ok');
+        await onRefresh?.();
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+  });
+
+  viewRoot.querySelectorAll('[data-del-log]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api.deleteActivity(btn.dataset.delLog);
+        toast('Eintrag entfernt.', 'ok');
+        await onRefresh?.();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  });
+}

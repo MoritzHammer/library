@@ -1,12 +1,9 @@
-//! OPDS 1.2 Atom catalog feed (inspired by Stump, BookLore and Tome).
+//! User-scoped OPDS 1.2 Atom catalog feed.
 //!
-//! Lets KOReader, Panels, Moon+ Reader and other OPDS clients browse and
-//! download books directly from this container.
-//!
-//! Authentication:
-//! - If `OPDS_TOKEN` is set, clients can pass `?token=<token>` (propagated in all
-//!   feed links automatically) or HTTP Basic Auth with the token as password.
-//! - Otherwise, falls back to Authelia `Remote-User` (or open in `AUTH_MODE=none`).
+//! Supports:
+//! - Personal user URLs: `/opds/u/<user_sync_token>` (works cleanly with KOReader, Panels, Moon+ Reader)
+//! - Legacy `/opds` with `?token=<user_sync_token|OPDS_TOKEN>`, HTTP Basic Auth (`user:sync_token`),
+//!   or Authelia `Remote-User` header.
 
 use axum::{
     body::Body,
@@ -21,6 +18,7 @@ use sqlx::FromRow;
 use tokio_util::io::ReaderStream;
 
 use crate::{
+    activity,
     books::parse_authors,
     config::AuthMode,
     covers,
@@ -32,12 +30,24 @@ use crate::{
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        // Legacy / global or header-authenticated routes
         .route("/", get(root_feed))
         .route("/all", get(all_books_feed))
         .route("/recent", get(recent_books_feed))
+        .route("/next", get(next_books_feed))
+        .route("/reading", get(reading_books_feed))
         .route("/search", get(search_books_feed))
         .route("/download/{book_id}/{file_id}", get(download_file))
         .route("/cover/{book_id}", get(get_cover))
+        // User-scoped path-token routes (ideal for multi-user e-readers behind Authelia)
+        .route("/u/{token}", get(u_root_feed))
+        .route("/u/{token}/all", get(u_all_books_feed))
+        .route("/u/{token}/recent", get(u_recent_books_feed))
+        .route("/u/{token}/next", get(u_next_books_feed))
+        .route("/u/{token}/reading", get(u_reading_books_feed))
+        .route("/u/{token}/search", get(u_search_books_feed))
+        .route("/u/{token}/download/{book_id}/{file_id}", get(u_download_file))
+        .route("/u/{token}/cover/{book_id}", get(u_get_cover))
 }
 
 #[derive(Deserialize, Default)]
@@ -46,37 +56,141 @@ pub struct OpdsQuery {
     pub q: Option<String>,
 }
 
-fn check_opds_auth(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) -> AppResult<Option<String>> {
-    if let Some(expected) = &state.config.opds_token {
-        if q.token.as_deref() == Some(expected.as_str()) {
-            return Ok(Some(expected.clone()));
+struct OpdsCtx {
+    user_id: Option<i64>,
+    user_label: Option<String>,
+    prefix: String,
+    query_token: Option<String>,
+}
+
+impl OpdsCtx {
+    fn href(&self, sub: &str) -> String {
+        let base = if sub.is_empty() || sub == "/" {
+            self.prefix.clone()
+        } else {
+            format!("{}{}", self.prefix, sub)
+        };
+        match &self.query_token {
+            Some(t) => {
+                let sep = if base.contains('?') { '&' } else { '?' };
+                format!("{base}{sep}token={}", encode_rfc5987(t))
+            }
+            None => base,
         }
-        if let Some(auth) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
-            if let Some(b64) = auth.strip_prefix("Basic ").or_else(|| auth.strip_prefix("basic ")) {
-                if let Some(decoded) = decode_basic(b64.trim()) {
-                    if decoded.split_once(':').is_some_and(|(_, pass)| pass == expected.as_str()) {
-                        return Ok(None);
+    }
+}
+
+async fn ctx_from_path_token(state: &AppState, token: &str) -> AppResult<OpdsCtx> {
+    let Some((uid, username, display_name)) = activity::find_user_by_sync_token(&state.db, token).await? else {
+        return Err(AppError::Unauthorized("Ungültiger persönlicher OPDS-Token.".into()));
+    };
+    let label = display_name.filter(|s| !s.trim().is_empty()).unwrap_or(username);
+    Ok(OpdsCtx {
+        user_id: Some(uid),
+        user_label: Some(label),
+        prefix: format!("/opds/u/{}", encode_rfc5987(token.trim())),
+        query_token: None,
+    })
+}
+
+async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) -> AppResult<OpdsCtx> {
+    // 1. Query `?token=...` matching a per-user sync_token
+    if let Some(tok) = q.token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some((uid, username, display_name)) = activity::find_user_by_sync_token(&state.db, tok).await? {
+            let label = display_name.filter(|s| !s.trim().is_empty()).unwrap_or(username);
+            return Ok(OpdsCtx {
+                user_id: Some(uid),
+                user_label: Some(label),
+                prefix: "/opds".into(),
+                query_token: Some(tok.to_string()),
+            });
+        }
+    }
+
+    // 2. HTTP Basic Auth password matching a per-user sync_token
+    if let Some(auth) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
+        if let Some(b64) = auth.strip_prefix("Basic ").or_else(|| auth.strip_prefix("basic ")) {
+            if let Some(decoded) = decode_basic(b64.trim()) {
+                if let Some((_, pass)) = decoded.split_once(':') {
+                    if let Some((uid, username, display_name)) = activity::find_user_by_sync_token(&state.db, pass).await? {
+                        let label = display_name.filter(|s| !s.trim().is_empty()).unwrap_or(username);
+                        return Ok(OpdsCtx {
+                            user_id: Some(uid),
+                            user_label: Some(label),
+                            prefix: "/opds".into(),
+                            query_token: None,
+                        });
+                    }
+                    if let Some(expected) = &state.config.opds_token {
+                        if pass == expected.as_str() {
+                            return Ok(OpdsCtx {
+                                user_id: None,
+                                user_label: None,
+                                prefix: "/opds".into(),
+                                query_token: None,
+                            });
+                        }
                     }
                 }
             }
         }
-        // Also accept Authelia header if user visits /opds from a logged-in browser.
-        if headers.get(&state.config.header_user).is_some() {
-            return Ok(None);
-        }
-        return Err(AppError::Unauthorized("OPDS-Zugriff erfordert OPDS_TOKEN oder Authelia-Anmeldung.".into()));
     }
 
-    match state.config.auth_mode {
-        AuthMode::None => Ok(None),
-        AuthMode::Authelia => {
-            if headers.get(&state.config.header_user).is_some() {
-                Ok(None)
-            } else {
-                Err(AppError::Unauthorized("OPDS erfordert Authelia-Header oder konfiguriertes OPDS_TOKEN.".into()))
-            }
+    // 3. Global OPDS_TOKEN via query param (backwards compatibility)
+    if let Some(expected) = &state.config.opds_token {
+        if q.token.as_deref() == Some(expected.as_str()) {
+            return Ok(OpdsCtx {
+                user_id: None,
+                user_label: None,
+                prefix: "/opds".into(),
+                query_token: Some(expected.clone()),
+            });
         }
     }
+
+    // 4. Authelia Remote-User header (or AUTH_MODE=none)
+    if let Some(raw_user) = headers.get(&state.config.header_user).and_then(|v| v.to_str().ok()) {
+        let uname = raw_user.trim();
+        if !uname.is_empty() {
+            let row: Option<(i64, Option<String>)> =
+                sqlx::query_as("SELECT id, display_name FROM users WHERE username = ? COLLATE NOCASE")
+                    .bind(uname)
+                    .fetch_optional(&state.db)
+                    .await?;
+            let (uid, label) = match row {
+                Some((id, dn)) => (Some(id), Some(dn.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| uname.to_string()))),
+                None => (None, Some(uname.to_string())),
+            };
+            return Ok(OpdsCtx {
+                user_id: uid,
+                user_label: label,
+                prefix: "/opds".into(),
+                query_token: None,
+            });
+        }
+    }
+
+    if state.config.auth_mode == AuthMode::None {
+        let row: Option<(i64, String, Option<String>)> = sqlx::query_as(
+            "SELECT id, username, display_name FROM users ORDER BY id ASC LIMIT 1",
+        )
+        .fetch_optional(&state.db)
+        .await?;
+        let (uid, label) = match row {
+            Some((id, u, dn)) => (Some(id), Some(dn.filter(|s| !s.trim().is_empty()).unwrap_or(u))),
+            None => (None, None),
+        };
+        return Ok(OpdsCtx {
+            user_id: uid,
+            user_label: label,
+            prefix: "/opds".into(),
+            query_token: None,
+        });
+    }
+
+    Err(AppError::Unauthorized(
+        "OPDS-Zugriff erfordert persönlichen Sync-Token (/opds/u/<token>), OPDS_TOKEN oder Authelia.".into(),
+    ))
 }
 
 fn decode_basic(input: &str) -> Option<String> {
@@ -107,16 +221,6 @@ fn xml_esc(s: &str) -> String {
         .replace('\'', "&apos;")
 }
 
-fn with_token(path: &str, token: Option<&str>) -> String {
-    match token {
-        Some(t) => {
-            let sep = if path.contains('?') { '&' } else { '?' };
-            format!("{path}{sep}token={}", encode_rfc5987(t))
-        }
-        None => path.to_string(),
-    }
-}
-
 fn xml_response(xml: String, kind: &str) -> Response {
     Response::builder()
         .status(StatusCode::OK)
@@ -125,22 +229,34 @@ fn xml_response(xml: String, kind: &str) -> Response {
         .unwrap()
 }
 
-async fn root_feed(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<OpdsQuery>,
-) -> AppResult<Response> {
-    let tok = check_opds_auth(&state, &headers, &q)?;
-    let t = tok.as_deref();
+fn render_root_feed(ctx: &OpdsCtx) -> Response {
     let updated = now_iso();
+    let title = match &ctx.user_label {
+        Some(lbl) => format!("Bibliothek · {lbl}"),
+        None => "Bibliothek · OPDS-Katalog".into(),
+    };
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog">
   <id>urn:mh-bibliothek:root</id>
-  <title>Bibliothek · OPDS-Katalog</title>
+  <title>{title}</title>
   <updated>{updated}</updated>
   <link rel="self" href="{self_href}" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
   <link rel="start" href="{self_href}" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+  <entry>
+    <title>Aktuell am Lesen</title>
+    <id>urn:mh-bibliothek:reading</id>
+    <updated>{updated}</updated>
+    <content type="text">Bücher, die du gerade liest.</content>
+    <link rel="subsection" href="{reading_href}" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  </entry>
+  <entry>
+    <title>Als Nächstes (Lesepriorität)</title>
+    <id>urn:mh-bibliothek:next</id>
+    <updated>{updated}</updated>
+    <content type="text">Ungelesene E-Books sortiert nach deiner Lesepriorität.</content>
+    <link rel="subsection" href="{next_href}" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  </entry>
   <entry>
     <title>Zuletzt hinzugefügt</title>
     <id>urn:mh-bibliothek:recent</id>
@@ -156,11 +272,14 @@ async fn root_feed(
     <link rel="subsection" href="{all_href}" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
   </entry>
 </feed>"#,
-        self_href = xml_esc(&with_token("/opds", t)),
-        recent_href = xml_esc(&with_token("/opds/recent", t)),
-        all_href = xml_esc(&with_token("/opds/all", t)),
+        title = xml_esc(&title),
+        self_href = xml_esc(&ctx.href("")),
+        reading_href = xml_esc(&ctx.href("/reading")),
+        next_href = xml_esc(&ctx.href("/next")),
+        recent_href = xml_esc(&ctx.href("/recent")),
+        all_href = xml_esc(&ctx.href("/all")),
     );
-    Ok(xml_response(xml, "navigation"))
+    xml_response(xml, "navigation")
 }
 
 #[derive(FromRow)]
@@ -182,32 +301,85 @@ struct OpdsFileRow {
     format: String,
 }
 
+enum OpdsMode {
+    All,
+    Recent,
+    Next,
+    Reading,
+    Search(String),
+}
+
 async fn acquisition_feed(
     state: &AppState,
+    ctx: &OpdsCtx,
     title: &str,
     feed_id: &str,
-    self_path: &str,
-    token: Option<&str>,
-    order_sql: &str,
-    search_like: Option<String>,
+    sub_path: &str,
+    mode: OpdsMode,
 ) -> AppResult<Response> {
-    let books: Vec<OpdsBookRow> = if let Some(like) = search_like {
-        let sql = format!(
-            "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
-             FROM books b
-             WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
-               AND (b.title LIKE ? OR b.authors LIKE ? OR COALESCE(b.isbn13, '') LIKE ?)
-             ORDER BY {order_sql} LIMIT 200"
-        );
-        sqlx::query_as(&sql).bind(&like).bind(&like).bind(&like).fetch_all(&state.db).await?
-    } else {
-        let sql = format!(
-            "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
-             FROM books b
-             WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
-             ORDER BY {order_sql} LIMIT 200"
-        );
-        sqlx::query_as(&sql).fetch_all(&state.db).await?
+    let uid = ctx.user_id.unwrap_or(0);
+    let books: Vec<OpdsBookRow> = match mode {
+        OpdsMode::All => {
+            sqlx::query_as(
+                "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
+                 FROM books b
+                 WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
+                 ORDER BY b.title COLLATE NOCASE LIMIT 250",
+            )
+            .fetch_all(&state.db)
+            .await?
+        }
+        OpdsMode::Recent => {
+            sqlx::query_as(
+                "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
+                 FROM books b
+                 WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
+                 ORDER BY b.created_at DESC LIMIT 200",
+            )
+            .fetch_all(&state.db)
+            .await?
+        }
+        OpdsMode::Next => {
+            sqlx::query_as(
+                "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
+                 FROM books b
+                 JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
+                 WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
+                   AND rs.status != 'read'
+                   AND rs.wishlist_rank IS NOT NULL
+                 ORDER BY rs.wishlist_rank DESC, b.added_at DESC LIMIT 100",
+            )
+            .bind(uid)
+            .fetch_all(&state.db)
+            .await?
+        }
+        OpdsMode::Reading => {
+            sqlx::query_as(
+                "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
+                 FROM books b
+                 JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
+                 WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
+                   AND rs.status = 'reading'
+                 ORDER BY rs.updated_at DESC LIMIT 100",
+            )
+            .bind(uid)
+            .fetch_all(&state.db)
+            .await?
+        }
+        OpdsMode::Search(like) => {
+            sqlx::query_as(
+                "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
+                 FROM books b
+                 WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
+                   AND (b.title LIKE ? OR b.authors LIKE ? OR COALESCE(b.isbn13, '') LIKE ?)
+                 ORDER BY b.title COLLATE NOCASE LIMIT 200",
+            )
+            .bind(&like)
+            .bind(&like)
+            .bind(&like)
+            .fetch_all(&state.db)
+            .await?
+        }
     };
 
     let files: Vec<OpdsFileRow> = sqlx::query_as("SELECT id, book_id, format FROM book_files")
@@ -226,8 +398,8 @@ async fn acquisition_feed(
 "#,
         feed_id = xml_esc(feed_id),
         title = xml_esc(title),
-        self_href = xml_esc(&with_token(self_path, token)),
-        start_href = xml_esc(&with_token("/opds", token)),
+        self_href = xml_esc(&ctx.href(sub_path)),
+        start_href = xml_esc(&ctx.href("")),
     );
 
     for b in books {
@@ -248,8 +420,8 @@ async fn acquisition_feed(
             xml.push_str(&format!("    <summary type=\"text\">{}</summary>\n", xml_esc(&desc)));
         }
         if b.has_cover {
-            let cov = with_token(&format!("/opds/cover/{}", b.id), token);
-            let thumb = with_token(&format!("/opds/cover/{}?size=thumb", b.id), token);
+            let cov = ctx.href(&format!("/cover/{}", b.id));
+            let thumb = ctx.href(&format!("/cover/{}?size=thumb", b.id));
             xml.push_str(&format!(
                 "    <link rel=\"http://opds-spec.org/image\" href=\"{}\" type=\"image/jpeg\"/>\n",
                 xml_esc(&cov)
@@ -266,7 +438,7 @@ async fn acquisition_feed(
                 "azw3" => Format::Azw3.mime(),
                 _ => "application/octet-stream",
             };
-            let dl = with_token(&format!("/opds/download/{}/{}", b.id, f.id), token);
+            let dl = ctx.href(&format!("/download/{}/{}", b.id, f.id));
             xml.push_str(&format!(
                 "    <link rel=\"http://opds-spec.org/acquisition\" href=\"{}\" type=\"{}\"/>\n",
                 xml_esc(&dl),
@@ -279,56 +451,84 @@ async fn acquisition_feed(
     Ok(xml_response(xml, "acquisition"))
 }
 
-async fn all_books_feed(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<OpdsQuery>,
-) -> AppResult<Response> {
-    let tok = check_opds_auth(&state, &headers, &q)?;
-    acquisition_feed(&state, "Alle Bücher", "urn:mh-bibliothek:all", "/opds/all", tok.as_deref(), "b.title COLLATE NOCASE", None).await
+// ─── LEGACY / HEADER HANDLERS ───
+
+async fn root_feed(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<OpdsQuery>) -> AppResult<Response> {
+    let ctx = resolve_opds_ctx(&state, &headers, &q).await?;
+    Ok(render_root_feed(&ctx))
 }
 
-async fn recent_books_feed(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<OpdsQuery>,
-) -> AppResult<Response> {
-    let tok = check_opds_auth(&state, &headers, &q)?;
-    acquisition_feed(&state, "Zuletzt hinzugefügt", "urn:mh-bibliothek:recent", "/opds/recent", tok.as_deref(), "b.created_at DESC", None).await
+async fn all_books_feed(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<OpdsQuery>) -> AppResult<Response> {
+    let ctx = resolve_opds_ctx(&state, &headers, &q).await?;
+    acquisition_feed(&state, &ctx, "Alle Bücher", "urn:mh-bibliothek:all", "/all", OpdsMode::All).await
 }
 
-async fn search_books_feed(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<OpdsQuery>,
-) -> AppResult<Response> {
-    let tok = check_opds_auth(&state, &headers, &q)?;
+async fn recent_books_feed(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<OpdsQuery>) -> AppResult<Response> {
+    let ctx = resolve_opds_ctx(&state, &headers, &q).await?;
+    acquisition_feed(&state, &ctx, "Zuletzt hinzugefügt", "urn:mh-bibliothek:recent", "/recent", OpdsMode::Recent).await
+}
+
+async fn next_books_feed(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<OpdsQuery>) -> AppResult<Response> {
+    let ctx = resolve_opds_ctx(&state, &headers, &q).await?;
+    acquisition_feed(&state, &ctx, "Als Nächstes", "urn:mh-bibliothek:next", "/next", OpdsMode::Next).await
+}
+
+async fn reading_books_feed(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<OpdsQuery>) -> AppResult<Response> {
+    let ctx = resolve_opds_ctx(&state, &headers, &q).await?;
+    acquisition_feed(&state, &ctx, "Aktuell am Lesen", "urn:mh-bibliothek:reading", "/reading", OpdsMode::Reading).await
+}
+
+async fn search_books_feed(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<OpdsQuery>) -> AppResult<Response> {
+    let ctx = resolve_opds_ctx(&state, &headers, &q).await?;
     let term = q.q.clone().unwrap_or_default();
     let like = format!("%{}%", term.trim());
-    acquisition_feed(
-        &state,
-        &format!("Suche: {term}"),
-        "urn:mh-bibliothek:search",
-        "/opds/search",
-        tok.as_deref(),
-        "b.title COLLATE NOCASE",
-        Some(like),
-    )
-    .await
+    acquisition_feed(&state, &ctx, &format!("Suche: {term}"), "urn:mh-bibliothek:search", "/search", OpdsMode::Search(like)).await
 }
 
-async fn download_file(
+// ─── USER-SCOPED `/opds/u/{token}` HANDLERS ───
+
+async fn u_root_feed(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &token).await?;
+    Ok(render_root_feed(&ctx))
+}
+
+async fn u_all_books_feed(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &token).await?;
+    acquisition_feed(&state, &ctx, "Alle Bücher", "urn:mh-bibliothek:all", "/all", OpdsMode::All).await
+}
+
+async fn u_recent_books_feed(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &token).await?;
+    acquisition_feed(&state, &ctx, "Zuletzt hinzugefügt", "urn:mh-bibliothek:recent", "/recent", OpdsMode::Recent).await
+}
+
+async fn u_next_books_feed(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &token).await?;
+    acquisition_feed(&state, &ctx, "Als Nächstes", "urn:mh-bibliothek:next", "/next", OpdsMode::Next).await
+}
+
+async fn u_reading_books_feed(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &token).await?;
+    acquisition_feed(&state, &ctx, "Aktuell am Lesen", "urn:mh-bibliothek:reading", "/reading", OpdsMode::Reading).await
+}
+
+async fn u_search_books_feed(
     State(state): State<AppState>,
-    headers: HeaderMap,
-    Path((book_id, file_id)): Path<(String, String)>,
+    Path(token): Path<String>,
     Query(q): Query<OpdsQuery>,
 ) -> AppResult<Response> {
-    let _ = check_opds_auth(&state, &headers, &q)?;
+    let ctx = ctx_from_path_token(&state, &token).await?;
+    let term = q.q.clone().unwrap_or_default();
+    let like = format!("%{}%", term.trim());
+    acquisition_feed(&state, &ctx, &format!("Suche: {term}"), "urn:mh-bibliothek:search", "/search", OpdsMode::Search(like)).await
+}
+
+async fn stream_book_file(state: &AppState, book_id: &str, file_id: &str) -> AppResult<Response> {
     let row: Option<(String, String, String)> = sqlx::query_as(
         "SELECT format, file_path, original_name FROM book_files WHERE id = ? AND book_id = ?",
     )
-    .bind(&file_id)
-    .bind(&book_id)
+    .bind(file_id)
+    .bind(book_id)
     .fetch_optional(&state.db)
     .await?;
     let (format_str, rel_path, original_name) = row.ok_or(AppError::NotFound)?;
@@ -352,21 +552,33 @@ async fn download_file(
         .unwrap())
 }
 
+async fn download_file(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((book_id, file_id)): Path<(String, String)>,
+    Query(q): Query<OpdsQuery>,
+) -> AppResult<Response> {
+    let _ = resolve_opds_ctx(&state, &headers, &q).await?;
+    stream_book_file(&state, &book_id, &file_id).await
+}
+
+async fn u_download_file(
+    State(state): State<AppState>,
+    Path((token, book_id, file_id)): Path<(String, String, String)>,
+) -> AppResult<Response> {
+    let _ = ctx_from_path_token(&state, &token).await?;
+    stream_book_file(&state, &book_id, &file_id).await
+}
+
 #[derive(Deserialize)]
 struct CoverQ {
     token: Option<String>,
     size: Option<String>,
 }
 
-async fn get_cover(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(book_id): Path<String>,
-    Query(q): Query<CoverQ>,
-) -> AppResult<Response> {
-    let _ = check_opds_auth(&state, &headers, &OpdsQuery { token: q.token, q: None })?;
-    let thumb = q.size.as_deref() == Some("thumb");
-    let bytes = tokio::fs::read(covers::cover_path(&state, &book_id, thumb))
+async fn serve_cover(state: &AppState, book_id: &str, size: Option<&str>) -> AppResult<Response> {
+    let thumb = size == Some("thumb");
+    let bytes = tokio::fs::read(covers::cover_path(state, book_id, thumb))
         .await
         .map_err(|_| AppError::NotFound)?;
     Ok(Response::builder()
@@ -375,4 +587,23 @@ async fn get_cover(
         .header(header::CACHE_CONTROL, "public, max-age=86400")
         .body(Body::from(bytes))
         .unwrap())
+}
+
+async fn get_cover(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(book_id): Path<String>,
+    Query(q): Query<CoverQ>,
+) -> AppResult<Response> {
+    let _ = resolve_opds_ctx(&state, &headers, &OpdsQuery { token: q.token, q: None }).await?;
+    serve_cover(&state, &book_id, q.size.as_deref()).await
+}
+
+async fn u_get_cover(
+    State(state): State<AppState>,
+    Path((token, book_id)): Path<(String, String)>,
+    Query(q): Query<CoverQ>,
+) -> AppResult<Response> {
+    let _ = ctx_from_path_token(&state, &token).await?;
+    serve_cover(&state, &book_id, q.size.as_deref()).await
 }

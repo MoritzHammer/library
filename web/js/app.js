@@ -1,4 +1,5 @@
 import { api, ApiError } from './api.js';
+import { renderDashboardView } from './dashboard.js';
 import { renderFeedsView } from './feeds.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
@@ -356,6 +357,7 @@ function filteredBooks() {
     if (f.files === 'lent' && !b.lent_to) return false;
     if (f.files === 'private' && !b.is_private) return false;
     if (f.files === 'wishlist' && !(wlId && (b.shelf_ids || []).includes(wlId))) return false;
+    if (f.files === 'next' && !(b.status !== 'read' && b.ownership !== 'none' && b.wishlist_rank != null)) return false;
     if (q) {
       const hay = [b.title, b.subtitle, ...(b.authors || []), ...(b.genres || []), b.series, b.lent_to]
         .filter(Boolean).join(' ').toLowerCase();
@@ -364,7 +366,7 @@ function filteredBooks() {
     return true;
   });
 
-  const isWishlistFilter = f.files === 'wishlist' || (wlId && f.shelf === wlId);
+  const isWishlistFilter = f.files === 'wishlist' || f.files === 'next' || (wlId && f.shelf === wlId);
   const isUnreadFilter = f.status === 'unread';
   const effectiveSort = (isWishlistFilter || isUnreadFilter) && f.sort === 'added_desc'
     ? 'wishlist_rank'
@@ -557,6 +559,10 @@ function renderOverview() {
     contentHtml = renderSeriesTrackerHtml(list);
   } else if (f.view === 'shelves' && !hasActiveFilter()) {
     const reading = state.books.filter((b) => b.status === 'reading');
+    const upNext = state.books
+      .filter((b) => b.status !== 'read' && b.ownership !== 'none' && b.wishlist_rank != null)
+      .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at))
+      .slice(0, 24);
     const recent = [...state.books]
       .sort((a, b) => (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at))
       .slice(0, 18);
@@ -608,6 +614,7 @@ function renderOverview() {
 
     contentHtml = [
       renderShelf('Wird gelesen', `${reading.length} aktiv`, reading),
+      renderShelf('Als Nächstes', `Automatisch nach Lesepriorität · ${upNext.length}`, upNext),
       ...pinnedRows,
       otherShelvesStrip,
       renderShelf('Zuletzt hinzugefügt', `${recent.length} Bücher`, recent),
@@ -752,6 +759,7 @@ function renderOverview() {
         </select>
         <select id="filter-files" class="select" aria-label="Besitz und Dateien">
           <option value="all" ${f.files === 'all' ? 'selected' : ''}>Alle Einträge</option>
+          <option value="next" ${f.files === 'next' ? 'selected' : ''}>Als Nächstes (Lesepriorität)</option>
           <option value="physical" ${f.files === 'physical' ? 'selected' : ''}>Physisch im Besitz</option>
           <option value="digital" ${f.files === 'digital' ? 'selected' : ''}>Digital im Besitz</option>
           <option value="library" ${f.files === 'library' ? 'selected' : ''}>Bücherei (Geliehen)</option>
@@ -2726,8 +2734,11 @@ function openAuthorModal(authorName) {
 
 // ─── TOOLS MODAL (PUBLIC PROFILE, BOOKBUDDY+/GOODREADS IMPORT, EXPORT, BOOKDROP, OPDS, KOREADER) ───
 function openToolsModal() {
-  openModal('Profil, Import, Export, BookDrop, OPDS & KOReader', (body) => {
-    const opdsUrl = `${location.origin}/opds`;
+  openModal('Profil, Sync, Import & Export', (body) => {
+    const syncToken = state.me?.sync_token || '';
+    const opdsUrl = syncToken
+      ? `${location.origin}/opds/u/${encodeURIComponent(syncToken)}`
+      : `${location.origin}/opds`;
     const koUrl = `${location.origin}/koreader`;
     const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
     body.innerHTML = `
@@ -2773,32 +2784,39 @@ function openToolsModal() {
 
       <section class="panel">
         <div class="panel-head">
-          <h3 class="shelf-title">OPDS 1.2 Katalog (KOReader / Kobo / E-Reader)</h3>
+          <h3 class="shelf-title">Persönlicher OPDS 1.2 Katalog</h3>
+          <span class="meta-label">User-basiert</span>
         </div>
         <p class="body-copy" style="margin-bottom:10px;">
-          Verbinde deine E-Reader-App (z. B. KOReader, Panels, Moon+ Reader) mit dem OPDS-Feed.
-          ${state.me?.features?.opds_token ? 'Ein <code>OPDS_TOKEN</code> ist aktiv (<code>?token=…</code> oder HTTP Basic Passwort).' : 'Für Zugriff ohne Browser-Session hinter Authelia empfiehlt sich <code>OPDS_TOKEN</code> in der <code>docker-compose.yml</code>.'}
+          Persönliche OPDS-URL für KOReader, Panels oder Moon+ Reader inkl. <strong>Aktuell am Lesen</strong> und <strong>Als Nächstes</strong>:
         </p>
-        <div class="file-row">
-          <code class="file-row-name">${esc(opdsUrl)}</code>
+        <div class="file-row" style="margin-bottom:10px;">
+          <code class="file-row-name" id="tools-opds-url">${esc(opdsUrl)}</code>
           <div class="file-row-actions">
             <button type="button" class="btn btn--outline btn--sm" id="btn-copy-opds">Kopieren</button>
-            <a href="/opds" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Feed öffnen <span aria-hidden="true">↗</span></a>
+            <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds">Öffnen <span aria-hidden="true">↗</span></a>
           </div>
         </div>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token">Sync-Token neu generieren</button>
       </section>
 
       <section class="panel">
         <div class="panel-head">
           <h3 class="shelf-title">KOReader Progress Sync (KOSync)</h3>
-          <span class="meta-label">${state.me?.features?.koreader_sync ? 'Aktiv' : 'Key erforderlich'}</span>
+          <span class="meta-label">Aktiv (${esc(state.me?.username || '')})</span>
         </div>
         <p class="body-copy" style="margin-bottom:10px;">
-          Synchronisiert deinen Lesefortschritt direkt vom E-Reader (Kobo/Kindle mit KOReader) in diese Bibliothek. Trage in KOReader unter <em>Progress Sync → Custom sync server</em> folgende URL ein (Passwort = <code>KOREADER_SYNC_KEY</code> oder <code>OPDS_TOKEN</code>):
+          User-basierter Fortschrittssync. Trage in KOReader unter <em>Progress Sync → Custom sync server</em> ein:
         </p>
-        <div class="file-row">
+        <div class="file-row" style="margin-bottom:8px;">
+          <span class="meta-label">Server</span>
           <code class="file-row-name">${esc(koUrl)}</code>
           <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko">Kopieren</button>
+        </div>
+        <div class="file-row">
+          <span class="meta-label">User / Key</span>
+          <code class="file-row-name" id="tools-ko-key">${esc(state.me?.username || '')} · ${esc(syncToken || '–')}</code>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key">Key kopieren</button>
         </div>
       </section>
 
@@ -2950,11 +2968,12 @@ function openToolsModal() {
     });
 
     $('#btn-copy-opds', body).addEventListener('click', async () => {
+      const cur = $('#tools-opds-url', body)?.textContent || opdsUrl;
       try {
-        await navigator.clipboard.writeText(opdsUrl);
+        await navigator.clipboard.writeText(cur);
         toast('OPDS-Adresse kopiert.', 'ok');
       } catch {
-        toast(opdsUrl);
+        toast(cur);
       }
     });
 
@@ -2964,6 +2983,41 @@ function openToolsModal() {
         toast('KOReader-Sync-URL kopiert.', 'ok');
       } catch {
         toast(koUrl);
+      }
+    });
+
+    $('#btn-copy-ko-key', body)?.addEventListener('click', async () => {
+      const tok = state.me?.sync_token || '';
+      if (!tok) return;
+      try {
+        await navigator.clipboard.writeText(tok);
+        toast('Persönlicher Sync-Key kopiert.', 'ok');
+      } catch {
+        toast(tok);
+      }
+    });
+
+    $('#btn-rotate-sync-token', body)?.addEventListener('click', async (e) => {
+      if (!confirm('Neuen Sync-Token generieren? Bestehende OPDS- und KOReader-Verbindungen dieses Accounts müssen dann aktualisiert werden.')) return;
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const res = await api.rotateSyncToken();
+        if (state.me && res?.sync_token) {
+          state.me.sync_token = res.sync_token;
+          const nextOpds = `${location.origin}/opds/u/${encodeURIComponent(res.sync_token)}`;
+          const urlEl = $('#tools-opds-url', body);
+          if (urlEl) urlEl.textContent = nextOpds;
+          const linkEl = $('#link-open-opds', body);
+          if (linkEl) linkEl.setAttribute('href', nextOpds);
+          const keyEl = $('#tools-ko-key', body);
+          if (keyEl) keyEl.textContent = `${state.me.username || ''} · ${res.sync_token}`;
+        }
+        toast('Neuer Sync-Token erstellt.', 'ok');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
       }
     });
 
@@ -3951,7 +4005,20 @@ async function route() {
   $('#mobile-menu').hidden = true;
   $('#menu-btn').setAttribute('aria-expanded', 'false');
 
-  if (hash.startsWith('#/stats')) {
+  if (hash.startsWith('#/dashboard')) {
+    updateNavActive('dashboard');
+    await renderDashboardView({
+      viewRoot,
+      books: state.books,
+      me: state.me,
+      toast,
+      onRefresh: async () => {
+        await refreshLibrary();
+        await route();
+      },
+      onOpenAdd: () => openAddModal('upload'),
+    });
+  } else if (hash.startsWith('#/stats')) {
     updateNavActive('stats');
     await renderStatsRoute();
   } else if (hash.startsWith('#/quotes')) {

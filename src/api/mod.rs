@@ -25,6 +25,9 @@ pub fn router(state: AppState) -> Router<AppState> {
     let protected = Router::new()
         .route("/me", get(me))
         .route("/me/settings", put(crate::public::update_my_settings))
+        .route("/me/sync-token/rotate", post(extra::rotate_sync_token))
+        .route("/activity", get(extra::get_activity).post(extra::log_activity))
+        .route("/activity/{id}", delete(extra::delete_activity))
         .route("/wishlist/reservations", delete(crate::public::clear_my_wishlist_reservations))
         .route("/suggestions", get(crate::public::list_my_suggestions))
         .route("/suggestions/{id}/accept", post(crate::public::accept_suggestion))
@@ -150,6 +153,10 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         .await
         .unwrap_or(1);
 
+    let sync_token = crate::activity::ensure_user_sync_token(&state.db, user.id)
+        .await
+        .ok();
+
     Json(json!({
         "username": user.username,
         "display_name": db_display_name.or(user.display_name),
@@ -158,6 +165,7 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "accept_suggestions": accept_suggestions,
         "pending_suggestions": pending_suggestions,
         "wishlist_shelf_id": wishlist_shelf_id,
+        "sync_token": sync_token,
         "active_users": active_users,
         "auth_mode": match state.config.auth_mode {
             AuthMode::Authelia => "authelia",
@@ -168,8 +176,8 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
             "annas_download": state.config.annas_base_url.is_some() && state.config.annas_secret_key.is_some(),
             "google_api_key": state.config.google_api_key.is_some(),
             "hardcover": state.config.hardcover_api_key.is_some(),
-            "opds_token": state.config.opds_token.is_some(),
-            "koreader_sync": state.config.koreader_sync_key.is_some() || state.config.opds_token.is_some(),
+            "opds_token": sync_token.is_some() || state.config.opds_token.is_some(),
+            "koreader_sync": sync_token.is_some() || state.config.koreader_sync_key.is_some() || state.config.opds_token.is_some(),
             "inbox_watch": state.config.ingest_interval_secs > 0,
         }
     }))
