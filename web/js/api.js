@@ -130,6 +130,7 @@ export const api = {
     if (mode) p.set('mode', mode);
     return request(`/api/stats?${p.toString()}`);
   },
+  enrichContinents: () => request('/api/stats/enrich-continents', { method: 'POST' }),
   importCsv: (file) => {
     const fd = new FormData();
     fd.append('csv', file, file.name);

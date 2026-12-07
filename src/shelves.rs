@@ -350,17 +350,29 @@ pub struct ReadingGoal {
     pub year: i32,
     pub target_books: Option<i64>,
     pub target_pages: Option<i64>,
+    pub target_authors: Option<i64>,
+    pub target_genres: Option<i64>,
+    pub target_continents: Option<i64>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Default)]
 pub struct GoalInput {
+    #[serde(default)]
     pub target_books: Option<i64>,
+    #[serde(default)]
     pub target_pages: Option<i64>,
+    #[serde(default)]
+    pub target_authors: Option<i64>,
+    #[serde(default)]
+    pub target_genres: Option<i64>,
+    #[serde(default)]
+    pub target_continents: Option<i64>,
 }
 
 pub async fn get_goal(db: &SqlitePool, user_id: i64, year: i32) -> AppResult<Option<ReadingGoal>> {
     let row = sqlx::query_as::<_, ReadingGoal>(
-        "SELECT year, target_books, target_pages FROM reading_goals WHERE user_id = ? AND year = ?",
+        "SELECT year, target_books, target_pages, target_authors, target_genres, target_continents
+         FROM reading_goals WHERE user_id = ? AND year = ?",
     )
     .bind(user_id)
     .bind(year)
@@ -375,28 +387,52 @@ pub async fn save_goal(db: &SqlitePool, user_id: i64, year: i32, input: GoalInpu
     }
     let tb = input.target_books.filter(|&v| v > 0);
     let tp = input.target_pages.filter(|&v| v > 0);
-    if tb.is_none() && tp.is_none() {
+    let ta = input.target_authors.filter(|&v| v > 0);
+    let tg = input.target_genres.filter(|&v| v > 0);
+    let tc = input.target_continents.filter(|&v| v > 0);
+    if tb.is_none() && tp.is_none() && ta.is_none() && tg.is_none() && tc.is_none() {
         sqlx::query("DELETE FROM reading_goals WHERE user_id = ? AND year = ?")
             .bind(user_id)
             .bind(year)
             .execute(db)
             .await?;
-        return Ok(ReadingGoal { year, target_books: None, target_pages: None });
+        return Ok(ReadingGoal {
+            year,
+            target_books: None,
+            target_pages: None,
+            target_authors: None,
+            target_genres: None,
+            target_continents: None,
+        });
     }
     sqlx::query(
-        "INSERT INTO reading_goals (user_id, year, target_books, target_pages, updated_at)
-         VALUES (?, ?, ?, ?, ?)
+        "INSERT INTO reading_goals
+            (user_id, year, target_books, target_pages, target_authors, target_genres, target_continents, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id, year) DO UPDATE SET
             target_books = excluded.target_books,
             target_pages = excluded.target_pages,
+            target_authors = excluded.target_authors,
+            target_genres = excluded.target_genres,
+            target_continents = excluded.target_continents,
             updated_at = excluded.updated_at",
     )
     .bind(user_id)
     .bind(year)
     .bind(tb)
     .bind(tp)
+    .bind(ta)
+    .bind(tg)
+    .bind(tc)
     .bind(now_iso())
     .execute(db)
     .await?;
-    Ok(ReadingGoal { year, target_books: tb, target_pages: tp })
+    Ok(ReadingGoal {
+        year,
+        target_books: tb,
+        target_pages: tp,
+        target_authors: ta,
+        target_genres: tg,
+        target_continents: tc,
+    })
 }

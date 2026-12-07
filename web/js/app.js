@@ -3456,37 +3456,54 @@ function openToolsModal() {
   });
 }
 
-// ─── READING GOAL MODAL ───
+// ─── READING GOAL MODAL (MULTI-GOALS: BOOKS, PAGES, AUTHORS, GENRES, CONTINENTS) ───
 function openGoalModal(year, existing) {
-  openModal(`Leseziel ${year}`, (body) => {
+  openModal(`Leseziele ${year}`, (body) => {
     body.innerHTML = `
       <form id="goal-form">
         <div class="form-grid" style="margin-bottom:14px;">
           <div class="field">
-            <label for="goal-books">Ziel Bücher (${year})</label>
+            <label for="goal-books">Bücher (${year})</label>
             <input type="number" id="goal-books" class="input" min="0" max="5000" value="${esc(existing?.target_books ?? '')}" placeholder="z. B. 24" />
           </div>
           <div class="field">
-            <label for="goal-pages">Ziel Seiten (${year})</label>
+            <label for="goal-pages">Seiten (${year})</label>
             <input type="number" id="goal-pages" class="input" min="0" max="1000000" value="${esc(existing?.target_pages ?? '')}" placeholder="z. B. 8000" />
           </div>
+          <div class="field">
+            <label for="goal-authors">Verschiedene Autoren</label>
+            <input type="number" id="goal-authors" class="input" min="0" max="5000" value="${esc(existing?.target_authors ?? '')}" placeholder="z. B. 15" />
+          </div>
+          <div class="field">
+            <label for="goal-genres">Verschiedene Genres</label>
+            <input type="number" id="goal-genres" class="input" min="0" max="200" value="${esc(existing?.target_genres ?? '')}" placeholder="z. B. 6" />
+          </div>
+          <div class="field">
+            <label for="goal-continents">Kontinente (1–6)</label>
+            <input type="number" id="goal-continents" class="input" min="0" max="6" value="${esc(existing?.target_continents ?? '')}" placeholder="z. B. 4" />
+          </div>
         </div>
-        <p class="body-copy" style="margin-bottom:14px;">Lasse beide Felder leer, um das Leseziel für ${year} zu entfernen.</p>
+        <p class="body-copy" style="margin-bottom:14px;">Leere Felder bleiben inaktiv. Alle leer = Ziele für ${year} entfernen.</p>
         <div class="form-actions">
-          <button type="submit" class="btn btn--primary">Ziel speichern</button>
+          <button type="submit" class="btn btn--primary">Ziele speichern</button>
         </div>
       </form>
     `;
     $('#goal-form', body).addEventListener('submit', async (e) => {
       e.preventDefault();
-      const bVal = $('#goal-books', body).value.trim();
-      const pVal = $('#goal-pages', body).value.trim();
+      const numOrNull = (sel) => {
+        const v = $(sel, body)?.value.trim();
+        return v ? Number(v) : null;
+      };
       try {
         await api.saveGoal(year, {
-          target_books: bVal ? Number(bVal) : null,
-          target_pages: pVal ? Number(pVal) : null,
+          target_books: numOrNull('#goal-books'),
+          target_pages: numOrNull('#goal-pages'),
+          target_authors: numOrNull('#goal-authors'),
+          target_genres: numOrNull('#goal-genres'),
+          target_continents: numOrNull('#goal-continents'),
         });
-        toast(`Leseziel ${year} gespeichert.`, 'ok');
+        toast(`Leseziele ${year} gespeichert.`, 'ok');
         closeModal();
         renderStatsRoute();
       } catch (err) {
@@ -4330,7 +4347,10 @@ function renderManualTab(panel) {
 async function renderStatsRoute() {
   viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Berechne Lesestatistik …</p></div>';
   try {
-    let data = await api.getStats(state.stats.year, state.stats.mode);
+    let [data, activity] = await Promise.all([
+      api.getStats(state.stats.year, state.stats.mode),
+      api.getActivity(365).catch(() => null),
+    ]);
     if (!state.stats.initialized && data.totals.period_books_read === 0 && data.totals.read_books > 0) {
       state.stats.year = 'all';
       data = await api.getStats('all', state.stats.mode);
@@ -4339,12 +4359,35 @@ async function renderStatsRoute() {
     renderStatsView(viewRoot, data, {
       year: state.stats.year,
       mode: state.stats.mode,
+      activity,
+      books: state.books,
       onFilterChange: ({ year, mode }) => {
         state.stats.year = year;
         state.stats.mode = mode;
         renderStatsRoute();
       },
       onEditGoal: (goalYear, existing) => openGoalModal(goalYear, existing),
+      onLogActivity: async (payload) => {
+        try {
+          await api.logActivity(payload);
+          toast('Lesetag gespeichert.', 'ok');
+          await renderStatsRoute();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      },
+      onEnrichContinents: async () => {
+        try {
+          const rep = await api.enrichContinents();
+          toast(
+            `${rep.resolved} von ${rep.checked} Autoren zugeordnet${rep.remaining ? ` (${rep.remaining} offen)` : ''}.`,
+            'ok',
+          );
+          await renderStatsRoute();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      },
     });
   } catch (err) {
     viewRoot.innerHTML = `

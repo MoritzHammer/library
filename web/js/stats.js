@@ -1,4 +1,5 @@
-// Statistics view: yearly reading goals (Tome-inspired), KPIs, monthly SVG bar charts, genres, ratings, authors.
+// Statistics view: GitHub-style Reading Heatmap & Streaks, Multi-Target Reading Goals,
+// Reading DNA (Leseprofil), KPIs, monthly SVG bar charts, genres, ratings, authors & speeds.
 
 const MONTHS_DE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -18,6 +19,21 @@ function fmtDec(n, digits = 1) {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(n);
+}
+
+function fmtDateDe(iso) {
+  if (!iso || typeof iso !== 'string') return '–';
+  const parts = iso.slice(0, 10).split('-');
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}.${parts[1]}.${parts[0]}`;
+}
+
+function todayIso() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function monthShort(ym, multiYear) {
@@ -70,12 +86,179 @@ function renderBarChartSvg(points, valueKey, accentClass, unitLabel) {
     </div>`;
 }
 
+// ─── 3.1 GITHUB-STYLE READING HEATMAP & STREAKS ───
+function renderHeatmapSection(activity, books) {
+  const dailyMap = new Map();
+  for (const d of (activity?.daily || [])) {
+    dailyMap.set(d.date, d);
+  }
+
+  // Build 53-week Monday-aligned calendar ending today
+  const end = new Date();
+  end.setHours(12, 0, 0, 0);
+  const start = new Date(end);
+  start.setDate(start.getDate() - 364);
+  // Rewind to Monday (getDay: 0=Sun..6=Sat -> Mon=0..Sun=6)
+  const startMonOffset = (start.getDay() + 6) % 7;
+  start.setDate(start.getDate() - startMonOffset);
+
+  const cells = [];
+  const monthLabels = [];
+  let lastMonth = -1;
+  let colIdx = 0;
+  const cursor = new Date(start);
+
+  while (cursor <= end || (cursor.getDay() + 6) % 7 !== 0) {
+    const dow = (cursor.getDay() + 6) % 7;
+    if (dow === 0) {
+      const m = cursor.getMonth();
+      if (m !== lastMonth && cursor <= end) {
+        monthLabels.push({ col: colIdx, label: MONTHS_DE[m] });
+        lastMonth = m;
+      }
+      colIdx += 1;
+    }
+
+    if (cursor > end) {
+      cells.push('<span class="hm-cell hm-cell--empty" aria-hidden="true"></span>');
+    } else {
+      const y = cursor.getFullYear();
+      const m = String(cursor.getMonth() + 1).padStart(2, '0');
+      const day = String(cursor.getDate()).padStart(2, '0');
+      const iso = `${y}-${m}-${day}`;
+      const info = dailyMap.get(iso);
+      const lvl = info ? Math.min(4, Math.max(0, info.level || 0)) : 0;
+      const tip = info
+        ? `${fmtDateDe(iso)}: ${fmtInt(info.pages)} Seiten${info.minutes ? `, ${fmtInt(info.minutes)} Min.` : ''}`
+        : `${fmtDateDe(iso)}: keine Leseaktivität`;
+      cells.push(`<span class="hm-cell hm-cell--${lvl}" title="${esc(tip)}" data-hm-date="${esc(iso)}"></span>`);
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  const totalCols = Math.ceil(cells.length / 7);
+  const monthCells = Array.from({ length: totalCols }, (_, i) => {
+    const found = monthLabels.find((ml) => ml.col === i);
+    return `<span>${found ? esc(found.label) : ''}</span>`;
+  }).join('');
+
+  const curStreak = activity?.current_streak || 0;
+  const maxStreak = activity?.longest_streak || 0;
+  const totalDays = activity?.total_reading_days || 0;
+  const speeds = activity?.book_speeds || [];
+
+  const selectableBooks = [...(books || [])]
+    .sort((a, b) => {
+      const score = (x) => (x.status === 'reading' ? 0 : x.status === 'unread' ? 1 : 2);
+      return score(a) - score(b) || a.title.localeCompare(b.title, 'de');
+    });
+
+  return `
+    <section class="panel" style="margin-bottom:24px;" aria-label="Lesetage-Heatmap und Streaks">
+      <div class="panel-head">
+        <div>
+          <h2 class="shelf-title">Lesetage &amp; Streaks</h2>
+          <span class="meta-label">Letzte 12 Monate · KOReader Sync &amp; analoge Einträge</span>
+        </div>
+        <div class="hm-streak-pills">
+          <span class="hm-pill ${curStreak > 0 ? 'hm-pill--hot' : ''}">Serie <strong>${fmtInt(curStreak)} T.</strong></span>
+          <span class="hm-pill">Rekord <strong>${fmtInt(maxStreak)} T.</strong></span>
+          <span class="hm-pill">Aktiv <strong>${fmtInt(totalDays)} T.</strong></span>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-backdate">+ Lesetag nachtragen</button>
+        </div>
+      </div>
+
+      <form id="hm-backdate-form" hidden style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--paper-2);">
+        <div class="field" style="flex:1 1 200px;">
+          <label for="hm-book">Buch (optional)</label>
+          <select id="hm-book" class="select">
+            <option value="">Allgemein / Analoges Buch</option>
+            ${selectableBooks.map((b) => `<option value="${esc(b.id)}">${esc(b.title)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field" style="flex:0 0 140px;">
+          <label for="hm-date">Datum</label>
+          <input type="date" id="hm-date" class="input" value="${todayIso()}" required />
+        </div>
+        <div class="field" style="flex:0 0 100px;">
+          <label for="hm-pages">Seiten</label>
+          <input type="number" id="hm-pages" class="input" min="0" max="5000" placeholder="30" />
+        </div>
+        <div class="field" style="flex:0 0 100px;">
+          <label for="hm-minutes">Minuten</label>
+          <input type="number" id="hm-minutes" class="input" min="0" max="1440" placeholder="45" />
+        </div>
+        <button type="submit" class="btn btn--primary btn--sm">Speichern</button>
+      </form>
+
+      <div class="heatmap-scroll">
+        <div class="heatmap-inner">
+          <div class="heatmap-months" aria-hidden="true">${monthCells}</div>
+          <div class="heatmap-days-axis" aria-hidden="true">
+            <span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span>
+          </div>
+          <div class="heatmap-grid" role="img" aria-label="Aktivitäts-Heatmap der letzten 12 Monate">
+            ${cells.join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="hm-legend">
+        <span class="meta-label">Klicke auf einen Tag zum Nachtragen</span>
+        <span class="hm-legend-scale">
+          Weniger
+          <span class="hm-cell hm-cell--0"></span>
+          <span class="hm-cell hm-cell--1"></span>
+          <span class="hm-cell hm-cell--2"></span>
+          <span class="hm-cell hm-cell--3"></span>
+          <span class="hm-cell hm-cell--4"></span>
+          Mehr
+        </span>
+      </div>
+
+      ${speeds.length ? `
+        <details style="margin-top:14px;">
+          <summary class="meta-label" style="cursor:pointer;font-weight:700;">Lesedauer &amp; Tempo pro Buch (${speeds.length})</summary>
+          <div class="recent-table-wrap" style="margin-top:10px;">
+            <table class="recent-table">
+              <thead>
+                <tr>
+                  <th>Buch</th>
+                  <th>Zeitraum</th>
+                  <th>Lesetage</th>
+                  <th>Seiten</th>
+                  <th>Minuten</th>
+                  <th>Tempo</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${speeds.slice(0, 15).map((s) => `
+                  <tr>
+                    <td data-label="Buch"><a href="#/book/${esc(s.book_id)}">${esc(s.title)}</a></td>
+                    <td data-label="Zeitraum">${fmtDateDe(s.first_date)} – ${fmtDateDe(s.last_date)}</td>
+                    <td data-label="Lesetage">${fmtInt(s.days_active)}</td>
+                    <td data-label="Seiten">${fmtInt(s.total_pages)}</td>
+                    <td data-label="Minuten">${s.total_minutes ? fmtInt(s.total_minutes) : '–'}</td>
+                    <td data-label="Tempo">${s.pages_per_hour ? `${fmtDec(s.pages_per_hour, 1)} S./Std.` : '–'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      ` : ''}
+    </section>
+  `;
+}
+
+// ─── 3.2 MULTI-TARGET READING GOALS ───
 function renderGoalSection(data, selectedYear) {
   const nowYear = new Date().getFullYear();
   const goalYear = selectedYear && selectedYear !== 'all' ? Number(selectedYear) : nowYear;
   const g = data.goal;
-  const readInYear = selectedYear && selectedYear !== 'all' ? data.totals.period_books_read : data.totals.read_books;
-  const pagesInYear = selectedYear && selectedYear !== 'all' ? data.totals.period_pages_read : data.totals.all_time_pages_read;
+  const t = data.totals;
+  const readInYear = selectedYear && selectedYear !== 'all' ? t.period_books_read : t.read_books;
+  const pagesInYear = selectedYear && selectedYear !== 'all' ? t.period_pages_read : t.all_time_pages_read;
 
   const yearFrac = goalYear === nowYear
     ? Math.max(0.02, (Date.now() - new Date(nowYear, 0, 1).getTime()) / (365.25 * 86400000))
@@ -90,42 +273,191 @@ function renderGoalSection(data, selectedYear) {
     return ' · genau im Plan';
   };
 
+  const goals = [];
+  if (g?.target_books) {
+    goals.push({
+      label: 'Bücher',
+      current: readInYear,
+      target: g.target_books,
+      cls: 'bar-fill--red',
+      extra: paceText(readInYear, g.target_books, 'Bücher'),
+    });
+  }
+  if (g?.target_pages) {
+    goals.push({
+      label: 'Seiten',
+      current: pagesInYear,
+      target: g.target_pages,
+      cls: 'bar-fill--blue',
+      extra: paceText(pagesInYear, g.target_pages, 'Seiten'),
+    });
+  }
+  if (g?.target_authors) {
+    goals.push({
+      label: 'Autoren',
+      current: t.distinct_authors_read || 0,
+      target: g.target_authors,
+      cls: 'bar-fill--yellow',
+      extra: '',
+    });
+  }
+  if (g?.target_genres) {
+    goals.push({
+      label: 'Genres',
+      current: t.distinct_genres_read || 0,
+      target: g.target_genres,
+      cls: 'bar-fill--blue',
+      extra: '',
+    });
+  }
+  if (g?.target_continents) {
+    goals.push({
+      label: 'Kontinente',
+      current: t.distinct_continents_read || 0,
+      target: g.target_continents,
+      cls: 'bar-fill--red',
+      extra: '',
+    });
+  }
+
+  const continents = data.continents || [];
+  const uncached = data.uncached_authors || 0;
+
   return `
-    <section class="panel" style="margin-bottom:24px;" aria-label="Jahres-Leseziel">
+    <section class="panel" style="margin-bottom:24px;" aria-label="Jahres-Leseziele">
       <div class="panel-head">
         <div>
-          <h2 class="shelf-title">Leseziel ${goalYear}</h2>
-          <span class="meta-label">${g && (g.target_books || g.target_pages) ? 'Aktiver Fortschritt' : 'Noch kein Ziel festgelegt'}</span>
+          <h2 class="shelf-title">Leseziele ${goalYear}</h2>
+          <span class="meta-label">${goals.length ? `${goals.length} aktive Ziele` : 'Bücher, Seiten, Autoren, Genres & Kontinente'}</span>
         </div>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-edit-goal">Ziel bearbeiten</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${uncached > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-enrich-continents" title="Fragt Herkunft von bis zu 15 Autoren per Wikidata ab">Kontinente prüfen (${uncached})</button>` : ''}
+          <button type="button" class="btn btn--outline btn--sm" id="btn-edit-goal">Ziele bearbeiten</button>
+        </div>
       </div>
-      ${g && (g.target_books || g.target_pages) ? `
+
+      ${goals.length ? `
         <div class="charts-grid" style="margin-bottom:0;">
-          ${g.target_books ? `
-            <div class="bar-item">
-              <div class="bar-item-head">
-                <strong>Bücherziel: ${fmtInt(readInYear)} / ${fmtInt(g.target_books)}</strong>
-                <span class="meta-label">${Math.min(100, Math.round((readInYear / g.target_books) * 100))}%${paceText(readInYear, g.target_books, 'Bücher')}</span>
+          ${goals.map((item) => {
+            const pct = Math.min(100, (item.current / item.target) * 100);
+            return `
+              <div class="bar-item">
+                <div class="bar-item-head">
+                  <strong>${esc(item.label)}: ${fmtInt(item.current)} / ${fmtInt(item.target)}</strong>
+                  <span class="meta-label">${Math.round(pct)}%${esc(item.extra)}</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill ${item.cls}" style="width:${pct.toFixed(1)}%"></div></div>
               </div>
-              <div class="bar-track"><div class="bar-fill bar-fill--red" style="width:${Math.min(100, (readInYear / g.target_books) * 100).toFixed(1)}%"></div></div>
-            </div>
-          ` : ''}
-          ${g.target_pages ? `
-            <div class="bar-item">
-              <div class="bar-item-head">
-                <strong>Seitenziel: ${fmtInt(pagesInYear)} / ${fmtInt(g.target_pages)}</strong>
-                <span class="meta-label">${Math.min(100, Math.round((pagesInYear / g.target_pages) * 100))}%${paceText(pagesInYear, g.target_pages, 'Seiten')}</span>
-              </div>
-              <div class="bar-track"><div class="bar-fill bar-fill--blue" style="width:${Math.min(100, (pagesInYear / g.target_pages) * 100).toFixed(1)}%"></div></div>
-            </div>
-          ` : ''}
+            `;
+          }).join('')}
         </div>
-      ` : '<p class="body-copy">Setze dir ein Bücher- oder Seitenziel für das Jahr, um deinen Lesefortschritt und das Tempo im Blick zu behalten.</p>'}
+      ` : '<p class="body-copy">Setze dir Ziele für Bücher, Seiten, Autoren, Genres oder gelesene Kontinente.</p>'}
+
+      ${continents.length ? `
+        <div class="continent-chips" aria-label="Gelesene Kontinente">
+          ${continents.map((c) => `
+            <span class="continent-chip">
+              <strong>${esc(c.name)}</strong>
+              <span class="meta-label">${fmtInt(c.books)} B. · ${fmtInt(c.authors)} A.</span>
+            </span>
+          `).join('')}
+        </div>
+      ` : ''}
     </section>
   `;
 }
 
-export function renderStatsView(container, data, { year, mode, onFilterChange, onEditGoal }) {
+// ─── 3.3 READING DNA (LESEPROFIL) ───
+function renderReadingDnaSection(dna) {
+  if (!dna) return '';
+  const hasGenres = dna.top_genres?.length > 0;
+  const hasLengths = dna.length_buckets?.some((b) => b.count > 0);
+  const hasDecades = dna.decades?.length > 0;
+
+  return `
+    <section class="panel" style="margin-bottom:24px;" aria-label="Leseprofil (Reading DNA)">
+      <div class="panel-head">
+        <div>
+          <h2 class="shelf-title">Leseprofil (Reading DNA)</h2>
+          <span class="meta-label">Aus Genres, Buchumfang, Tempo &amp; Epochen</span>
+        </div>
+        ${dna.favorite_decade ? `<span class="badge">Favorit: ${esc(dna.favorite_decade)}</span>` : ''}
+      </div>
+
+      <div class="dna-hero">
+        <div>
+          <span class="meta-label">Lesetyp</span>
+          <div class="dna-archetype-title">${esc(dna.archetype || 'Lesestart')}</div>
+          <p class="body-copy" style="margin-top:2px;">${esc(dna.archetype_hint || '')}</p>
+        </div>
+        <div class="hm-streak-pills">
+          <span class="hm-pill">Ø Umfang <strong>${dna.avg_pages ? `${fmtInt(dna.avg_pages)} S.` : '–'}</strong></span>
+          <span class="hm-pill">Ø Wertung <strong>${dna.avg_rating ? `${fmtDec(dna.avg_rating, 1)} ★` : '–'}</strong></span>
+          <span class="hm-pill">Tempo <strong>${dna.pace_pages_per_day ? `${fmtDec(dna.pace_pages_per_day, 0)} S./T.` : '–'}</strong></span>
+        </div>
+      </div>
+
+      <div class="dna-cols">
+        <div>
+          <div class="dna-subhead">Genre-DNA</div>
+          ${hasGenres ? `
+            <div class="bar-list">
+              ${dna.top_genres.map((g) => `
+                <div class="bar-item">
+                  <div class="bar-item-head">
+                    <strong>${esc(g.label)}</strong>
+                    <span class="meta-label">${Math.round(g.share_pct)}% (${fmtInt(g.count)})</span>
+                  </div>
+                  <div class="bar-track"><div class="bar-fill bar-fill--blue" style="width:${g.share_pct.toFixed(1)}%"></div></div>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<p class="meta-label">Noch keine Genres erfasst.</p>'}
+        </div>
+
+        <div>
+          <div class="dna-subhead">Bevorzugter Umfang</div>
+          ${hasLengths ? `
+            <div class="bar-list">
+              ${dna.length_buckets.map((b) => `
+                <div class="bar-item">
+                  <div class="bar-item-head">
+                    <strong>${esc(b.label)}</strong>
+                    <span class="meta-label">${Math.round(b.share_pct)}% (${fmtInt(b.count)})</span>
+                  </div>
+                  <div class="bar-track"><div class="bar-fill bar-fill--red" style="width:${b.share_pct.toFixed(1)}%"></div></div>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<p class="meta-label">Keine Seitenzahlen vorhanden.</p>'}
+        </div>
+
+        <div>
+          <div class="dna-subhead">Erscheinungs-Epochen</div>
+          ${hasDecades ? `
+            <div class="bar-list">
+              ${dna.decades.map((d) => `
+                <div class="bar-item">
+                  <div class="bar-item-head">
+                    <strong>${esc(d.label)}</strong>
+                    <span class="meta-label">${Math.round(d.share_pct)}% (${fmtInt(d.count)})</span>
+                  </div>
+                  <div class="bar-track"><div class="bar-fill bar-fill--yellow" style="width:${d.share_pct.toFixed(1)}%"></div></div>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<p class="meta-label">Keine Erscheinungsjahre vorhanden.</p>'}
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+export function renderStatsView(
+  container,
+  data,
+  { year, mode, activity, books, onFilterChange, onEditGoal, onLogActivity, onEnrichContinents },
+) {
   const t = data.totals;
   const yearsOptions = [
     `<option value="all" ${!year || year === 'all' ? 'selected' : ''}>Alle Jahre</option>`,
@@ -154,33 +486,37 @@ export function renderStatsView(container, data, { year, mode, onFilterChange, o
       </div>
     </div>
 
+    ${renderHeatmapSection(activity, books)}
+
     ${renderGoalSection(data, year)}
+
+    ${renderReadingDnaSection(data.reading_dna)}
 
     <section class="kpi-grid" aria-label="Kennzahlen">
       <div class="kpi-card kpi-card--red">
         <span class="meta-label">Gelesen (${year && year !== 'all' ? esc(year) : 'Gesamt'})</span>
         <span class="kpi-value">${fmtInt(t.period_books_read)}</span>
-        <span class="kpi-sub">Gesamt gelesen: ${fmtInt(t.read_books)} · Aktiv: ${fmtInt(t.reading_books)}</span>
+        <span class="kpi-sub">Gesamt: ${fmtInt(t.read_books)} · Aktiv: ${fmtInt(t.reading_books)}</span>
       </div>
       <div class="kpi-card kpi-card--blue">
         <span class="meta-label">Gelesene Seiten</span>
         <span class="kpi-value">${fmtInt(t.period_pages_read)}</span>
-        <span class="kpi-sub">Ø ${t.avg_pages_per_book ? fmtInt(t.avg_pages_per_book) : '–'} Seiten / Buch · Alle Jahre: ${fmtInt(t.all_time_pages_read)}</span>
+        <span class="kpi-sub">Ø ${t.avg_pages_per_book ? fmtInt(t.avg_pages_per_book) : '–'} S./Buch · Alle Jahre: ${fmtInt(t.all_time_pages_read)}</span>
       </div>
       <div class="kpi-card kpi-card--yellow">
         <span class="meta-label">Ø Bewertung</span>
         <span class="kpi-value">${t.avg_rating ? fmtDec(t.avg_rating, 2) + ' ★' : '–'}</span>
-        <span class="kpi-sub">Skala 1,0 bis 5,0 in 0,5-Schritten</span>
+        <span class="kpi-sub">Skala 1,0 bis 5,0</span>
       </div>
       <div class="kpi-card">
-        <span class="meta-label">Lesetempo</span>
-        <span class="kpi-value">${t.pages_per_day ? fmtDec(t.pages_per_day, 1) : '–'}</span>
-        <span class="kpi-sub">Seiten / Tag · Ø ${t.avg_days_per_book ? fmtDec(t.avg_days_per_book, 1) + ' Tage' : '–'} pro Buch</span>
+        <span class="meta-label">Vielfalt</span>
+        <span class="kpi-value">${fmtInt(t.distinct_authors_read || 0)}</span>
+        <span class="kpi-sub">Autoren · ${fmtInt(t.distinct_genres_read || 0)} Genres · ${fmtInt(t.distinct_continents_read || 0)} Kontinente</span>
       </div>
       <div class="kpi-card">
         <span class="meta-label">Bibliotheksbestand</span>
         <span class="kpi-value">${fmtInt(t.total_books)}</span>
-        <span class="kpi-sub">${fmtInt(t.books_with_files)} mit Datei · ${fmtInt(t.books_without_files)} ohne Datei · ${fmtInt(t.unread_books)} ungelesen${t.abandoned_books ? ` · ${fmtInt(t.abandoned_books)} abgebrochen` : ''}</span>
+        <span class="kpi-sub">${fmtInt(t.books_with_files)} digital · ${fmtInt(t.unread_books)} ungelesen${t.abandoned_books ? ` · ${fmtInt(t.abandoned_books)} abgebrochen` : ''}</span>
       </div>
     </section>
 
@@ -330,5 +666,54 @@ export function renderStatsView(container, data, { year, mode, onFilterChange, o
   });
   container.querySelector('#btn-edit-goal')?.addEventListener('click', () => {
     if (onEditGoal) onEditGoal(goalYear, data.goal);
+  });
+
+  // Backdate form toggle & click-on-heatmap-day shortcut
+  const backdateForm = container.querySelector('#hm-backdate-form');
+  const dateInput = container.querySelector('#hm-date');
+  container.querySelector('#btn-toggle-backdate')?.addEventListener('click', () => {
+    if (!backdateForm) return;
+    backdateForm.hidden = !backdateForm.hidden;
+    if (!backdateForm.hidden) container.querySelector('#hm-pages')?.focus();
+  });
+  container.querySelectorAll('[data-hm-date]').forEach((cell) => {
+    cell.style.cursor = 'pointer';
+    cell.addEventListener('click', () => {
+      if (!backdateForm || !dateInput) return;
+      dateInput.value = cell.dataset.hmDate;
+      backdateForm.hidden = false;
+      container.querySelector('#hm-pages')?.focus();
+    });
+  });
+  backdateForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!onLogActivity) return;
+    const bookId = container.querySelector('#hm-book')?.value || null;
+    const date = dateInput?.value || todayIso();
+    const pagesRaw = container.querySelector('#hm-pages')?.value.trim();
+    const minsRaw = container.querySelector('#hm-minutes')?.value.trim();
+    const pages = pagesRaw ? Number(pagesRaw) : 0;
+    const minutes = minsRaw ? Number(minsRaw) : 0;
+    if (pages <= 0 && minutes <= 0) return;
+    const btn = backdateForm.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      await onLogActivity({ book_id: bookId, date, pages_read: pages, minutes_read: minutes });
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
+  // Enrich author continents via Wikidata on demand
+  container.querySelector('#btn-enrich-continents')?.addEventListener('click', async (e) => {
+    if (!onEnrichContinents) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Prüfe Wikidata …';
+    try {
+      await onEnrichContinents();
+    } finally {
+      btn.disabled = false;
+    }
   });
 }

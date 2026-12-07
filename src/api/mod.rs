@@ -85,6 +85,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/shelves/{id}/pin", put(extra::pin_shelf))
         .route("/goals/{year}", put(extra::put_goal))
         .route("/stats", get(stats::get_stats))
+        .route("/stats/enrich-continents", post(stats::enrich_continents))
         .route("/export/csv", get(extra::export_csv))
         .route("/export/bookbuddy.csv", get(extra::export_bookbuddy_csv))
         .route("/export/json", get(extra::export_json))

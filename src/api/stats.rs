@@ -35,3 +35,12 @@ pub async fn get_stats(
     };
     Ok(Json(stats::compute(&state.db, user.id, year, mode).await?))
 }
+
+pub async fn enrich_continents(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<stats::EnrichContinentsReport>> {
+    Ok(Json(
+        stats::enrich_author_continents(&state.http, &state.db, user.id).await?,
+    ))
+}

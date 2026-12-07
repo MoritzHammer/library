@@ -1,6 +1,6 @@
-//! Reading statistics computed from SQLite for the current user.
+//! Reading statistics, multi-target goals, Reading DNA & lightweight author continent cache.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{Datelike, Duration, NaiveDate};
 use serde::Serialize;
@@ -9,7 +9,7 @@ use sqlx::{FromRow, SqlitePool};
 use crate::{
     books::parse_authors,
     error::AppResult,
-    util::parse_date,
+    util::{now_iso, parse_date},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +31,9 @@ pub struct StatsResponse {
     pub genres: Vec<GenreStat>,
     pub ratings: Vec<RatingBucket>,
     pub authors: Vec<AuthorStat>,
+    pub continents: Vec<ContinentStat>,
+    pub uncached_authors: i64,
+    pub reading_dna: ReadingDna,
     pub recent_finished: Vec<RecentBook>,
 }
 
@@ -46,6 +49,9 @@ pub struct Totals {
     pub period_books_read: i64,
     pub period_pages_read: i64,
     pub all_time_pages_read: i64,
+    pub distinct_authors_read: i64,
+    pub distinct_genres_read: i64,
+    pub distinct_continents_read: i64,
     pub avg_rating: Option<f64>,
     pub avg_pages_per_book: Option<f64>,
     pub avg_days_per_book: Option<f64>,
@@ -93,6 +99,33 @@ pub struct AuthorStat {
 }
 
 #[derive(Debug, Serialize)]
+pub struct ContinentStat {
+    pub name: String,
+    pub books: i64,
+    pub authors: i64,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct DnaShare {
+    pub label: String,
+    pub count: i64,
+    pub share_pct: f64,
+}
+
+#[derive(Debug, Serialize, Default)]
+pub struct ReadingDna {
+    pub archetype: String,
+    pub archetype_hint: String,
+    pub top_genres: Vec<DnaShare>,
+    pub length_buckets: Vec<DnaShare>,
+    pub decades: Vec<DnaShare>,
+    pub favorite_decade: Option<String>,
+    pub avg_pages: Option<i64>,
+    pub avg_rating: Option<f64>,
+    pub pace_pages_per_day: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
 pub struct RecentBook {
     pub id: String,
     pub title: String,
@@ -111,6 +144,7 @@ struct BookStatRow {
     title: String,
     authors: String,
     page_count: Option<i64>,
+    published_date: Option<String>,
     has_cover: bool,
     cover_version: i64,
     file_count: i64,
@@ -121,9 +155,28 @@ struct BookStatRow {
     genres: Option<String>,
 }
 
+fn normalize_author_key(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+fn extract_year_from_pub(raw: Option<&str>) -> Option<i32> {
+    let s = raw?.trim();
+    if s.len() < 4 {
+        return None;
+    }
+    let prefix = &s[..4];
+    if prefix.chars().all(|c| c.is_ascii_digit()) {
+        let y: i32 = prefix.parse().ok()?;
+        if (1400..=2100).contains(&y) {
+            return Some(y);
+        }
+    }
+    None
+}
+
 pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: PageMode) -> AppResult<StatsResponse> {
     let rows: Vec<BookStatRow> = sqlx::query_as(
-        "SELECT b.id, b.title, b.authors, b.page_count, b.has_cover, b.cover_version,
+        "SELECT b.id, b.title, b.authors, b.page_count, b.published_date, b.has_cover, b.cover_version,
                 (SELECT COUNT(*) FROM book_files f WHERE f.book_id = b.id) AS file_count,
                 COALESCE(rs.status, 'unread') AS status,
                 rs.rating, rs.started_at, rs.finished_at,
@@ -135,6 +188,14 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
     .bind(user_id)
     .fetch_all(db)
     .await?;
+
+    let geo_rows: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT author_key, continent FROM author_geo",
+    )
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+    let geo_map: HashMap<String, Option<String>> = geo_rows.into_iter().collect();
 
     let mut totals = Totals::default();
     let mut years_set: BTreeMap<i32, ()> = BTreeMap::new();
@@ -185,7 +246,16 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
 
     let mut genre_map: HashMap<String, (i64, i64, i64, i64)> = HashMap::new(); // books, pages, rating_sum, rating_cnt
     let mut author_map: HashMap<String, (i64, i64, i64, i64)> = HashMap::new();
+    let mut continent_books: HashMap<String, i64> = HashMap::new();
+    let mut continent_authors: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut uncached_author_keys: HashSet<String> = HashSet::new();
     let mut rating_counts: HashMap<i64, i64> = HashMap::new();
+    let mut decade_counts: HashMap<i32, i64> = HashMap::new();
+    let mut len_short: i64 = 0;
+    let mut len_medium: i64 = 0;
+    let mut len_long: i64 = 0;
+    let mut len_epic: i64 = 0;
+
     let mut rating_sum: i64 = 0;
     let mut rating_cnt: i64 = 0;
     let mut pages_with_count_sum: i64 = 0;
@@ -250,12 +320,26 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
             totals.period_pages_read += p;
             pages_with_count_sum += p;
             pages_with_count_books += 1;
+            if p < 250 {
+                len_short += 1;
+            } else if p < 450 {
+                len_medium += 1;
+            } else if p < 700 {
+                len_long += 1;
+            } else {
+                len_epic += 1;
+            }
             if longest.as_ref().is_none_or(|cur| p > cur.value) {
                 longest = Some(NamedCount { id: r.id.clone(), title: r.title.clone(), value: p });
             }
             if shortest.as_ref().is_none_or(|cur| p < cur.value) {
                 shortest = Some(NamedCount { id: r.id.clone(), title: r.title.clone(), value: p });
             }
+        }
+
+        if let Some(pub_y) = extract_year_from_pub(r.published_date.as_deref()) {
+            let dec = (pub_y / 10) * 10;
+            *decade_counts.entry(dec).or_insert(0) += 1;
         }
 
         if let Some(f) = finished {
@@ -308,6 +392,7 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
         }
 
         let authors = parse_authors(&r.authors);
+        let mut book_continents: HashSet<String> = HashSet::new();
         for a in &authors {
             let entry = author_map.entry(a.clone()).or_insert((0, 0, 0, 0));
             entry.0 += 1;
@@ -316,6 +401,25 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
                 entry.2 += rt;
                 entry.3 += 1;
             }
+            let key = normalize_author_key(a);
+            match geo_map.get(&key) {
+                Some(Some(cont)) => {
+                    book_continents.insert(cont.clone());
+                    continent_authors
+                        .entry(cont.clone())
+                        .or_default()
+                        .insert(key);
+                }
+                Some(None) => {}
+                None => {
+                    if !key.is_empty() {
+                        uncached_author_keys.insert(key);
+                    }
+                }
+            }
+        }
+        for c in book_continents {
+            *continent_books.entry(c).or_insert(0) += 1;
         }
 
         recent.push(RecentBook {
@@ -348,6 +452,9 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
     if speed_days_sum > 0 {
         totals.pages_per_day = Some(speed_pages_sum as f64 / speed_days_sum as f64);
     }
+    totals.distinct_authors_read = author_map.len() as i64;
+    totals.distinct_genres_read = genre_map.keys().filter(|k| k.as_str() != "Ohne Genre").count() as i64;
+    totals.distinct_continents_read = continent_books.len() as i64;
     totals.longest_book = longest;
     totals.shortest_book = shortest;
     totals.fastest_read = fastest;
@@ -393,6 +500,16 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
     authors.sort_by(|a, b| b.books.cmp(&a.books).then_with(|| b.pages.cmp(&a.pages)).then_with(|| a.name.cmp(&b.name)));
     authors.truncate(12);
 
+    let mut continents: Vec<ContinentStat> = continent_books
+        .into_iter()
+        .map(|(name, books)| ContinentStat {
+            authors: continent_authors.get(&name).map(|s| s.len() as i64).unwrap_or(0),
+            name,
+            books,
+        })
+        .collect();
+    continents.sort_by(|a, b| b.books.cmp(&a.books).then_with(|| a.name.cmp(&b.name)));
+
     let ratings: Vec<RatingBucket> = (2..=10)
         .map(|r| RatingBucket {
             rating: r,
@@ -403,6 +520,13 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
 
     recent.sort_by(|a, b| b.finished_at.cmp(&a.finished_at));
     recent.truncate(20);
+
+    let reading_dna = build_reading_dna(
+        &genres,
+        (len_short, len_medium, len_long, len_epic),
+        &decade_counts,
+        &totals,
+    );
 
     let goal_year = year.unwrap_or(current_year);
     let goal = crate::shelves::get_goal(db, user_id, goal_year).await?;
@@ -420,8 +544,287 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
         genres,
         ratings,
         authors,
+        continents,
+        uncached_authors: uncached_author_keys.len() as i64,
+        reading_dna,
         recent_finished: recent,
     })
+}
+
+fn build_reading_dna(
+    genres: &[GenreStat],
+    lengths: (i64, i64, i64, i64),
+    decade_counts: &HashMap<i32, i64>,
+    totals: &Totals,
+) -> ReadingDna {
+    let real_genres: Vec<&GenreStat> = genres.iter().filter(|g| g.name != "Ohne Genre").collect();
+    let genre_total: i64 = real_genres.iter().map(|g| g.books).sum();
+    let top_genres: Vec<DnaShare> = real_genres
+        .iter()
+        .take(6)
+        .map(|g| DnaShare {
+            label: g.name.clone(),
+            count: g.books,
+            share_pct: if genre_total > 0 {
+                (g.books as f64 / genre_total as f64) * 100.0
+            } else {
+                0.0
+            },
+        })
+        .collect();
+
+    let len_total = lengths.0 + lengths.1 + lengths.2 + lengths.3;
+    let mk_len = |label: &str, count: i64| DnaShare {
+        label: label.into(),
+        count,
+        share_pct: if len_total > 0 {
+            (count as f64 / len_total as f64) * 100.0
+        } else {
+            0.0
+        },
+    };
+    let length_buckets = vec![
+        mk_len("Kurz (<250 S.)", lengths.0),
+        mk_len("Mittel (250–450 S.)", lengths.1),
+        mk_len("Lang (450–700 S.)", lengths.2),
+        mk_len("Epos (700+ S.)", lengths.3),
+    ];
+
+    let dec_total: i64 = decade_counts.values().sum();
+    let mut dec_vec: Vec<(i32, i64)> = decade_counts.iter().map(|(&d, &c)| (d, c)).collect();
+    dec_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
+    let favorite_decade = dec_vec.first().map(|(d, _)| format!("{d}er"));
+    let decades: Vec<DnaShare> = dec_vec
+        .into_iter()
+        .take(5)
+        .map(|(d, count)| DnaShare {
+            label: format!("{d}er"),
+            count,
+            share_pct: if dec_total > 0 {
+                (count as f64 / dec_total as f64) * 100.0
+            } else {
+                0.0
+            },
+        })
+        .collect();
+
+    let avg_pages = totals.avg_pages_per_book.map(|v| v.round() as i64);
+    let top_genre_lc = top_genres
+        .first()
+        .map(|g| g.label.to_lowercase())
+        .unwrap_or_default();
+
+    let (archetype, archetype_hint) = if totals.period_books_read == 0 {
+        ("Lesestart", "Lies dein erstes Buch, um dein Leseprofil zu formen.")
+    } else if avg_pages.is_some_and(|p| p >= 520) {
+        ("Epos-Verschlinger", "Du greifst bevorzugt zu umfangreichen Werken und tiefen Welten.")
+    } else if top_genre_lc.contains("sci") || top_genre_lc.contains("fantasy") || top_genre_lc.contains("phantastik") {
+        ("Weltenbauer", "Deine DNA prägt spekulative Fiktion voller eigener Universen.")
+    } else if top_genre_lc.contains("krimi") || top_genre_lc.contains("thriller") {
+        ("Spannungsjäger", "Hohes Tempo, Rätsel und Pageturner dominieren dein Regal.")
+    } else if top_genre_lc.contains("sachbuch") || top_genre_lc.contains("history") || top_genre_lc.contains("geschichte") || top_genre_lc.contains("wissenschaft") {
+        ("Wissenssammler", "Sachbücher und tiefe Einblicke stehen bei dir ganz vorn.")
+    } else if totals.distinct_genres_read >= 6 {
+        ("Genre-Entdecker", "Du liest breit gefächert quer durch viele Kategorien.")
+    } else if totals.pages_per_day.is_some_and(|v| v >= 60.0) {
+        ("Schnellleser", "Hohes Lesetempo mit starkem Seiten-Durchschnitt pro Tag.")
+    } else if totals.avg_rating.is_some_and(|r| r >= 4.2) {
+        ("Goldgriff-Leser", "Hohe Trefferquote: deine Buchauswahl begeistert dich fast immer.")
+    } else {
+        ("Genussleser", "Ausgewogener Mix aus Umfang, Tempo und Genres.")
+    };
+
+    ReadingDna {
+        archetype: archetype.into(),
+        archetype_hint: archetype_hint.into(),
+        top_genres,
+        length_buckets,
+        decades,
+        favorite_decade,
+        avg_pages,
+        avg_rating: totals.avg_rating,
+        pace_pages_per_day: totals.pages_per_day,
+    }
+}
+
+/// Result of on-demand Wikidata author continent lookup.
+#[derive(Debug, Serialize)]
+pub struct EnrichContinentsReport {
+    pub checked: usize,
+    pub resolved: usize,
+    pub remaining: usize,
+}
+
+/// Looks up up to 15 uncached authors of the user's read books on Wikidata (`P27` -> `P30`)
+/// and caches their country/continent in `author_geo`. Lightweight & strictly on-demand.
+pub async fn enrich_author_continents(
+    http: &reqwest::Client,
+    db: &SqlitePool,
+    user_id: i64,
+) -> AppResult<EnrichContinentsReport> {
+    let raw_authors: Vec<String> = sqlx::query_scalar(
+        "SELECT b.authors
+         FROM books b
+         JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
+         WHERE rs.status = 'read'",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+
+    let cached: HashSet<String> = sqlx::query_scalar::<_, String>("SELECT author_key FROM author_geo")
+        .fetch_all(db)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+
+    let mut missing: Vec<(String, String)> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for raw in raw_authors {
+        for name in parse_authors(&raw) {
+            let key = normalize_author_key(&name);
+            if key.is_empty() || cached.contains(&key) || !seen.insert(key.clone()) {
+                continue;
+            }
+            missing.push((key, name));
+        }
+    }
+
+    let total_missing = missing.len();
+    let batch: Vec<(String, String)> = missing.into_iter().take(15).collect();
+    let checked = batch.len();
+    let mut resolved = 0usize;
+
+    for (key, name) in batch {
+        let lookup = fetch_author_geo_wikidata(http, &name).await;
+        let (country, continent) = match lookup {
+            Some((c, cont)) => {
+                resolved += 1;
+                (c, Some(cont))
+            }
+            None => (None, None),
+        };
+        let _ = sqlx::query(
+            "INSERT INTO author_geo (author_key, author_name, country, continent, updated_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(author_key) DO UPDATE SET
+                country = excluded.country,
+                continent = excluded.continent,
+                updated_at = excluded.updated_at",
+        )
+        .bind(&key)
+        .bind(&name)
+        .bind(&country)
+        .bind(&continent)
+        .bind(now_iso())
+        .execute(db)
+        .await;
+    }
+
+    tracing::info!(user_id, checked, resolved, remaining = total_missing.saturating_sub(checked), "enriched author continents");
+
+    Ok(EnrichContinentsReport {
+        checked,
+        resolved,
+        remaining: total_missing.saturating_sub(checked),
+    })
+}
+
+async fn fetch_author_geo_wikidata(http: &reqwest::Client, author_name: &str) -> Option<(Option<String>, String)> {
+    // 1. Search Wikidata entity for the author
+    let search: serde_json::Value = http
+        .get("https://www.wikidata.org/w/api.php")
+        .query(&[
+            ("action", "wbsearchentities"),
+            ("search", author_name),
+            ("language", "de"),
+            ("uselang", "de"),
+            ("limit", "3"),
+            ("format", "json"),
+        ])
+        .timeout(std::time::Duration::from_secs(6))
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+
+    let qid = search
+        .get("search")?
+        .as_array()?
+        .iter()
+        .find_map(|item| item.get("id").and_then(|v| v.as_str()).map(str::to_string))?;
+
+    // 2. Query SPARQL for P27 (country of citizenship) -> P30 (continent)
+    let sparql = format!(
+        "SELECT ?countryLabel ?continent ?continentLabel WHERE {{
+            wd:{qid} wdt:P27 ?country .
+            ?country wdt:P30 ?continent .
+            SERVICE wikibase:label {{ bd:serviceParam wikibase:language \"de,en\". }}
+        }} LIMIT 3"
+    );
+    let resp: serde_json::Value = http
+        .get("https://query.wikidata.org/sparql")
+        .query(&[("query", sparql.as_str()), ("format", "json")])
+        .header("Accept", "application/sparql-results+json")
+        .timeout(std::time::Duration::from_secs(6))
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+
+    let bindings = resp.get("results")?.get("bindings")?.as_array()?;
+    for row in bindings {
+        let cont_uri = row.get("continent").and_then(|v| v.get("value")).and_then(|v| v.as_str()).unwrap_or("");
+        let cont_label = row.get("continentLabel").and_then(|v| v.get("value")).and_then(|v| v.as_str()).unwrap_or("");
+        let country_label = row.get("countryLabel").and_then(|v| v.get("value")).and_then(|v| v.as_str()).map(str::to_string);
+        if let Some(norm) = normalize_continent(cont_uri, cont_label) {
+            return Some((country_label, norm.into()));
+        }
+    }
+    None
+}
+
+fn normalize_continent(uri: &str, label: &str) -> Option<&'static str> {
+    // Canonical Wikidata QIDs for continents
+    if uri.ends_with("/Q46") {
+        return Some("Europa");
+    }
+    if uri.ends_with("/Q49") {
+        return Some("Nordamerika");
+    }
+    if uri.ends_with("/Q18") {
+        return Some("Südamerika");
+    }
+    if uri.ends_with("/Q48") {
+        return Some("Asien");
+    }
+    if uri.ends_with("/Q15") {
+        return Some("Afrika");
+    }
+    if uri.ends_with("/Q55643") || uri.ends_with("/Q3960") {
+        return Some("Ozeanien");
+    }
+    let l = label.to_lowercase();
+    if l.contains("europ") {
+        Some("Europa")
+    } else if l.contains("nordamerika") || l.contains("north america") {
+        Some("Nordamerika")
+    } else if l.contains("südamerika") || l.contains("south america") {
+        Some("Südamerika")
+    } else if l.contains("asien") || l.contains("asia") {
+        Some("Asien")
+    } else if l.contains("afrika") || l.contains("africa") {
+        Some("Afrika")
+    } else if l.contains("ozean") || l.contains("ocean") || l.contains("austral") {
+        Some("Ozeanien")
+    } else {
+        None
+    }
 }
 
 fn fill_month_gaps(books: &mut BTreeMap<String, i64>, pages: &mut BTreeMap<String, f64>) {
@@ -444,5 +847,90 @@ fn fill_month_gaps(books: &mut BTreeMap<String, i64>, pages: &mut BTreeMap<Strin
         let (ny, nm) = if cur.month() == 12 { (cur.year() + 1, 1) } else { (cur.year(), cur.month() + 1) };
         let Some(next) = NaiveDate::from_ymd_opt(ny, nm, 1) else { break };
         cur = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    #[tokio::test]
+    async fn computes_multi_goals_continents_and_reading_dna() {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('reader') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+
+        crate::shelves::save_goal(
+            &db,
+            uid,
+            2026,
+            crate::shelves::GoalInput {
+                target_books: Some(12),
+                target_pages: Some(5000),
+                target_authors: Some(10),
+                target_genres: Some(4),
+                target_continents: Some(3),
+            },
+        )
+        .await
+        .unwrap();
+
+        sqlx::query("INSERT INTO genres (id, name) VALUES (1, 'Science-Fiction'), (2, 'Fantasy')")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO books (id, title, authors, page_count, published_date, created_at, updated_at)
+             VALUES
+             ('b1', 'Dune', '[\"Frank Herbert\"]', 720, '1965', '2026-01-01', '2026-01-01'),
+             ('b2', 'Der letzte Wunsch', '[\"Andrzej Sapkowski\"]', 380, '1993', '2026-02-01', '2026-02-01')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO book_genres (book_id, genre_id) VALUES ('b1', 1), ('b2', 2)")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO reading_states (user_id, book_id, status, rating, started_at, finished_at, updated_at)
+             VALUES
+             (?, 'b1', 'read', 10, '2026-01-02', '2026-01-12', '2026-01-12'),
+             (?, 'b2', 'read', 8, '2026-02-01', '2026-02-05', '2026-02-05')",
+        )
+        .bind(uid)
+        .bind(uid)
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO author_geo (author_key, author_name, country, continent, updated_at)
+             VALUES
+             ('frank herbert', 'Frank Herbert', 'USA', 'Nordamerika', '2026-01-01'),
+             ('andrzej sapkowski', 'Andrzej Sapkowski', 'Polen', 'Europa', '2026-01-01')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+        let res = compute(&db, uid, Some(2026), PageMode::Finished).await.unwrap();
+        assert_eq!(res.totals.distinct_authors_read, 2);
+        assert_eq!(res.totals.distinct_genres_read, 2);
+        assert_eq!(res.totals.distinct_continents_read, 2);
+        assert_eq!(res.continents.len(), 2);
+        assert_eq!(res.goal.as_ref().unwrap().target_continents, Some(3));
+        assert_eq!(res.reading_dna.archetype, "Epos-Verschlinger");
+        assert_eq!(res.reading_dna.top_genres.len(), 2);
+        assert_eq!(res.reading_dna.length_buckets[3].count, 1); // Dune 720p -> Epos
+        assert_eq!(res.reading_dna.length_buckets[1].count, 1); // 380p -> Mittel
     }
 }
