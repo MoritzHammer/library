@@ -86,19 +86,31 @@ function renderBarChartSvg(points, valueKey, accentClass, unitLabel) {
     </div>`;
 }
 
-// ─── 3.1 GITHUB-STYLE READING HEATMAP & STREAKS ───
-function renderHeatmapSection(activity, books) {
+// ─── 3.1 GITHUB-STYLE READING HEATMAP & STREAKS (RETROACTIVE & PAST-YEAR COMPATIBLE) ───
+function renderHeatmapSection(activity, books, selectedYear) {
   const dailyMap = new Map();
   for (const d of (activity?.daily || [])) {
     dailyMap.set(d.date, d);
   }
 
-  // Build 53-week Monday-aligned calendar ending today
-  const end = new Date();
-  end.setHours(12, 0, 0, 0);
-  const start = new Date(end);
-  start.setDate(start.getDate() - 364);
-  // Rewind to Monday (getDay: 0=Sun..6=Sat -> Mon=0..Sun=6)
+  const parsedYear = selectedYear && selectedYear !== 'all' ? Number(selectedYear) : null;
+  let start;
+  let end;
+  let rangeSubtitle;
+  if (parsedYear && parsedYear >= 1900 && parsedYear <= 2200) {
+    start = new Date(parsedYear, 0, 1, 12, 0, 0);
+    end = new Date(parsedYear, 11, 31, 12, 0, 0);
+    rangeSubtitle = `Jahr ${parsedYear} · KOReader Sync, Lesezeiträume & analoge Einträge`;
+  } else {
+    end = new Date();
+    end.setHours(12, 0, 0, 0);
+    start = new Date(end);
+    start.setDate(start.getDate() - 364);
+    rangeSubtitle = 'Letzte 12 Monate · KOReader Sync, Lesezeiträume & analoge Einträge';
+  }
+
+  // Rewind grid start to Monday (Mon=0..Sun=6) while remembering exact range start
+  const rangeStart = new Date(start);
   const startMonOffset = (start.getDay() + 6) % 7;
   start.setDate(start.getDate() - startMonOffset);
 
@@ -112,14 +124,17 @@ function renderHeatmapSection(activity, books) {
     const dow = (cursor.getDay() + 6) % 7;
     if (dow === 0) {
       const m = cursor.getMonth();
-      if (m !== lastMonth && cursor <= end) {
+      if (m !== lastMonth && cursor >= rangeStart && cursor <= end) {
         monthLabels.push({ col: colIdx, label: MONTHS_DE[m] });
         lastMonth = m;
+      } else if (colIdx === 0 && parsedYear) {
+        monthLabels.push({ col: 0, label: MONTHS_DE[0] });
+        lastMonth = 0;
       }
       colIdx += 1;
     }
 
-    if (cursor > end) {
+    if (cursor < rangeStart || cursor > end) {
       cells.push('<span class="hm-cell hm-cell--empty" aria-hidden="true"></span>');
     } else {
       const y = cursor.getFullYear();
@@ -129,7 +144,7 @@ function renderHeatmapSection(activity, books) {
       const info = dailyMap.get(iso);
       const lvl = info ? Math.min(4, Math.max(0, info.level || 0)) : 0;
       const tip = info
-        ? `${fmtDateDe(iso)}: ${fmtInt(info.pages)} Seiten${info.minutes ? `, ${fmtInt(info.minutes)} Min.` : ''}`
+        ? `${fmtDateDe(iso)}: ${fmtInt(info.pages)} Seiten${info.minutes ? `, ${fmtInt(info.minutes)} Min.` : ''}${info.estimated ? ' (aus Lesezeitraum)' : ''}`
         : `${fmtDateDe(iso)}: keine Leseaktivität`;
       cells.push(`<span class="hm-cell hm-cell--${lvl}" title="${esc(tip)}" data-hm-date="${esc(iso)}"></span>`);
     }
@@ -158,7 +173,7 @@ function renderHeatmapSection(activity, books) {
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Lesetage &amp; Streaks</h2>
-          <span class="meta-label">Letzte 12 Monate · KOReader Sync &amp; analoge Einträge</span>
+          <span class="meta-label">${esc(rangeSubtitle)}</span>
         </div>
         <div class="hm-streak-pills">
           <span class="hm-pill ${curStreak > 0 ? 'hm-pill--hot' : ''}">Serie <strong>${fmtInt(curStreak)} T.</strong></span>
@@ -197,14 +212,14 @@ function renderHeatmapSection(activity, books) {
           <div class="heatmap-days-axis" aria-hidden="true">
             <span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span>
           </div>
-          <div class="heatmap-grid" role="img" aria-label="Aktivitäts-Heatmap der letzten 12 Monate">
+          <div class="heatmap-grid" role="img" aria-label="Aktivitäts-Heatmap">
             ${cells.join('')}
           </div>
         </div>
       </div>
 
       <div class="hm-legend">
-        <span class="meta-label">Klicke auf einen Tag zum Nachtragen</span>
+        <span class="meta-label">Klicke auf einen Tag zum Nachtragen (auch rückwirkend)</span>
         <span class="hm-legend-scale">
           Weniger
           <span class="hm-cell hm-cell--0"></span>
@@ -237,9 +252,9 @@ function renderHeatmapSection(activity, books) {
                     <td data-label="Buch"><a href="#/book/${esc(s.book_id)}">${esc(s.title)}</a></td>
                     <td data-label="Zeitraum">${fmtDateDe(s.first_date)} – ${fmtDateDe(s.last_date)}</td>
                     <td data-label="Lesetage">${fmtInt(s.days_active)}</td>
-                    <td data-label="Seiten">${fmtInt(s.total_pages)}</td>
+                    <td data-label="Seiten">${s.total_pages ? fmtInt(s.total_pages) : '–'}</td>
                     <td data-label="Minuten">${s.total_minutes ? fmtInt(s.total_minutes) : '–'}</td>
-                    <td data-label="Tempo">${s.pages_per_hour ? `${fmtDec(s.pages_per_hour, 1)} S./Std.` : '–'}</td>
+                    <td data-label="Tempo">${s.pages_per_hour ? `${fmtDec(s.pages_per_hour, 1)} S./Std.` : (s.pages_per_day ? `${fmtDec(s.pages_per_day, 1)} S./Tag` : '–')}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -486,7 +501,7 @@ export function renderStatsView(
       </div>
     </div>
 
-    ${renderHeatmapSection(activity, books)}
+    ${renderHeatmapSection(activity, books, year)}
 
     ${renderGoalSection(data, year)}
 
@@ -698,7 +713,7 @@ export function renderStatsView(
     const btn = backdateForm.querySelector('button[type="submit"]');
     if (btn) btn.disabled = true;
     try {
-      await onLogActivity({ book_id: bookId, date, pages_read: pages, minutes_read: minutes });
+      await onLogActivity({ book_id: bookId, log_date: date, pages_read: pages, minutes_read: minutes });
     } finally {
       if (btn) btn.disabled = false;
     }

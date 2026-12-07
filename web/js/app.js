@@ -4349,11 +4349,14 @@ async function renderStatsRoute() {
   try {
     let [data, activity] = await Promise.all([
       api.getStats(state.stats.year, state.stats.mode),
-      api.getActivity(365).catch(() => null),
+      api.getActivity(365, state.stats.year).catch(() => null),
     ]);
     if (!state.stats.initialized && data.totals.period_books_read === 0 && data.totals.read_books > 0) {
       state.stats.year = 'all';
-      data = await api.getStats('all', state.stats.mode);
+      [data, activity] = await Promise.all([
+        api.getStats('all', state.stats.mode),
+        api.getActivity(365, 'all').catch(() => null),
+      ]);
     }
     state.stats.initialized = true;
     renderStatsView(viewRoot, data, {

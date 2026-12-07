@@ -422,6 +422,8 @@ pub async fn rotate_sync_token(
 pub struct ActivityQuery {
     #[serde(default)]
     pub days: Option<i64>,
+    #[serde(default)]
+    pub year: Option<i32>,
 }
 
 pub async fn get_activity(
@@ -429,7 +431,7 @@ pub async fn get_activity(
     Extension(user): Extension<CurrentUser>,
     axum::extract::Query(q): axum::extract::Query<ActivityQuery>,
 ) -> AppResult<Json<crate::activity::ActivitySummary>> {
-    let summary = crate::activity::get_summary(&state.db, user.id, q.days.unwrap_or(365)).await?;
+    let summary = crate::activity::get_summary(&state.db, user.id, q.days.unwrap_or(365), q.year).await?;
     Ok(Json(summary))
 }
 

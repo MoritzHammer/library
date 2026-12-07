@@ -200,7 +200,11 @@ export const api = {
     body: JSON.stringify(payload),
   }),
   rotateSyncToken: () => request('/api/me/sync-token/rotate', { method: 'POST' }),
-  getActivity: (days = 365) => request(`/api/activity?days=${encodeURIComponent(days)}`),
+  getActivity: (days = 365, year = null) => {
+    const p = new URLSearchParams({ days: String(days) });
+    if (year && year !== 'all') p.set('year', String(year));
+    return request(`/api/activity?${p.toString()}`);
+  },
   logActivity: (payload) => request('/api/activity', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

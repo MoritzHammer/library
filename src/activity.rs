@@ -74,6 +74,7 @@ pub async fn find_user_by_sync_token(db: &SqlitePool, token: &str) -> AppResult<
 #[derive(Debug, Deserialize)]
 pub struct ReadingLogInput {
     pub book_id: Option<String>,
+    #[serde(alias = "date")]
     pub log_date: Option<String>,
     #[serde(default)]
     pub pages_read: i64,
@@ -108,6 +109,8 @@ pub struct DailyActivity {
     pub pages: i64,
     pub minutes: i64,
     pub entries: i64,
+    /// True when derived retroactively from started_at/finished_at dates (no explicit daily log on that day).
+    pub estimated: bool,
     /// Heatmap intensity 0..=4
     pub level: u8,
 }
@@ -120,12 +123,14 @@ pub struct BookSpeedEntry {
     pub total_pages: i64,
     pub total_minutes: i64,
     pub pages_per_hour: Option<f64>,
+    pub pages_per_day: Option<f64>,
     pub first_date: String,
     pub last_date: String,
 }
 
 #[derive(Debug, Serialize)]
 pub struct ActivitySummary {
+    pub year: Option<i32>,
     pub today: String,
     pub today_pages: i64,
     pub today_minutes: i64,
@@ -273,57 +278,206 @@ pub async fn delete_log(db: &SqlitePool, user_id: i64, log_id: &str) -> AppResul
     Ok(())
 }
 
-pub async fn get_summary(db: &SqlitePool, user_id: i64, days: i64) -> AppResult<ActivitySummary> {
+pub async fn get_summary(
+    db: &SqlitePool,
+    user_id: i64,
+    days: i64,
+    year: Option<i32>,
+) -> AppResult<ActivitySummary> {
     let today_str = today();
     let today_date = parse_date(&today_str).unwrap_or_else(|| chrono::Local::now().date_naive());
-    let span = days.clamp(30, 730);
-    let since_str = (today_date - Duration::days(span)).format("%Y-%m-%d").to_string();
+    let (window_start, window_end) = match year {
+        Some(y) if (1900..=2200).contains(&y) => (
+            NaiveDate::from_ymd_opt(y, 1, 1).unwrap_or(today_date),
+            NaiveDate::from_ymd_opt(y, 12, 31).unwrap_or(today_date),
+        ),
+        _ => {
+            let span = days.clamp(30, 730);
+            (today_date - Duration::days(span), today_date)
+        }
+    };
+
+    #[derive(Default)]
+    struct DayAccum {
+        pages: f64,
+        minutes: i64,
+        explicit_entries: i64,
+        estimated_entries: i64,
+    }
 
     #[derive(FromRow)]
-    struct DayRow {
+    struct ExplicitDayRow {
         log_date: String,
         pages: i64,
         minutes: i64,
         entries: i64,
     }
 
-    let day_rows: Vec<DayRow> = sqlx::query_as(
+    // 1. All explicit reading_logs for accurate all-time streaks & exact daily totals.
+    let explicit_rows: Vec<ExplicitDayRow> = sqlx::query_as(
         "SELECT log_date, SUM(pages_read) AS pages, SUM(minutes_read) AS minutes, COUNT(*) AS entries
          FROM reading_logs
-         WHERE user_id = ? AND log_date >= ?
+         WHERE user_id = ?
          GROUP BY log_date
          ORDER BY log_date ASC",
     )
     .bind(user_id)
-    .bind(&since_str)
     .fetch_all(db)
     .await?;
 
-    // All distinct active dates (for accurate all-time streak & total days).
-    let all_dates_raw: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT log_date FROM reading_logs WHERE user_id = ? ORDER BY log_date ASC",
+    let books_with_logs: HashSet<String> = sqlx::query_scalar::<_, String>(
+        "SELECT DISTINCT book_id FROM reading_logs WHERE user_id = ? AND book_id IS NOT NULL",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .collect();
+
+    let mut all_days: BTreeMap<NaiveDate, DayAccum> = BTreeMap::new();
+    for r in explicit_rows {
+        if let Some(d) = parse_date(&r.log_date) {
+            let acc = all_days.entry(d).or_default();
+            acc.pages += r.pages as f64;
+            acc.minutes += r.minutes;
+            acc.explicit_entries += r.entries;
+        }
+    }
+
+    // 2. Retroactive backfill from historical reading_states & reading_sessions so past years
+    //    and imported books (BookBuddy+/Goodreads) immediately populate the heatmap & streaks!
+    #[derive(FromRow)]
+    struct HistPeriod {
+        book_id: String,
+        title: String,
+        page_count: Option<i64>,
+        started_at: Option<String>,
+        finished_at: Option<String>,
+        status: String,
+    }
+
+    let mut periods: Vec<HistPeriod> = sqlx::query_as(
+        "SELECT rs.book_id, b.title, b.page_count, rs.started_at, rs.finished_at, rs.status
+         FROM reading_states rs
+         JOIN books b ON b.id = rs.book_id
+         WHERE rs.user_id = ?
+           AND (rs.started_at IS NOT NULL OR rs.finished_at IS NOT NULL)",
     )
     .bind(user_id)
     .fetch_all(db)
     .await?;
-    let (current_streak, longest_streak) = compute_streaks(&all_dates_raw, today_date);
 
-    let mut day_map: BTreeMap<String, DayRow> = BTreeMap::new();
-    for r in day_rows {
-        day_map.insert(r.log_date.clone(), r);
+    let session_periods: Vec<HistPeriod> = sqlx::query_as(
+        "SELECT s.book_id, b.title, b.page_count, s.started_at, s.finished_at, 'read' AS status
+         FROM reading_sessions s
+         JOIN books b ON b.id = s.book_id
+         WHERE s.user_id = ?
+           AND (s.started_at IS NOT NULL OR s.finished_at IS NOT NULL)",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+
+    // Avoid duplicating the exact same (book_id, started_at, finished_at) across reading_states & reading_sessions.
+    let mut seen_periods: HashSet<(String, Option<String>, Option<String>)> = HashSet::new();
+    periods.extend(session_periods);
+
+    let mut historical_speeds: Vec<BookSpeedEntry> = Vec::new();
+    for p in periods {
+        if !seen_periods.insert((p.book_id.clone(), p.started_at.clone(), p.finished_at.clone())) {
+            continue;
+        }
+        let has_explicit = books_with_logs.contains(&p.book_id);
+        let started = p.started_at.as_deref().and_then(parse_date);
+        let finished = p.finished_at.as_deref().and_then(parse_date);
+        let total_pages = p.page_count.filter(|&v| v > 0);
+
+        // Spread historical book across its reading range if it doesn't already have explicit reading_logs.
+        if !has_explicit {
+            match (started, finished) {
+                (Some(s), Some(f)) if f >= s => {
+                    let span_days = (f - s).num_days() + 1;
+                    if span_days <= 180 {
+                        let per_day = total_pages
+                            .map(|pg| (pg as f64 / span_days as f64).max(1.0))
+                            .unwrap_or(20.0);
+                        let mut cur = s;
+                        while cur <= f {
+                            if cur <= today_date {
+                                let acc = all_days.entry(cur).or_default();
+                                acc.pages += per_day;
+                                acc.estimated_entries += 1;
+                            }
+                            cur += Duration::days(1);
+                        }
+                    } else {
+                        // Very long span (>6 months): mark start & finish days so we don't paint solid green.
+                        for d in [s, f] {
+                            if d <= today_date {
+                                let acc = all_days.entry(d).or_default();
+                                acc.pages += total_pages.map(|pg| (pg as f64) / 2.0).unwrap_or(25.0);
+                                acc.estimated_entries += 1;
+                            }
+                        }
+                    }
+                }
+                (_, Some(f)) if f <= today_date => {
+                    let acc = all_days.entry(f).or_default();
+                    acc.pages += total_pages.unwrap_or(30) as f64;
+                    acc.estimated_entries += 1;
+                }
+                (Some(s), None) if p.status == "reading" && s <= today_date => {
+                    let acc = all_days.entry(s).or_default();
+                    acc.pages += 20.0;
+                    acc.estimated_entries += 1;
+                }
+                _ => {}
+            }
+        }
+
+        // Also build historical speed entry if no explicit logs exist for this book.
+        if !has_explicit {
+            if let (Some(s), Some(f)) = (started, finished) {
+                if f >= s {
+                    let span_days = (f - s).num_days() + 1;
+                    let pages = total_pages.unwrap_or(0);
+                    let ppd = if pages > 0 {
+                        Some(((pages as f64 / span_days as f64) * 10.0).round() / 10.0)
+                    } else {
+                        None
+                    };
+                    historical_speeds.push(BookSpeedEntry {
+                        book_id: p.book_id,
+                        title: p.title,
+                        days_active: span_days,
+                        total_pages: pages,
+                        total_minutes: 0,
+                        pages_per_hour: None,
+                        pages_per_day: ppd,
+                        first_date: s.format("%Y-%m-%d").to_string(),
+                        last_date: f.format("%Y-%m-%d").to_string(),
+                    });
+                }
+            }
+        }
     }
 
-    let (today_pages, today_minutes, today_entries) = day_map
-        .get(&today_str)
-        .map(|r| (r.pages, r.minutes, r.entries))
+    let all_dates_raw: Vec<String> = all_days.keys().map(|d| d.format("%Y-%m-%d").to_string()).collect();
+    let (current_streak, longest_streak) = compute_streaks(&all_dates_raw, today_date);
+
+    let (today_pages, today_minutes, today_entries) = all_days
+        .get(&today_date)
+        .map(|a| (a.pages.round() as i64, a.minutes, a.explicit_entries + a.estimated_entries))
         .unwrap_or((0, 0, 0));
 
-    let daily: Vec<DailyActivity> = day_map
-        .into_values()
-        .map(|r| {
-            // Intensity score combines pages and minutes (e.g. 20 pages or 20 min => level 2, 80+ => level 4).
-            let score = r.pages + r.minutes;
-            let level = if score <= 0 && r.entries == 0 {
+    let daily: Vec<DailyActivity> = all_days
+        .range(window_start..=window_end)
+        .map(|(d, a)| {
+            let pages_i = a.pages.round() as i64;
+            let entries = a.explicit_entries + a.estimated_entries;
+            let score = pages_i + a.minutes;
+            let level = if score <= 0 && entries == 0 {
                 0
             } else if score < 15 {
                 1
@@ -335,10 +489,11 @@ pub async fn get_summary(db: &SqlitePool, user_id: i64, days: i64) -> AppResult<
                 4
             };
             DailyActivity {
-                date: r.log_date,
-                pages: r.pages,
-                minutes: r.minutes,
-                entries: r.entries,
+                date: d.format("%Y-%m-%d").to_string(),
+                pages: pages_i,
+                minutes: a.minutes,
+                entries,
+                estimated: a.explicit_entries == 0 && a.estimated_entries > 0,
                 level,
             }
         })
@@ -378,17 +533,22 @@ pub async fn get_summary(db: &SqlitePool, user_id: i64, days: i64) -> AppResult<
          WHERE l.user_id = ? AND l.book_id IS NOT NULL
          GROUP BY l.book_id, b.title
          ORDER BY last_date DESC
-         LIMIT 15",
+         LIMIT 20",
     )
     .bind(user_id)
     .fetch_all(db)
     .await?;
 
-    let book_speeds = speed_rows
+    let mut book_speeds: Vec<BookSpeedEntry> = speed_rows
         .into_iter()
         .map(|s| {
             let pph = if s.total_pages > 0 && s.total_minutes >= 5 {
                 Some(((s.total_pages as f64) / (s.total_minutes as f64 / 60.0) * 10.0).round() / 10.0)
+            } else {
+                None
+            };
+            let ppd = if s.total_pages > 0 && s.days_active > 0 {
+                Some(((s.total_pages as f64 / s.days_active as f64) * 10.0).round() / 10.0)
             } else {
                 None
             };
@@ -399,13 +559,19 @@ pub async fn get_summary(db: &SqlitePool, user_id: i64, days: i64) -> AppResult<
                 total_pages: s.total_pages,
                 total_minutes: s.total_minutes,
                 pages_per_hour: pph,
+                pages_per_day: ppd,
                 first_date: s.first_date,
                 last_date: s.last_date,
             }
         })
         .collect();
 
+    book_speeds.extend(historical_speeds);
+    book_speeds.sort_by(|a, b| b.last_date.cmp(&a.last_date));
+    book_speeds.truncate(20);
+
     Ok(ActivitySummary {
+        year,
         today: today_str,
         today_pages,
         today_minutes,
@@ -462,6 +628,7 @@ fn compute_streaks(dates_raw: &[String], today_date: NaiveDate) -> (i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
 
     #[test]
     fn streaks_compute_current_and_longest() {
@@ -484,5 +651,45 @@ mod tests {
         // Broken if last reading day was 2 days ago.
         let broken = vec!["2026-12-04".into(), "2026-12-05".into()];
         assert_eq!(compute_streaks(&broken, today), (0, 2));
+    }
+
+    #[tokio::test]
+    async fn retroactive_heatmap_populates_past_books_and_years() {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('hist') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+
+        sqlx::query(
+            "INSERT INTO books (id, title, authors, page_count, created_at, updated_at)
+             VALUES ('b-2024', 'Dune', '[\"Frank Herbert\"]', 600, '2024-03-01', '2024-03-01')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+        sqlx::query(
+            "INSERT INTO reading_states (user_id, book_id, status, started_at, finished_at, updated_at)
+             VALUES (?, 'b-2024', 'read', '2024-03-01', '2024-03-06', '2024-03-06')",
+        )
+        .bind(uid)
+        .execute(&db)
+        .await
+        .unwrap();
+
+        let sum = get_summary(&db, uid, 365, Some(2024)).await.unwrap();
+        assert_eq!(sum.year, Some(2024));
+        assert_eq!(sum.daily.len(), 6);
+        assert!(sum.daily.iter().all(|d| d.estimated && d.pages == 100 && d.level == 4));
+        assert_eq!(sum.longest_streak, 6);
+        assert_eq!(sum.book_speeds.len(), 1);
+        assert_eq!(sum.book_speeds[0].pages_per_day, Some(100.0));
     }
 }
