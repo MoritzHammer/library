@@ -5,6 +5,7 @@ mod auth;
 mod books;
 mod config;
 mod covers;
+mod delivery;
 mod ebook;
 mod error;
 mod feeds;

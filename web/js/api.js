@@ -291,6 +291,43 @@ export const api = {
   deleteFeed: (id) => request(`/api/feeds/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   refreshFeeds: () => request('/api/feeds/refresh', { method: 'POST' }),
   refreshFeed: (id) => request(`/api/feeds/${encodeURIComponent(id)}/refresh`, { method: 'POST' }),
+  listDevices: () => request('/api/devices'),
+  createDevice: (payload) => request('/api/devices', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  deleteDevice: (id) => request(`/api/devices/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  sendBookToDevice: (deviceId, payload) => request(`/api/devices/${encodeURIComponent(deviceId)}/send-book`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  uploadDeviceBook: (deviceId, file, meta = {}) => {
+    const fd = new FormData();
+    fd.append('file', file, file.name);
+    if (meta.title) fd.append('title', meta.title);
+    if (meta.author) fd.append('author', meta.author);
+    if (meta.request_id) fd.append('request_id', meta.request_id);
+    return request(`/api/devices/${encodeURIComponent(deviceId)}/upload`, { method: 'POST', body: fd });
+  },
+  deleteDeviceItem: (deviceId, itemId) => request(
+    `/api/devices/${encodeURIComponent(deviceId)}/items/${encodeURIComponent(itemId)}`,
+    { method: 'DELETE' },
+  ),
+  updateDeviceRequest: (requestId, status) => request(
+    `/api/devices/requests/${encodeURIComponent(requestId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    },
+  ),
+  deleteDeviceRequest: (requestId) => request(
+    `/api/devices/requests/${encodeURIComponent(requestId)}`,
+    { method: 'DELETE' },
+  ),
+  kopluginZipUrl: (deviceId) => `/api/devices/${encodeURIComponent(deviceId)}/koplugin.zip`,
   coverUrl: (book, thumb = true) =>
     `/api/books/${encodeURIComponent(book.id)}/cover?v=${book.cover_version}${thumb ? '&size=thumb' : ''}`,
   proxyCoverUrl: (url) => `/api/covers/proxy?url=${encodeURIComponent(url)}`,

@@ -664,6 +664,9 @@ function renderOverview() {
         </button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-bulk" aria-pressed="${state.bulkMode}">${state.bulkMode ? 'Fertig' : 'Auswählen'}</button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-manage-shelves">Regale (${state.shelves.length})</button>
+        <button type="button" class="btn ${(state.me?.open_device_requests || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm" id="btn-open-devices">
+          E-Reader${(state.me?.open_device_requests || 0) > 0 ? ` (${state.me.open_device_requests})` : ''}
+        </button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-open-tools">Tools / OPDS</button>
         <a href="/u/${encodeURIComponent(state.me?.username || '')}" class="btn btn--outline btn--sm" title="Eigene öffentliche Ansicht">Öffentlich <span aria-hidden="true">↗</span></a>
       </div>
@@ -899,6 +902,7 @@ function renderOverview() {
   $('#btn-quick-more')?.addEventListener('click', () => openAddModal('upload'));
   $('#btn-open-suggestions')?.addEventListener('click', () => openSuggestionsModal());
   $('#btn-banner-suggestions')?.addEventListener('click', () => openSuggestionsModal());
+  $('#btn-open-devices')?.addEventListener('click', () => openDevicesModal());
   $('#btn-open-tools')?.addEventListener('click', () => openToolsModal());
   $('#btn-manage-shelves')?.addEventListener('click', () => openShelvesModal());
   $('#btn-strip-manage-shelves')?.addEventListener('click', () => openShelvesModal());
@@ -2076,6 +2080,7 @@ async function renderBookDetail(bookId) {
             <p class="body-copy" style="margin-bottom:12px;">Für dieses Buch ist noch keine .epub- oder .mobi-Datei hinterlegt.</p>
           `}
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
+            ${book.files.length ? '<button type="button" class="btn btn--primary btn--sm" id="btn-send-ereader">An E-Reader senden</button>' : ''}
             <label class="btn btn--outline btn--sm" for="attach-file-input">+ Datei hochladen</label>
             <input type="file" id="attach-file-input" multiple hidden />
             <button type="button" class="btn btn--outline btn--sm" id="btn-find-annas">Auf Anna's Archive suchen</button>
@@ -2447,6 +2452,7 @@ async function renderBookDetail(bookId) {
   });
 
   $('#btn-new-shelf-inline')?.addEventListener('click', () => openShelvesModal(() => renderBookDetail(book.id)));
+  $('#btn-send-ereader')?.addEventListener('click', () => openSendToDeviceModal(book));
 
   $('#attach-file-input').addEventListener('change', async (e) => {
     const files = [...(e.target.files || [])];
@@ -2732,6 +2738,368 @@ function openAuthorModal(authorName) {
   });
 }
 
+// ─── E-READER DELIVERY & KOREADER PLUGIN MODALS (PAKET 2) ───
+async function refreshOpenDeviceRequests() {
+  try {
+    const me = await api.me();
+    state.me = me;
+  } catch { /* ignore */ }
+}
+
+function openSendToDeviceModal(book) {
+  openModal(`An E-Reader senden: ${book.title}`, (body) => {
+    body.innerHTML = '<div class="empty-state"><p>Lade E-Reader …</p></div>';
+    let selectedFileId = book.files[0]?.id || null;
+
+    async function loadAndRender() {
+      let devices = [];
+      try {
+        devices = await api.listDevices();
+      } catch (err) {
+        body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        return;
+      }
+
+      body.innerHTML = `
+        ${book.files.length > 1 ? `
+          <div class="field" style="margin-bottom:14px;">
+            <label for="send-file-select">Datei</label>
+            <select id="send-file-select" class="select">
+              ${book.files.map((f) => `<option value="${esc(f.id)}" ${f.id === selectedFileId ? 'selected' : ''}>${esc(f.original_name)} (${esc(f.format.toUpperCase())} · ${fmtSize(f.file_size)})</option>`).join('')}
+            </select>
+          </div>
+        ` : ''}
+
+        ${devices.length ? `
+          <div class="file-list" style="margin-bottom:16px;">
+            ${devices.map(({ device, items }) => `
+              <div class="file-row">
+                <div class="file-row-info">
+                  <span class="file-row-name">${esc(device.name)}</span>
+                  <span class="meta-label">${device.kind === 'own' ? 'Eigenes Gerät' : 'Fremdgerät / Drop-Box'} · ${items.length} bereit</span>
+                </div>
+                <div class="file-row-actions">
+                  <button type="button" class="btn btn--primary btn--sm" data-send-dev="${esc(device.id)}">Senden</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : `
+          <p class="body-copy" style="margin-bottom:14px;">Noch kein E-Reader eingerichtet. Lege unten ein Gerät an.</p>
+        `}
+
+        <form id="quick-dev-form" class="panel" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+          <div class="field" style="flex:1 1 180px;">
+            <label for="quick-dev-name">Neuer E-Reader</label>
+            <input type="text" id="quick-dev-name" class="input" maxlength="60" placeholder="z. B. Mein Kobo oder Mamas Tolino" required />
+          </div>
+          <div class="field" style="flex:0 0 160px;">
+            <label for="quick-dev-kind">Typ</label>
+            <select id="quick-dev-kind" class="select">
+              <option value="own">Eigenes Gerät</option>
+              <option value="external">Fremdgerät (Drop-Box)</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn--outline btn--sm">Anlegen &amp; senden</button>
+        </form>
+
+        <div class="form-actions" style="margin-top:12px;">
+          <button type="button" class="btn btn--outline btn--sm" id="btn-open-all-devices">E-Reader &amp; Plugin verwalten</button>
+        </div>
+      `;
+
+      $('#send-file-select', body)?.addEventListener('change', (e) => {
+        selectedFileId = e.target.value;
+      });
+
+      body.querySelectorAll('[data-send-dev]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            await api.sendBookToDevice(btn.dataset.sendDev, {
+              book_id: book.id,
+              file_id: selectedFileId,
+            });
+            toast('Für E-Reader bereitgestellt (OPDS & KOReader Plugin).', 'ok');
+            closeModal();
+          } catch (err) {
+            toast(err.message, 'error');
+            btn.disabled = false;
+          }
+        });
+      });
+
+      $('#quick-dev-form', body)?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = $('#quick-dev-name', body).value.trim();
+        const kind = $('#quick-dev-kind', body).value;
+        if (!name) return;
+        try {
+          const created = await api.createDevice({ name, kind, allow_library: kind === 'own' });
+          await api.sendBookToDevice(created.device.id, {
+            book_id: book.id,
+            file_id: selectedFileId,
+          });
+          toast(`„${name}“ angelegt und Buch bereitgestellt.`, 'ok');
+          closeModal();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('#btn-open-all-devices', body)?.addEventListener('click', () => openDevicesModal());
+    }
+
+    loadAndRender();
+  });
+}
+
+function openDevicesModal() {
+  openModal('E-Reader, Drop-Box & KOReader Plugin', (body) => {
+    body.innerHTML = '<div class="empty-state"><p>Lade E-Reader …</p></div>';
+
+    async function loadAndRender() {
+      let devices = [];
+      try {
+        devices = await api.listDevices();
+      } catch (err) {
+        body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        return;
+      }
+
+      const openReqs = devices.flatMap(({ device, requests }) =>
+        requests.filter((r) => r.status === 'open').map((r) => ({ ...r, deviceName: device.name, deviceId: device.id })),
+      );
+
+      body.innerHTML = `
+        <section class="panel" style="margin-bottom:14px;">
+          <div class="panel-head">
+            <h3 class="shelf-title">Neuen E-Reader anlegen</h3>
+          </div>
+          <p class="body-copy" style="margin-bottom:10px;">
+            Fremdgeräte (z. B. Familie) haben eine eigene Drop-Box &amp; OPDS-URL. Hochgeladene Dateien landen <strong>nicht</strong> in deiner Bibliothek.
+          </p>
+          <form id="create-device-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+            <div class="field" style="flex:1 1 200px;">
+              <label for="new-dev-name">Gerätename</label>
+              <input type="text" id="new-dev-name" class="input" maxlength="60" placeholder="z. B. Mamas Kobo" required />
+            </div>
+            <div class="field" style="flex:0 0 190px;">
+              <label for="new-dev-kind">Profiltyp</label>
+              <select id="new-dev-kind" class="select">
+                <option value="external">Fremdgerät (Drop-Box)</option>
+                <option value="own">Eigenes Gerät</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn--primary btn--sm">+ Anlegen</button>
+          </form>
+        </section>
+
+        ${openReqs.length ? `
+          <section class="panel" style="margin-bottom:14px;border-left:4px solid var(--red);">
+            <div class="panel-head">
+              <h3 class="shelf-title">Offene Buchanfragen vom E-Reader</h3>
+              <span class="meta-label">${openReqs.length} offen</span>
+            </div>
+            <div class="file-list">
+              ${openReqs.map((r) => `
+                <div class="file-row">
+                  <div class="file-row-info">
+                    <span class="file-row-name">${esc(r.title)}${r.author ? ` · ${esc(r.author)}` : ''}</span>
+                    <span class="meta-label">${esc(r.deviceName)}${r.note ? ` · „${esc(r.note)}“` : ''}</span>
+                  </div>
+                  <div class="file-row-actions">
+                    <label class="btn btn--primary btn--sm" for="fulfill-req-${esc(r.id)}">EPUB liefern</label>
+                    <input type="file" id="fulfill-req-${esc(r.id)}" data-fulfill-req="${esc(r.id)}" data-fulfill-dev="${esc(r.deviceId)}" data-fulfill-title="${esc(r.title)}" data-fulfill-author="${esc(r.author || '')}" accept=".epub,.mobi,.azw3" hidden />
+                    <button type="button" class="btn btn--outline btn--sm" data-dismiss-req="${esc(r.id)}">Erledigt</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        ` : ''}
+
+        ${devices.length ? devices.map(({ device, opds_path, items, requests }) => {
+          const fullOpds = `${location.origin}${opds_path}`;
+          return `
+            <section class="panel" style="margin-bottom:14px;">
+              <div class="panel-head">
+                <div>
+                  <h3 class="shelf-title">${esc(device.name)}</h3>
+                  <span class="meta-label">${device.kind === 'own' ? 'Eigenes Gerät' : 'Fremdgerät / Drop-Box (getrennt von Bibliothek)'}</span>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <a class="btn btn--primary btn--sm" href="${api.kopluginZipUrl(device.id)}" download="bibliothek.koplugin.zip">KOReader Plugin (.zip)</a>
+                  <button type="button" class="icon-btn" data-del-dev="${esc(device.id)}" aria-label="Gerät löschen">✕</button>
+                </div>
+              </div>
+
+              <div class="file-row" style="margin-bottom:10px;">
+                <span class="meta-label">OPDS</span>
+                <code class="file-row-name">${esc(fullOpds)}</code>
+                <button type="button" class="btn btn--outline btn--sm" data-copy-opds="${esc(fullOpds)}">Kopieren</button>
+              </div>
+
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+                <label class="btn btn--outline btn--sm" for="dev-upload-${esc(device.id)}">+ E-Book direkt in Drop-Box laden</label>
+                <input type="file" id="dev-upload-${esc(device.id)}" data-dev-upload="${esc(device.id)}" accept=".epub,.mobi,.azw3" hidden />
+                <span class="meta-label">ohne Eintrag in eigener Bibliothek</span>
+              </div>
+
+              ${items.length ? `
+                <div class="file-list">
+                  ${items.map((it) => `
+                    <div class="file-row">
+                      <div class="file-row-info">
+                        <span class="file-row-name">${esc(it.title)}${it.author ? ` · ${esc(it.author)}` : ''}</span>
+                        <span class="meta-label">${esc(it.format.toUpperCase())} · ${fmtSize(it.file_size)} · ${it.downloaded_at ? 'Geladen' : 'Bereit'}</span>
+                      </div>
+                      <div class="file-row-actions">
+                        <button type="button" class="icon-btn" data-del-item="${esc(it.id)}" data-del-item-dev="${esc(device.id)}" aria-label="Aus Warteschlange entfernen">✕</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : '<p class="meta-label">Noch keine Bücher bereitgestellt.</p>'}
+
+              ${requests.filter((r) => r.status !== 'open').length ? `
+                <details style="margin-top:10px;">
+                  <summary class="meta-label" style="cursor:pointer;">Erledigte Anfragen (${requests.filter((r) => r.status !== 'open').length})</summary>
+                  <div class="file-list" style="margin-top:8px;">
+                    ${requests.filter((r) => r.status !== 'open').map((r) => `
+                      <div class="file-row">
+                        <div class="file-row-info">
+                          <span class="file-row-name">${esc(r.title)}</span>
+                          <span class="meta-label">${r.status === 'fulfilled' ? 'Geliefert' : 'Erledigt'}</span>
+                        </div>
+                        <button type="button" class="icon-btn" data-del-req="${esc(r.id)}" aria-label="Anfrage löschen">✕</button>
+                      </div>
+                    `).join('')}
+                  </div>
+                </details>
+              ` : ''}
+            </section>
+          `;
+        }).join('') : `
+          <div class="empty-state">
+            <p>Noch keine E-Reader angelegt. Erstelle ein Profil, um Bücher per OPDS oder vorkonfiguriertem KOReader-Plugin auszuliefern.</p>
+          </div>
+        `}
+      `;
+
+      $('#create-device-form', body)?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = $('#new-dev-name', body).value.trim();
+        const kind = $('#new-dev-kind', body).value;
+        if (!name) return;
+        try {
+          await api.createDevice({ name, kind, allow_library: kind === 'own' });
+          toast(`Gerät „${name}“ angelegt.`, 'ok');
+          await loadAndRender();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      body.querySelectorAll('[data-copy-opds]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(btn.dataset.copyOpds);
+            toast('Geräte-OPDS-URL kopiert.', 'ok');
+          } catch {
+            toast(btn.dataset.copyOpds);
+          }
+        });
+      });
+
+      body.querySelectorAll('[data-dev-upload]').forEach((inp) => {
+        inp.addEventListener('change', async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          toast(`Lade „${file.name}“ in Drop-Box …`);
+          try {
+            await api.uploadDeviceBook(inp.dataset.devUpload, file);
+            toast('E-Book in Drop-Box bereitgestellt.', 'ok');
+            await loadAndRender();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+
+      body.querySelectorAll('[data-fulfill-req]').forEach((inp) => {
+        inp.addEventListener('change', async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          toast(`Liefere „${inp.dataset.fulfillTitle}“ …`);
+          try {
+            await api.uploadDeviceBook(inp.dataset.fulfillDev, file, {
+              title: inp.dataset.fulfillTitle,
+              author: inp.dataset.fulfillAuthor,
+              request_id: inp.dataset.fulfillReq,
+            });
+            toast('Anfrage erfüllt und auf E-Reader bereitgestellt.', 'ok');
+            await refreshOpenDeviceRequests();
+            await loadAndRender();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+
+      body.querySelectorAll('[data-dismiss-req]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await api.updateDeviceRequest(btn.dataset.dismissReq, 'dismissed');
+            await refreshOpenDeviceRequests();
+            await loadAndRender();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+
+      body.querySelectorAll('[data-del-req]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await api.deleteDeviceRequest(btn.dataset.delReq);
+            await loadAndRender();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+
+      body.querySelectorAll('[data-del-item]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await api.deleteDeviceItem(btn.dataset.delItemDev, btn.dataset.delItem);
+            await loadAndRender();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+
+      body.querySelectorAll('[data-del-dev]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Dieses E-Reader-Profil inkl. Drop-Box-Dateien löschen?')) return;
+          try {
+            await api.deleteDevice(btn.dataset.delDev);
+            toast('E-Reader entfernt.', 'ok');
+            await refreshOpenDeviceRequests();
+            await loadAndRender();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+    }
+
+    loadAndRender();
+  });
+}
+
 // ─── TOOLS MODAL (PUBLIC PROFILE, BOOKBUDDY+/GOODREADS IMPORT, EXPORT, BOOKDROP, OPDS, KOREADER) ───
 function openToolsModal() {
   openModal('Profil, Sync, Import & Export', (body) => {
@@ -2742,6 +3110,17 @@ function openToolsModal() {
     const koUrl = `${location.origin}/koreader`;
     const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
     body.innerHTML = `
+      <section class="panel">
+        <div class="panel-head">
+          <h3 class="shelf-title">E-Reader Auslieferung &amp; KOReader Plugin</h3>
+          ${(state.me?.open_device_requests || 0) > 0 ? `<span class="badge badge--abandoned">${state.me.open_device_requests} offen</span>` : '<span class="meta-label">Drop-Box &amp; OPDS</span>'}
+        </div>
+        <p class="body-copy" style="margin-bottom:10px;">
+          Eigene oder fremde E-Reader verwalten, E-Books ohne Bibliothekseintrag ausliefern und das vorkonfigurierte <code>bibliothek.koplugin.zip</code> herunterladen.
+        </p>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-tools-devices">E-Reader verwalten</button>
+      </section>
+
       <section class="panel">
         <div class="panel-head">
           <h3 class="shelf-title">Öffentliche Ansicht &amp; Multi-User</h3>
@@ -2885,6 +3264,7 @@ function openToolsModal() {
       const sugPub = $('#prof-suggestions', body).checked;
       el.textContent = `Aktuelle Sichtbarkeit: Bibliothek ${libPub ? 'Öffentlich' : 'Privat'} · Wunschliste ${wlPub ? 'Öffentlich' : 'Privat'} · Buchvorschläge ${sugPub ? 'Aktiv' : 'Aus'}`;
     }
+    $('#btn-tools-devices', body)?.addEventListener('click', () => openDevicesModal());
     syncVisibilitySummary();
     ['#prof-public', '#prof-public-wishlist', '#prof-suggestions'].forEach((sel) => {
       $(sel, body)?.addEventListener('change', syncVisibilitySummary);

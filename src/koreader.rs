@@ -37,6 +37,9 @@ pub fn router() -> Router<AppState> {
         .route("/users/auth", get(users_auth))
         .route("/syncs/progress", put(put_progress))
         .route("/syncs/progress/{document}", get(get_progress))
+        .route("/plugin/{token}/queue", get(crate::delivery::plugin_queue))
+        .route("/plugin/{token}/download/{item_id}", get(crate::delivery::device_download_item))
+        .route("/plugin/{token}/request", post(crate::delivery::plugin_submit_request))
 }
 
 /// Computes KOReader's exact partial MD5 hash of an e-book file:

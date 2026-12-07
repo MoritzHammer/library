@@ -28,6 +28,19 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/me/sync-token/rotate", post(extra::rotate_sync_token))
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
+        .route("/devices", get(crate::delivery::list_devices).post(crate::delivery::create_device))
+        .route("/devices/{id}", delete(crate::delivery::delete_device))
+        .route("/devices/{id}/send-book", post(crate::delivery::send_library_book))
+        .route(
+            "/devices/{id}/upload",
+            post(crate::delivery::upload_standalone_book).layer(DefaultBodyLimit::max(max_body)),
+        )
+        .route("/devices/{id}/items/{item_id}", delete(crate::delivery::delete_queue_item))
+        .route("/devices/{id}/koplugin.zip", get(crate::delivery::download_koplugin_zip))
+        .route(
+            "/devices/requests/{id}",
+            patch(crate::delivery::update_request).delete(crate::delivery::delete_request),
+        )
         .route("/wishlist/reservations", delete(crate::public::clear_my_wishlist_reservations))
         .route("/suggestions", get(crate::public::list_my_suggestions))
         .route("/suggestions/{id}/accept", post(crate::public::accept_suggestion))
@@ -144,6 +157,17 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
     .await
     .unwrap_or(0);
 
+    let open_device_requests: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)
+         FROM ereader_requests r
+         JOIN ereader_devices d ON d.id = r.device_id
+         WHERE d.user_id = ? AND r.status = 'open'",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap_or(0);
+
     let wishlist_shelf_id = crate::shelves::ensure_default_wishlist(&state.db, user.id)
         .await
         .ok();
@@ -164,6 +188,7 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "public_wishlist": public_wishlist,
         "accept_suggestions": accept_suggestions,
         "pending_suggestions": pending_suggestions,
+        "open_device_requests": open_device_requests,
         "wishlist_shelf_id": wishlist_shelf_id,
         "sync_token": sync_token,
         "active_users": active_users,
