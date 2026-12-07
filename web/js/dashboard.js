@@ -61,7 +61,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
 
   const reading = books.filter((b) => b.status === 'reading');
   const upNext = books
-    .filter((b) => b.status !== 'read' && b.ownership !== 'none' && b.wishlist_rank != null)
+    .filter((b) => b.status !== 'read' && b.status !== 'reading' && b.ownership !== 'none' && b.wishlist_rank != null)
     .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || ''))
     .slice(0, 8);
 
@@ -111,8 +111,11 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
 
     <section class="panel dash-log-panel" id="dash-log-panel" ${todayDone ? 'hidden' : ''} aria-label="Lesefortschritt eintragen" style="margin-bottom:24px;">
       <div class="panel-head">
-        <h2 class="shelf-title">Heute gelesen</h2>
-        <span class="meta-label">Digital &amp; analog · auch rückwirkend</span>
+        <div>
+          <h2 class="shelf-title">Heute gelesen</h2>
+          <span class="meta-label">Digital &amp; analog · auch rückwirkend</span>
+        </div>
+        <button type="button" class="icon-btn" id="dash-close-log" aria-label="Panel schließen">✕</button>
       </div>
       <form id="dash-log-form" style="display:flex;flex-direction:column;gap:12px;">
         <div class="form-grid">
@@ -256,6 +259,10 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
       p.hidden = !p.hidden;
       if (!p.hidden) $('#dl-pages', viewRoot)?.focus();
     }
+  });
+  $('#dash-close-log', viewRoot)?.addEventListener('click', () => {
+    const p = $('#dash-log-panel', viewRoot);
+    if (p) p.hidden = true;
   });
   $('#dash-add-book', viewRoot)?.addEventListener('click', () => onOpenAdd?.());
 

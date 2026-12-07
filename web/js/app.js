@@ -232,6 +232,18 @@ function renderDueBadge(ymd) {
 }
 
 function priorityConfig(status, ownership, onWishlist) {
+  if (status === 'reading') {
+    return {
+      mode: 'active',
+      label: 'Lesepriorität (1–10)',
+      highHint: 'Als Nächstes',
+      lowHint: 'Irgendwann',
+      showOnCover: false,
+      hideField: true,
+      badgePrefix: '',
+      badgeTitlePrefix: 'Lesepriorität',
+    };
+  }
   if (status === 'read') {
     return {
       mode: 'reread',
@@ -239,6 +251,7 @@ function priorityConfig(status, ownership, onWishlist) {
       highHint: 'Bald wieder',
       lowHint: 'Irgendwann',
       showOnCover: false,
+      hideField: false,
       badgePrefix: '',
       badgeTitlePrefix: 'Wann wieder lesen Priorität',
     };
@@ -250,6 +263,7 @@ function priorityConfig(status, ownership, onWishlist) {
       highHint: 'Als Nächstes',
       lowHint: 'Irgendwann',
       showOnCover: true,
+      hideField: false,
       badgePrefix: 'Prio',
       badgeTitlePrefix: 'Lesepriorität',
     };
@@ -261,6 +275,7 @@ function priorityConfig(status, ownership, onWishlist) {
       highHint: 'Unbedingt',
       lowHint: 'Irgendwann',
       showOnCover: true,
+      hideField: false,
       badgePrefix: 'Wunsch',
       badgeTitlePrefix: 'Wunsch-Priorität',
     };
@@ -271,6 +286,7 @@ function priorityConfig(status, ownership, onWishlist) {
     highHint: 'Als Nächstes',
     lowHint: 'Irgendwann',
     showOnCover: true,
+    hideField: false,
     badgePrefix: 'Prio',
     badgeTitlePrefix: 'Lesepriorität',
   };
@@ -426,7 +442,7 @@ function filteredBooks() {
     if (f.files === 'lent' && !b.lent_to) return false;
     if (f.files === 'private' && !b.is_private) return false;
     if (f.files === 'wishlist' && !(wlId && (b.shelf_ids || []).includes(wlId))) return false;
-    if (f.files === 'next' && !(b.status !== 'read' && b.ownership !== 'none' && b.wishlist_rank != null)) return false;
+    if (f.files === 'next' && !(b.status !== 'read' && b.status !== 'reading' && b.ownership !== 'none' && b.wishlist_rank != null)) return false;
     if (f.files === 'stale_unread') {
       const d = daysSince(b.added_at || b.created_at);
       if (!(b.status === 'unread' && b.ownership !== 'none' && d != null && d >= 365)) return false;
@@ -641,7 +657,7 @@ function renderOverview() {
   } else if (f.view === 'shelves' && !hasActiveFilter()) {
     const reading = state.books.filter((b) => b.status === 'reading');
     const upNext = state.books
-      .filter((b) => b.status !== 'read' && b.ownership !== 'none' && b.wishlist_rank != null)
+      .filter((b) => b.status !== 'read' && b.status !== 'reading' && b.ownership !== 'none' && b.wishlist_rank != null)
       .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at))
       .slice(0, 24);
     const recent = [...state.books]
@@ -1590,7 +1606,7 @@ function openQuickRateModal(book) {
       </div>
 
       <div class="reading-grid" style="margin-bottom:0;align-items:end;">
-        <div class="field" id="qr-wl-rank-wrap">
+        <div class="field" id="qr-wl-rank-wrap" ${priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).hideField ? 'hidden' : ''}>
           <label for="qr-wishlist-rank" id="qr-wl-rank-label">${esc(priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).label)}</label>
           <select id="qr-wishlist-rank" class="select" style="width:100%;">
             ${renderPriorityOptions(draftWishlistRank, priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))))}
@@ -1624,11 +1640,13 @@ function openQuickRateModal(book) {
     const finishedEl = $('#qr-finished', body);
     const pageEl = $('#qr-page', body);
     const privEl = $('#qr-private', body);
+    const rankWrapEl = $('#qr-wl-rank-wrap', body);
     const rankEl = $('#qr-wishlist-rank', body);
     const rankLabelEl = $('#qr-wl-rank-label', body);
 
     function syncQuickPriorityUi() {
       const cfg = priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId)));
+      if (rankWrapEl) rankWrapEl.hidden = Boolean(cfg.hideField);
       if (rankLabelEl) rankLabelEl.textContent = cfg.label;
       if (rankEl) rankEl.innerHTML = renderPriorityOptions(draftWishlistRank, cfg);
     }
@@ -1889,6 +1907,17 @@ async function renderBookDetail(bookId) {
               ${book.genres.map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('')}
             </div>
           ` : ''}
+
+          ${(book.suggested_by && book.suggested_by.length) ? `
+            <div class="suggestion-origin-box">
+              ${book.suggested_by.map((sg) => `
+                <div class="suggestion-origin-item">
+                  <span class="meta-label">Vorgeschlagen von <strong>${esc(sg.suggester_name)}</strong>${sg.created_at ? ` · ${esc(fmtDateDe(sg.created_at))}` : ''}</span>
+                  ${sg.message ? `<p class="suggestion-origin-msg">„${esc(sg.message)}“</p>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
         </div>
 
         <section class="panel" aria-label="Lesestatus und Bewertung">
@@ -1952,7 +1981,7 @@ async function renderBookDetail(bookId) {
             </div>
 
             <div class="reading-grid" style="align-items:end;">
-              <div class="field" id="detail-wl-rank-wrap">
+              <div class="field" id="detail-wl-rank-wrap" ${priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).hideField ? 'hidden' : ''}>
                 <label for="input-wishlist-rank" id="detail-wl-rank-label">${esc(priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).label)}</label>
                 <select id="input-wishlist-rank" class="select" style="width:100%;">
                   ${renderPriorityOptions(draftWishlistRank, priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))))}
@@ -2221,6 +2250,7 @@ async function renderBookDetail(bookId) {
   const curPageEl = $('#input-curpage');
   const notesEl = $('#input-notes');
   const privEl = $('#input-private');
+  const rankWrapEl = $('#detail-wl-rank-wrap');
   const rankEl = $('#input-wishlist-rank');
   const rankLabelEl = $('#detail-wl-rank-label');
   const dueWrap = $('#detail-library-due-wrap');
@@ -2239,6 +2269,7 @@ async function renderBookDetail(bookId) {
 
   function syncDetailPriorityUi() {
     const cfg = priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId)));
+    if (rankWrapEl) rankWrapEl.hidden = Boolean(cfg.hideField);
     if (rankLabelEl) rankLabelEl.textContent = cfg.label;
     if (rankEl) rankEl.innerHTML = renderPriorityOptions(draftWishlistRank, cfg);
   }
@@ -4781,12 +4812,19 @@ async function boot() {
   initImageFallback();
   initOfflineSupport();
 
+  const closeMobileMenu = () => {
+    const mm = $('#mobile-menu');
+    if (mm) mm.hidden = true;
+    $('#menu-btn')?.setAttribute('aria-expanded', 'false');
+  };
+
   $('#menu-btn').addEventListener('click', () => {
     const mm = $('#mobile-menu');
     const open = mm.hidden;
     mm.hidden = !open;
     $('#menu-btn').setAttribute('aria-expanded', String(open));
   });
+  $('#mobile-menu-close')?.addEventListener('click', closeMobileMenu);
 
   // Unauthenticated public storefront on '/' and '/u/<username>';
   // authenticated library app runs under '/app' (behind Authelia ForwardAuth).

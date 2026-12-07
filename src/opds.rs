@@ -446,7 +446,7 @@ async fn acquisition_feed(
                  FROM books b
                  JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
                  WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
-                   AND rs.status != 'read'
+                   AND rs.status NOT IN ('read', 'reading')
                    AND rs.wishlist_rank IS NOT NULL
                  ORDER BY rs.wishlist_rank DESC, b.added_at DESC LIMIT 100",
             )

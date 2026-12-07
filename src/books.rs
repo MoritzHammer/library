@@ -173,6 +173,13 @@ pub struct SessionInput {
     pub notes: Option<String>,
 }
 
+#[derive(Debug, Serialize, FromRow)]
+pub struct BookSuggestionOrigin {
+    pub suggester_name: String,
+    pub message: Option<String>,
+    pub created_at: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct BookDetail {
     #[serde(flatten)]
@@ -188,6 +195,7 @@ pub struct BookDetail {
     pub rating_history: Vec<RatingHistoryEntry>,
     pub sessions: Vec<ReadingSession>,
     pub quotes: Vec<crate::quotes::BookQuote>,
+    pub suggested_by: Vec<BookSuggestionOrigin>,
 }
 
 #[derive(FromRow)]
@@ -387,6 +395,18 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
         Vec::new()
     };
 
+    let suggested_by: Vec<BookSuggestionOrigin> = sqlx::query_as(
+        "SELECT suggester_name, message, created_at
+         FROM book_suggestions
+         WHERE accepted_book_id = ? AND target_user_id = ? AND status = 'accepted'
+         ORDER BY created_at ASC",
+    )
+    .bind(id)
+    .bind(user_id)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+
     Ok(BookDetail {
         summary,
         description: extra.description,
@@ -400,6 +420,7 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
         rating_history,
         sessions,
         quotes,
+        suggested_by,
     })
 }
 

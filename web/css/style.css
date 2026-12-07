@@ -291,12 +291,19 @@ body.is-night .mark circle { mix-blend-mode: screen; }
 .bars, .bars::before, .bars::after {
   background: currentColor; width: 18px; height: 2px; display: block; position: relative;
 }
-.bars::before, .bars::after { content: ""; position: absolute; left: 0; }
+.bars::before, .bars::after { content: ""; position: absolute; left: 0; transition: transform 0.16s ease, top 0.16s ease; }
 .bars::before { top: -5px; }
 .bars::after { top: 5px; }
+.menu-btn[aria-expanded="true"] .bars { background: transparent; }
+.menu-btn[aria-expanded="true"] .bars::before { top: 0; transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] .bars::after { top: 0; transform: rotate(-45deg); }
 
 .mobile-menu { border-top: 1px solid var(--line); background: var(--paper); }
-.mobile-menu-inner { padding-block: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+.mobile-menu-inner { padding-block: 12px 20px; display: flex; flex-direction: column; gap: 14px; }
+.mobile-menu-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-bottom: 8px; border-bottom: 1px solid var(--line);
+}
 .mobile-links { display: flex; flex-direction: column; gap: 4px; }
 .mobile-links a {
   display: flex; align-items: center; min-height: 44px; font-weight: 700;
@@ -325,6 +332,9 @@ body.is-night .mark circle { mix-blend-mode: screen; }
 }
 .input, .select, .textarea {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   min-height: 44px;
   padding: 0 14px;
   background: var(--surface);
@@ -335,6 +345,18 @@ body.is-night .mark circle { mix-blend-mode: screen; }
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 .input, .select { height: 44px; }
+input[type="date"].input,
+input[type="time"].input,
+input[type="datetime-local"].input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 42px;
+  text-align: left;
+}
 .textarea { height: auto; min-height: 110px; padding: 10px 14px; resize: vertical; line-height: 1.5; }
 .input:focus-visible, .select:focus-visible, .textarea:focus-visible {
   outline: 2px solid var(--red);
@@ -479,12 +501,63 @@ body.is-night .badge--wish { background: #DC7AB4; color: #101113; }
   margin-top: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .star-inline { color: var(--yellow-deep); font-weight: 700; }
+.book-card--wishlist {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: 10px;
+  gap: 8px;
+}
+.wishlist-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+.wishlist-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.wishlist-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
 .wishlist-buy-btn {
   width: 100%;
-  margin-top: 4px;
-  padding: 0 10px;
+  margin-top: 0;
+  padding: 6px 10px;
+  min-height: 40px;
+  height: auto;
   font-size: 12px;
   letter-spacing: 0.04em;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+}
+.suggestion-origin-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--blue);
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.suggestion-origin-item { display: flex; flex-direction: column; gap: 4px; }
+.suggestion-origin-msg {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 15px;
+  color: var(--ink-2);
+  margin: 0;
 }
 
 /* ─── BOOK DETAIL PAGE ─── */
@@ -728,10 +801,13 @@ body.is-night .rh-delta--down { background: rgba(242, 92, 92, 0.16); }
 .modal-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 16px 20px; border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
 }
+.modal-head .icon-btn { flex-shrink: 0; }
 .modal-title {
   font-family: var(--font-display); font-weight: 900; font-size: 28px;
   letter-spacing: 0.02em; text-transform: uppercase; line-height: 1.04;
+  min-width: 0; overflow-wrap: anywhere;
 }
 .modal-body { padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
 
@@ -1422,10 +1498,51 @@ body.is-night .badge--lent { color: #101113; }
     text-transform: uppercase; color: var(--muted); text-align: left;
   }
   .recent-table td[data-label="Titel"] { text-align: left; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .panel { max-width: 100%; min-width: 0; }
 }
 
 @media (max-width: 560px) {
   .book-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  /* Public wishlist on mobile: 1-column horizontal cards with clear row dividers so cover + buttons form one unmistakable unit */
+  .book-grid--wishlist {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    border-top: 1px solid var(--line-strong);
+  }
+  .book-grid--wishlist .book-card--wishlist {
+    border: 0;
+    border-bottom: 1px solid var(--line-strong);
+    border-radius: 0;
+    background: transparent;
+    padding: 14px 0;
+    gap: 10px;
+  }
+  .book-grid--wishlist .wishlist-card-main {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+  .book-grid--wishlist .book-cover-frame {
+    width: 84px;
+    height: 126px;
+    aspect-ratio: 2 / 3;
+  }
+  .book-grid--wishlist .wishlist-card-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .book-grid--wishlist .wishlist-reserved-note {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    text-align: center;
+  }
   .shelf-section { margin-bottom: 26px; }
   .shelf-nav { display: none; }
   .shelf-row { gap: 12px; }
@@ -1442,11 +1559,12 @@ body.is-night .badge--lent { color: #101113; }
 /* ─── DASHBOARD ("HEUTE") ─── */
 .dash-reading-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 14px;
 }
 .dash-reading-card {
   display: flex;
+  align-items: flex-start;
   gap: 14px;
   padding: 12px;
   background: var(--paper);
@@ -1454,8 +1572,9 @@ body.is-night .badge--lent { color: #101113; }
   border-radius: var(--radius-sm);
 }
 .dash-reading-thumb {
-  flex: 0 0 72px;
-  width: 72px;
+  flex: 0 0 84px;
+  width: 84px;
+  height: 126px;
   aspect-ratio: 2 / 3;
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -1488,7 +1607,7 @@ body.is-night .badge--lent { color: #101113; }
 }
 .dash-next-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 8px;
 }
 .dash-next-row {

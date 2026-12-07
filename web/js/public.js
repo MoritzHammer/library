@@ -110,20 +110,40 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
   if (mode === 'wishlist') {
     const reserveBtn = book.wishlist_reserved
       ? (ownToken
-          ? `<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-unreserve-wl="${esc(book.id)}">Reservierung aufheben</button>`
-          : `<span class="wishlist-reserved-note">Bereits als Geschenk besorgt</span>`)
-      : `<button type="button" class="btn btn--primary btn--sm wishlist-buy-btn" data-reserve-wl="${esc(book.id)}" data-reserve-title="${esc(book.title)}">Als Geschenk reservieren</button>`;
+          ? `<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-unreserve-wl="${esc(book.id)}" aria-label="Reservierung aufheben">Freigeben</button>`
+          : `<span class="wishlist-reserved-note">✓ Bereits besorgt</span>`)
+      : `<button type="button" class="btn btn--primary btn--sm wishlist-buy-btn" data-reserve-wl="${esc(book.id)}" data-reserve-title="${esc(book.title)}" aria-label="Als Geschenk reservieren">Reservieren</button>`;
     wishlistActions = `
-      <a href="${esc(thaliaUrlFor(book))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm wishlist-buy-btn">Bei Thalia ansehen <span aria-hidden="true">↗</span></a>
-      ${reserveBtn}`;
+      <div class="wishlist-card-actions">
+        <a href="${esc(thaliaUrlFor(book))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm wishlist-buy-btn" aria-label="Bei Thalia ansehen">Thalia <span aria-hidden="true">↗</span></a>
+        ${reserveBtn}
+      </div>`;
   }
 
   const detailHref = username
     ? `/u/${encodeURIComponent(username)}/book/${encodeURIComponent(book.id)}`
     : `#book-${encodeURIComponent(book.id)}`;
 
+  if (mode === 'wishlist') {
+    return `
+      <article class="book-card book-card--wishlist${book.wishlist_reserved ? ' is-reserved' : ''}">
+        <a class="book-card-link wishlist-card-main" href="${esc(detailHref)}" data-pub-book="${esc(book.id)}">
+          <div class="book-cover-frame">
+            ${cover}
+            <div class="cover-badges">${leftBadge || '<span></span>'}${rightBadge}</div>
+          </div>
+          <div class="wishlist-card-body">
+            <div class="book-title">${esc(book.title)}</div>
+            <div class="book-author">${esc(authors)}</div>
+            <div class="book-foot"><span>${esc(footLeft)}</span><span>${footRight}</span></div>
+          </div>
+        </a>
+        ${wishlistActions}
+      </article>`;
+  }
+
   return `
-    <article class="book-card${mode === 'wishlist' && book.wishlist_reserved ? ' is-reserved' : ''}">
+    <article class="book-card">
       <a class="book-card-link" href="${esc(detailHref)}" data-pub-book="${esc(book.id)}">
         <div class="book-cover-frame">
           ${cover}
@@ -134,7 +154,6 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
         <div class="book-author">${esc(authors)}</div>
         <div class="book-foot"><span>${esc(footLeft)}</span><span>${footRight}</span></div>
       </a>
-      ${wishlistActions}
     </article>`;
 }
 
@@ -726,7 +745,7 @@ export async function bootPublicView({ viewRoot, toast }) {
               </div>
             </div>
             ${d.wishlist.length
-              ? `<div class="book-grid">${d.wishlist.map((b) => renderPublicCard(b, 'wishlist', pubState.sort, d.user.username)).join('')}</div>`
+              ? `<div class="book-grid book-grid--wishlist">${d.wishlist.map((b) => renderPublicCard(b, 'wishlist', pubState.sort, d.user.username)).join('')}</div>`
               : `<div class="state-box" style="padding:24px;"><p class="body-copy">Die Wunschliste von ${esc(d.user.display_name)} ist aktuell leer.</p></div>`}
           </section>
         ` : ''}
