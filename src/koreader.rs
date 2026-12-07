@@ -161,8 +161,24 @@ async fn users_create(
     Ok((StatusCode::CREATED, Json(json!({ "username": username }))))
 }
 
+async fn record_kosync_ping(state: &AppState, user_id: i64, device: Option<&str>) {
+    let clean_dev = device.map(str::trim).filter(|s| !s.is_empty());
+    let _ = sqlx::query(
+        "UPDATE users
+         SET last_kosync_at = ?,
+             last_kosync_device = COALESCE(?, last_kosync_device, 'KOReader')
+         WHERE id = ?",
+    )
+    .bind(now_iso())
+    .bind(clean_dev)
+    .bind(user_id)
+    .execute(&state.db)
+    .await;
+}
+
 async fn users_auth(State(state): State<AppState>, headers: HeaderMap) -> AppResult<Json<Value>> {
-    let _ = authenticate(&state, &headers).await?;
+    let uid = authenticate(&state, &headers).await?;
+    record_kosync_ping(&state, uid, None).await;
     Ok(Json(json!({ "authorized": "OK" })))
 }
 
@@ -193,6 +209,7 @@ async fn put_progress(
     Json(body): Json<ProgressPut>,
 ) -> AppResult<Json<Value>> {
     let user_id = authenticate(&state, &headers).await?;
+    record_kosync_ping(&state, user_id, Some(&body.device)).await;
     let doc = body.document.trim().to_ascii_lowercase();
     if doc.is_empty() {
         return Err(AppError::bad("Document-Hash fehlt."));
@@ -319,6 +336,7 @@ async fn get_progress(
     AxumPath(document): AxumPath<String>,
 ) -> AppResult<Json<ProgressGet>> {
     let user_id = authenticate(&state, &headers).await?;
+    record_kosync_ping(&state, user_id, None).await;
     let doc = document.trim().to_ascii_lowercase();
     let row: Option<(String, f64, String, String, i64)> = sqlx::query_as(
         "SELECT progress, percentage, device, device_id, timestamp

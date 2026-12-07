@@ -49,6 +49,8 @@ pub struct EreaderDeviceRow {
     pub kind: String,
     pub token: String,
     pub allow_library: bool,
+    pub last_opds_at: Option<String>,
+    pub last_plugin_at: Option<String>,
     pub created_at: String,
 }
 
@@ -94,7 +96,7 @@ pub async fn list_devices(
     Extension(user): Extension<CurrentUser>,
 ) -> AppResult<Json<Vec<EreaderDeviceBundle>>> {
     let devices: Vec<EreaderDeviceRow> = sqlx::query_as(
-        "SELECT id, user_id, name, kind, token, allow_library, created_at
+        "SELECT id, user_id, name, kind, token, allow_library, last_opds_at, last_plugin_at, created_at
          FROM ereader_devices WHERE user_id = ? ORDER BY created_at ASC",
     )
     .bind(user.id)
@@ -177,6 +179,8 @@ pub async fn create_device(
         kind: kind.into(),
         token: token.clone(),
         allow_library: input.allow_library,
+        last_opds_at: None,
+        last_plugin_at: None,
         created_at: now,
     };
     Ok((
@@ -590,7 +594,7 @@ fn xml_esc(s: &str) -> String {
 
 async fn find_device_by_token(state: &AppState, token: &str) -> AppResult<EreaderDeviceRow> {
     let dev: Option<EreaderDeviceRow> = sqlx::query_as(
-        "SELECT id, user_id, name, kind, token, allow_library, created_at
+        "SELECT id, user_id, name, kind, token, allow_library, last_opds_at, last_plugin_at, created_at
          FROM ereader_devices WHERE token = ? LIMIT 1",
     )
     .bind(token.trim())
@@ -604,6 +608,20 @@ pub async fn device_opds_feed(
     Path(token): Path<String>,
 ) -> AppResult<Response> {
     let dev = find_device_by_token(&state, &token).await?;
+    let now = now_iso();
+    let _ = sqlx::query("UPDATE ereader_devices SET last_opds_at = ? WHERE id = ?")
+        .bind(&now)
+        .bind(&dev.id)
+        .execute(&state.db)
+        .await;
+    if dev.kind == "own" {
+        let _ = sqlx::query("UPDATE users SET last_opds_at = ?, last_opds_client = ? WHERE id = ?")
+            .bind(&now)
+            .bind(&dev.name)
+            .bind(dev.user_id)
+            .execute(&state.db)
+            .await;
+    }
     let items: Vec<EreaderQueueItem> = sqlx::query_as(
         "SELECT id, device_id, book_id, file_id, title, author, format, original_name, file_size, downloaded_at, created_at
          FROM ereader_queue_items WHERE device_id = ? ORDER BY created_at DESC LIMIT 200",
@@ -728,6 +746,11 @@ pub async fn plugin_queue(
     Path(token): Path<String>,
 ) -> AppResult<Json<serde_json::Value>> {
     let dev = find_device_by_token(&state, &token).await?;
+    let _ = sqlx::query("UPDATE ereader_devices SET last_plugin_at = ? WHERE id = ?")
+        .bind(now_iso())
+        .bind(&dev.id)
+        .execute(&state.db)
+        .await;
     let items: Vec<EreaderQueueItem> = sqlx::query_as(
         "SELECT id, device_id, book_id, file_id, title, author, format, original_name, file_size, downloaded_at, created_at
          FROM ereader_queue_items WHERE device_id = ? ORDER BY created_at DESC LIMIT 100",
@@ -776,6 +799,11 @@ pub async fn plugin_submit_request(
     Json(body): Json<PluginRequestBody>,
 ) -> AppResult<(StatusCode, Json<EreaderRequestItem>)> {
     let dev = find_device_by_token(&state, &token).await?;
+    let _ = sqlx::query("UPDATE ereader_devices SET last_plugin_at = ? WHERE id = ?")
+        .bind(now_iso())
+        .bind(&dev.id)
+        .execute(&state.db)
+        .await;
     let title = body.title.trim().to_string();
     if title.is_empty() || title.chars().count() > 200 {
         return Err(AppError::bad("Bitte einen Buchtitel angeben."));
@@ -1122,7 +1150,7 @@ pub async fn download_koplugin_zip(
     headers: HeaderMap,
 ) -> AppResult<Response> {
     let dev: Option<EreaderDeviceRow> = sqlx::query_as(
-        "SELECT id, user_id, name, kind, token, allow_library, created_at
+        "SELECT id, user_id, name, kind, token, allow_library, last_opds_at, last_plugin_at, created_at
          FROM ereader_devices WHERE id = ? AND user_id = ?",
     )
     .bind(&device_id)
@@ -1157,6 +1185,8 @@ mod tests {
             kind: "external".into(),
             token: "abcdef1234567890".into(),
             allow_library: false,
+            last_opds_at: None,
+            last_plugin_at: None,
             created_at: "2026-12-07T00:00:00Z".into(),
         };
         let bytes = build_koplugin_zip("https://books.example.com", &dev).unwrap();

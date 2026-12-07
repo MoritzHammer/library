@@ -3056,7 +3056,10 @@ function openToolsModal() {
       <section class="panel">
         <div class="panel-head">
           <h3 class="shelf-title">OPDS 1.2 Katalog</h3>
-          <span class="meta-label">Persönlich</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="conn-pill" id="tools-opds-status"><span class="conn-dot"></span>Prüfe …</span>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-status" title="Verbindungsstatus aktualisieren">↻</button>
+          </div>
         </div>
         <div class="file-row" style="margin-bottom:10px;">
           <code class="file-row-name" id="tools-opds-url">${esc(opdsUrl)}</code>
@@ -3071,7 +3074,7 @@ function openToolsModal() {
       <section class="panel">
         <div class="panel-head">
           <h3 class="shelf-title">KOReader Sync (KOSync)</h3>
-          <span class="meta-label">${esc(state.me?.username || '')}</span>
+          <span class="conn-pill" id="tools-ko-status"><span class="conn-dot"></span>Prüfe …</span>
         </div>
         <div class="file-row" style="margin-bottom:8px;">
           <span class="meta-label">Server</span>
@@ -3083,6 +3086,7 @@ function openToolsModal() {
           <code class="file-row-name" id="tools-ko-key">${esc(state.me?.username || '')} · ${esc(syncToken || '–')}</code>
           <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key">Kopieren</button>
         </div>
+        <div class="continent-chips" id="tools-ko-devices" style="margin-top:10px;" hidden></div>
       </section>
 
       <section class="panel">
@@ -3139,6 +3143,63 @@ function openToolsModal() {
     }
     $('#btn-tools-devices', body)?.addEventListener('click', () => openDevicesModal());
     syncVisibilitySummary();
+
+    function fmtIsoAgo(iso) {
+      if (!iso) return '';
+      const ts = Math.floor(Date.parse(iso) / 1000);
+      if (Number.isNaN(ts)) return '';
+      return fmtRelativeAgo(ts);
+    }
+
+    function paintSyncStatus(meData) {
+      const s = meData?.sync_status || {};
+      const opdsEl = $('#tools-opds-status', body);
+      const koEl = $('#tools-ko-status', body);
+      const devWrap = $('#tools-ko-devices', body);
+      if (opdsEl) {
+        const ago = fmtIsoAgo(s.last_opds_at);
+        opdsEl.className = `conn-pill ${s.opds_connected ? 'conn-pill--ok' : ''}`;
+        opdsEl.innerHTML = s.opds_connected
+          ? `<span class="conn-dot"></span>Verbunden · ${esc(s.last_opds_client || 'OPDS')}${ago ? ` (${esc(ago)})` : ''}`
+          : '<span class="conn-dot"></span>Noch nicht verbunden';
+      }
+      if (koEl) {
+        const ago = fmtIsoAgo(s.last_kosync_at);
+        koEl.className = `conn-pill ${s.kosync_connected ? 'conn-pill--ok' : ''}`;
+        koEl.innerHTML = s.kosync_connected
+          ? `<span class="conn-dot"></span>Verbunden · ${esc(s.last_kosync_device || 'KOReader')}${ago ? ` (${esc(ago)})` : ''}`
+          : '<span class="conn-dot"></span>Noch nicht verbunden';
+      }
+      if (devWrap) {
+        const devs = s.kosync_devices || [];
+        if (devs.length) {
+          devWrap.hidden = false;
+          devWrap.innerHTML = devs.map((d) => `
+            <span class="continent-chip">
+              <strong>${esc(d.device)}</strong>
+              <span class="meta-label">${esc(fmtRelativeAgo(d.last_ts))}</span>
+            </span>
+          `).join('');
+        } else {
+          devWrap.hidden = true;
+        }
+      }
+    }
+
+    async function refreshSyncStatus(showToast = false) {
+      try {
+        const fresh = await api.me();
+        state.me = fresh;
+        paintSyncStatus(fresh);
+        if (showToast) toast('Verbindungsstatus aktualisiert.', 'ok');
+      } catch {
+        paintSyncStatus(state.me);
+      }
+    }
+    paintSyncStatus(state.me);
+    refreshSyncStatus(false);
+    $('#btn-refresh-sync-status', body)?.addEventListener('click', () => refreshSyncStatus(true));
+
     ['#prof-public', '#prof-public-wishlist', '#prof-suggestions'].forEach((sel) => {
       $(sel, body)?.addEventListener('change', syncVisibilitySummary);
     });

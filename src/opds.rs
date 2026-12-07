@@ -83,10 +83,47 @@ impl OpdsCtx {
     }
 }
 
-async fn ctx_from_path_token(state: &AppState, token: &str) -> AppResult<OpdsCtx> {
+fn parse_opds_client(headers: &HeaderMap) -> String {
+    let ua = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .trim();
+    let lc = ua.to_lowercase();
+    if lc.contains("koreader") || lc.contains("luasocket") {
+        "KOReader".into()
+    } else if lc.contains("panels") {
+        "Panels".into()
+    } else if lc.contains("moon+") || lc.contains("moonreader") {
+        "Moon+ Reader".into()
+    } else if lc.contains("readera") {
+        "ReadEra".into()
+    } else if lc.contains("kindle") {
+        "Kindle".into()
+    } else if lc.contains("calibre") {
+        "Calibre".into()
+    } else if ua.is_empty() {
+        "OPDS-Client".into()
+    } else {
+        ua.split('/').next().unwrap_or("OPDS-Client").chars().take(40).collect()
+    }
+}
+
+async fn record_opds_ping(state: &AppState, user_id: i64, headers: &HeaderMap) {
+    let client = parse_opds_client(headers);
+    let _ = sqlx::query("UPDATE users SET last_opds_at = ?, last_opds_client = ? WHERE id = ?")
+        .bind(now_iso())
+        .bind(client)
+        .bind(user_id)
+        .execute(&state.db)
+        .await;
+}
+
+async fn ctx_from_path_token(state: &AppState, headers: &HeaderMap, token: &str) -> AppResult<OpdsCtx> {
     let Some((uid, username, display_name)) = activity::find_user_by_sync_token(&state.db, token).await? else {
         return Err(AppError::Unauthorized("Ungültiger persönlicher OPDS-Token.".into()));
     };
+    record_opds_ping(state, uid, headers).await;
     let label = display_name.filter(|s| !s.trim().is_empty()).unwrap_or(username);
     Ok(OpdsCtx {
         user_id: Some(uid),
@@ -100,6 +137,7 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
     // 1. Query `?token=...` matching a per-user sync_token
     if let Some(tok) = q.token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         if let Some((uid, username, display_name)) = activity::find_user_by_sync_token(&state.db, tok).await? {
+            record_opds_ping(state, uid, headers).await;
             let label = display_name.filter(|s| !s.trim().is_empty()).unwrap_or(username);
             return Ok(OpdsCtx {
                 user_id: Some(uid),
@@ -116,6 +154,7 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
             if let Some(decoded) = decode_basic(b64.trim()) {
                 if let Some((_, pass)) = decoded.split_once(':') {
                     if let Some((uid, username, display_name)) = activity::find_user_by_sync_token(&state.db, pass).await? {
+                        record_opds_ping(state, uid, headers).await;
                         let label = display_name.filter(|s| !s.trim().is_empty()).unwrap_or(username);
                         return Ok(OpdsCtx {
                             user_id: Some(uid),
@@ -490,37 +529,38 @@ async fn search_books_feed(State(state): State<AppState>, headers: HeaderMap, Qu
 
 // ─── USER-SCOPED `/opds/u/{token}` HANDLERS ───
 
-async fn u_root_feed(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
-    let ctx = ctx_from_path_token(&state, &token).await?;
+async fn u_root_feed(State(state): State<AppState>, headers: HeaderMap, Path(token): Path<String>) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &headers, &token).await?;
     Ok(render_root_feed(&ctx))
 }
 
-async fn u_all_books_feed(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
-    let ctx = ctx_from_path_token(&state, &token).await?;
+async fn u_all_books_feed(State(state): State<AppState>, headers: HeaderMap, Path(token): Path<String>) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &headers, &token).await?;
     acquisition_feed(&state, &ctx, "Alle Bücher", "urn:mh-bibliothek:all", "/all", OpdsMode::All).await
 }
 
-async fn u_recent_books_feed(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
-    let ctx = ctx_from_path_token(&state, &token).await?;
+async fn u_recent_books_feed(State(state): State<AppState>, headers: HeaderMap, Path(token): Path<String>) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &headers, &token).await?;
     acquisition_feed(&state, &ctx, "Zuletzt hinzugefügt", "urn:mh-bibliothek:recent", "/recent", OpdsMode::Recent).await
 }
 
-async fn u_next_books_feed(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
-    let ctx = ctx_from_path_token(&state, &token).await?;
+async fn u_next_books_feed(State(state): State<AppState>, headers: HeaderMap, Path(token): Path<String>) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &headers, &token).await?;
     acquisition_feed(&state, &ctx, "Als Nächstes", "urn:mh-bibliothek:next", "/next", OpdsMode::Next).await
 }
 
-async fn u_reading_books_feed(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
-    let ctx = ctx_from_path_token(&state, &token).await?;
+async fn u_reading_books_feed(State(state): State<AppState>, headers: HeaderMap, Path(token): Path<String>) -> AppResult<Response> {
+    let ctx = ctx_from_path_token(&state, &headers, &token).await?;
     acquisition_feed(&state, &ctx, "Aktuell am Lesen", "urn:mh-bibliothek:reading", "/reading", OpdsMode::Reading).await
 }
 
 async fn u_search_books_feed(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(token): Path<String>,
     Query(q): Query<OpdsQuery>,
 ) -> AppResult<Response> {
-    let ctx = ctx_from_path_token(&state, &token).await?;
+    let ctx = ctx_from_path_token(&state, &headers, &token).await?;
     let term = q.q.clone().unwrap_or_default();
     let like = format!("%{}%", term.trim());
     acquisition_feed(&state, &ctx, &format!("Suche: {term}"), "urn:mh-bibliothek:search", "/search", OpdsMode::Search(like)).await
@@ -567,9 +607,10 @@ async fn download_file(
 
 async fn u_download_file(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path((token, book_id, file_id)): Path<(String, String, String)>,
 ) -> AppResult<Response> {
-    let _ = ctx_from_path_token(&state, &token).await?;
+    let _ = ctx_from_path_token(&state, &headers, &token).await?;
     stream_book_file(&state, &book_id, &file_id).await
 }
 
@@ -604,9 +645,10 @@ async fn get_cover(
 
 async fn u_get_cover(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path((token, book_id)): Path<(String, String)>,
     Query(q): Query<CoverQ>,
 ) -> AppResult<Response> {
-    let _ = ctx_from_path_token(&state, &token).await?;
+    let _ = ctx_from_path_token(&state, &headers, &token).await?;
     serve_cover(&state, &book_id, q.size.as_deref()).await
 }

@@ -323,12 +323,29 @@ export function createFeatureModals({
 
           ${devices.length ? devices.map(({ device, opds_path, items, requests }) => {
             const fullOpds = `${location.origin}${opds_path}`;
+            const agoIso = (iso) => {
+              if (!iso) return null;
+              const ts = Math.floor(Date.parse(iso) / 1000);
+              if (Number.isNaN(ts)) return null;
+              const diff = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+              if (diff < 60) return 'gerade eben';
+              const m = Math.floor(diff / 60);
+              if (m < 60) return `vor ${m} Min.`;
+              const h = Math.floor(m / 60);
+              if (h < 48) return `vor ${h} Std.`;
+              return `vor ${Math.floor(h / 24)} T.`;
+            };
+            const opdsAgo = agoIso(device.last_opds_at);
+            const plugAgo = agoIso(device.last_plugin_at);
             return `
               <section class="panel" style="margin-bottom:14px;">
                 <div class="panel-head">
                   <div>
                     <h3 class="shelf-title">${esc(device.name)}</h3>
-                    <span class="meta-label">${device.kind === 'own' ? 'Eigenes Gerät' : 'Drop-Box'}</span>
+                    <div class="continent-chips" style="margin-top:4px;">
+                      <span class="conn-pill ${opdsAgo ? 'conn-pill--ok' : ''}"><span class="conn-dot"></span>OPDS: ${opdsAgo ? esc(opdsAgo) : 'nicht verbunden'}</span>
+                      <span class="conn-pill ${plugAgo ? 'conn-pill--ok' : ''}"><span class="conn-dot"></span>Plugin: ${plugAgo ? esc(plugAgo) : 'nicht verbunden'}</span>
+                    </div>
                   </div>
                   <div style="display:flex;gap:8px;align-items:center;">
                     <a class="btn btn--primary btn--sm" href="${api.kopluginZipUrl(device.id)}" download="bibliothek.koplugin.zip">Plugin (.zip)</a>

@@ -188,6 +188,35 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         .await
         .ok();
 
+    let ping_row: Option<(Option<String>, Option<String>, Option<String>, Option<String>)> =
+        sqlx::query_as(
+            "SELECT last_opds_at, last_opds_client, last_kosync_at, last_kosync_device
+             FROM users WHERE id = ?",
+        )
+        .bind(user.id)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten();
+    let (last_opds_at, last_opds_client, last_kosync_at, last_kosync_device) =
+        ping_row.unwrap_or((None, None, None, None));
+
+    let ko_devices: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT COALESCE(NULLIF(TRIM(device), ''), 'KOReader') AS dev, MAX(timestamp) AS last_ts
+         FROM koreader_sync
+         WHERE user_id = ?
+         GROUP BY dev
+         ORDER BY last_ts DESC
+         LIMIT 6",
+    )
+    .bind(user.id)
+    .fetch_all(&state.db)
+    .await
+    .unwrap_or_default();
+
+    let kosync_connected = last_kosync_at.is_some() || !ko_devices.is_empty();
+    let opds_connected = last_opds_at.is_some();
+
     Json(json!({
         "username": user.username,
         "display_name": db_display_name.or(user.display_name),
@@ -198,6 +227,18 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "open_device_requests": open_device_requests,
         "wishlist_shelf_id": wishlist_shelf_id,
         "sync_token": sync_token,
+        "sync_status": {
+            "opds_connected": opds_connected,
+            "last_opds_at": last_opds_at,
+            "last_opds_client": last_opds_client,
+            "kosync_connected": kosync_connected,
+            "last_kosync_at": last_kosync_at,
+            "last_kosync_device": last_kosync_device.or_else(|| ko_devices.first().map(|(d, _)| d.clone())),
+            "kosync_devices": ko_devices.into_iter().map(|(device, last_ts)| json!({
+                "device": device,
+                "last_ts": last_ts,
+            })).collect::<Vec<_>>(),
+        },
         "active_users": active_users,
         "auth_mode": match state.config.auth_mode {
             AuthMode::Authelia => "authelia",

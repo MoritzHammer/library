@@ -71,11 +71,33 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
   const defaultBookId = reading[0]?.id || upNext[0]?.id || '';
   const todayStr = activity.today || new Date().toISOString().slice(0, 10);
 
+  const sync = me?.sync_status || {};
+  const fmtAgo = (iso) => {
+    if (!iso) return null;
+    const ts = Math.floor(Date.parse(iso) / 1000);
+    if (Number.isNaN(ts)) return null;
+    const d = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+    if (d < 60) return 'gerade eben';
+    if (d < 3600) return `vor ${Math.floor(d / 60)} Min.`;
+    if (d < 172800) return `vor ${Math.floor(d / 3600)} Std.`;
+    return `vor ${Math.floor(d / 86400)} T.`;
+  };
+  const opdsAgo = fmtAgo(sync.last_opds_at);
+  const koAgo = fmtAgo(sync.last_kosync_at);
+
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
         <span class="meta-label">${esc(fmtDateDe(todayStr))}${me?.display_name ? ` · ${esc(me.display_name)}` : ''}</span>
         <h1 class="section-title">HEUTE</h1>
+        <div class="continent-chips" style="margin-top:6px;">
+          <span class="conn-pill ${sync.opds_connected ? 'conn-pill--ok' : ''}" title="${sync.opds_connected ? `OPDS aktiv (${esc(sync.last_opds_client || 'Client')}, ${esc(opdsAgo || '')})` : 'Noch kein OPDS-Abruf registriert'}">
+            <span class="conn-dot"></span>OPDS${sync.opds_connected ? ` · ${esc(sync.last_opds_client || 'aktiv')}${opdsAgo ? ` (${esc(opdsAgo)})` : ''}` : ': offen'}
+          </span>
+          <span class="conn-pill ${sync.kosync_connected ? 'conn-pill--ok' : ''}" title="${sync.kosync_connected ? `KOSync aktiv (${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? `, ${esc(koAgo)}` : ''})` : 'Noch kein KOSync registriert'}">
+            <span class="conn-dot"></span>KOSync${sync.kosync_connected ? ` · ${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? ` (${esc(koAgo)})` : ''}` : ': offen'}
+          </span>
+        </div>
       </div>
       <div class="page-head-meta">
         <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log">
