@@ -1,4 +1,5 @@
 // Thin API client for the Rust/Axum backend.
+import { inspectZipEbooks, isCandidateEbookPath } from './zip.js';
 
 export class ApiError extends Error {
   constructor(message, status, data = {}) {
@@ -17,9 +18,12 @@ async function request(url, opts = {}) {
   const ct = res.headers.get('content-type') || '';
   const data = ct.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
-    const msg = (data && typeof data === 'object' && data.message)
-      ? data.message
-      : `Anfrage fehlgeschlagen (Status ${res.status}).`;
+    let msg = (data && typeof data === 'object' && data.message) ? data.message : '';
+    if (!msg) {
+      if (res.status === 413) msg = 'Datei überschreitet das Upload-Limit des Servers/Reverse-Proxys (HTTP 413).';
+      else if (res.status === 504 || res.status === 502) msg = `Zeitüberschreitung beim Server/Reverse-Proxy (HTTP ${res.status}).`;
+      else msg = `Anfrage fehlgeschlagen (Status ${res.status}).`;
+    }
     throw new ApiError(msg, res.status, typeof data === 'object' ? data : {});
   }
   return data;
@@ -72,33 +76,149 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
-  uploadBooks: async (files, bookId = null, onProgress = null) => {
-    const url = bookId ? `/api/books/${encodeURIComponent(bookId)}/files` : '/api/books/upload';
-    const list = [...files];
-    const allResults = [];
-    for (let i = 0; i < list.length; i += 1) {
-      const f = list[i];
-      if (typeof onProgress === 'function') {
-        onProgress({ current: i + 1, total: list.length, filename: f.name });
-      }
+  uploadBooks: async (files, bookId = null, onProgress = null, opts = {}) => {
+    const baseUrl = bookId ? `/api/books/${encodeURIComponent(bookId)}/files` : '/api/books/upload';
+    const buildUrl = (shelf) => (!bookId && shelf)
+      ? `${baseUrl}?shelf=${encodeURIComponent(shelf)}`
+      : baseUrl;
+
+    async function sendOne(fileObj, shelf) {
       try {
         const fd = new FormData();
-        fd.append('file', f, f.name);
-        const res = await request(url, { method: 'POST', body: fd });
-        if (Array.isArray(res)) {
-          allResults.push(...res);
-        } else if (res && typeof res === 'object') {
-          allResults.push(res);
-        }
+        fd.append('file', fileObj, fileObj.name);
+        const res = await request(buildUrl(shelf), { method: 'POST', body: fd });
+        if (Array.isArray(res)) return res;
+        if (res && typeof res === 'object') return [res];
+        return [];
       } catch (err) {
-        allResults.push({
-          filename: f.name,
+        return [{
+          filename: fileObj.name,
           ok: false,
           error: err?.message || 'Upload fehlgeschlagen.',
           outcome: null,
           existing_id: null,
+        }];
+      }
+    }
+
+    const list = [...files];
+    const allResults = [];
+    let folderSkippedKfx = 0;
+
+    // Filter folder uploads (webkitdirectory) to skip Kindle sidecar files (.sdr, .mbp, .apnx, .jpg, ...).
+    const filtered = opts.fromFolder
+      ? list.filter((f) => {
+          const check = isCandidateEbookPath(f.webkitRelativePath || f.name);
+          if (check.kind === 'kfx') folderSkippedKfx += 1;
+          return check.kind === 'ebook' || check.kind === 'probe';
+        })
+      : list;
+
+    if (opts.fromFolder && filtered.length === 0) {
+      return [{
+        filename: 'Ordner-Auswahl',
+        ok: false,
+        outcome: null,
+        existing_id: null,
+        error: folderSkippedKfx > 0
+          ? `Im Ordner wurden ${folderSkippedKfx} Amazon-.kfx-Dateien gefunden, aber keine .epub-, .mobi- oder .azw3-Dateien (KFX wird nicht unterstützt).`
+          : 'Im ausgewählten Ordner wurden keine .epub-, .mobi- oder .azw3-Dateien gefunden.',
+      }];
+    }
+
+    for (let i = 0; i < filtered.length; i += 1) {
+      const f = filtered[i];
+      const isZip = !bookId && f.name.toLowerCase().endsWith('.zip');
+
+      if (isZip) {
+        if (typeof onProgress === 'function') {
+          onProgress({ current: i + 1, total: filtered.length, filename: f.name, phase: 'Öffne ZIP' });
+        }
+        let clientHandled = false;
+        try {
+          const { entries, skippedKfx, unsupportedMethod } = await inspectZipEbooks(f);
+          if (entries.length === 0 && unsupportedMethod === 0) {
+            allResults.push({
+              filename: f.name,
+              ok: false,
+              outcome: null,
+              existing_id: null,
+              error: skippedKfx > 0
+                ? `Im ZIP wurden ${skippedKfx} Amazon-.kfx-Dateien gefunden, aber keine .epub-, .mobi- oder .azw3-Dateien (KFX wird nicht unterstützt).`
+                : 'Im ZIP-Archiv wurden keine .epub-, .mobi-, .azw3-, .azw- oder .prc-Dateien gefunden.',
+            });
+            clientHandled = true;
+          } else if (entries.length > 0) {
+            clientHandled = true;
+            let uploadedFromZip = 0;
+            for (let j = 0; j < entries.length; j += 1) {
+              const entry = entries[j];
+              if (typeof onProgress === 'function') {
+                onProgress({
+                  current: j + 1,
+                  total: entries.length,
+                  filename: entry.basename,
+                  phase: `ZIP (${f.name})`,
+                });
+              }
+              try {
+                const extracted = await entry.extractFile();
+                if (!extracted) continue;
+                uploadedFromZip += 1;
+                const res = await sendOne(extracted, opts.shelf || 'Kindle');
+                allResults.push(...res);
+              } catch (err) {
+                if (err?.message === 'NO_DECOMPRESSION_STREAM') {
+                  clientHandled = false;
+                  break;
+                }
+                allResults.push({
+                  filename: entry.basename,
+                  ok: false,
+                  error: `ZIP-Eintrag konnte nicht entpackt werden: ${err?.message || 'Fehler'}`,
+                  outcome: null,
+                  existing_id: null,
+                });
+              }
+            }
+            if (clientHandled && uploadedFromZip === 0) {
+              allResults.push({
+                filename: f.name,
+                ok: false,
+                outcome: null,
+                existing_id: null,
+                error: skippedKfx > 0
+                  ? `Im ZIP wurden nur ${skippedKfx} Amazon-.kfx-Dateien gefunden (KFX wird nicht unterstützt).`
+                  : 'Im ZIP-Archiv wurden keine gültigen E-Books (.epub, .mobi, .azw3) erkannt.',
+              });
+            }
+            if (clientHandled && skippedKfx > 0 && uploadedFromZip > 0) {
+              allResults.push({
+                filename: `${f.name} (Hinweis)`,
+                ok: false,
+                outcome: null,
+                existing_id: null,
+                error: `${skippedKfx} Amazon-.kfx-Datei(en) im ZIP wurden übersprungen (KFX wird nicht unterstützt).`,
+              });
+            }
+          }
+        } catch {
+          // Fall back to server-side ZIP upload if browser cannot read this archive variant.
+          clientHandled = false;
+        }
+        if (clientHandled) continue;
+      }
+
+      if (typeof onProgress === 'function') {
+        onProgress({
+          current: i + 1,
+          total: filtered.length,
+          filename: f.name,
+          phase: opts.fromFolder ? 'Ordner-Import' : 'Verarbeite',
         });
       }
+      const res = await sendOne(f, opts.shelf || null);
+      allResults.push(...res);
     }
     return allResults;
   },

@@ -64,7 +64,7 @@ pub fn detect(path: &Path, original_name: &str) -> Option<Format> {
     if n >= 4 && &head[..4] == b"PK\x03\x04" {
         return Some(Format::Epub);
     }
-    if n >= 68 && &head[60..68] == b"BOOKMOBI" {
+    if n >= 68 && (&head[60..68] == b"BOOKMOBI" || &head[60..68] == b"TEXtREAd") {
         return Some(if ext == "azw3" || ext == "azw" { Format::Azw3 } else { Format::Mobi });
     }
     None

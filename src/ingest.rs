@@ -279,19 +279,26 @@ pub async fn extract_ebooks_from_zip(
         const MAX_SINGLE_BYTES: u64 = 150 * 1024 * 1024;
         const MAX_TOTAL_BYTES: u64 = 1500 * 1024 * 1024;
 
+        let _ = std::fs::create_dir_all(&tmp_dir);
         let file = std::fs::File::open(&zip_path)
             .map_err(|_| AppError::bad("Die ZIP-Datei konnte nicht geöffnet werden."))?;
         let mut archive = zip::ZipArchive::new(file)
-            .map_err(|_| AppError::bad("Die hochgeladene Datei ist kein gültiges ZIP-Archiv."))?;
+            .map_err(|e| AppError::bad(format!("Die hochgeladene Datei ist kein gültiges ZIP-Archiv ({e}).")))?;
 
+        let total_entries = archive.len();
         let mut extracted: Vec<(PathBuf, String)> = Vec::new();
         let mut total_written: u64 = 0;
+        let mut skipped_kfx: usize = 0;
+        let mut copy_errors: usize = 0;
 
-        for idx in 0..archive.len() {
+        for idx in 0..total_entries {
             if extracted.len() >= MAX_FILES {
                 break;
             }
-            let Ok(mut entry) = archive.by_index(idx) else { continue };
+            let Ok(mut entry) = archive.by_index(idx) else {
+                copy_errors += 1;
+                continue;
+            };
             if entry.is_dir() {
                 continue;
             }
@@ -300,9 +307,9 @@ pub async fn extract_ebooks_from_zip(
                 || raw_name.starts_with('/')
                 || raw_name.split('/').any(|seg| {
                     seg.eq_ignore_ascii_case("__MACOSX")
-                        || seg.ends_with(".sdr")
+                        || seg.to_ascii_lowercase().ends_with(".sdr")
                         || seg.starts_with("._")
-                        || seg == ".DS_Store"
+                        || seg.eq_ignore_ascii_case(".DS_Store")
                 })
             {
                 continue;
@@ -316,7 +323,7 @@ pub async fn extract_ebooks_from_zip(
             if file_name.is_empty() || file_name.starts_with('.') {
                 continue;
             }
-            if entry.size() == 0 || entry.size() > MAX_SINGLE_BYTES {
+            if entry.size() > MAX_SINGLE_BYTES {
                 continue;
             }
             let ext = Path::new(&file_name)
@@ -325,10 +332,21 @@ pub async fn extract_ebooks_from_zip(
                 .filter(|e| e.len() <= 8 && e.chars().all(|c| c.is_ascii_alphanumeric()))
                 .map(|e| e.to_ascii_lowercase())
                 .unwrap_or_default();
+            if matches!(ext.as_str(), "kfx" | "azw8") {
+                skipped_kfx += 1;
+                continue;
+            }
             let known_ext = matches!(ext.as_str(), "mobi" | "azw3" | "azw" | "prc" | "epub");
-            // Skip clearly unrelated extensions (e.g. .jpg, .pdf, .txt, .mbp, .apnx),
-            // but allow extensionless files (e.g. truncated Anna's Archive names) to be checked by magic bytes.
-            if !known_ext && !ext.is_empty() {
+            // Only skip clearly non-ebook extensions; allow dotted titles / extensionless files to be checked by magic bytes.
+            let known_non_ebook = matches!(
+                ext.as_str(),
+                "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" | "ico"
+                | "txt" | "md" | "pdf" | "doc" | "docx" | "rtf"
+                | "mbp" | "mbp1" | "mbs" | "mbpv" | "apnx" | "han" | "pdr" | "ea" | "eal" | "phl" | "sdr" | "yjr" | "yj"
+                | "json" | "xml" | "html" | "htm" | "css" | "js" | "lua" | "log" | "ini" | "cfg" | "db" | "sqlite"
+                | "zip" | "rar" | "7z" | "tar" | "gz" | "mp3" | "m4b" | "mp4"
+            );
+            if !known_ext && known_non_ebook {
                 continue;
             }
 
@@ -350,11 +368,33 @@ pub async fn extract_ebooks_from_zip(
                     total_written += n;
                     extracted.push((out_path, file_name));
                 }
-                _ => {
+                Ok(_) => {
+                    drop(out_file);
+                    let _ = std::fs::remove_file(&out_path);
+                }
+                Err(_) => {
+                    copy_errors += 1;
                     drop(out_file);
                     let _ = std::fs::remove_file(&out_path);
                 }
             }
+        }
+        tracing::info!(
+            total_entries,
+            extracted = extracted.len(),
+            skipped_kfx,
+            copy_errors,
+            "zip extraction completed"
+        );
+        if extracted.is_empty() && skipped_kfx > 0 {
+            return Err(AppError::bad(format!(
+                "Im ZIP-Archiv wurden {skipped_kfx} Amazon-.kfx-Dateien gefunden, aber keine .epub-, .mobi- oder .azw3-Dateien. KFX wird nicht unterstützt."
+            )));
+        }
+        if extracted.is_empty() && copy_errors > 0 {
+            return Err(AppError::bad(
+                "Das ZIP-Archiv nutzt eine nicht unterstützte Komprimierung oder ist passwortgeschützt (nur Standard-ZIP / Deflate wird unterstützt).",
+            ));
         }
         Ok(extracted)
     })

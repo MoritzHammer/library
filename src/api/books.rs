@@ -275,12 +275,24 @@ pub struct UploadItemResult {
     pub existing_id: Option<String>,
 }
 
+#[derive(Deserialize, Default)]
+pub struct UploadQuery {
+    pub shelf: Option<String>,
+}
+
 pub async fn upload_many(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
+    Query(q): Query<UploadQuery>,
     multipart: Multipart,
 ) -> AppResult<Json<Vec<UploadItemResult>>> {
-    handle_upload(&state, user.id, multipart, None).await
+    let auto_shelf = q
+        .shelf
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.chars().count() <= 60)
+        .map(str::to_string);
+    handle_upload(&state, user.id, multipart, None, auto_shelf).await
 }
 
 pub async fn upload_for_book(
@@ -289,7 +301,7 @@ pub async fn upload_for_book(
     Path(id): Path<String>,
     multipart: Multipart,
 ) -> AppResult<Json<Vec<UploadItemResult>>> {
-    handle_upload(&state, user.id, multipart, Some(id)).await
+    handle_upload(&state, user.id, multipart, Some(id), None).await
 }
 
 async fn handle_upload(
@@ -297,7 +309,9 @@ async fn handle_upload(
     user_id: i64,
     mut multipart: Multipart,
     target_book_id: Option<String>,
+    auto_shelf: Option<String>,
 ) -> AppResult<Json<Vec<UploadItemResult>>> {
+    let _ = tokio::fs::create_dir_all(state.config.tmp_dir()).await;
     let mut results = Vec::new();
     loop {
         let mut field = match multipart.next_field().await {
@@ -363,8 +377,10 @@ async fn handle_upload(
 
         let is_zip = filename.to_ascii_lowercase().ends_with(".zip");
         if is_zip && target_book_id.is_none() {
+            tracing::info!(user_id, filename = %filename, bytes = written, "starting server-side ZIP upload extraction");
             let extracted = ingest::extract_ebooks_from_zip(state.config.tmp_dir(), tmp_path.clone()).await;
             let _ = tokio::fs::remove_file(&tmp_path).await;
+            let target_shelf = auto_shelf.as_deref().unwrap_or("Kindle");
             match extracted {
                 Ok(items) if items.is_empty() => {
                     results.push(UploadItemResult {
@@ -383,7 +399,7 @@ async fn handle_upload(
                                     &state.db,
                                     user_id,
                                     &outcome.book.id,
-                                    "Kindle",
+                                    target_shelf,
                                     "blue",
                                 )
                                 .await;
@@ -404,7 +420,7 @@ async fn handle_upload(
                                         &state.db,
                                         user_id,
                                         bid,
-                                        "Kindle",
+                                        target_shelf,
                                         "blue",
                                     )
                                     .await;
@@ -441,7 +457,20 @@ async fn handle_upload(
         }
 
         match ingest::ingest_temp_file(state, user_id, tmp_path, &filename, target_book_id.as_deref(), None).await {
-            Ok(outcome) => {
+            Ok(mut outcome) => {
+                if let Some(ref shelf_name) = auto_shelf {
+                    let _ = crate::shelves::ensure_and_attach(
+                        &state.db,
+                        user_id,
+                        &outcome.book.id,
+                        shelf_name,
+                        "blue",
+                    )
+                    .await;
+                    if let Ok(refreshed) = books::summary(&state.db, user_id, &outcome.book.id).await {
+                        outcome.book = refreshed;
+                    }
+                }
                 tracing::info!(
                     user_id,
                     filename = %filename,
@@ -460,6 +489,16 @@ async fn handle_upload(
                 });
             }
             Err(AppError::Conflict { message, existing_id }) => {
+                if let (Some(ref shelf_name), Some(ref bid)) = (&auto_shelf, &existing_id) {
+                    let _ = crate::shelves::ensure_and_attach(
+                        &state.db,
+                        user_id,
+                        bid,
+                        shelf_name,
+                        "blue",
+                    )
+                    .await;
+                }
                 tracing::warn!(user_id, filename = %filename, existing_id = existing_id.as_deref().unwrap_or("-"), "ebook upload skipped (duplicate)");
                 results.push(UploadItemResult {
                     filename,

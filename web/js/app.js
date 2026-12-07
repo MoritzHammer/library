@@ -3719,24 +3719,28 @@ function openAddModal(initialTab = 'upload', opts = {}) {
 function renderUploadTab(panel, targetBookId) {
   panel.innerHTML = `
     <div class="dropzone" id="modal-dropzone">
-      <p class="serif-heading">${targetBookId ? 'E-Book hier ablegen' : 'E-Books oder Kindle-ZIP ablegen'}</p>
+      <p class="serif-heading">${targetBookId ? 'E-Book hier ablegen' : 'E-Books, Ordner oder Kindle-ZIP'}</p>
       <p class="body-copy">${targetBookId
-        ? 'Unterstützt .epub-, .mobi- und .azw3-Dateien (auch ohne Dateiendung per Inhalterkennung). Die Datei wird direkt an dieses Buch angehängt.'
-        : 'Unterstützt .epub-, .mobi-, .azw3-Dateien (auch ohne Dateiendung) sowie gezippte Ordner (.zip). Bei fehlerhaften oder unpassenden Dateien wird der Rest trotzdem automatisch weiterverarbeitet.'}</p>
-      <label class="btn btn--primary" for="modal-file-input">${targetBookId ? 'Datei auswählen' : 'Dateien oder .zip auswählen'}</label>
+        ? '.epub, .mobi, .azw3 (wird direkt an dieses Buch angehängt).'
+        : '.epub, .mobi, .azw3, ganze Ordner oder .zip (ZIPs werden direkt im Browser Buch für Buch entpackt & im Regal „Kindle“ abgelegt).'}</p>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
+        <label class="btn btn--primary" for="modal-file-input">${targetBookId ? 'Datei auswählen' : 'Dateien / .zip'}</label>
+        ${targetBookId ? '' : '<label class="btn btn--outline" for="modal-folder-input">Ordner auswählen</label>'}
+      </div>
       <input type="file" id="modal-file-input" multiple hidden />
+      ${targetBookId ? '' : '<input type="file" id="modal-folder-input" webkitdirectory directory multiple hidden />'}
     </div>
     <div id="upload-results" class="result-list"></div>
   `;
 
-  async function doUpload(files) {
+  async function doUpload(files, opts = {}) {
     if (!files.length) return;
     const out = $('#upload-results', panel);
     out.innerHTML = `<p class="meta-label">Starte Upload von ${files.length} Datei(en) …</p>`;
     try {
-      const results = await api.uploadBooks(files, targetBookId, ({ current, total, filename }) => {
-        out.innerHTML = `<p class="meta-label">Verarbeite Datei ${current} von ${total}: ${esc(filename)} …</p>`;
-      });
+      const results = await api.uploadBooks(files, targetBookId, ({ current, total, filename, phase }) => {
+        out.innerHTML = `<p class="meta-label">${esc(phase || 'Verarbeite')} ${current} / ${total}: ${esc(filename)} …</p>`;
+      }, opts);
       const okCount = results.filter((r) => r.ok).length;
       const errCount = results.length - okCount;
       const summaryHtml = (results.length > 1 || errCount > 0)
@@ -3781,7 +3785,14 @@ function renderUploadTab(panel, targetBookId) {
     if (ov) ov.hidden = true;
     doUpload([...(e.dataTransfer?.files || [])]);
   });
-  $('#modal-file-input', panel).addEventListener('change', (e) => doUpload([...(e.target.files || [])]));
+  $('#modal-file-input', panel).addEventListener('change', (e) => {
+    doUpload([...(e.target.files || [])]);
+    e.target.value = '';
+  });
+  $('#modal-folder-input', panel)?.addEventListener('change', (e) => {
+    doUpload([...(e.target.files || [])], { shelf: 'Kindle', fromFolder: true });
+    e.target.value = '';
+  });
 }
 
 function renderScanTab(panel) {
