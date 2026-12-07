@@ -458,10 +458,13 @@ body.is-night .mark circle { mix-blend-mode: screen; }
 .badge--read { background: var(--green); color: #FFFFFF; }
 .badge--abandoned { background: var(--red); color: #FFFFFF; }
 .badge--library { background: var(--yellow); color: #111111; }
-.badge--rank { background: var(--yellow); color: #111111; }
+.badge--rank, .badge--prio { background: #C85016; color: #FFFFFF; }
+.badge--wish { background: #7D2E5E; color: #FFFFFF; }
 .badge--private { background: var(--ink); color: var(--paper); border: 1px solid var(--paper); }
 .badge--nofile { background: var(--paper); color: var(--ink); border: 1px solid var(--line-strong); }
 body.is-night .badge--reading, body.is-night .badge--read, body.is-night .badge--abandoned { color: #101113; }
+body.is-night .badge--rank, body.is-night .badge--prio { background: #F08A4B; color: #101113; }
+body.is-night .badge--wish { background: #DC7AB4; color: #101113; }
 
 .book-title {
   font-weight: 700; font-size: 15px; line-height: 1.25; color: var(--ink);

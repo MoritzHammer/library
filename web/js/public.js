@@ -76,8 +76,8 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
     ? '<span class="badge badge--reading">Liest</span>'
     : mode === 'wishlist'
       ? (book.wishlist_rank
-          ? `<span class="badge badge--rank" title="Wunsch-Priorität ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
-          : '<span class="badge badge--reading">Wunsch</span>')
+          ? `<span class="badge badge--wish" title="Wunsch-Priorität ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
+          : '<span class="badge badge--wish">Wunsch</span>')
       : book.status === 'read'
         ? '<span class="badge badge--read">Gelesen</span>'
         : book.status === 'reading'
@@ -533,7 +533,7 @@ export async function bootPublicView({ viewRoot, toast }) {
         <section class="panel" aria-label="Wunschliste und Geschenkoption">
           <div class="panel-head">
             <h2 class="shelf-title">Auf der Wunschliste</h2>
-            ${book.wishlist_rank ? `<span class="badge badge--rank">Wunsch ${book.wishlist_rank}/10</span>` : ''}
+            ${book.wishlist_rank ? `<span class="badge badge--wish">Wunsch ${book.wishlist_rank}/10</span>` : ''}
           </div>
           <p class="body-copy" style="margin-bottom:14px;">
             Dieses Buch steht auf der Wunschliste von ${esc(book.user.display_name)}. Reservierungen bleiben für ${esc(book.user.display_name)} unsichtbar.

@@ -213,7 +213,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
         <div class="dash-next-list">
           ${upNext.map((b) => `
             <a href="#/book/${esc(b.id)}" class="dash-next-row">
-              <span class="badge badge--rank">${b.wishlist_rank}/10</span>
+              <span class="badge badge--prio">${b.wishlist_rank}/10</span>
               <span class="file-row-info">
                 <span class="file-row-name">${esc(b.title)}</span>
                 <span class="meta-label">${esc((b.authors || []).join(', '))}${b.page_count ? ` · ${b.page_count} S.` : ''}</span>

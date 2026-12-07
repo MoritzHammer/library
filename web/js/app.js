@@ -311,11 +311,11 @@ function renderBookCard(book) {
             ? (dueBadge || '<span class="badge badge--library" title="Geliehen aus der Bücherei">Bücherei</span>')
             : onWishlist
               ? (prioCfg.showOnCover && book.wishlist_rank
-                  ? `<span class="badge badge--rank" title="${esc(prioCfg.badgeTitlePrefix)} ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
-                  : '<span class="badge badge--nofile">Wunsch</span>')
+                  ? `<span class="badge badge--wish" title="${esc(prioCfg.badgeTitlePrefix)} ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
+                  : '<span class="badge badge--wish">Wunsch</span>')
               : '<span class="badge badge--nofile">Ohne Datei</span>';
   const priorityBadge = (!isWishlistOnly && prioCfg.showOnCover && book.wishlist_rank)
-    ? `<span class="badge badge--rank" title="${esc(prioCfg.badgeTitlePrefix)} ${book.wishlist_rank} von 10">${esc(prioCfg.badgePrefix)} ${book.wishlist_rank}/10</span>`
+    ? `<span class="badge badge--prio" title="${esc(prioCfg.badgeTitlePrefix)} ${book.wishlist_rank} von 10">${esc(prioCfg.badgePrefix)} ${book.wishlist_rank}/10</span>`
     : '';
   const privateBadge = book.is_private
     ? '<span class="badge badge--private" title="Privat (nicht öffentlich sichtbar)">Privat</span>'
