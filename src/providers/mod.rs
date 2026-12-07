@@ -128,13 +128,9 @@ pub async fn search_metadata(state: &AppState, query: &MetadataQuery) -> AppResu
 
     out.truncate(24);
     for item in &mut out {
-        if let Some(isbn) = item.isbn13.as_deref() {
-            if let Ok(Some(id)) = books::find_by_isbn(&state.db, isbn).await {
-                item.existing_book_id = Some(id);
-                continue;
-            }
-        }
-        if let Ok(Some(id)) = books::find_by_title(&state.db, &item.title).await {
+        if let Ok(Some(id)) =
+            books::find_duplicate(&state.db, &item.title, &item.authors, item.isbn13.as_deref()).await
+        {
             item.existing_book_id = Some(id);
         }
     }

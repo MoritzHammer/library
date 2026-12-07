@@ -695,25 +695,21 @@ pub async fn accept_suggestion_in_db(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    let existing_id = if let Some(ref i13) = row.isbn13 {
-        books::find_by_isbn(&state.db, i13).await?
-    } else {
-        None
-    }
-    .or(books::find_by_title(&state.db, &row.title).await?);
+    let authors: Vec<String> = row
+        .author
+        .as_deref()
+        .unwrap_or("")
+        .split([',', ';'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+
+    let existing_id = books::find_duplicate(&state.db, &row.title, &authors, row.isbn13.as_deref()).await?;
 
     let book_id = if let Some(id) = existing_id {
         id
     } else {
-        let authors: Vec<String> = row
-            .author
-            .as_deref()
-            .unwrap_or("")
-            .split([',', ';'])
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .collect();
         let input = BookInput {
             title: row.title.clone(),
             authors,

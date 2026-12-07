@@ -407,11 +407,335 @@ pub async fn find_by_isbn(db: &SqlitePool, isbn13: &str) -> AppResult<Option<Str
     Ok(sqlx::query_scalar("SELECT id FROM books WHERE isbn13 = ? LIMIT 1").bind(isbn13).fetch_optional(db).await?)
 }
 
-pub async fn find_by_title(db: &SqlitePool, title: &str) -> AppResult<Option<String>> {
-    Ok(sqlx::query_scalar("SELECT id FROM books WHERE title = ? COLLATE NOCASE LIMIT 1")
-        .bind(title.trim())
-        .fetch_optional(db)
-        .await?)
+/// Strips parenthetical and bracketed edition notes like `(Band 1)`, `(Roman)`, `[eBook]`.
+pub fn strip_brackets(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut round = 0usize;
+    let mut square = 0usize;
+    for c in raw.chars() {
+        match c {
+            '(' => round += 1,
+            ')' => round = round.saturating_sub(1),
+            '[' => square += 1,
+            ']' => square = square.saturating_sub(1),
+            _ if round == 0 && square == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Strips a subtitle after `: `, ` - `, ` – `, or ` | ` when the main title has >= 3 chars.
+pub fn strip_subtitle(title: &str) -> String {
+    let clean = strip_brackets(title);
+    for sep in [": ", " - ", " – ", " | "] {
+        if let Some((head, _)) = clean.split_once(sep) {
+            if head.trim().chars().count() >= 3 {
+                return head.trim().to_string();
+            }
+        }
+    }
+    clean.trim().to_string()
+}
+
+fn fold_latin(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 8);
+    for c in raw.to_lowercase().chars() {
+        match c {
+            'ä' => out.push_str("ae"),
+            'ö' => out.push_str("oe"),
+            'ü' => out.push_str("ue"),
+            'ß' => out.push_str("ss"),
+            'á' | 'à' | 'â' | 'ã' | 'å' => out.push('a'),
+            'é' | 'è' | 'ê' | 'ë' => out.push('e'),
+            'í' | 'ì' | 'î' | 'ï' => out.push('i'),
+            'ó' | 'ò' | 'ô' | 'õ' => out.push('o'),
+            'ú' | 'ù' | 'û' => out.push('u'),
+            'ñ' => out.push('n'),
+            'ç' => out.push('c'),
+            'ý' | 'ÿ' => out.push('y'),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Extracts an explicit series/volume number (1..=50) from a title so Band 1 and Band 2
+/// are never falsely merged as duplicates.
+pub fn extract_explicit_volume(raw: &str) -> Option<u32> {
+    let lower = fold_latin(raw);
+    for marker in ["band ", "teil ", "buch ", "book ", "volume ", "vol. ", "vol ", "#"] {
+        if let Some(pos) = lower.find(marker) {
+            let rest = lower[pos + marker.len()..].trim_start();
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(n) = digits.parse::<u32>() {
+                if (1..=50).contains(&n) {
+                    return Some(n);
+                }
+            }
+            let word: String = rest.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+            let roman = match word.as_str() {
+                "i" => Some(1),
+                "ii" => Some(2),
+                "iii" => Some(3),
+                "iv" => Some(4),
+                "v" => Some(5),
+                "vi" => Some(6),
+                "vii" => Some(7),
+                "viii" => Some(8),
+                "ix" => Some(9),
+                "x" => Some(10),
+                _ => None,
+            };
+            if roman.is_some() {
+                return roman;
+            }
+        }
+    }
+    // Check standalone small trailing integer like "Dune 2" or "Klingen-Chronik 1: Erster Teil"
+    // (never years like 1984 / 2024).
+    for candidate in [strip_subtitle(raw), strip_brackets(raw)] {
+        let last_word = candidate
+            .split(|c: char| !c.is_alphanumeric())
+            .rfind(|w| !w.is_empty());
+        if let Some(w) = last_word {
+            if w.len() <= 2 {
+                if let Ok(n) = w.parse::<u32>() {
+                    if (1..=50).contains(&n) {
+                        return Some(n);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Normalizes a book title into clean comparable tokens (stripped of brackets, edition noise,
+/// umlauts, and leading articles).
+pub fn normalize_match_tokens(raw: &str) -> Vec<String> {
+    let folded = fold_latin(&strip_brackets(raw));
+    let mut words: Vec<String> = folded
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .filter(|w| {
+            !matches!(
+                *w,
+                "roman"
+                    | "thriller"
+                    | "krimi"
+                    | "novel"
+                    | "ebook"
+                    | "ausgabe"
+                    | "sonderausgabe"
+                    | "taschenbuch"
+                    | "hardcover"
+                    | "edition"
+                    | "german"
+                    | "deutsch"
+                    | "neuausgabe"
+                    | "unabridged"
+                    | "complete"
+            )
+        })
+        .map(str::to_string)
+        .collect();
+    if words.len() > 1
+        && matches!(
+            words[0].as_str(),
+            "der" | "die" | "das" | "the" | "a" | "an" | "ein" | "eine" | "le" | "la" | "les"
+        )
+    {
+        words.remove(0);
+    }
+    words
+}
+
+pub fn normalize_match_title(raw: &str) -> String {
+    normalize_match_tokens(raw).join(" ")
+}
+
+fn significant_words(tokens: &[String]) -> std::collections::HashSet<&str> {
+    tokens
+        .iter()
+        .map(String::as_str)
+        .filter(|w| {
+            w.len() >= 2
+                && !matches!(
+                    *w,
+                    "der" | "die" | "das" | "des" | "dem" | "den" | "ein" | "eine" | "einer"
+                        | "und" | "oder" | "von" | "vom" | "im" | "in" | "am" | "an" | "zu"
+                        | "zum" | "zur" | "fuer" | "mit" | "auf" | "aus" | "bei"
+                        | "the" | "and" | "of" | "to" | "for" | "with" | "on" | "at" | "by"
+                        | "band" | "teil" | "vol" | "volume" | "book" | "buch"
+                )
+        })
+        .collect()
+}
+
+pub fn author_surnames(authors: &[String]) -> std::collections::HashSet<String> {
+    let mut set = std::collections::HashSet::new();
+    for raw in authors {
+        for part in raw.split([';', '&']) {
+            let trimmed = part.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let last = if let Some((before_comma, after_comma)) = trimmed.split_once(',') {
+                // "Herbert, Frank" -> "Herbert"; if multiple comma-separated full names, take last word of both.
+                if after_comma.trim().split_whitespace().count() >= 2 && before_comma.trim().split_whitespace().count() >= 2 {
+                    for sub in trimmed.split(',') {
+                        let lw = sub.trim().split_whitespace().last().unwrap_or("");
+                        let norm: String = fold_latin(lw).chars().filter(|c| c.is_alphanumeric()).collect();
+                        if norm.len() >= 2 {
+                            set.insert(norm);
+                        }
+                    }
+                    continue;
+                }
+                before_comma.trim()
+            } else {
+                trimmed.split_whitespace().last().unwrap_or(trimmed)
+            };
+            let norm: String = fold_latin(last).chars().filter(|c| c.is_alphanumeric()).collect();
+            if norm.len() >= 2 {
+                set.insert(norm);
+            }
+        }
+    }
+    set
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AuthorMatch {
+    BothMatch,
+    OneMissing,
+    Conflict,
+}
+
+fn compare_authors(a: &[String], b: &[String]) -> AuthorMatch {
+    let sa = author_surnames(a);
+    let sb = author_surnames(b);
+    if sa.is_empty() || sb.is_empty() {
+        return AuthorMatch::OneMissing;
+    }
+    if sa.iter().any(|x| sb.contains(x)) {
+        AuthorMatch::BothMatch
+    } else {
+        AuthorMatch::Conflict
+    }
+}
+
+/// Flexible, deterministic duplicate check based primarily on normalized title + author surname,
+/// tolerating subtitles, brackets, edition labels, umlauts, and author name formatting, while
+/// preventing false merges across different authors or different volume numbers.
+pub fn books_likely_same(title_a: &str, authors_a: &[String], title_b: &str, authors_b: &[String]) -> bool {
+    let auth = compare_authors(authors_a, authors_b);
+    if auth == AuthorMatch::Conflict {
+        return false;
+    }
+    if let (Some(va), Some(vb)) = (extract_explicit_volume(title_a), extract_explicit_volume(title_b)) {
+        if va != vb {
+            return false;
+        }
+    }
+
+    let tok_a = normalize_match_tokens(title_a);
+    let tok_b = normalize_match_tokens(title_b);
+    let norm_a = tok_a.join(" ");
+    let norm_b = tok_b.join(" ");
+    if norm_a.len() < 3 || norm_b.len() < 3 {
+        return auth == AuthorMatch::BothMatch && norm_a == norm_b && !norm_a.is_empty();
+    }
+
+    // 1. Exact normalized title match
+    if norm_a == norm_b {
+        return true;
+    }
+
+    let short_a = normalize_match_title(&strip_subtitle(title_a));
+    let short_b = normalize_match_title(&strip_subtitle(title_b));
+    if auth == AuthorMatch::BothMatch {
+        if short_a.len() >= 4 && (short_a == short_b || short_a == norm_b) {
+            return true;
+        }
+        if short_b.len() >= 4 && short_b == norm_a {
+            return true;
+        }
+        // 2. Containment on longer titles by the same author (e.g. "Dune - Der Wüstenplanet" vs "Der Wüstenplanet")
+        if norm_a.len() >= 5 && norm_b.len() >= 5 && (norm_a.contains(&norm_b) || norm_b.contains(&norm_a)) {
+            return true;
+        }
+        // 3. Significant word-set overlap >= 75% by the same author
+        let set_a = significant_words(&tok_a);
+        let set_b = significant_words(&tok_b);
+        let min_len = set_a.len().min(set_b.len());
+        if min_len >= 2 {
+            let shared = set_a.iter().filter(|w| set_b.contains(*w)).count();
+            if shared * 4 >= min_len * 3 {
+                return true;
+            }
+        }
+    } else if short_a.len() >= 5 && short_a == short_b {
+        return true;
+    }
+
+    false
+}
+
+/// Finds an existing book in the library by ISBN-13 or flexible title + author match.
+pub async fn find_duplicate(
+    db: &SqlitePool,
+    title: &str,
+    authors: &[String],
+    isbn13: Option<&str>,
+) -> AppResult<Option<String>> {
+    if let Some(i13) = isbn13.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(id) = find_by_isbn(db, i13).await? {
+            return Ok(Some(id));
+        }
+    }
+    let clean_title = title.trim();
+    if clean_title.is_empty() {
+        return Ok(None);
+    }
+
+    let rows: Vec<(String, String, Option<String>, String)> =
+        sqlx::query_as("SELECT id, title, subtitle, authors FROM books")
+            .fetch_all(db)
+            .await?;
+
+    let target_norm = normalize_match_title(clean_title);
+    let mut fuzzy_hit: Option<String> = None;
+
+    for (id, cand_title, cand_sub, cand_authors_json) in rows {
+        let cand_authors = parse_authors(&cand_authors_json);
+        let auth = compare_authors(authors, &cand_authors);
+        if auth == AuthorMatch::Conflict {
+            continue;
+        }
+        // Prefer exact normalized title match immediately.
+        if !target_norm.is_empty() && normalize_match_title(&cand_title) == target_norm {
+            if let (Some(va), Some(vb)) = (extract_explicit_volume(clean_title), extract_explicit_volume(&cand_title)) {
+                if va != vb {
+                    continue;
+                }
+            }
+            return Ok(Some(id));
+        }
+        if fuzzy_hit.is_none() {
+            let full_cand = match cand_sub.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                Some(sub) => format!("{cand_title}: {sub}"),
+                None => cand_title.clone(),
+            };
+            if books_likely_same(clean_title, authors, &cand_title, &cand_authors)
+                || books_likely_same(clean_title, authors, &full_cand, &cand_authors)
+            {
+                fuzzy_hit = Some(id);
+            }
+        }
+    }
+    Ok(fuzzy_hit)
 }
 
 pub async fn insert(conn: &mut SqliteConnection, input: &BookInput, user_id: i64) -> AppResult<String> {
@@ -1317,5 +1641,25 @@ mod tests {
         let d3 = detail(&db, uid, &bid).await.unwrap();
         assert_eq!(d3.summary.ownership, "physical");
         assert!(!d3.summary.shelf_ids.contains(&wl_id));
+    }
+
+    #[test]
+    fn flexible_title_and_author_duplicate_matching() {
+        let fh1 = vec!["Frank Herbert".to_string()];
+        let fh2 = vec!["Herbert, Frank".to_string()];
+        assert!(books_likely_same("Dune - Der Wüstenplanet", &fh1, "Der Wüstenplanet: Roman (Band 1)", &fh2));
+        assert!(books_likely_same("Der Wuestenplanet", &fh1, "Der Wüstenplanet [eBook]", &fh2));
+        // Different volumes of the same series must NOT be treated as duplicates!
+        assert!(!books_likely_same("Dune Band 1", &fh1, "Dune Band 2", &fh2));
+        assert!(!books_likely_same("Dune 1", &fh1, "Dune 2", &fh2));
+        // Same title by different authors must NOT be treated as duplicates!
+        assert!(!books_likely_same("Heimat", &["Max Mustermann".into()], "Heimat", &["Erika Beispiel".into()]));
+        // Word-order / filler-word tolerance by same author
+        assert!(books_likely_same(
+            "Harry Potter 1 - Der Stein der Weisen",
+            &["J.K. Rowling".into()],
+            "Harry Potter und der Stein der Weisen",
+            &["Rowling, Joanne K.".into()]
+        ));
     }
 }

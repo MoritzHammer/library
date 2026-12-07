@@ -411,8 +411,11 @@ pub async fn search(state: &AppState, q: &str, ext: Option<&str>, lang: Option<&
                 .flatten();
             if by_md5.is_some() {
                 item.existing_book_id = by_md5;
-            } else if let Ok(Some(id)) = crate::books::find_by_title(&state.db, &item.title).await {
-                item.existing_book_id = Some(id);
+            } else {
+                let authors: Vec<String> = item.author.iter().cloned().collect();
+                if let Ok(Some(id)) = crate::books::find_duplicate(&state.db, &item.title, &authors, None).await {
+                    item.existing_book_id = Some(id);
+                }
             }
         }
         return Ok(AnnasSearchResponse {

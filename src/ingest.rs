@@ -124,23 +124,9 @@ async fn ingest_inner(
             return Err(AppError::NotFound);
         }
         (tid.to_string(), true)
-    } else if let Some(isbn13) = effective_isbn {
-        if let Some(existing) = books::find_by_isbn(&state.db, isbn13).await? {
-            (existing, true)
-        } else {
-            let input = meta_to_input(&meta, original_name)?;
-            if let Some(existing) = books::find_by_title(&state.db, &input.title).await? {
-                (existing, true)
-            } else {
-                let mut tx = state.db.begin().await?;
-                let id = books::insert(&mut tx, &input, user_id).await?;
-                tx.commit().await?;
-                (id, false)
-            }
-        }
     } else {
         let input = meta_to_input(&meta, original_name)?;
-        if let Some(existing) = books::find_by_title(&state.db, &input.title).await? {
+        if let Some(existing) = books::find_duplicate(&state.db, &input.title, &input.authors, effective_isbn).await? {
             (existing, true)
         } else {
             let mut tx = state.db.begin().await?;

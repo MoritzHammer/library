@@ -698,13 +698,8 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
             cover_url: None,
         };
 
-        // Find existing book by ISBN13 or exact title.
-        let existing_id = if let Some(ref i13) = isbn13 {
-            books::find_by_isbn(db, i13).await?
-        } else {
-            None
-        }
-        .or(books::find_by_title(db, &title).await?);
+        // Find existing book by ISBN-13 or flexible title + author match.
+        let existing_id = books::find_duplicate(db, &title, &input.authors, isbn13.as_deref()).await?;
 
         let is_duplicate = existing_id.is_some();
         let book_id = if let Some(id) = existing_id {

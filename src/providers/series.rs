@@ -132,6 +132,20 @@ pub async fn discover_series(
         }
     }
 
+    // 3. Local title + author fallback if external APIs found < 2 volumes (e.g. German/indie series).
+    if raw_volumes.len() < 2 {
+        let local_vols = discover_locally_by_title_and_author(
+            &all_books,
+            seed_series.as_deref().or(Some(discovered_name.as_str())),
+            target_book,
+            seed_author.as_deref(),
+        );
+        if local_vols.len() > raw_volumes.len() {
+            source = "Lokal".into();
+            raw_volumes = local_vols;
+        }
+    }
+
     let final_series_name = seed_series
         .clone()
         .filter(|s| !s.trim().is_empty())
@@ -147,7 +161,7 @@ pub async fn discover_series(
     // Suggest other library books by the same author that aren't already in this series.
     let mut target_surnames: HashSet<String> = HashSet::new();
     if let Some(ref a) = seed_author {
-        if let Some(sn) = author_surname(a) {
+        for sn in books::author_surnames(std::slice::from_ref(a)) {
             target_surnames.insert(sn);
         }
     }
@@ -157,18 +171,14 @@ pub async fn discover_series(
                 .as_deref()
                 .is_some_and(|s| s.eq_ignore_ascii_case(&final_series_name))
         {
-            for a in &b.authors {
-                if let Some(sn) = author_surname(a) {
-                    target_surnames.insert(sn);
-                }
+            for sn in books::author_surnames(&b.authors) {
+                target_surnames.insert(sn);
             }
         }
     }
     for v in &volumes {
-        for a in &v.authors {
-            if let Some(sn) = author_surname(a) {
-                target_surnames.insert(sn);
-            }
+        for sn in books::author_surnames(&v.authors) {
+            target_surnames.insert(sn);
         }
     }
 
@@ -190,10 +200,9 @@ pub async fn discover_series(
             if target_surnames.is_empty() {
                 return false;
             }
-            b.authors
+            books::author_surnames(&b.authors)
                 .iter()
-                .filter_map(|a| author_surname(a))
-                .any(|sn| target_surnames.contains(&sn))
+                .any(|sn| target_surnames.contains(sn))
         })
         .take(20)
         .map(|b| LibraryBookHint {
@@ -224,6 +233,79 @@ pub async fn discover_series(
     })
 }
 
+fn discover_locally_by_title_and_author(
+    library: &[BookSummary],
+    series_hint: Option<&str>,
+    target_book: Option<&BookSummary>,
+    author_hint: Option<&str>,
+) -> Vec<RawVolume> {
+    let mut surnames: HashSet<String> = HashSet::new();
+    if let Some(a) = author_hint {
+        surnames.extend(books::author_surnames(&[a.to_string()]));
+    }
+    if let Some(tb) = target_book {
+        surnames.extend(books::author_surnames(&tb.authors));
+    }
+    if surnames.is_empty() {
+        return Vec::new();
+    }
+
+    let seed_prefix = series_hint
+        .map(books::normalize_match_title)
+        .filter(|s| s.len() >= 4)
+        .or_else(|| {
+            target_book
+                .map(|b| books::normalize_match_title(&books::strip_subtitle(&b.title)))
+                .filter(|s| s.len() >= 4)
+        });
+    let Some(prefix) = seed_prefix else { return Vec::new() };
+    let first_key = prefix
+        .split_whitespace()
+        .find(|w| w.len() >= 4)
+        .unwrap_or(prefix.as_str());
+
+    let mut hits: Vec<RawVolume> = library
+        .iter()
+        .filter(|b| {
+            let same_auth = books::author_surnames(&b.authors)
+                .iter()
+                .any(|sn| surnames.contains(sn));
+            if !same_auth {
+                return false;
+            }
+            if target_book.is_some_and(|tb| tb.id == b.id) {
+                return true;
+            }
+            let b_norm = books::normalize_match_title(&b.title);
+            let same_series = series_hint.is_some_and(|sh| {
+                !sh.trim().is_empty()
+                    && b.series
+                        .as_deref()
+                        .is_some_and(|s| s.eq_ignore_ascii_case(sh.trim()))
+            });
+            same_series || b_norm.contains(&prefix) || (first_key.len() >= 4 && b_norm.contains(first_key))
+        })
+        .map(|b| RawVolume {
+            volume: b
+                .series_index
+                .or_else(|| books::extract_explicit_volume(&b.title).map(f64::from)),
+            title: b.title.clone(),
+            alt_title: None,
+            authors: b.authors.clone(),
+            published_date: b.published_date.clone(),
+            isbn13: b.isbn13.clone(),
+        })
+        .collect();
+
+    hits.sort_by(|a, b| match (a.volume, b.volume) {
+        (Some(va), Some(vb)) => va.partial_cmp(&vb).unwrap_or(std::cmp::Ordering::Equal),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+    });
+    hits
+}
+
 // ─── WIKIDATA PROVIDER ───
 
 async fn discover_via_wikidata(
@@ -232,23 +314,26 @@ async fn discover_via_wikidata(
     book_title: Option<&str>,
     author: Option<&str>,
 ) -> Option<(String, Vec<RawVolume>)> {
+    let surname = author.and_then(author_surname);
     let mut queries: Vec<(String, &'static str)> = Vec::new();
     if let Some(t) = book_title.map(str::trim).filter(|s| !s.is_empty()) {
-        let short_t = strip_subtitle(t);
-        if let Some(a) = author.map(str::trim).filter(|s| !s.is_empty()) {
-            queries.push((format!("{short_t} {a}"), "de"));
-            queries.push((format!("{short_t} {a}"), "en"));
+        // Strip brackets like "(Band 1)", "(Roman)" and subtitles so Wikidata matches reliably.
+        let short_t = books::strip_subtitle(t);
+        if let Some(ref sn) = surname {
+            queries.push((format!("{short_t} {sn}"), "de"));
+            queries.push((format!("{short_t} {sn}"), "en"));
         }
         queries.push((short_t.clone(), "de"));
         queries.push((short_t, "en"));
     }
     if let Some(s) = series_name.map(str::trim).filter(|s| !s.is_empty()) {
-        if let Some(a) = author.map(str::trim).filter(|s| !s.is_empty()) {
-            queries.push((format!("{s} {a}"), "de"));
-            queries.push((format!("{s} {a}"), "en"));
+        let clean_s = books::strip_brackets(s).trim().to_string();
+        if let Some(ref sn) = surname {
+            queries.push((format!("{clean_s} {sn}"), "de"));
+            queries.push((format!("{clean_s} {sn}"), "en"));
         }
-        queries.push((s.to_string(), "de"));
-        queries.push((s.to_string(), "en"));
+        queries.push((clean_s.clone(), "de"));
+        queries.push((clean_s, "en"));
     }
 
     let mut candidate_qids: Vec<String> = Vec::new();
@@ -662,21 +747,27 @@ fn find_matching_library_book<'a>(
     series_name: &str,
     used_ids: &HashSet<String>,
 ) -> Option<&'a BookSummary> {
-    let v_norms: Vec<String> = std::iter::once(rv.title.as_str())
+    let v_raws: Vec<&str> = std::iter::once(rv.title.as_str())
         .chain(rv.alt_title.as_deref())
-        .map(normalize_title)
+        .collect();
+    let v_norms: Vec<String> = v_raws
+        .iter()
+        .map(|t| books::normalize_match_title(t))
         .filter(|s| s.len() >= 3)
         .collect();
-    let v_surnames: HashSet<String> = rv.authors.iter().filter_map(|a| author_surname(a)).collect();
+    let v_surnames = books::author_surnames(&rv.authors);
 
-    // Pass 1: exact normalized title (DE or EN) + optional author check
+    // Pass 1: exact normalized title (DE or EN) + compatible author
     for b in library {
         if used_ids.contains(&b.id) {
             continue;
         }
-        let b_norm = normalize_title(&b.title);
-        let b_short = normalize_title(&strip_subtitle(&b.title));
-        if v_norms.iter().any(|vn| vn == &b_norm || vn == &b_short) && authors_compatible(&v_surnames, &b.authors) {
+        if !authors_compatible(&v_surnames, &b.authors) {
+            continue;
+        }
+        let b_norm = books::normalize_match_title(&b.title);
+        let b_short = books::normalize_match_title(&books::strip_subtitle(&b.title));
+        if v_norms.iter().any(|vn| vn == &b_norm || vn == &b_short) {
             return Some(b);
         }
     }
@@ -696,7 +787,7 @@ fn find_matching_library_book<'a>(
         }
     }
 
-    // Pass 3: substring match on longer titles (e.g. "Dune - Der Herr des Wüstenplaneten" vs "Der Herr des Wüstenplaneten")
+    // Pass 3: substring match on normalized titles (e.g. "Dune - Der Herr des Wüstenplaneten" vs "Der Herr des Wüstenplaneten")
     for b in library {
         if used_ids.contains(&b.id) {
             continue;
@@ -704,17 +795,84 @@ fn find_matching_library_book<'a>(
         if !authors_compatible(&v_surnames, &b.authors) {
             continue;
         }
-        let b_norm = normalize_title(&b.title);
-        if b_norm.len() < 5 {
+        let b_norm = books::normalize_match_title(&b.title);
+        if b_norm.len() < 4 {
             continue;
         }
         if v_norms
             .iter()
-            .any(|vn| vn.len() >= 5 && (b_norm.contains(vn.as_str()) || vn.contains(b_norm.as_str())))
+            .any(|vn| vn.len() >= 4 && (b_norm.contains(vn.as_str()) || vn.contains(b_norm.as_str())))
         {
             return Some(b);
         }
     }
+
+    // Pass 4: flexible title + author matching (word overlap / books_likely_same)
+    for b in library {
+        if used_ids.contains(&b.id) {
+            continue;
+        }
+        if !authors_compatible(&v_surnames, &b.authors) {
+            continue;
+        }
+        if v_raws
+            .iter()
+            .any(|vt| books::books_likely_same(vt, &rv.authors, &b.title, &b.authors))
+        {
+            return Some(b);
+        }
+        // Slightly more relaxed 60% significant-word overlap for series volumes by the same author.
+        let b_words: HashSet<String> = books::normalize_match_tokens(&b.title)
+            .into_iter()
+            .filter(|w| w.len() >= 3 && !matches!(w.as_str(), "der" | "die" | "das" | "des" | "und" | "the" | "and" | "band" | "teil" | "book" | "vol"))
+            .collect();
+        if b_words.len() >= 2 {
+            for vt in &v_raws {
+                let v_words: HashSet<String> = books::normalize_match_tokens(vt)
+                    .into_iter()
+                    .filter(|w| w.len() >= 3 && !matches!(w.as_str(), "der" | "die" | "das" | "des" | "und" | "the" | "and" | "band" | "teil" | "book" | "vol"))
+                    .collect();
+                let min_len = b_words.len().min(v_words.len());
+                if min_len >= 2 {
+                    let shared = b_words.iter().filter(|w| v_words.contains(*w)).count();
+                    if shared * 5 >= min_len * 3 {
+                        return Some(b);
+                    }
+                }
+            }
+        }
+    }
+
+    // Pass 5: explicit volume number in title + series keyword + same author (e.g. "Dune 2" -> Volume 2)
+    if let Some(vol) = rv.volume.filter(|v| v.fract().abs() < 0.01 && *v >= 1.0 && *v <= 50.0) {
+        let vol_u = vol.round() as u32;
+        let series_keys: Vec<String> = books::normalize_match_tokens(series_name)
+            .into_iter()
+            .filter(|w| w.len() >= 4)
+            .collect();
+        if !series_keys.is_empty() {
+            for b in library {
+                if used_ids.contains(&b.id) {
+                    continue;
+                }
+                if !authors_compatible(&v_surnames, &b.authors) {
+                    continue;
+                }
+                let b_vol = b
+                    .series_index
+                    .filter(|v| v.fract().abs() < 0.01)
+                    .map(|v| v.round() as u32)
+                    .or_else(|| books::extract_explicit_volume(&b.title));
+                if b_vol == Some(vol_u) {
+                    let b_norm = books::normalize_match_title(&b.title);
+                    if series_keys.iter().any(|k| b_norm.contains(k.as_str())) {
+                        return Some(b);
+                    }
+                }
+            }
+        }
+    }
+
     None
 }
 
@@ -722,58 +880,17 @@ fn authors_compatible(v_surnames: &HashSet<String>, book_authors: &[String]) -> 
     if v_surnames.is_empty() || book_authors.is_empty() {
         return true;
     }
-    book_authors
+    books::author_surnames(book_authors)
         .iter()
-        .filter_map(|a| author_surname(a))
-        .any(|sn| v_surnames.contains(&sn))
+        .any(|sn| v_surnames.contains(sn))
 }
 
 fn author_surname(name: &str) -> Option<String> {
-    let cleaned = name.trim();
-    if cleaned.is_empty() {
-        return None;
-    }
-    let last = if let Some((before_comma, _)) = cleaned.split_once(',') {
-        before_comma.trim()
-    } else {
-        cleaned.split_whitespace().last().unwrap_or(cleaned)
-    };
-    let norm: String = last
-        .to_lowercase()
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .collect();
-    if norm.len() >= 2 { Some(norm) } else { None }
-}
-
-fn strip_subtitle(title: &str) -> String {
-    for sep in [": ", " - ", " – "] {
-        if let Some((head, _)) = title.split_once(sep) {
-            if head.trim().len() >= 3 {
-                return head.trim().to_string();
-            }
-        }
-    }
-    title.trim().to_string()
+    books::author_surnames(&[name.to_string()]).into_iter().next()
 }
 
 fn normalize_title(raw: &str) -> String {
-    let folded = raw
-        .to_lowercase()
-        .replace('ä', "ae")
-        .replace('ö', "oe")
-        .replace('ü', "ue")
-        .replace('ß', "ss");
-    let words: Vec<String> = folded
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_string)
-        .collect();
-    let trimmed = match words.first().map(String::as_str) {
-        Some("der" | "die" | "das" | "the" | "a" | "an" | "ein" | "eine") if words.len() > 1 => &words[1..],
-        _ => &words[..],
-    };
-    trimmed.join(" ")
+    books::normalize_match_title(raw)
 }
 
 fn extract_volume_from_title(title: &str) -> Option<f64> {
@@ -906,5 +1023,46 @@ mod tests {
         assert_eq!(matched[2].owned_book_id.as_deref(), Some("b3"));
         assert!(!matched[2].in_series_already);
         assert_eq!(matched[3].owned_book_id, None); // Band 4 is missing!
+    }
+
+    #[test]
+    fn relaxed_series_matching_by_title_and_author() {
+        let raw = vec![
+            RawVolume {
+                volume: Some(1.0),
+                title: "Harry Potter und der Stein der Weisen".into(),
+                alt_title: Some("Harry Potter and the Philosopher's Stone".into()),
+                authors: vec!["J. K. Rowling".into()],
+                published_date: Some("1997".into()),
+                isbn13: None,
+            },
+            RawVolume {
+                volume: Some(2.0),
+                title: "Dune Messiah".into(),
+                alt_title: None,
+                authors: vec!["Frank Herbert".into()],
+                published_date: Some("1969".into()),
+                isbn13: None,
+            },
+        ];
+        let lib = vec![
+            sample_book("hp1", "Harry Potter 1 - Der Stein der Weisen (Roman)", "Rowling, Joanne K.", None, None),
+            sample_book("d2", "Dune Band 2", "Herbert, Frank", None, None),
+        ];
+        let (matched_hp, _) = match_volumes_to_library(vec![raw[0].clone()], &lib, "Harry Potter", None);
+        assert_eq!(matched_hp[0].owned_book_id.as_deref(), Some("hp1"));
+
+        let (matched_d2, _) = match_volumes_to_library(vec![raw[1].clone()], &lib, "Dune", None);
+        assert_eq!(matched_d2[0].owned_book_id.as_deref(), Some("d2"));
+
+        let local_lib = vec![
+            sample_book("s1", "Klingen-Chronik 1: Erster Teil", "Joe Abercrombie", None, None),
+            sample_book("s2", "Klingen-Chronik 2: Zweiter Teil", "Abercrombie, Joe", None, None),
+            sample_book("other", "Ein ganz anderes Buch", "Anderer Autor", None, None),
+        ];
+        let local = discover_locally_by_title_and_author(&local_lib, Some("Klingen-Chronik"), Some(&local_lib[0]), Some("Joe Abercrombie"));
+        assert_eq!(local.len(), 2);
+        assert_eq!(local[0].volume, Some(1.0));
+        assert_eq!(local[1].volume, Some(2.0));
     }
 }

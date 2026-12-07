@@ -95,11 +95,12 @@ pub async fn search(state: &AppState, q: &str, lang: Option<&str>) -> AppResult<
             .formats
             .get("image/jpeg")
             .cloned();
-        let existing_book_id = books::find_by_title(&state.db, &b.title).await.ok().flatten();
+        let authors: Vec<String> = b.authors.into_iter().map(|a| format_author(&a.name)).collect();
+        let existing_book_id = books::find_duplicate(&state.db, &b.title, &authors, None).await.ok().flatten();
         out.push(GutenbergResult {
             id: b.id,
             title: b.title,
-            authors: b.authors.into_iter().map(|a| format_author(&a.name)).collect(),
+            authors,
             languages: b.languages,
             genres: split_subjects(&b.subjects),
             download_count: b.download_count,
