@@ -429,14 +429,22 @@ pub async fn get_public_cover(
                    WHERE u.public_profile = 1
                      AND COALESCE(rs.is_private, 0) = 0
                      AND (
-                         COALESCE(rs.ownership, 'none') != 'none'
-                         OR rs.status IN ('reading', 'read')
+                         b.added_by = u.id
+                         OR COALESCE(rs.ownership, 'none') != 'none'
+                         OR COALESCE(rs.status, 'unread') != 'unread'
+                         OR rs.rating IS NOT NULL
                          OR EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)
+                         OR EXISTS (
+                             SELECT 1 FROM shelf_books sb
+                             JOIN shelves s ON s.id = sb.shelf_id
+                             WHERE sb.book_id = b.id AND s.user_id = u.id
+                         )
                      )
                )
                OR EXISTS (
                    SELECT 1 FROM users u
-                   JOIN shelves s ON s.user_id = u.id AND s.is_wishlist = 1
+                   JOIN shelves s ON s.user_id = u.id
+                       AND (s.is_default = 1 OR LOWER(TRIM(s.name)) = 'wunschliste')
                    JOIN shelf_books sb ON sb.shelf_id = s.id AND sb.book_id = b.id
                    LEFT JOIN reading_states rs ON rs.user_id = u.id AND rs.book_id = b.id
                    WHERE u.public_wishlist = 1
@@ -1199,5 +1207,100 @@ mod tests {
         assert_eq!(m_lib2.len(), 1);
         assert_eq!(m_lib2[0].ownership, "physical");
         assert_eq!(m_wish2.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn public_cover_respects_privacy_and_serves_public_books() {
+        let (state, u1, u2) = test_state().await;
+        std::fs::create_dir_all(state.config.covers_dir()).unwrap();
+
+        let now = now_iso();
+        let b_pub = new_id();
+        let b_wish = new_id();
+        let b_priv = new_id();
+
+        for (id, title) in [(&b_pub, "Öffentlich"), (&b_wish, "Wunsch"), (&b_priv, "Privat")] {
+            sqlx::query(
+                "INSERT INTO books (id, title, has_cover, cover_version, added_by, created_at, updated_at)
+                 VALUES (?, ?, 1, 1, ?, ?, ?)",
+            )
+            .bind(id)
+            .bind(title)
+            .bind(u1)
+            .bind(&now)
+            .bind(&now)
+            .execute(&state.db)
+            .await
+            .unwrap();
+            std::fs::write(covers::cover_path(&state, id, true), b"\xff\xd8\xff\xd9").unwrap();
+        }
+
+        // Put b_wish on u1's wishlist (with u1's profile disabled, wishlist enabled).
+        let wl_id = shelves::ensure_default_wishlist(&state.db, u1).await.unwrap();
+        sqlx::query("INSERT INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
+            .bind(&wl_id)
+            .bind(&b_wish)
+            .bind(&now)
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+        // Mark b_priv private.
+        sqlx::query(
+            "INSERT INTO reading_states (user_id, book_id, status, is_private, updated_at)
+             VALUES (?, ?, 'read', 1, ?)",
+        )
+        .bind(u1)
+        .bind(&b_priv)
+        .bind(&now)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+        // Public library book -> 200 OK.
+        let r_pub = get_public_cover(
+            State(state.clone()),
+            Path(b_pub.clone()),
+            Query(PublicCoverQuery::default()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r_pub.status(), StatusCode::OK);
+
+        // Private book -> 404 NotFound.
+        let r_priv = get_public_cover(
+            State(state.clone()),
+            Path(b_priv.clone()),
+            Query(PublicCoverQuery::default()),
+        )
+        .await;
+        assert!(matches!(r_priv, Err(AppError::NotFound)));
+
+        // Disable public_profile for both users, keep public_wishlist=1 for u1 -> wishlist cover still 200 OK, non-wishlist 404.
+        sqlx::query("UPDATE users SET public_profile = 0 WHERE id IN (?, ?)")
+            .bind(u1)
+            .bind(u2)
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+        let r_wish = get_public_cover(
+            State(state.clone()),
+            Path(b_wish.clone()),
+            Query(PublicCoverQuery::default()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r_wish.status(), StatusCode::OK);
+
+        let r_hidden = get_public_cover(
+            State(state.clone()),
+            Path(b_pub.clone()),
+            Query(PublicCoverQuery::default()),
+        )
+        .await;
+        assert!(matches!(r_hidden, Err(AppError::NotFound)));
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 }
