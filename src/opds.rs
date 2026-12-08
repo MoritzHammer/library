@@ -760,6 +760,8 @@ mod tests {
             opds_token: Some("secret-opds-token".into()),
             hardcover_api_key: None,
             koreader_sync_key: None,
+            public_drops_pin: None,
+            ebook_convert_bin: None,
         };
         let state = AppState {
             db,

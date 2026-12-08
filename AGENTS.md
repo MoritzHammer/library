@@ -27,10 +27,11 @@ src/
 ├── books.rs                # Bücher, Reading States, Besitzart, Duplikaterkennung & Merge
 ├── shelves.rs              # Regale (Wunschliste, Kindle, Favoriten, Als Nächstes) & Jahresziele
 ├── ingest.rs               # E-Book-Import, SHA-256-Dedup, ZIP-Extraktion, Inbox-Scanner
+├── jobs.rs                 # Nacht-Job-Queue, EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung
 ├── transfer.rs             # BookBuddy+/Goodreads CSV- & JSON-Import/Export
 ├── opds.rs                 # OPDS 1.2 Katalog (/opds, /opds/u/{token})
 ├── koreader.rs             # KOSync Progress Server, Multi-Device-Historie & Lesesessions
-├── public_drops.rs         # Öffentliche Buchanfragen, Admin-E-Book-Ablage (.mobi-Warnung) & ZIP-Download
+├── public_drops.rs         # Öffentliche Buchanfragen, Admin-E-Book-Ablage (.mobi-Warnung, optionaler PIN) & ZIP-Download
 ├── activity.rs             # Leselogs, vergangenheitskompatible Heatmap & Streaks
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
 ├── discover.rs             # Deterministische Empfehlungen (ohne ML) & Buchuniversum-Graph
@@ -39,8 +40,8 @@ src/
 ├── public.rs               # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
-├── ebook/                  # EPUB- & MOBI/AZW3-Metadaten- & Cover-Parser
-├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Wikipedia-Mirrors)
+├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs)
+├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Live-Mirrors & Member-API)
 └── api/                    # HTTP-Handler (mod.rs, books.rs, extra.rs, search.rs)
 
 web/
@@ -51,17 +52,17 @@ web/
     ├── app.js              # Haupt-Router, Übersicht, Detailseite, Tools-Modal, Upload, Scanner
     ├── api.js              # HTTP-Client + Browser-ZIP-Streaming
     ├── zip.js              # Zero-Dependency Lazy ZIP/Zip64-Entpacker im Browser
-    ├── modals.js           # Öffentliche Ablage/Anfragen, Duplikate & Überrasch-mich-Modals
+    ├── modals.js           # Öffentliche Ablage/Anfragen, Nacht-Jobs/Backups, Anna's-Status, Duplikate & Überrasch-mich
     ├── dashboard.js        # Minimalistisches „Heute“-Dashboard + Live OPDS/KOSync-Status
     ├── discover.js         # Empfehlungen & interaktives SVG-Buchuniversum
-    ├── stats.js            # Heatmap, Multi-Ziele, Kontinente & Reading DNA
-    ├── public.js           # Öffentliche Ansicht, Buchanfragen, ZIP-Download, Reservierungen & Vorschläge
+    ├── stats.js            # Heatmap, Jahresrückblick, Multi-Ziele, Kontinente & Reading DNA
+    ├── public.js           # Öffentliche Ansicht, Buchanfragen, PIN-Ablage, ZIP-Download, Reservierungen & Vorschläge
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import
     ├── feeds.js            # RSS-Reader
     ├── reader.js           # Browser-EPUB-Reader
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 
-migrations/                 # Sequenzielle SQLite-Migrationen (0001_... bis 0014_...)
+migrations/                 # Sequenzielle SQLite-Migrationen (0001_... bis 0015_...)
 docs/ARCHITECTURE.md        # Ausführliche Architektur- & Performance-Dokumentation
 SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
 ```

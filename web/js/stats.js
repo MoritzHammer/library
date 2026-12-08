@@ -503,12 +503,92 @@ function renderBacklogSection(backlog, totals) {
   `;
 }
 
+function buildWrappedData(data, activity, year) {
+  const t = data.totals;
+  if (!t || !t.period_books_read) return null;
+  const label = year && year !== 'all' ? `Lesejahr ${year}` : 'Leserückblick Gesamt';
+  const topAuthor = data.authors?.[0] || null;
+  const topGenre = data.genres?.[0] || null;
+  const topRated = (data.recent_finished || [])
+    .filter((b) => (b.rating || 0) >= 9)
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0))
+    .slice(0, 3);
+  const streak = activity?.longest_streak || 0;
+
+  const lines = [
+    `${label}`,
+    `- ${fmtInt(t.period_books_read)} Bücher · ${fmtInt(t.period_pages_read)} Seiten${t.avg_rating ? ` · Ø ${fmtDec(t.avg_rating, 1)} ★` : ''}`,
+  ];
+  if (topGenre) lines.push(`- Top-Genre: ${topGenre.name} (${fmtInt(topGenre.books)})`);
+  if (topAuthor) lines.push(`- Meistgelesen: ${topAuthor.name} (${fmtInt(topAuthor.books)})`);
+  if (t.longest_book) lines.push(`- Längstes Buch: ${t.longest_book.title} (${fmtInt(t.longest_book.value)} S.)`);
+  if (streak > 1) lines.push(`- Längste Leseserie: ${fmtInt(streak)} Tage`);
+  if (topRated.length) lines.push(`- Highlights: ${topRated.map((b) => b.title).join(', ')}`);
+
+  return {
+    label,
+    books: t.period_books_read,
+    pages: t.period_pages_read,
+    avgRating: t.avg_rating,
+    topAuthor,
+    topGenre,
+    topRated,
+    longestBook: t.longest_book,
+    streak,
+    shareText: lines.join('\n'),
+  };
+}
+
+function renderWrappedSection(wrapped) {
+  if (!wrapped) return '';
+  return `
+    <section class="panel wrapped-card" aria-label="Jahresrückblick">
+      <div class="panel-head">
+        <div>
+          <span class="badge badge--reading">Rückblick</span>
+          <h2 class="shelf-title" style="margin-top:6px;">${esc(wrapped.label)}</h2>
+        </div>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-copy-wrapped">Als Text kopieren</button>
+      </div>
+      <div class="wrapped-grid">
+        <div class="wrapped-stat">
+          <span class="meta-label">Gelesen</span>
+          <strong>${fmtInt(wrapped.books)} ${wrapped.books === 1 ? 'Buch' : 'Bücher'}</strong>
+          <span class="meta-label">${fmtInt(wrapped.pages)} Seiten</span>
+        </div>
+        <div class="wrapped-stat">
+          <span class="meta-label">Top-Genre</span>
+          <strong>${wrapped.topGenre ? esc(wrapped.topGenre.name) : '–'}</strong>
+          <span class="meta-label">${wrapped.topGenre ? `${fmtInt(wrapped.topGenre.books)} Bücher` : ''}</span>
+        </div>
+        <div class="wrapped-stat">
+          <span class="meta-label">Meistgelesener Autor</span>
+          <strong>${wrapped.topAuthor ? esc(wrapped.topAuthor.name) : '–'}</strong>
+          <span class="meta-label">${wrapped.topAuthor ? `${fmtInt(wrapped.topAuthor.books)} Bücher` : ''}</span>
+        </div>
+        <div class="wrapped-stat">
+          <span class="meta-label">Ø Bewertung &amp; Serie</span>
+          <strong>${wrapped.avgRating ? `${fmtDec(wrapped.avgRating, 1)} ★` : '–'}</strong>
+          <span class="meta-label">${wrapped.streak > 1 ? `Rekord: ${fmtInt(wrapped.streak)} Tage` : (wrapped.longestBook ? `Max: ${fmtInt(wrapped.longestBook.value)} S.` : '')}</span>
+        </div>
+      </div>
+      ${wrapped.topRated.length ? `
+        <div class="wrapped-highlights">
+          <span class="meta-label">Highlights:</span>
+          ${wrapped.topRated.map((b) => `<a href="#/book/${esc(b.id)}" class="wrapped-chip">${esc(b.title)} (${fmtDec(b.rating / 2, 1)} ★)</a>`).join('')}
+        </div>
+      ` : ''}
+    </section>
+  `;
+}
+
 export function renderStatsView(
   container,
   data,
   { year, mode, activity, books, onFilterChange, onEditGoal, onLogActivity, onEnrichContinents },
 ) {
   const t = data.totals;
+  const wrapped = buildWrappedData(data, activity, year);
   const yearsOptions = [
     `<option value="all" ${!year || year === 'all' ? 'selected' : ''}>Alle Jahre</option>`,
     ...data.available_years.map((y) => `<option value="${y}" ${String(year) === String(y) ? 'selected' : ''}>${y}</option>`),
@@ -535,6 +615,8 @@ export function renderStatsView(
         </div>
       </div>
     </div>
+
+    ${renderWrappedSection(wrapped)}
 
     ${renderHeatmapSection(activity, books, year)}
 
@@ -753,6 +835,19 @@ export function renderStatsView(
       await onLogActivity({ book_id: bookId, log_date: date, pages_read: pages, minutes_read: minutes });
     } finally {
       if (btn) btn.disabled = false;
+    }
+  });
+
+  container.querySelector('#btn-copy-wrapped')?.addEventListener('click', async (e) => {
+    if (!wrapped?.shareText) return;
+    const btn = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(wrapped.shareText);
+      const prev = btn.textContent;
+      btn.textContent = 'Kopiert ✓';
+      setTimeout(() => { btn.textContent = prev; }, 1800);
+    } catch {
+      btn.textContent = 'Kopieren fehlgeschlagen';
     }
   });
 

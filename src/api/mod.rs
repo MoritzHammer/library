@@ -33,6 +33,10 @@ pub fn router(state: AppState) -> Router<AppState> {
             "/admin/drops/upload",
             post(crate::public_drops::admin_upload_drops).layer(DefaultBodyLimit::max(max_body)),
         )
+        .route(
+            "/admin/drops/from-library",
+            post(crate::public_drops::admin_drop_from_library),
+        )
         .route("/admin/drops/files", delete(crate::public_drops::admin_clear_drop_files))
         .route("/admin/drops/files/{id}", delete(crate::public_drops::admin_delete_drop_file))
         .route(
@@ -40,6 +44,14 @@ pub fn router(state: AppState) -> Router<AppState> {
             patch(crate::public_drops::admin_update_request)
                 .delete(crate::public_drops::admin_delete_request),
         )
+        .route("/jobs", get(crate::jobs::api_list_jobs).post(crate::jobs::api_enqueue_job))
+        .route("/jobs/settings", put(crate::jobs::api_update_settings))
+        .route("/jobs/enqueue-missing-physical", post(crate::jobs::api_enqueue_missing_physical))
+        .route("/jobs/run", post(crate::jobs::api_run_jobs_now))
+        .route("/jobs/finished", delete(crate::jobs::api_clear_finished_jobs))
+        .route("/jobs/{id}", delete(crate::jobs::api_delete_job))
+        .route("/admin/backups/run", post(crate::jobs::api_run_backup_now))
+        .route("/admin/backups/{filename}", get(crate::jobs::api_download_backup))
         .route("/wishlist/reservations", delete(crate::public::clear_my_wishlist_reservations))
         .route("/suggestions", get(crate::public::list_my_suggestions))
         .route("/suggestions/{id}/accept", post(crate::public::accept_suggestion))
@@ -112,6 +124,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/covers/proxy", get(search::cover_proxy))
         .route("/covers/backfill", post(books::backfill_covers))
         .route("/search/annas", get(search::annas))
+        .route("/search/annas/status", get(search::annas_status))
         .route("/search/annas/import", post(search::annas_import))
         .route("/search/gutenberg", get(search::gutenberg))
         .route("/search/gutenberg/import", post(search::gutenberg_import))

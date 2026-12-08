@@ -83,6 +83,19 @@ pub async fn annas(
     Ok(Json(annas::search(&state, &q.q, q.ext.as_deref(), q.lang.as_deref()).await?))
 }
 
+#[derive(Deserialize, Default)]
+pub struct AnnasStatusQuery {
+    #[serde(default)]
+    pub refresh: Option<bool>,
+}
+
+pub async fn annas_status(
+    State(state): State<AppState>,
+    Query(q): Query<AnnasStatusQuery>,
+) -> AppResult<Json<annas::AnnasStatusInfo>> {
+    Ok(Json(annas::status_info(&state, q.refresh.unwrap_or(false)).await?))
+}
+
 #[derive(Deserialize)]
 pub struct AnnasImportBody {
     pub md5: String,

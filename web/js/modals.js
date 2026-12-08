@@ -183,13 +183,46 @@ export function createFeatureModals({
     return collected.length ? collected : [...(dataTransfer?.files || [])];
   }
 
+  function findLibraryMatchForRequest(title, author) {
+    const norm = (s) => String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    const reqTitle = norm(title);
+    if (!reqTitle || reqTitle.length < 3) return null;
+    const reqAuthor = norm(author);
+    const withFiles = (state.books || []).filter((b) => (b.file_count || 0) > 0);
+    let best = null;
+    let bestScore = 0;
+    for (const b of withFiles) {
+      const bt = norm(b.title);
+      if (!bt) continue;
+      let score = 0;
+      if (bt === reqTitle) score = 100;
+      else if (bt.includes(reqTitle) || reqTitle.includes(bt)) score = 70;
+      else continue;
+      if (reqAuthor) {
+        const ba = norm((b.authors || []).join(' '));
+        if (ba && (ba.includes(reqAuthor) || reqAuthor.includes(ba))) score += 25;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = b;
+      }
+    }
+    return best;
+  }
+
   function renderPublicDropsManager(container) {
     let lastWarnings = [];
     let lastError = '';
+    let libPickerFilter = '';
 
     async function loadAndRender() {
       container.innerHTML = '<p class="meta-label">Lade öffentliche Ablage &amp; Anfragen …</p>';
-      let data = { requests: [], files: [] };
+      let data = { requests: [], files: [], pin_enabled: false, ttl_days: 7 };
       try {
         data = await api.adminListDrops();
       } catch (err) {
@@ -207,11 +240,22 @@ export function createFeatureModals({
       if (typeof onLibraryChanged === 'function') onLibraryChanged();
 
       const nonMobiStored = files.filter((f) => !f.is_mobi);
+      const libraryFileBooks = [...(state.books || [])]
+        .filter((b) => (b.file_count || 0) > 0)
+        .sort((a, b) => a.title.localeCompare(b.title, 'de'));
+      const qLow = libPickerFilter.trim().toLowerCase();
+      const filteredLibBooks = qLow
+        ? libraryFileBooks.filter((b) => `${b.title} ${(b.authors || []).join(' ')}`.toLowerCase().includes(qLow))
+        : libraryFileBooks;
+
+      const statusBits = [];
+      if (data.pin_enabled) statusBits.push('PIN-Schutz aktiv');
+      if (Number(data.ttl_days || 0) > 0) statusBits.push(`Auto-Löschung nach ${data.ttl_days} Tagen`);
 
       container.innerHTML = `
         <div class="pub-drop-admin-stack">
           <div class="drop-mobi-info">
-            <strong>Format-Hinweis:</strong> Bitte möglichst <code>.mobi</code>-Dateien ablegen (für fremde Kindles). Abgelegte Dateien sind direkt auf der öffentlichen Startseite einzeln oder als ZIP abrufbar und landen nicht in deiner Bibliothek.
+            <strong>Format-Hinweis:</strong> Bitte möglichst <code>.mobi</code>-Dateien ablegen (für fremde Kindles). EPUBs aus deiner Bibliothek werden auf Wunsch automatisch nach <code>.mobi</code> konvertiert und isoliert in der Ablage gespeichert.${statusBits.length ? `<div class="meta-label" style="margin-top:4px;">${esc(statusBits.join(' · '))}</div>` : ''}
           </div>
 
           ${lastWarnings.length ? `
@@ -235,6 +279,27 @@ export function createFeatureModals({
             <div class="meta-label" id="admin-drop-progress" hidden></div>
           </div>
 
+          ${libraryFileBooks.length ? `
+            <div class="pub-drop-subblock">
+              <div class="panel-head" style="margin-bottom:8px;">
+                <h4 class="shelf-title" style="font-size:14px;">Aus eigener Bibliothek bereitstellen</h4>
+                <span class="meta-label">Kopiert .mobi oder konvertiert .epub -&gt; .mobi</span>
+              </div>
+              <div class="drop-lib-picker">
+                <input type="search" id="drop-lib-filter" class="input input--sm" value="${esc(libPickerFilter)}" placeholder="Bibliothek filtern …" aria-label="Buch in Bibliothek filtern" />
+                <select id="drop-lib-select" class="select" aria-label="Buch aus Bibliothek wählen">
+                  ${filteredLibBooks.slice(0, 120).map((b) => `
+                    <option value="${esc(b.id)}">${esc(b.title)}${b.authors?.length ? ` (${esc(b.authors[0])})` : ''}</option>
+                  `).join('') || '<option value="">Kein Treffer</option>'}
+                </select>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn--primary btn--sm" id="btn-drop-lib-now">Sofort (.mobi)</button>
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-drop-lib-queue">In Nacht-Queue</button>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
           <div class="pub-drop-subblock">
             <div class="panel-head" style="margin-bottom:8px;">
               <h4 class="shelf-title" style="font-size:14px;">Offene Buchanfragen (${openReqs.length})</h4>
@@ -242,27 +307,37 @@ export function createFeatureModals({
             </div>
             ${requests.length ? `
               <div class="pub-req-admin-list">
-                ${requests.map((r) => `
-                  <div class="pub-req-admin-row ${r.status !== 'open' ? 'is-done' : ''}">
-                    <div class="pub-req-admin-main">
-                      <div>
-                        <strong>${esc(r.title)}</strong>
-                        ${r.author ? `<span class="meta-label"> · ${esc(r.author)}</span>` : ''}
+                ${requests.map((r) => {
+                  const libMatch = r.status === 'open' ? findLibraryMatchForRequest(r.title, r.author) : null;
+                  return `
+                    <div class="pub-req-admin-row ${r.status !== 'open' ? 'is-done' : ''}">
+                      <div class="pub-req-admin-main">
+                        <div>
+                          <strong>${esc(r.title)}</strong>
+                          ${r.author ? `<span class="meta-label"> · ${esc(r.author)}</span>` : ''}
+                        </div>
+                        <div class="meta-label">
+                          ${r.requester_name ? `Von ${esc(r.requester_name)} · ` : ''}${esc((r.created_at || '').slice(0, 10))}
+                          ${r.status === 'fulfilled' ? ' · Erledigt' : r.status === 'dismissed' ? ' · Verworfen' : ''}
+                          ${libMatch ? ` · In Bibliothek gefunden` : ''}
+                        </div>
+                        ${r.note ? `<div class="meta-label">Notiz: „${esc(r.note)}“</div>` : ''}
                       </div>
-                      <div class="meta-label">
-                        ${r.requester_name ? `Von ${esc(r.requester_name)} · ` : ''}${esc((r.created_at || '').slice(0, 10))}
-                        ${r.status === 'fulfilled' ? ' · Erledigt' : r.status === 'dismissed' ? ' · Verworfen' : ''}
+                      <div class="pub-req-admin-actions">
+                        ${r.status === 'open' ? `
+                          ${libMatch ? `
+                            <button type="button" class="btn btn--primary btn--sm" data-req-lib-now="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Sofort aus Bibliothek nach .mobi kopieren/konvertieren">Sofort (.mobi)</button>
+                            <button type="button" class="btn btn--outline btn--sm" data-req-lib-queue="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Über Nacht nach .mobi konvertieren">Nacht-Queue</button>
+                          ` : ''}
+                          <button type="button" class="btn btn--outline btn--sm" data-req-annas-queue="${esc(r.id)}" data-req-title="${esc(r.title)}" data-req-author="${esc(r.author || '')}" title="Über Nacht via Anna's Archive laden und als .mobi ablegen">Anna's Queue</button>
+                          <button type="button" class="btn btn--outline btn--sm" data-req-done="${esc(r.id)}">Erledigt</button>
+                        ` : `
+                          <button type="button" class="btn btn--outline btn--sm" data-req-reopen="${esc(r.id)}">Wieder öffnen</button>
+                        `}
+                        <button type="button" class="btn btn--outline btn--sm" data-req-del="${esc(r.id)}" aria-label="Anfrage löschen">✕</button>
                       </div>
-                      ${r.note ? `<div class="meta-label">Notiz: „${esc(r.note)}“</div>` : ''}
-                    </div>
-                    <div class="pub-req-admin-actions">
-                      ${r.status === 'open'
-                        ? `<button type="button" class="btn btn--primary btn--sm" data-req-done="${esc(r.id)}">Erledigt</button>`
-                        : `<button type="button" class="btn btn--outline btn--sm" data-req-reopen="${esc(r.id)}">Wieder öffnen</button>`}
-                      <button type="button" class="btn btn--outline btn--sm" data-req-del="${esc(r.id)}" aria-label="Anfrage löschen">✕</button>
-                    </div>
-                  </div>
-                `).join('')}
+                    </div>`;
+                }).join('')}
               </div>
             ` : '<p class="meta-label">Aktuell liegen keine offenen Buchanfragen vor.</p>'}
           </div>
@@ -372,6 +447,77 @@ export function createFeatureModals({
         zone.classList.remove('is-dragover');
         const filesDropped = await extractDroppedFiles(e.dataTransfer);
         if (filesDropped.length) handleUploadList(filesDropped);
+      });
+
+      const libFilterEl = $('#drop-lib-filter', container);
+      libFilterEl?.addEventListener('input', (e) => {
+        libPickerFilter = e.target.value;
+        const sel = $('#drop-lib-select', container);
+        if (!sel) return;
+        const ql = libPickerFilter.trim().toLowerCase();
+        const matches = ql
+          ? libraryFileBooks.filter((b) => `${b.title} ${(b.authors || []).join(' ')}`.toLowerCase().includes(ql))
+          : libraryFileBooks;
+        sel.innerHTML = matches.slice(0, 120).map((b) => `
+          <option value="${esc(b.id)}">${esc(b.title)}${b.authors?.length ? ` (${esc(b.authors[0])})` : ''}</option>
+        `).join('') || '<option value="">Kein Treffer</option>';
+      });
+
+      async function sendFromLibrary(bookId, requestId, mode, triggerBtn) {
+        if (!bookId) {
+          toast('Bitte zuerst ein Buch auswählen.', 'error');
+          return;
+        }
+        if (triggerBtn) triggerBtn.disabled = true;
+        try {
+          const res = await api.adminDropFromLibrary({ book_id: bookId, request_id: requestId || null, mode });
+          if (res?.queued) {
+            toast('Buch in die Nacht-Queue (.mobi-Konvertierung) eingereiht.', 'ok');
+          } else {
+            toast(res?.converted_from_epub ? 'EPUB nach .mobi konvertiert und bereitgestellt.' : '.mobi aus Bibliothek bereitgestellt.', 'ok');
+          }
+          await loadAndRender();
+        } catch (err) {
+          toast(err.message, 'error');
+          if (triggerBtn) triggerBtn.disabled = false;
+        }
+      }
+
+      $('#btn-drop-lib-now', container)?.addEventListener('click', (e) => {
+        sendFromLibrary($('#drop-lib-select', container)?.value, null, 'now', e.currentTarget);
+      });
+      $('#btn-drop-lib-queue', container)?.addEventListener('click', (e) => {
+        sendFromLibrary($('#drop-lib-select', container)?.value, null, 'queue', e.currentTarget);
+      });
+
+      container.querySelectorAll('[data-req-lib-now]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendFromLibrary(btn.dataset.bookId, btn.dataset.reqLibNow, 'now', btn);
+        });
+      });
+      container.querySelectorAll('[data-req-lib-queue]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendFromLibrary(btn.dataset.bookId, btn.dataset.reqLibQueue, 'queue', btn);
+        });
+      });
+      container.querySelectorAll('[data-req-annas-queue]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            await api.enqueueJob({
+              kind: 'annas_to_drop',
+              request_id: btn.dataset.reqAnnasQueue,
+              query_title: btn.dataset.reqTitle || null,
+              query_author: btn.dataset.reqAuthor || null,
+              preferred_format: 'mobi',
+            });
+            toast('Anfrage in die Anna\'s Archive Nacht-Queue (.mobi) eingereiht.', 'ok');
+            btn.textContent = 'In Queue ✓';
+          } catch (err) {
+            toast(err.message, 'error');
+            btn.disabled = false;
+          }
+        });
       });
 
       container.querySelectorAll('[data-req-done]').forEach((btn) => {
@@ -865,10 +1011,305 @@ export function createFeatureModals({
     });
   }
 
+  function renderJobsBackupPanel(container) {
+    const KIND_LABELS = {
+      epub_to_mobi_drop: 'EPUB -> .mobi (Ablage)',
+      annas_to_drop: 'Anna\'s -> .mobi (Ablage)',
+      annas_to_library: 'Anna\'s -> Bibliothek',
+    };
+    const STATUS_LABELS = {
+      queued: 'Wartet',
+      running: 'Läuft',
+      done: 'Erledigt',
+      failed: 'Fehler',
+    };
+
+    async function loadAndRender() {
+      container.innerHTML = '<p class="meta-label">Lade Nacht-Jobs &amp; Backups …</p>';
+      let data;
+      try {
+        data = await api.listJobs();
+      } catch (err) {
+        container.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        return;
+      }
+
+      const s = data.settings || { nightly_job_time: '03:00', public_drops_ttl_days: 7, backup_keep_days: 7 };
+      const jobs = data.jobs || [];
+      const backups = data.backups || [];
+      const queuedCount = jobs.filter((j) => j.status === 'queued' || j.status === 'running').length;
+      const finishedCount = jobs.filter((j) => j.status === 'done' || j.status === 'failed').length;
+      const missingPhys = Number(data.missing_physical_count || 0);
+      const isAdmin = Boolean(data.is_admin);
+      const isOff = String(s.nightly_job_time || '').toLowerCase() === 'off';
+
+      container.innerHTML = `
+        <div class="jobs-panel-stack">
+          ${isAdmin ? `
+            <form id="jobs-settings-form" class="jobs-settings-grid">
+              <div class="field">
+                <label for="job-time">Nachtlauf-Uhrzeit</label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <input type="time" id="job-time" class="input input--sm" value="${isOff ? '03:00' : esc(s.nightly_job_time || '03:00')}" ${isOff ? 'disabled' : ''} />
+                  <label class="checkbox-row" style="margin:0;white-space:nowrap;">
+                    <input type="checkbox" id="job-time-off" ${isOff ? 'checked' : ''} />
+                    <span>Aus</span>
+                  </label>
+                </div>
+              </div>
+              <div class="field">
+                <label for="job-drops-ttl">Ablage-Ablauf (Tage)</label>
+                <input type="number" id="job-drops-ttl" class="input input--sm" min="0" max="365" value="${Number(s.public_drops_ttl_days ?? 7)}" />
+              </div>
+              <div class="field">
+                <label for="job-backup-keep">SQLite-Backups (Tage)</label>
+                <input type="number" id="job-backup-keep" class="input input--sm" min="0" max="90" value="${Number(s.backup_keep_days ?? 7)}" />
+              </div>
+              <div class="field" style="justify-content:flex-end;">
+                <button type="submit" class="btn btn--primary btn--sm">Zeitplan speichern</button>
+              </div>
+            </form>
+            ${s.last_run_date || s.last_run_summary ? `
+              <p class="meta-label">Letzter Lauf${s.last_run_date ? ` (${esc(s.last_run_date)})` : ''}: ${esc(s.last_run_summary || 'OK')}</p>
+            ` : ''}
+          ` : ''}
+
+          <div class="jobs-action-bar">
+            <button type="button" class="btn btn--outline btn--sm" id="btn-enqueue-missing-phys" ${missingPhys === 0 ? 'disabled' : ''}>
+              Physische Bücher ohne Datei einreihen (${missingPhys})
+            </button>
+            ${isAdmin ? `
+              <button type="button" class="btn btn--primary btn--sm" id="btn-jobs-run-now" ${data.running || queuedCount === 0 ? 'disabled' : ''}>
+                ${data.running ? 'Läuft …' : `Queue jetzt ausführen (${queuedCount})`}
+              </button>
+            ` : ''}
+            ${finishedCount > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-jobs-clear-done">Erledigte leeren (${finishedCount})</button>` : ''}
+            <button type="button" class="btn btn--outline btn--sm" id="btn-jobs-refresh" title="Status aktualisieren">↻</button>
+          </div>
+
+          ${!data.annas_key_configured ? `
+            <p class="meta-label">Hinweis: Für automatische Anna's-Archive-Downloads muss <code>ANNAS_SECRET_KEY</code> gesetzt sein. Lokale EPUB-&gt;MOBI-Konvertierungen funktionieren immer.</p>
+          ` : ''}
+
+          <div class="pub-drop-subblock">
+            <div class="panel-head" style="margin-bottom:8px;">
+              <h4 class="shelf-title" style="font-size:14px;">Warteschlange (${jobs.length})</h4>
+              <span class="meta-label">${queuedCount} offen · sequentiell bei Nachtlauf</span>
+            </div>
+            ${jobs.length ? `
+              <div class="jobs-list">
+                ${jobs.map((j) => {
+                  const statusClass = j.status === 'done'
+                    ? 'badge--read'
+                    : j.status === 'failed'
+                      ? 'badge--abandoned'
+                      : j.status === 'running'
+                        ? 'badge--reading'
+                        : 'badge--nofile';
+                  return `
+                    <div class="jobs-row">
+                      <div class="jobs-row-main">
+                        <div>
+                          <strong>${esc(j.query_title || j.query_isbn || 'Buch-Job')}</strong>
+                          ${j.query_author ? `<span class="meta-label"> · ${esc(j.query_author)}</span>` : ''}
+                        </div>
+                        <div class="meta-label">
+                          ${esc(KIND_LABELS[j.kind] || j.kind)} · ${esc((j.created_at || '').slice(0, 10))}
+                          ${j.result_message ? ` · ${esc(j.result_message)}` : ''}
+                        </div>
+                      </div>
+                      <div class="jobs-row-actions">
+                        <span class="badge ${statusClass}">${esc(STATUS_LABELS[j.status] || j.status)}</span>
+                        ${j.status !== 'running' ? `<button type="button" class="btn btn--outline btn--sm" data-job-del="${esc(j.id)}" aria-label="Job entfernen">✕</button>` : ''}
+                      </div>
+                    </div>`;
+                }).join('')}
+              </div>
+            ` : '<p class="meta-label">Die Nacht-Queue ist leer.</p>'}
+          </div>
+
+          ${isAdmin ? `
+            <div class="pub-drop-subblock">
+              <div class="panel-head" style="margin-bottom:8px;">
+                <h4 class="shelf-title" style="font-size:14px;">SQLite-Datenbank-Backups (${backups.length})</h4>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-backup-now">Jetzt sichern</button>
+              </div>
+              ${backups.length ? `
+                <div class="pub-drop-file-list">
+                  ${backups.map((b) => `
+                    <div class="file-row">
+                      <div class="pub-drop-file-info">
+                        <span class="file-row-name">${esc(b.filename)}</span>
+                        <span class="meta-label">${fmtSize(b.size_bytes)}${b.modified_at ? ` · ${esc(b.modified_at.slice(0, 16).replace('T', ' '))}` : ''}</span>
+                      </div>
+                      <div class="file-row-actions">
+                        <a href="${api.backupDownloadUrl(b.filename)}" download="${esc(b.filename)}" class="btn btn--outline btn--sm">Download</a>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : '<p class="meta-label">Noch kein Backup in /data/backups vorhanden. Wird automatisch nachts oder per Klick erstellt.</p>'}
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      const offChk = $('#job-time-off', container);
+      const timeInput = $('#job-time', container);
+      offChk?.addEventListener('change', () => {
+        if (timeInput) timeInput.disabled = offChk.checked;
+      });
+
+      $('#jobs-settings-form', container)?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          await api.saveJobSettings({
+            nightly_job_time: offChk?.checked ? 'off' : (timeInput?.value || '03:00'),
+            public_drops_ttl_days: Number($('#job-drops-ttl', container)?.value || 0),
+            backup_keep_days: Number($('#job-backup-keep', container)?.value || 0),
+          });
+          toast('Nachtlauf-, Ablage- und Backup-Einstellungen gespeichert.', 'ok');
+          await loadAndRender();
+        } catch (err) {
+          toast(err.message, 'error');
+          if (btn) btn.disabled = false;
+        }
+      });
+
+      $('#btn-enqueue-missing-phys', container)?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          const res = await api.enqueueMissingPhysical();
+          toast(`${res?.added || 0} physische Bücher in die Nacht-Queue eingereiht.`, 'ok');
+          await loadAndRender();
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+
+      $('#btn-jobs-run-now', container)?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          await api.runJobsNow();
+          toast('Queue-Lauf im Hintergrund gestartet.', 'ok');
+          setTimeout(() => loadAndRender(), 2000);
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+
+      $('#btn-jobs-clear-done', container)?.addEventListener('click', async (e) => {
+        e.currentTarget.disabled = true;
+        try {
+          await api.clearFinishedJobs();
+          await loadAndRender();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('#btn-jobs-refresh', container)?.addEventListener('click', () => loadAndRender());
+
+      container.querySelectorAll('[data-job-del]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            await api.deleteJob(btn.dataset.jobDel);
+            await loadAndRender();
+          } catch (err) {
+            toast(err.message, 'error');
+            btn.disabled = false;
+          }
+        });
+      });
+
+      $('#btn-backup-now', container)?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Sichere …';
+        try {
+          const info = await api.runBackupNow();
+          toast(`SQLite-Backup erstellt (${info.filename}).`, 'ok');
+          await loadAndRender();
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+          btn.textContent = 'Jetzt sichern';
+        }
+      });
+    }
+
+    loadAndRender();
+  }
+
+  function renderAnnasStatusPanel(container) {
+    async function load(forceRefresh = false) {
+      container.innerHTML = '<p class="meta-label">Prüfe Anna\'s Archive Mirrors &amp; API-Status …</p>';
+      let info;
+      try {
+        info = await api.annasStatus(forceRefresh);
+      } catch (err) {
+        container.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        return;
+      }
+
+      const mirrors = info.mirrors || [];
+      const quota = info.quota;
+      const quotaText = quota && quota.downloads_left != null
+        ? `${quota.downloads_left}${quota.downloads_per_day ? ` / ${quota.downloads_per_day}` : ''} Fast-Downloads heute übrig`
+        : (info.fast_download_enabled ? 'Wird beim nächsten Fast-Download angezeigt' : 'ANNAS_SECRET_KEY nicht gesetzt');
+
+      container.innerHTML = `
+        <div class="annas-status-grid">
+          <div class="file-row">
+            <span class="meta-label">Member-API</span>
+            <span class="conn-pill ${info.fast_download_enabled ? 'conn-pill--ok' : ''}">
+              <span class="conn-dot"></span>${info.fast_download_enabled ? 'Aktiv (ANNAS_SECRET_KEY gesetzt)' : 'Nicht konfiguriert'}
+            </span>
+          </div>
+          <div class="file-row">
+            <span class="meta-label">Aktiver Mirror</span>
+            <code class="file-row-name">${esc(info.active_mirror || '–')}</code>
+            <span class="meta-label">${esc(info.mirror_source || '')}</span>
+          </div>
+          <div class="file-row">
+            <span class="meta-label">Tageskontingent</span>
+            <span class="file-row-name">${esc(quotaText)}</span>
+          </div>
+          ${mirrors.length ? `
+            <div class="continent-chips" style="margin-top:4px;">
+              ${mirrors.map((m, idx) => `
+                <a href="${esc(m)}" target="_blank" rel="noopener noreferrer" class="continent-chip">
+                  <strong>${esc(m.replace(/^https?:\/\//, ''))}</strong>
+                  ${idx === 0 ? '<span class="meta-label">aktiv</span>' : ''}
+                </a>
+              `).join('')}
+            </div>
+          ` : ''}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+            <button type="button" class="btn btn--outline btn--sm" id="btn-annas-refresh-mirrors">Mirrors neu von Wikipedia prüfen</button>
+          </div>
+        </div>
+      `;
+
+      $('#btn-annas-refresh-mirrors', container)?.addEventListener('click', () => load(true));
+    }
+
+    load(false);
+  }
+
   return {
     openSurpriseModal,
     openPublicDropsModal,
     renderPublicDropsManager,
+    renderJobsBackupPanel,
+    renderAnnasStatusPanel,
     openDuplicatesModal,
     openImportManualModal,
   };

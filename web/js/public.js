@@ -229,6 +229,13 @@ export async function bootPublicView({ viewRoot, toast }) {
   const pubState = {
     users: [],
     drops: [],
+    dropsPinRequired: false,
+    dropsUnlocked: true,
+    dropsTtlDays: 0,
+    dropsPin: (() => {
+      try { return sessionStorage.getItem('lib_drops_pin') || ''; } catch { return ''; }
+    })(),
+    dropsPinError: '',
     requestFormOpen: false,
     requestRows: [{ title: '', author: '' }, { title: '', author: '' }],
     requestName: '',
@@ -251,10 +258,21 @@ export async function bootPublicView({ viewRoot, toast }) {
     return `${(n / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
   }
 
-  async function refreshPublicDrops() {
+  async function refreshPublicDrops(explicitPin = null) {
+    const pinToUse = explicitPin !== null ? String(explicitPin).trim() : pubState.dropsPin;
     try {
-      const res = await api.publicDrops();
+      const res = await api.publicDrops(pinToUse);
+      pubState.dropsPinRequired = Boolean(res?.pin_required);
+      pubState.dropsUnlocked = res?.unlocked !== false;
+      pubState.dropsTtlDays = Number(res?.ttl_days || 0);
       pubState.drops = Array.isArray(res?.files) ? res.files : [];
+      if (pubState.dropsUnlocked && pinToUse) {
+        pubState.dropsPin = pinToUse;
+        pubState.dropsPinError = '';
+        try { sessionStorage.setItem('lib_drops_pin', pinToUse); } catch {}
+      } else if (explicitPin !== null && pubState.dropsPinRequired && !pubState.dropsUnlocked) {
+        pubState.dropsPinError = 'PIN ist nicht korrekt.';
+      }
     } catch {
       pubState.drops = [];
     }
@@ -455,6 +473,9 @@ export async function bootPublicView({ viewRoot, toast }) {
       }
     }
 
+    const dropsLocked = pubState.dropsPinRequired && !pubState.dropsUnlocked;
+    const pinParam = pubState.dropsPinRequired ? pubState.dropsPin : '';
+
     viewRoot.innerHTML = `
       <section id="public-catalog" class="pub-picker-shell">
         <div class="page-head">
@@ -463,14 +484,16 @@ export async function bootPublicView({ viewRoot, toast }) {
             <h1 class="section-title">BIBLIOTHEK AUSWÄHLEN</h1>
           </div>
           <div class="page-head-meta">
-            <button type="button" class="btn btn--primary btn--sm" id="btn-pub-toggle-req" aria-expanded="${pubState.requestFormOpen}">
-              ${pubState.requestFormOpen ? 'Anfrage schließen' : 'Bücher anfragen'}
-            </button>
+            ${!dropsLocked ? `
+              <button type="button" class="btn btn--primary btn--sm" id="btn-pub-toggle-req" aria-expanded="${pubState.requestFormOpen}">
+                ${pubState.requestFormOpen ? 'Anfrage schließen' : 'Bücher anfragen'}
+              </button>
+            ` : ''}
             <a href="/app" class="btn btn--outline btn--sm">Zur eigenen Verwaltung</a>
           </div>
         </div>
 
-        ${pubState.requestFormOpen ? `
+        ${(!dropsLocked && pubState.requestFormOpen) ? `
           <section class="panel pub-req-panel" id="pub-req-section" aria-label="Bücher anfragen">
             <div class="panel-head">
               <h2 class="shelf-title">Bücher anfragen</h2>
@@ -514,13 +537,23 @@ export async function bootPublicView({ viewRoot, toast }) {
           <div class="panel-head">
             <div>
               <h2 class="shelf-title">Bereitgestellte Bücher</h2>
-              <span class="meta-label">${drops.length === 1 ? '1 Datei verfügbar' : `${drops.length} Dateien verfügbar`}</span>
+              <span class="meta-label">
+                ${dropsLocked
+                  ? 'PIN-geschützte Ablage &amp; Buchanfragen'
+                  : `${drops.length === 1 ? '1 Datei verfügbar' : `${drops.length} Dateien verfügbar`}${pubState.dropsTtlDays > 0 ? ` · Ablauf nach ${pubState.dropsTtlDays} T.` : ''}`}
+              </span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              ${drops.length ? `<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--primary btn--sm">Alle als ZIP herunterladen</a>` : ''}
+              ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl(pinParam)}" download="bibliothek-ebooks.zip" class="btn btn--primary btn--sm">Alle als ZIP herunterladen</a>` : ''}
             </div>
           </div>
-          ${drops.length ? `
+          ${dropsLocked ? `
+            <form id="pub-drops-pin-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+              <input type="password" id="pub-drops-pin-input" class="input" style="flex:0 1 220px;" placeholder="PIN eingeben …" autocomplete="off" required />
+              <button type="submit" class="btn btn--primary btn--sm">Freischalten</button>
+              ${pubState.dropsPinError ? `<span class="meta-label" style="color:var(--red);">${esc(pubState.dropsPinError)}</span>` : ''}
+            </form>
+          ` : drops.length ? `
             <div class="pub-drop-list">
               ${drops.map((f) => `
                 <div class="pub-drop-row">
@@ -531,7 +564,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                   </div>
                   <div class="pub-drop-row-actions">
                     <span class="badge ${f.is_mobi ? '' : 'badge--nofile'}">${esc((f.format || '?').toUpperCase())}</span>
-                    <a href="${api.publicDropDownloadUrl(f.id)}" download="${esc(f.original_name)}" class="btn btn--outline btn--sm">Download</a>
+                    <a href="${api.publicDropDownloadUrl(f.id, pinParam)}" download="${esc(f.original_name)}" class="btn btn--outline btn--sm">Download</a>
                   </div>
                 </div>
               `).join('')}
@@ -574,6 +607,14 @@ export async function bootPublicView({ viewRoot, toast }) {
         </section>
       </section>
     `;
+
+    $('#pub-drops-pin-form', viewRoot)?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const val = $('#pub-drops-pin-input', viewRoot)?.value.trim() || '';
+      if (!val) return;
+      await refreshPublicDrops(val);
+      renderUserPicker();
+    });
 
     $('#btn-pub-toggle-req', viewRoot)?.addEventListener('click', () => {
       if (pubState.requestFormOpen) syncRequestDraft();
@@ -636,7 +677,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           note: pubState.requestNote.trim() || null,
           website: $('#pub-req-hp', viewRoot)?.value || '',
           books,
-        });
+        }, pinParam);
         const count = res?.created || books.length;
         pubState.requestRows = [{ title: '', author: '' }, { title: '', author: '' }];
         pubState.requestNote = '';

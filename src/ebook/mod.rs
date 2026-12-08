@@ -3,8 +3,9 @@
 //! EPUB is parsed directly (zip + OPF XML), MOBI/AZW3 via the PalmDB, MOBI and
 //! EXTH headers. Both run synchronously and are called via `spawn_blocking`.
 
-mod epub;
-mod mobi;
+pub mod convert;
+pub(crate) mod epub;
+pub(crate) mod mobi;
 
 use std::{io::Read, path::Path};
 

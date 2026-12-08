@@ -458,15 +458,43 @@ export const api = {
   deleteFeed: (id) => request(`/api/feeds/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   refreshFeeds: () => request('/api/feeds/refresh', { method: 'POST' }),
   refreshFeed: (id) => request(`/api/feeds/${encodeURIComponent(id)}/refresh`, { method: 'POST' }),
-  publicDrops: () => request('/api/public/drops'),
-  publicDropDownloadUrl: (id) => `/api/public/drops/${encodeURIComponent(id)}/download`,
-  publicDropsZipUrl: () => '/api/public/drops/zip',
-  submitPublicRequests: (payload) => request('/api/public/requests', {
+  annasStatus: (refresh = false) => request(`/api/search/annas/status${refresh ? '?refresh=true' : ''}`),
+  listJobs: () => request('/api/jobs'),
+  saveJobSettings: (payload) => request('/api/jobs/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  enqueueJob: (payload) => request('/api/jobs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  enqueueMissingPhysical: () => request('/api/jobs/enqueue-missing-physical', { method: 'POST' }),
+  runJobsNow: () => request('/api/jobs/run', { method: 'POST' }),
+  deleteJob: (id) => request(`/api/jobs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  clearFinishedJobs: () => request('/api/jobs/finished', { method: 'DELETE' }),
+  runBackupNow: () => request('/api/admin/backups/run', { method: 'POST' }),
+  backupDownloadUrl: (filename) => `/api/admin/backups/${encodeURIComponent(filename)}`,
+  publicDrops: (pin = '') => request('/api/public/drops', pin ? { headers: { 'X-Drops-Pin': pin } } : {}),
+  publicDropDownloadUrl: (id, pin = '') =>
+    `/api/public/drops/${encodeURIComponent(id)}/download${pin ? `?pin=${encodeURIComponent(pin)}` : ''}`,
+  publicDropsZipUrl: (pin = '') =>
+    `/api/public/drops/zip${pin ? `?pin=${encodeURIComponent(pin)}` : ''}`,
+  submitPublicRequests: (payload, pin = '') => request('/api/public/requests', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(pin ? { 'X-Drops-Pin': pin } : {}),
+    },
+    body: JSON.stringify(payload),
+  }),
   adminListDrops: () => request('/api/admin/drops'),
+  adminDropFromLibrary: (payload) => request('/api/admin/drops/from-library', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   adminUploadDrops: async (files, onProgress = null) => {
     const list = [...files].filter((f) => f && f.name);
     const allResults = [];

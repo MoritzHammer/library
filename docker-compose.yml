@@ -39,9 +39,12 @@ services:
       - GOOGLE_BOOKS_API_KEY=${GOOGLE_BOOKS_API_KEY:-}
       # Optional: Hardcover.app API Token (GraphQL-Metadaten & hochauflösende Cover)
       - HARDCOVER_API_KEY=${HARDCOVER_API_KEY:-}
-      # Optional: Anna's Archive Mirror + Member-Key für direkte Fast-Downloads
-      - ANNAS_BASE_URL=${ANNAS_BASE_URL:-https://annas-archive.org}
+      # Optional: Anna's Archive Member-Key für Fast-Downloads & Nacht-Jobs.
+      # ANNAS_BASE_URL leer lassen -> aktuelle offizielle Mirrors werden automatisch von Wikipedia geladen.
+      - ANNAS_BASE_URL=${ANNAS_BASE_URL:-}
       - ANNAS_SECRET_KEY=${ANNAS_SECRET_KEY:-}
+      # Optional: PIN-Schutz für die öffentliche E-Book-Ablage & Anfragen auf / (leer = offen)
+      - PUBLIC_DROPS_PIN=${PUBLIC_DROPS_PIN:-}
       # Optional: Token für OPDS-Clients (KOReader, Panels, Moon+ Reader) unter /opds
       - OPDS_TOKEN=${OPDS_TOKEN:-}
       # Optional: Separater Key für KOReader Progress Sync (/koreader); leer = nutzt OPDS_TOKEN

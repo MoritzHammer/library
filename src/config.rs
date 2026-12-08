@@ -34,6 +34,8 @@ pub struct Config {
     pub opds_token: Option<String>,
     pub hardcover_api_key: Option<String>,
     pub koreader_sync_key: Option<String>,
+    pub public_drops_pin: Option<String>,
+    pub ebook_convert_bin: Option<String>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -102,6 +104,8 @@ impl Config {
             opds_token: var("OPDS_TOKEN"),
             hardcover_api_key: var("HARDCOVER_API_KEY"),
             koreader_sync_key: var("KOREADER_SYNC_KEY"),
+            public_drops_pin: var("PUBLIC_DROPS_PIN"),
+            ebook_convert_bin: var("EBOOK_CONVERT_BIN"),
         })
     }
 
@@ -128,5 +132,9 @@ impl Config {
 
     pub fn public_drops_dir(&self) -> PathBuf {
         self.data_dir.join("public_drops")
+    }
+
+    pub fn backups_dir(&self) -> PathBuf {
+        self.data_dir.join("backups")
     }
 }

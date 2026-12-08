@@ -10,6 +10,7 @@ mod ebook;
 mod error;
 mod feeds;
 mod ingest;
+mod jobs;
 mod koreader;
 mod net;
 mod opds;
@@ -68,6 +69,7 @@ async fn main() -> anyhow::Result<()> {
         "starting library server"
     );
     let state = AppState::init(cfg).await?;
+    jobs::spawn_scheduler(state.clone());
 
     // Optional BookDrop / Bindery watch-folder background task.
     if ingest_interval > 0 {

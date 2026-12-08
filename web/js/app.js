@@ -165,10 +165,12 @@ function wireTablistKeys(container, selector, onSelect) {
   });
 }
 
-function openModal(title, renderFn) {
+function openModal(title, renderFn, opts = {}) {
   const prev = modalBackdrop.hidden ? document.activeElement : lastFocusedEl;
   closeModal(false);
   lastFocusedEl = prev instanceof HTMLElement ? prev : null;
+  const dialog = modalBackdrop.querySelector('.modal-dialog');
+  if (dialog) dialog.classList.toggle('modal-dialog--wide', Boolean(opts.wide));
   modalTitle.textContent = title;
   modalBody.innerHTML = '';
   renderFn(modalBody);
@@ -184,6 +186,8 @@ function closeModal(restoreFocus = true) {
     state.activeScanner = null;
   }
   document.removeEventListener('keydown', handleModalTab);
+  const dialog = modalBackdrop.querySelector('.modal-dialog');
+  if (dialog) dialog.classList.remove('modal-dialog--wide');
   modalBackdrop.hidden = true;
   modalBody.innerHTML = '';
   document.body.style.overflow = '';
@@ -573,6 +577,7 @@ function renderSeriesTrackerHtml(list) {
           if (!intVols.has(i)) missing.push(i);
         }
         const nextVol = maxVol > 0 ? maxVol + 1 : sorted.length + 1;
+        const nextUnread = sorted.find((b) => b.status === 'reading') || sorted.find((b) => b.status === 'unread');
 
         return `
           <section class="panel series-card" aria-label="Buchserie ${esc(grp.name)}">
@@ -584,6 +589,7 @@ function renderSeriesTrackerHtml(list) {
                 </span>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                ${nextUnread ? `<a href="#/book/${esc(nextUnread.id)}" class="btn btn--primary btn--sm" title="${esc(nextUnread.title)}">${nextUnread.status === 'reading' ? 'Weiterlesen' : 'Nächster Band'}${nextUnread.series_index != null ? ` #${esc(String(nextUnread.series_index).replace(/\.0$/, ''))}` : ''}</a>` : ''}
                 ${missing.length ? `<span class="badge badge--abandoned">Fehlt: Band ${missing.join(', ')}</span>` : ''}
                 <button type="button" class="btn btn--outline btn--sm" data-discover-series="${esc(grp.name)}" data-discover-book="${esc(seedBookId)}" data-discover-author="${esc(primaryAuthor)}" data-discover-idx="${idx}">
                   Weitere Bände (API)
@@ -627,6 +633,15 @@ function renderOverview() {
     .map((b) => ({ book: b, diff: daysUntilDue(b.library_due_at) }))
     .filter((x) => x.diff !== null && x.diff <= 7)
     .sort((a, b) => a.diff - b.diff);
+
+  const overdueLentBooks = state.books
+    .filter((b) => b.lent_to && b.lent_at)
+    .map((b) => {
+      const diff = daysUntilDue(b.lent_at);
+      return { book: b, daysOut: diff !== null ? -diff : null };
+    })
+    .filter((x) => x.daysOut !== null && x.daysOut >= 60)
+    .sort((a, b) => b.daysOut - a.daysOut);
 
   const favQuotes = (state.quotes || []).filter((q) => q.is_favorite);
   const quotePool = favQuotes.length ? favQuotes : (state.quotes || []);
@@ -811,6 +826,23 @@ function renderOverview() {
             `).join('')}
           </div>
         </div>
+      </div>
+    ` : ''}
+
+    ${overdueLentBooks.length ? `
+      <div class="panel due-alert-strip" role="region" aria-label="Lange verliehene Bücher" style="border-left:4px solid var(--yellow);">
+        <div class="due-alert-left">
+          <span class="badge badge--wish">Verliehen &gt; 60 T.</span>
+          <div class="due-alert-items">
+            ${overdueLentBooks.map(({ book, daysOut }) => `
+              <a href="#/book/${esc(book.id)}" class="due-alert-link">
+                <strong>${esc(book.title)}</strong>
+                <span class="meta-label">an ${esc(book.lent_to)} · seit ${daysOut} T. (${fmtDateDe(book.lent_at)})</span>
+              </a>
+            `).join('')}
+          </div>
+        </div>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-filter-lent-banner">Alle verliehenen</button>
       </div>
     ` : ''}
 
@@ -1022,6 +1054,11 @@ function renderOverview() {
   $('#btn-banner-suggestions')?.addEventListener('click', () => openSuggestionsModal());
   $('#btn-open-public-requests')?.addEventListener('click', () => openPublicDropsModal());
   $('#btn-banner-public-requests')?.addEventListener('click', () => openPublicDropsModal());
+  $('#btn-filter-lent-banner')?.addEventListener('click', () => {
+    state.filter.files = 'lent';
+    state.filter.view = 'grid';
+    renderOverview();
+  });
   $('#btn-open-tools')?.addEventListener('click', () => openToolsModal());
   $('#btn-manage-shelves')?.addEventListener('click', () => openShelvesModal());
   $('#btn-strip-manage-shelves')?.addEventListener('click', () => openShelvesModal());
@@ -2232,6 +2269,10 @@ async function renderBookDetail(bookId) {
             <label class="btn btn--outline btn--sm btn-icon-mob" for="attach-file-input" aria-label="Datei hochladen" title="Datei hochladen">${ICO.upload}<span class="btn-lbl">Datei</span></label>
             <input type="file" id="attach-file-input" multiple hidden />
             <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-find-annas" aria-label="Auf Anna's Archive suchen" title="Anna's Archive">${ICO.search}<span class="btn-lbl">Anna's Archive</span></button>
+            ${!book.files.length ? `<button type="button" class="btn btn--outline btn--sm" id="btn-queue-annas-book" title="Über Nacht automatisch via Anna's Archive herunterladen">Nacht-Queue (Anna's)</button>` : ''}
+            ${(state.me?.is_admin && book.files.some((f) => f.format === 'epub' || f.format === 'mobi'))
+              ? `<button type="button" class="btn btn--outline btn--sm" id="btn-queue-drop-book" title="Über Nacht als .mobi in die öffentliche Ablage konvertieren">Ablage (.mobi Queue)</button>`
+              : ''}
           </div>
         </section>
 
@@ -2763,6 +2804,36 @@ async function renderBookDetail(bookId) {
     initialQuery: [book.title, (book.authors || [])[0]].filter(Boolean).join(' '),
   }));
 
+  $('#btn-queue-annas-book')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await api.enqueueJob({
+        kind: 'annas_to_library',
+        book_id: book.id,
+        preferred_format: 'epub',
+      });
+      toast('Buch für die Nacht-Queue (Anna\'s Archive) eingereiht.', 'ok');
+      btn.textContent = 'In Nacht-Queue ✓';
+    } catch (err) {
+      toast(err.message, 'error');
+      btn.disabled = false;
+    }
+  });
+
+  $('#btn-queue-drop-book')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await api.adminDropFromLibrary({ book_id: book.id, mode: 'queue' });
+      toast('Buch für die Nacht-Konvertierung (.mobi Ablage) eingereiht.', 'ok');
+      btn.textContent = 'In Ablage-Queue ✓';
+    } catch (err) {
+      toast(err.message, 'error');
+      btn.disabled = false;
+    }
+  });
+
   $('#btn-delete-book').addEventListener('click', async () => {
     if (!confirm(`„${book.title}“ inklusive aller zugehörigen Dateien endgültig löschen?`)) return;
     try {
@@ -3027,6 +3098,8 @@ const {
   openSurpriseModal,
   openPublicDropsModal,
   renderPublicDropsManager,
+  renderJobsBackupPanel,
+  renderAnnasStatusPanel,
   openDuplicatesModal,
   openImportManualModal,
 } = createFeatureModals({
@@ -3046,161 +3119,212 @@ const {
   },
 });
 
-// ─── TOOLS MODAL (PUBLIC PROFILE, BOOKBUDDY+/GOODREADS IMPORT, EXPORT, BOOKDROP, OPDS, KOREADER) ───
+// ─── TOOLS MODAL (THEMATIC COLLAPSIBLE SETTINGS, NIGHTLY JOBS, ANNAS API, SYNC, IMPORT & EXPORT) ───
 function openToolsModal() {
-  openModal('Profil, Sync, Import & Export', (body) => {
+  openModal('Tools & Einstellungen', (body) => {
     const syncToken = state.me?.sync_token || '';
     const opdsUrl = syncToken
       ? `${location.origin}/opds/u/${encodeURIComponent(syncToken)}`
       : `${location.origin}/opds`;
     const koUrl = `${location.origin}/koreader`;
     const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
+    const hasOpenReqs = Boolean(state.me?.is_admin && (state.me?.open_public_requests || 0) > 0);
+    const missingCovers = state.books.filter((b) => !b.has_cover).length;
+
     body.innerHTML = `
-      ${state.me?.is_admin ? `
-        <section class="panel" id="tools-public-drops-panel">
-          <div class="panel-head">
-            <h3 class="shelf-title">Öffentliche E-Book-Ablage &amp; Anfragen</h3>
-            ${(state.me?.open_public_requests || 0) > 0 ? `<span class="badge badge--abandoned">${state.me.open_public_requests} offen</span>` : '<span class="meta-label">Admin · .mobi empfohlen</span>'}
-          </div>
-          <div id="tools-public-drops-body"></div>
-        </section>
-      ` : ''}
+      <div class="tools-accordion">
+        ${state.me?.is_admin ? `
+          <details class="tools-section" id="tools-sec-drops" ${hasOpenReqs ? 'open' : ''}>
+            <summary class="tools-section-head">
+              <span class="tools-section-title">Öffentliche E-Book-Ablage &amp; Anfragen</span>
+              <span class="tools-section-meta">
+                ${hasOpenReqs ? `<span class="badge badge--abandoned">${state.me.open_public_requests} offen</span>` : 'Admin · .mobi &amp; ZIP'}
+              </span>
+            </summary>
+            <div class="tools-section-body" id="tools-public-drops-body"></div>
+          </details>
+        ` : ''}
 
-      <section class="panel">
-        <div class="panel-head">
-          <h3 class="shelf-title">Öffentliche Ansicht</h3>
-          <span class="meta-label">${state.me?.active_users || 1} User</span>
-        </div>
-        <div class="file-row" style="margin-bottom:12px;">
-          <code class="file-row-name">${esc(pubUrl)}</code>
-          <div class="file-row-actions">
-            <button type="button" class="btn btn--outline btn--sm" id="btn-copy-pub">Kopieren</button>
-            <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm">↗</a>
-          </div>
-        </div>
-        <form id="profile-settings-form" style="display:flex;flex-direction:column;gap:10px;">
-          <div class="field">
-            <label for="prof-display-name">Anzeigename</label>
-            <input type="text" id="prof-display-name" class="input" maxlength="60" value="${esc(state.me?.display_name || '')}" placeholder="${esc(state.me?.username || '')}" />
-          </div>
-          <label class="checkbox-row">
-            <input type="checkbox" id="prof-public" ${state.me?.public_profile !== false ? 'checked' : ''} />
-            <span>Bibliothek öffentlich</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="prof-public-wishlist" ${state.me?.public_wishlist !== false ? 'checked' : ''} />
-            <span>Wunschliste öffentlich</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="prof-suggestions" ${state.me?.accept_suggestions !== false ? 'checked' : ''} />
-            <span>Buchvorschläge erlauben</span>
-          </label>
-          <p class="meta-label" id="prof-visibility-summary" style="margin-top:-2px;"></p>
-          <div class="form-actions" style="justify-content:flex-start;">
-            <button type="submit" class="btn btn--primary btn--sm">Speichern</button>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res">Reservierungen leeren</button>
-          </div>
-        </form>
-      </section>
+        <details class="tools-section" id="tools-sec-jobs" open>
+          <summary class="tools-section-head">
+            <span class="tools-section-title">Nacht-Jobs, EPUB-&gt;MOBI &amp; SQLite-Backups</span>
+            <span class="tools-section-meta">Zeitplan · Konverter · Queue · Backups</span>
+          </summary>
+          <div class="tools-section-body" id="tools-jobs-body"></div>
+        </details>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h3 class="shelf-title">OPDS 1.2 Katalog</h3>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <span class="conn-pill" id="tools-opds-status"><span class="conn-dot"></span>Prüfe …</span>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-status" title="Verbindungsstatus aktualisieren">↻</button>
+        <details class="tools-section" id="tools-sec-annas">
+          <summary class="tools-section-head">
+            <span class="tools-section-title">Anna's Archive API &amp; Mirrors</span>
+            <span class="tools-section-meta">${state.me?.features?.annas_download ? 'Member-Key aktiv' : 'Live-Mirrors'}</span>
+          </summary>
+          <div class="tools-section-body" id="tools-annas-body"></div>
+        </details>
+
+        <details class="tools-section" id="tools-sec-profile">
+          <summary class="tools-section-head">
+            <span class="tools-section-title">Profil &amp; Öffentliche Ansicht</span>
+            <span class="tools-section-meta">${state.me?.active_users || 1} User · Freigaben</span>
+          </summary>
+          <div class="tools-section-body">
+            <div class="file-row" style="margin-bottom:12px;">
+              <code class="file-row-name">${esc(pubUrl)}</code>
+              <div class="file-row-actions">
+                <button type="button" class="btn btn--outline btn--sm" id="btn-copy-pub">Kopieren</button>
+                <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm">↗</a>
+              </div>
+            </div>
+            <form id="profile-settings-form" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="field">
+                <label for="prof-display-name">Anzeigename</label>
+                <input type="text" id="prof-display-name" class="input" maxlength="60" value="${esc(state.me?.display_name || '')}" placeholder="${esc(state.me?.username || '')}" />
+              </div>
+              <div class="tools-check-row">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="prof-public" ${state.me?.public_profile !== false ? 'checked' : ''} />
+                  <span>Bibliothek öffentlich</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="prof-public-wishlist" ${state.me?.public_wishlist !== false ? 'checked' : ''} />
+                  <span>Wunschliste öffentlich</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="prof-suggestions" ${state.me?.accept_suggestions !== false ? 'checked' : ''} />
+                  <span>Buchvorschläge erlauben</span>
+                </label>
+              </div>
+              <p class="meta-label" id="prof-visibility-summary" style="margin-top:-2px;"></p>
+              <div class="form-actions" style="justify-content:flex-start;">
+                <button type="submit" class="btn btn--primary btn--sm">Speichern</button>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res">Reservierungen leeren</button>
+              </div>
+            </form>
           </div>
-        </div>
-        <div class="file-row" style="margin-bottom:10px;">
-          <code class="file-row-name" id="tools-opds-url">${esc(opdsUrl)}</code>
-          <div class="file-row-actions">
-            <button type="button" class="btn btn--outline btn--sm" id="btn-copy-opds">Kopieren</button>
-            <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds">↗</a>
+        </details>
+
+        <details class="tools-section" id="tools-sec-sync">
+          <summary class="tools-section-head">
+            <span class="tools-section-title">E-Reader Sync (OPDS &amp; KOReader KOSync)</span>
+            <span class="tools-section-meta">OPDS 1.2 · Fortschritt</span>
+          </summary>
+          <div class="tools-section-body tools-two-col">
+            <div class="tools-subcard">
+              <div class="panel-head" style="margin-bottom:10px;">
+                <h4 class="shelf-title" style="font-size:15px;">OPDS 1.2 Katalog</h4>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <span class="conn-pill" id="tools-opds-status"><span class="conn-dot"></span>Prüfe …</span>
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-status" title="Verbindungsstatus aktualisieren">↻</button>
+                </div>
+              </div>
+              <div class="file-row" style="margin-bottom:10px;">
+                <code class="file-row-name" id="tools-opds-url">${esc(opdsUrl)}</code>
+                <div class="file-row-actions">
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-copy-opds">Kopieren</button>
+                  <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds">↗</a>
+                </div>
+              </div>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token">Token erneuern</button>
+            </div>
+
+            <div class="tools-subcard">
+              <div class="panel-head" style="margin-bottom:10px;">
+                <h4 class="shelf-title" style="font-size:15px;">KOReader Sync (KOSync)</h4>
+                <span class="conn-pill" id="tools-ko-status"><span class="conn-dot"></span>Prüfe …</span>
+              </div>
+              <div class="file-row" style="margin-bottom:8px;">
+                <span class="meta-label">Server</span>
+                <code class="file-row-name">${esc(koUrl)}</code>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko">Kopieren</button>
+              </div>
+              <div class="file-row">
+                <span class="meta-label">Key</span>
+                <code class="file-row-name" id="tools-ko-key">${esc(state.me?.username || '')} · ${esc(syncToken || '–')}</code>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key">Kopieren</button>
+              </div>
+              <div class="continent-chips" id="tools-ko-devices" style="margin-top:10px;" hidden></div>
+            </div>
           </div>
-        </div>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token">Token erneuern</button>
-      </section>
+        </details>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h3 class="shelf-title">KOReader Sync (KOSync)</h3>
-          <span class="conn-pill" id="tools-ko-status"><span class="conn-dot"></span>Prüfe …</span>
-        </div>
-        <div class="file-row" style="margin-bottom:8px;">
-          <span class="meta-label">Server</span>
-          <code class="file-row-name">${esc(koUrl)}</code>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko">Kopieren</button>
-        </div>
-        <div class="file-row">
-          <span class="meta-label">Key</span>
-          <code class="file-row-name" id="tools-ko-key">${esc(state.me?.username || '')} · ${esc(syncToken || '–')}</code>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key">Kopieren</button>
-        </div>
-        <div class="continent-chips" id="tools-ko-devices" style="margin-top:10px;" hidden></div>
-      </section>
+        <details class="tools-section" id="tools-sec-maint">
+          <summary class="tools-section-head">
+            <span class="tools-section-title">Bibliothek &amp; Wartung</span>
+            <span class="tools-section-meta">Duplikate · ${missingCovers} ohne Cover · Inbox</span>
+          </summary>
+          <div class="tools-section-body tools-three-col">
+            <div class="tools-subcard">
+              <div class="panel-head" style="margin-bottom:8px;">
+                <h4 class="shelf-title" style="font-size:15px;">Duplikate erkennen</h4>
+              </div>
+              <p class="meta-label" style="margin:0 0 10px;">Lockerer Titel-Vergleich mit „Kein Duplikat“ &amp; Zusammenführen.</p>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-tools-duplicates">Duplikate erkennen</button>
+            </div>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h3 class="shelf-title">Cover nachladen</h3>
-          <span class="meta-label">${state.books.filter((b) => !b.has_cover).length} ohne Cover</span>
-        </div>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers">Prüfen &amp; nachladen</button>
-        <div id="backfill-result" style="margin-top:10px;"></div>
-      </section>
+            <div class="tools-subcard">
+              <div class="panel-head" style="margin-bottom:8px;">
+                <h4 class="shelf-title" style="font-size:15px;">Cover nachladen</h4>
+                <span class="meta-label">${missingCovers} offen</span>
+              </div>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers">Prüfen &amp; nachladen</button>
+              <div id="backfill-result" style="margin-top:10px;"></div>
+            </div>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h3 class="shelf-title">Duplikate erkennen</h3>
-          <span class="meta-label">Titel-Vergleich &amp; Zusammenführen</span>
-        </div>
-        <p class="meta-label" style="margin:0 0 10px;">Filtert gezielt locker nach ähnlichen Titeln. Du kannst Paare als „Kein Duplikat“ markieren oder direkt zusammenführen.</p>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-tools-duplicates">Duplikate erkennen</button>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head">
-          <h3 class="shelf-title">BookDrop / Inbox</h3>
-          <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto' : 'Manuell'} · /data/inbox</span>
-        </div>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-scan-inbox">Inbox scannen</button>
-        <div id="inbox-result" style="margin-top:10px;"></div>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head">
-          <h3 class="shelf-title">CSV-Import</h3>
-          <span class="meta-label">BookBuddy+ / Goodreads</span>
-        </div>
-        <form id="gr-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-          <div class="field" style="flex:1 1 220px;">
-            <input type="file" id="gr-file" accept=".csv,text/csv" class="input" required />
+            <div class="tools-subcard">
+              <div class="panel-head" style="margin-bottom:8px;">
+                <h4 class="shelf-title" style="font-size:15px;">BookDrop / Inbox</h4>
+                <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto' : 'Manuell'}</span>
+              </div>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-scan-inbox">Inbox scannen</button>
+              <div id="inbox-result" style="margin-top:10px;"></div>
+            </div>
           </div>
-          <button type="submit" class="btn btn--primary btn--sm">Importieren</button>
-          <div class="csv-phys-rule">
-            <label class="checkbox-row" style="margin:0;">
-              <input type="checkbox" id="gr-phys-unless" />
-              <span>Alle außer Tag/Regal als physisch markieren:</span>
-            </label>
-            <input type="text" id="gr-phys-tag" class="input input--sm" value="Kindle" placeholder="z. B. Kindle" aria-label="Ausgenommenes Tag oder Regal" />
-          </div>
-          <label class="checkbox-row" style="margin:0;flex:1 1 100%;">
-            <input type="checkbox" id="gr-only-existing" />
-            <span>Nur vorhandene Bücher aktualisieren (nicht gefundene am Ende manuell hinzufügen)</span>
-          </label>
-        </form>
-        <div id="gr-result" style="margin-top:10px;"></div>
-      </section>
+        </details>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h3 class="shelf-title">Export &amp; Backup</h3>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          <a href="/api/export/bookbuddy.csv" class="btn btn--primary btn--sm">BookBuddy+ CSV</a>
-          <a href="/api/export/csv" class="btn btn--outline btn--sm">CSV</a>
-          <a href="/api/export/json" download="bibliothek-export.json" class="btn btn--outline btn--sm">JSON</a>
-        </div>
-      </section>
+        <details class="tools-section" id="tools-sec-transfer">
+          <summary class="tools-section-head">
+            <span class="tools-section-title">Import &amp; Export</span>
+            <span class="tools-section-meta">BookBuddy+ · Goodreads · CSV · JSON</span>
+          </summary>
+          <div class="tools-section-body tools-two-col">
+            <div class="tools-subcard">
+              <div class="panel-head" style="margin-bottom:10px;">
+                <h4 class="shelf-title" style="font-size:15px;">CSV-Import</h4>
+                <span class="meta-label">BookBuddy+ / Goodreads</span>
+              </div>
+              <form id="gr-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+                <div class="field" style="flex:1 1 200px;">
+                  <input type="file" id="gr-file" accept=".csv,text/csv" class="input" required />
+                </div>
+                <button type="submit" class="btn btn--primary btn--sm">Importieren</button>
+                <div class="csv-phys-rule">
+                  <label class="checkbox-row" style="margin:0;">
+                    <input type="checkbox" id="gr-phys-unless" />
+                    <span>Alle außer Tag/Regal als physisch markieren:</span>
+                  </label>
+                  <input type="text" id="gr-phys-tag" class="input input--sm" value="Kindle" placeholder="z. B. Kindle" aria-label="Ausgenommenes Tag oder Regal" />
+                </div>
+                <label class="checkbox-row" style="margin:0;flex:1 1 100%;">
+                  <input type="checkbox" id="gr-only-existing" />
+                  <span>Nur vorhandene Bücher aktualisieren (nicht gefundene am Ende manuell hinzufügen)</span>
+                </label>
+              </form>
+              <div id="gr-result" style="margin-top:10px;"></div>
+            </div>
+
+            <div class="tools-subcard">
+              <div class="panel-head" style="margin-bottom:10px;">
+                <h4 class="shelf-title" style="font-size:15px;">Export</h4>
+              </div>
+              <p class="meta-label" style="margin:0 0 10px;">Vollständiger Datenexport deiner Bibliothek.</p>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <a href="/api/export/bookbuddy.csv" class="btn btn--primary btn--sm">BookBuddy+ CSV</a>
+                <a href="/api/export/csv" class="btn btn--outline btn--sm">CSV</a>
+                <a href="/api/export/json" download="bibliothek-export.json" class="btn btn--outline btn--sm">JSON</a>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
     `;
 
     function syncVisibilitySummary() {
@@ -3211,10 +3335,35 @@ function openToolsModal() {
       const sugPub = $('#prof-suggestions', body).checked;
       el.textContent = `Aktuelle Sichtbarkeit: Bibliothek ${libPub ? 'Öffentlich' : 'Privat'} · Wunschliste ${wlPub ? 'Öffentlich' : 'Privat'} · Buchvorschläge ${sugPub ? 'Aktiv' : 'Aus'}`;
     }
+
     const adminDropsHost = $('#tools-public-drops-body', body);
     if (adminDropsHost && state.me?.is_admin) {
-      renderPublicDropsManager(adminDropsHost);
+      let dropsLoaded = false;
+      const loadDrops = () => {
+        if (dropsLoaded) return;
+        dropsLoaded = true;
+        renderPublicDropsManager(adminDropsHost);
+      };
+      if (hasOpenReqs) loadDrops();
+      $('#tools-sec-drops', body)?.addEventListener('toggle', (e) => {
+        if (e.currentTarget.open) loadDrops();
+      });
     }
+
+    const jobsHost = $('#tools-jobs-body', body);
+    if (jobsHost) renderJobsBackupPanel(jobsHost);
+
+    const annasHost = $('#tools-annas-body', body);
+    if (annasHost) {
+      let annasLoaded = false;
+      $('#tools-sec-annas', body)?.addEventListener('toggle', (e) => {
+        if (e.currentTarget.open && !annasLoaded) {
+          annasLoaded = true;
+          renderAnnasStatusPanel(annasHost);
+        }
+      });
+    }
+
     $('#btn-tools-duplicates', body)?.addEventListener('click', () => openDuplicatesModal());
     syncVisibilitySummary();
 
@@ -3509,7 +3658,7 @@ function openToolsModal() {
         out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
       }
     });
-  });
+  }, { wide: true });
 }
 
 // ─── READING GOAL MODAL (MULTI-GOALS: BOOKS, PAGES, AUTHORS, GENRES, CONTINENTS) ───

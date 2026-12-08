@@ -25,6 +25,31 @@ const WIKIPEDIA_API_URL: &str = "https://en.wikipedia.org/w/api.php?action=query
 const WIKIPEDIA_HTML_URL: &str = "https://en.wikipedia.org/wiki/Anna%27s_Archive";
 const CACHE_TTL_OK: Duration = Duration::from_secs(6 * 3600);
 const CACHE_TTL_ERR: Duration = Duration::from_secs(10 * 60);
+const SESSION_TTL: Duration = Duration::from_secs(45 * 60);
+
+/// Verified fallback mirrors used ONLY if Wikipedia is unreachable and ANNAS_BASE_URL is unset.
+/// Retired/squatted domains (such as .org or .li) are intentionally excluded so secret keys
+/// are never sent to untrusted hosts.
+const DEFAULT_OFFICIAL_MIRRORS: &[&str] = &[
+    "https://annas-archive.gl",
+    "https://annas-archive.pk",
+    "https://annas-archive.gd",
+];
+
+fn is_known_retired_mirror(url: &str) -> bool {
+    let low = url.trim().trim_end_matches('/').to_ascii_lowercase();
+    matches!(
+        low.as_str(),
+        "https://annas-archive.org"
+            | "http://annas-archive.org"
+            | "https://annas-archive.li"
+            | "http://annas-archive.li"
+            | "https://annas-archive.se"
+            | "http://annas-archive.se"
+            | "https://annas-archive.gs"
+            | "http://annas-archive.gs"
+    )
+}
 
 #[derive(Debug, Clone)]
 struct MirrorCache {
@@ -37,6 +62,38 @@ struct MirrorCache {
 fn mirror_cache() -> &'static RwLock<Option<MirrorCache>> {
     static CACHE: OnceLock<RwLock<Option<MirrorCache>>> = OnceLock::new();
     CACHE.get_or_init(|| RwLock::new(None))
+}
+
+#[derive(Debug, Clone)]
+struct SessionEntry {
+    cookie: String,
+    fetched_at: Instant,
+}
+
+fn session_cache() -> &'static RwLock<std::collections::HashMap<String, SessionEntry>> {
+    static CACHE: OnceLock<RwLock<std::collections::HashMap<String, SessionEntry>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(std::collections::HashMap::new()))
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AnnasQuotaInfo {
+    pub downloads_left: Option<i64>,
+    pub downloads_per_day: Option<i64>,
+    pub updated_at: String,
+}
+
+fn quota_cache() -> &'static RwLock<Option<AnnasQuotaInfo>> {
+    static CACHE: OnceLock<RwLock<Option<AnnasQuotaInfo>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(None))
+}
+
+#[derive(Debug, Serialize)]
+pub struct AnnasStatusInfo {
+    pub fast_download_enabled: bool,
+    pub mirror_source: String,
+    pub active_mirror: Option<String>,
+    pub mirrors: Vec<String>,
+    pub quota: Option<AnnasQuotaInfo>,
 }
 
 #[derive(Debug, Serialize)]
@@ -65,9 +122,16 @@ pub struct AnnasSearchResponse {
 }
 
 #[derive(Debug, Deserialize)]
+struct FastDownloadQuotaRaw {
+    downloads_left: Option<i64>,
+    downloads_per_day: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
 struct FastDownloadApi {
     download_url: Option<String>,
     error: Option<String>,
+    account_fast_download_info: Option<FastDownloadQuotaRaw>,
 }
 
 /// Extracts root `annas-archive.<tld>` mirror URLs from arbitrary text/markup,
@@ -254,13 +318,13 @@ async fn fetch_wikipedia_mirrors(state: &AppState) -> Vec<String> {
 }
 
 /// Resolves ordered Anna's Archive base URLs: live Wikipedia Infobox mirrors (cached 6h)
-/// with the last working mirror prioritized, plus optional `ANNAS_BASE_URL` as fallback.
-async fn resolve_mirrors(state: &AppState) -> AppResult<(Vec<String>, &'static str)> {
+/// with the last working mirror prioritized, plus non-retired `ANNAS_BASE_URL` or verified 2026 fallbacks.
+async fn resolve_mirrors_inner(state: &AppState, force_refresh: bool) -> AppResult<(Vec<String>, &'static str)> {
     let mut wiki_mirrors: Vec<String> = Vec::new();
     let mut preferred_idx = 0usize;
     let mut cache_hit = false;
 
-    {
+    if !force_refresh {
         let guard = mirror_cache().read().await;
         if let Some(entry) = guard.as_ref() {
             if entry.fetched_at.elapsed() < entry.ttl {
@@ -272,7 +336,11 @@ async fn resolve_mirrors(state: &AppState) -> AppResult<(Vec<String>, &'static s
     }
 
     if !cache_hit {
-        let fetched = fetch_wikipedia_mirrors(state).await;
+        let fetched: Vec<String> = fetch_wikipedia_mirrors(state)
+            .await
+            .into_iter()
+            .filter(|m| !is_known_retired_mirror(m))
+            .collect();
         let ttl = if fetched.is_empty() { CACHE_TTL_ERR } else { CACHE_TTL_OK };
         let mut guard = mirror_cache().write().await;
         *guard = Some(MirrorCache {
@@ -286,7 +354,7 @@ async fn resolve_mirrors(state: &AppState) -> AppResult<(Vec<String>, &'static s
     }
 
     let mut ordered: Vec<String> = Vec::new();
-    let source = if !wiki_mirrors.is_empty() { "wikipedia" } else { "config" };
+    let mut source = if !wiki_mirrors.is_empty() { "wikipedia" } else { "fallback" };
 
     if !wiki_mirrors.is_empty() {
         let idx = preferred_idx.min(wiki_mirrors.len() - 1);
@@ -300,18 +368,26 @@ async fn resolve_mirrors(state: &AppState) -> AppResult<(Vec<String>, &'static s
 
     if let Some(cfg) = state.config.annas_base_url.as_deref() {
         let clean_cfg = cfg.trim_end_matches('/').to_string();
-        if !clean_cfg.is_empty() && !ordered.contains(&clean_cfg) {
+        if !clean_cfg.is_empty() && !is_known_retired_mirror(&clean_cfg) && !ordered.contains(&clean_cfg) {
+            if ordered.is_empty() {
+                source = "config";
+            }
             ordered.push(clean_cfg);
         }
     }
 
-    if ordered.is_empty() {
-        return Err(AppError::Upstream(
-            "Konnte keine aktuellen Anna's-Archive-Mirrors von Wikipedia laden und ANNAS_BASE_URL ist nicht gesetzt.".into(),
-        ));
+    for fb in DEFAULT_OFFICIAL_MIRRORS {
+        let s = (*fb).to_string();
+        if !ordered.contains(&s) {
+            ordered.push(s);
+        }
     }
 
     Ok((ordered, source))
+}
+
+async fn resolve_mirrors(state: &AppState) -> AppResult<(Vec<String>, &'static str)> {
+    resolve_mirrors_inner(state, false).await
 }
 
 async fn mark_preferred_mirror(base: &str) {
@@ -321,6 +397,74 @@ async fn mark_preferred_mirror(base: &str) {
             entry.preferred_idx = idx;
         }
     }
+}
+
+/// Returns current mirror & fast-download quota status for Tools UI without exposing the secret key.
+pub async fn status_info(state: &AppState, force_refresh: bool) -> AppResult<AnnasStatusInfo> {
+    let (mirrors, source) = resolve_mirrors_inner(state, force_refresh).await?;
+    let quota = quota_cache().read().await.clone();
+    Ok(AnnasStatusInfo {
+        fast_download_enabled: state.config.annas_secret_key.is_some(),
+        mirror_source: source.into(),
+        active_mirror: mirrors.first().cloned(),
+        mirrors,
+        quota,
+    })
+}
+
+/// Exchanges the member secret key for a session cookie on `base` via `POST /account/`,
+/// caching the cookie in memory (falling back to `aa_account_id2=<key>` if no Set-Cookie is returned).
+async fn session_cookie_for(_state: &AppState, base: &str, key: &str) -> String {
+    {
+        let guard = session_cache().read().await;
+        if let Some(entry) = guard.get(base) {
+            if entry.fetched_at.elapsed() < SESSION_TTL {
+                return entry.cookie.clone();
+            }
+        }
+    }
+
+    let mut cookie = format!("aa_account_id2={key}");
+    if let Ok(no_redir) = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(8))
+        .user_agent("Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0")
+        .build()
+    {
+        if let Ok(resp) = no_redir
+            .post(format!("{base}/account/"))
+            .form(&[("key", key)])
+            .send()
+            .await
+        {
+            let cookies: Vec<String> = resp
+                .headers()
+                .get_all(reqwest::header::SET_COOKIE)
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .filter_map(|s| s.split(';').next().map(str::trim))
+                .filter(|s| s.contains('='))
+                .map(str::to_string)
+                .collect();
+            if !cookies.is_empty() {
+                cookie = cookies.join("; ");
+            }
+        }
+    }
+
+    let mut guard = session_cache().write().await;
+    guard.insert(
+        base.to_string(),
+        SessionEntry {
+            cookie: cookie.clone(),
+            fetched_at: Instant::now(),
+        },
+    );
+    cookie
+}
+
+async fn invalidate_session_cookie(base: &str) {
+    session_cache().write().await.remove(base);
 }
 
 pub fn build_search_url(base: &str, q: &str, ext: Option<&str>, lang: Option<&str>) -> AppResult<Url> {
@@ -354,10 +498,11 @@ pub async fn search(state: &AppState, q: &str, ext: Option<&str>, lang: Option<&
         let mut req = state
             .http
             .get(url)
-            .timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(12))
             .header("Accept", "text/html,application/xhtml+xml");
         if let Some(key) = &state.config.annas_secret_key {
-            req = req.header("Cookie", format!("aa_account_id2={key}"));
+            let cookie = session_cookie_for(state, base, key).await;
+            req = req.header("Cookie", cookie);
         }
 
         let resp = match req.send().await {
@@ -389,6 +534,7 @@ pub async fn search(state: &AppState, q: &str, ext: Option<&str>, lang: Option<&
             || lower.contains("verify you are human")
         {
             tracing::info!(mirror = %base, status = status.as_u16(), "Anna's Archive mirror returned browser check");
+            invalidate_session_cookie(base).await;
             if first_blocked_url.is_none() {
                 first_blocked_url = Some(search_url);
             }
@@ -430,7 +576,7 @@ pub async fn search(state: &AppState, q: &str, ext: Option<&str>, lang: Option<&
 
     if let Some(blocked_url) = first_blocked_url {
         return Err(AppError::Blocked {
-            message: "Anna's Archive verlangt aktuell eine Browser-Prüfung. Öffne die Suche direkt im Browser oder hinterlege einen Member-Key (ANNAS_SECRET_KEY).".into(),
+            message: "Anna's Archive verlangt aktuell eine Browser-Prüfung. Öffne die Suche direkt im Browser oder prüfe ANNAS_SECRET_KEY.".into(),
             url: Some(blocked_url),
         });
     }
@@ -441,9 +587,27 @@ pub async fn search(state: &AppState, q: &str, ext: Option<&str>, lang: Option<&
     )))
 }
 
+async fn update_quota_cache(raw: &FastDownloadQuotaRaw) -> AnnasQuotaInfo {
+    let info = AnnasQuotaInfo {
+        downloads_left: raw.downloads_left,
+        downloads_per_day: raw.downloads_per_day,
+        updated_at: crate::util::now_iso(),
+    };
+    *quota_cache().write().await = Some(info.clone());
+    info
+}
+
+#[derive(Debug)]
+pub enum FastDownloadOutcome {
+    Ready {
+        url: Url,
+    },
+    QuotaExhausted,
+}
+
 /// Resolves an authenticated fast download URL via the official member JSON API,
-/// automatically failing over across live Wikipedia mirrors.
-pub async fn resolve_fast_download(state: &AppState, md5: &str) -> AppResult<Url> {
+/// automatically failing over across verified mirrors and tracking remaining daily quota.
+pub async fn resolve_fast_download_checked(state: &AppState, md5: &str) -> AppResult<FastDownloadOutcome> {
     let key = state.config.annas_secret_key.as_deref().ok_or_else(|| {
         AppError::NotConfigured(
             "Für den direkten Download wird ANNAS_SECRET_KEY (Anna's Archive Member Key) in der Container-Konfiguration benötigt.".into(),
@@ -461,7 +625,7 @@ pub async fn resolve_fast_download(state: &AppState, md5: &str) -> AppResult<Url
         let resp = match state
             .http
             .get(format!("{base}/dyn/api/fast_download.json"))
-            .timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(12))
             .query(&[("md5", md5.as_str()), ("key", key)])
             .send()
             .await
@@ -485,20 +649,109 @@ pub async fn resolve_fast_download(state: &AppState, md5: &str) -> AppResult<Url
             }
         };
 
+        let quota = match api_resp.account_fast_download_info.as_ref() {
+            Some(q) => Some(update_quota_cache(q).await),
+            None => None,
+        };
+
         if let Some(err) = api_resp.error {
+            if err.to_ascii_lowercase().contains("limit") || err.to_ascii_lowercase().contains("quota") {
+                return Ok(FastDownloadOutcome::QuotaExhausted);
+            }
             return Err(AppError::Upstream(format!("Anna's Archive API: {err}")));
         }
         if let Some(raw) = api_resp.download_url {
             mark_preferred_mirror(base).await;
-            return Url::parse(&raw)
-                .map_err(|_| AppError::Upstream("Ungültige Download-URL von Anna's Archive.".into()));
+            let url = Url::parse(&raw)
+                .map_err(|_| AppError::Upstream("Ungültige Download-URL von Anna's Archive.".into()))?;
+            return Ok(FastDownloadOutcome::Ready { url });
         }
+        if quota.as_ref().and_then(|q| q.downloads_left) == Some(0) {
+            return Ok(FastDownloadOutcome::QuotaExhausted);
+        }
+        last_err = Some(format!("Kein Fast-Download verfügbar ({base})"));
     }
 
     Err(AppError::Upstream(format!(
         "Anna's Archive Fast-Download fehlgeschlagen ({}).",
         last_err.unwrap_or_else(|| "keine Download-URL".into())
     )))
+}
+
+pub async fn resolve_fast_download(state: &AppState, md5: &str) -> AppResult<Url> {
+    match resolve_fast_download_checked(state, md5).await? {
+        FastDownloadOutcome::Ready { url, .. } => Ok(url),
+        FastDownloadOutcome::QuotaExhausted => Err(AppError::Upstream(
+            "Anna's Archive Tageslimit (Fast-Downloads) ist aufgebraucht. Bitte morgen erneut versuchen.".into(),
+        )),
+    }
+}
+
+pub struct AutoDownloadedBook {
+    pub bytes: Vec<u8>,
+    pub format: String,
+    pub filename: String,
+    pub md5: String,
+}
+
+/// Searches Anna's Archive for `query`, ranks matches by `preferred_formats` (e.g. `["mobi", "epub"]`),
+/// and sequentially downloads the first working candidate via Fast-Download API.
+pub async fn search_and_download_best(
+    state: &AppState,
+    query: &str,
+    preferred_formats: &[&str],
+) -> AppResult<Result<AutoDownloadedBook, &'static str>> {
+    let resp = search(state, query, None, None).await?;
+    let mut ranked: Vec<(&AnnasSearchResult, usize)> = resp
+        .results
+        .iter()
+        .filter_map(|r| {
+            let fmt = r.format.as_deref()?.trim().to_ascii_lowercase();
+            let pos = preferred_formats.iter().position(|&p| p == fmt)?;
+            Some((r, pos))
+        })
+        .collect();
+    ranked.sort_by_key(|(_, pos)| *pos);
+
+    if ranked.is_empty() {
+        return Ok(Err("not_found"));
+    }
+
+    for (cand, _) in ranked.into_iter().take(3) {
+        let fmt = cand
+            .format
+            .as_deref()
+            .unwrap_or("epub")
+            .trim()
+            .to_ascii_lowercase();
+        match resolve_fast_download_checked(state, &cand.md5).await {
+            Ok(FastDownloadOutcome::QuotaExhausted) => return Ok(Err("quota_exhausted")),
+            Ok(FastDownloadOutcome::Ready { url, .. }) => {
+                let guarded = crate::net::guard_public_url(state, url.as_str()).await?;
+                if let Ok((bytes, _)) = crate::net::fetch_limited(state, guarded, state.config.max_upload_bytes).await {
+                    if bytes.len() >= 1024 {
+                        let safe_title: String = cand
+                            .title
+                            .chars()
+                            .map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' })
+                            .take(80)
+                            .collect();
+                        let stem = safe_title.trim();
+                        let filename = format!("{}.{fmt}", if stem.is_empty() { &cand.md5 } else { stem });
+                        return Ok(Ok(AutoDownloadedBook {
+                            bytes,
+                            format: fmt,
+                            filename,
+                            md5: cand.md5.clone(),
+                        }));
+                    }
+                }
+            }
+            Err(_) => continue,
+        }
+    }
+
+    Ok(Err("download_failed"))
 }
 
 fn parse_results(html: &str, base: &str) -> Vec<AnnasSearchResult> {
