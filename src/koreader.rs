@@ -31,20 +31,12 @@ use crate::{
     util::{now_iso, today},
 };
 
-pub fn router(max_upload_bytes: usize) -> Router<AppState> {
+pub fn router(_max_upload_bytes: usize) -> Router<AppState> {
     Router::new()
         .route("/users/create", post(users_create))
         .route("/users/auth", get(users_auth))
         .route("/syncs/progress", put(put_progress))
         .route("/syncs/progress/{document}", get(get_progress))
-        .route("/plugin/{token}/queue", get(crate::delivery::plugin_queue))
-        .route("/plugin/{token}/download/{item_id}", get(crate::delivery::device_download_item))
-        .route("/plugin/{token}/request", post(crate::delivery::plugin_submit_request))
-        .route(
-            "/plugin/{token}/upload",
-            post(crate::delivery::plugin_upload_book)
-                .layer(axum::extract::DefaultBodyLimit::max(max_upload_bytes)),
-        )
 }
 
 /// Computes KOReader's exact partial MD5 hash of an e-book file:
@@ -291,6 +283,9 @@ async fn put_progress(
         .bind(now_iso())
         .execute(&state.db)
         .await;
+
+        // Reading started or finished via KOSync: automatically remove from "Als Nächstes".
+        let _ = crate::shelves::remove_from_up_next(&state.db, user_id, &book_id).await;
 
         // Auto-record reading activity for Heatmap & Streaks when pages advance.
         let delta_pages = match (current_page, prev_page) {

@@ -258,16 +258,33 @@ export const api = {
     `/api/discover/external?mood=${encodeURIComponent(mood)}`,
   ),
   discoverUniverse: () => request('/api/discover/universe'),
-  importCsv: (file) => {
+  importCsv: (file, opts = {}) => {
     const fd = new FormData();
     fd.append('csv', file, file.name);
+    if (opts.physicalUnlessTag && String(opts.physicalUnlessTag).trim()) {
+      fd.append('physical_unless_tag', String(opts.physicalUnlessTag).trim());
+    }
     return request('/api/import/csv', { method: 'POST', body: fd });
   },
-  importGoodreads: (file) => {
+  importGoodreads: (file, opts = {}) => {
     const fd = new FormData();
     fd.append('csv', file, file.name);
+    if (opts.physicalUnlessTag && String(opts.physicalUnlessTag).trim()) {
+      fd.append('physical_unless_tag', String(opts.physicalUnlessTag).trim());
+    }
     return request('/api/import/csv', { method: 'POST', body: fd });
   },
+  listDuplicates: () => request('/api/duplicates'),
+  dismissDuplicate: (bookA, bookB) => request('/api/duplicates/dismiss', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_a: bookA, book_b: bookB }),
+  }),
+  mergeDuplicates: (keepId, dropId) => request('/api/duplicates/merge', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ keep_id: keepId, drop_id: dropId }),
+  }),
   scanInbox: () => request('/api/inbox/scan', { method: 'POST' }),
   searchMetadata: (params) => {
     const p = new URLSearchParams();
@@ -435,43 +452,49 @@ export const api = {
   deleteFeed: (id) => request(`/api/feeds/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   refreshFeeds: () => request('/api/feeds/refresh', { method: 'POST' }),
   refreshFeed: (id) => request(`/api/feeds/${encodeURIComponent(id)}/refresh`, { method: 'POST' }),
-  listDevices: () => request('/api/devices'),
-  createDevice: (payload) => request('/api/devices', {
+  publicDrops: () => request('/api/public/drops'),
+  publicDropDownloadUrl: (id) => `/api/public/drops/${encodeURIComponent(id)}/download`,
+  publicDropsZipUrl: () => '/api/public/drops/zip',
+  submitPublicRequests: (payload) => request('/api/public/requests', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
-  deleteDevice: (id) => request(`/api/devices/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  sendBookToDevice: (deviceId, payload) => request(`/api/devices/${encodeURIComponent(deviceId)}/send-book`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }),
-  uploadDeviceBook: (deviceId, file, meta = {}) => {
-    const fd = new FormData();
-    fd.append('file', file, file.name);
-    if (meta.title) fd.append('title', meta.title);
-    if (meta.author) fd.append('author', meta.author);
-    if (meta.request_id) fd.append('request_id', meta.request_id);
-    return request(`/api/devices/${encodeURIComponent(deviceId)}/upload`, { method: 'POST', body: fd });
+  adminListDrops: () => request('/api/admin/drops'),
+  adminUploadDrops: async (files, onProgress = null) => {
+    const list = [...files].filter((f) => f && f.name);
+    const allResults = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const f = list[i];
+      if (typeof onProgress === 'function') {
+        onProgress({ current: i + 1, total: list.length, filename: f.name });
+      }
+      try {
+        const fd = new FormData();
+        fd.append('file', f, f.name);
+        const res = await request('/api/admin/drops/upload', { method: 'POST', body: fd });
+        if (Array.isArray(res)) allResults.push(...res);
+      } catch (err) {
+        allResults.push({
+          filename: f.name,
+          ok: false,
+          is_mobi: false,
+          warning: null,
+          error: err?.message || 'Upload fehlgeschlagen.',
+          file: null,
+        });
+      }
+    }
+    return allResults;
   },
-  deleteDeviceItem: (deviceId, itemId) => request(
-    `/api/devices/${encodeURIComponent(deviceId)}/items/${encodeURIComponent(itemId)}`,
-    { method: 'DELETE' },
-  ),
-  updateDeviceRequest: (requestId, status) => request(
-    `/api/devices/requests/${encodeURIComponent(requestId)}`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
-    },
-  ),
-  deleteDeviceRequest: (requestId) => request(
-    `/api/devices/requests/${encodeURIComponent(requestId)}`,
-    { method: 'DELETE' },
-  ),
-  kopluginZipUrl: (deviceId) => `/api/devices/${encodeURIComponent(deviceId)}/koplugin.zip`,
+  adminDeleteDropFile: (id) => request(`/api/admin/drops/files/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  adminClearDropFiles: () => request('/api/admin/drops/files', { method: 'DELETE' }),
+  adminUpdatePublicRequest: (id, status) => request(`/api/admin/drops/requests/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  }),
+  adminDeletePublicRequest: (id) => request(`/api/admin/drops/requests/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   coverUrl: (book, thumb = true) =>
     `/api/books/${encodeURIComponent(book.id)}/cover?v=${book.cover_version}${thumb ? '&size=thumb' : ''}`,
   proxyCoverUrl: (url) => `/api/covers/proxy?url=${encodeURIComponent(url)}`,

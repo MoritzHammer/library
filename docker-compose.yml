@@ -30,6 +30,7 @@ services:
       # Für lokalen Test ohne Authelia temporär auf 'none' setzen.
       - AUTH_MODE=${AUTH_MODE:-authelia}
       - DEFAULT_USER=${DEFAULT_USER:-moritz}
+      - ADMIN_USER=${ADMIN_USER:-moritz}
       - AUTH_HEADER_USER=${AUTH_HEADER_USER:-Remote-User}
       - AUTH_HEADER_NAME=${AUTH_HEADER_NAME:-Remote-Name}
       - AUTH_HEADER_EMAIL=${AUTH_HEADER_EMAIL:-Remote-Email}

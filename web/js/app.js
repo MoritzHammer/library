@@ -768,9 +768,11 @@ function renderOverview() {
         <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-manage-shelves" aria-label="Regale" title="Regale">
           ${ICO.layers}<span class="btn-lbl">Regale (${state.shelves.length})</span>
         </button>
-        <button type="button" class="btn ${(state.me?.open_device_requests || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm btn-icon-mob" id="btn-open-devices" aria-label="E-Reader" title="E-Reader &amp; Plugin">
-          ${ICO.tablet}<span class="btn-lbl">E-Reader</span>${(state.me?.open_device_requests || 0) > 0 ? `<span class="btn-badge">${state.me.open_device_requests}</span>` : ''}
-        </button>
+        ${state.me?.is_admin ? `
+          <button type="button" class="btn ${(state.me?.open_public_requests || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm btn-icon-mob" id="btn-open-public-requests" aria-label="Buchanfragen" title="Öffentliche Buchanfragen &amp; Ablage">
+            ${ICO.upload}<span class="btn-lbl">Anfragen</span>${(state.me?.open_public_requests || 0) > 0 ? `<span class="btn-badge">${state.me.open_public_requests}</span>` : ''}
+          </button>
+        ` : ''}
         <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-tools" aria-label="Tools und OPDS" title="Profil, OPDS &amp; Import">
           ${ICO.sliders}<span class="btn-lbl">Tools</span>
         </button>
@@ -784,6 +786,13 @@ function renderOverview() {
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--red);padding:12px 14px;">
         <strong style="font-size:14px;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
         <button type="button" class="btn btn--primary btn--sm" id="btn-banner-suggestions">Ansehen</button>
+      </div>
+    ` : ''}
+
+    ${(state.me?.is_admin && (state.me?.open_public_requests || 0) > 0) ? `
+      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--blue, #1E4D8C);padding:12px 14px;">
+        <strong style="font-size:14px;">${state.me.open_public_requests} ${state.me.open_public_requests === 1 ? 'offene Buchanfrage zum Herunterladen' : 'offene Buchanfragen zum Herunterladen'}</strong>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-banner-public-requests">Ansehen &amp; ablegen</button>
       </div>
     ` : ''}
 
@@ -1011,7 +1020,8 @@ function renderOverview() {
   $('#btn-surprise')?.addEventListener('click', () => openSurpriseModal());
   $('#btn-open-suggestions')?.addEventListener('click', () => openSuggestionsModal());
   $('#btn-banner-suggestions')?.addEventListener('click', () => openSuggestionsModal());
-  $('#btn-open-devices')?.addEventListener('click', () => openDevicesModal());
+  $('#btn-open-public-requests')?.addEventListener('click', () => openPublicDropsModal());
+  $('#btn-banner-public-requests')?.addEventListener('click', () => openPublicDropsModal());
   $('#btn-open-tools')?.addEventListener('click', () => openToolsModal());
   $('#btn-manage-shelves')?.addEventListener('click', () => openShelvesModal());
   $('#btn-strip-manage-shelves')?.addEventListener('click', () => openShelvesModal());
@@ -2219,7 +2229,6 @@ async function renderBookDetail(bookId) {
             <p class="meta-label" style="margin-bottom:10px;">Keine Datei hinterlegt.</p>
           `}
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
-            ${book.files.length ? `<button type="button" class="btn btn--primary btn--sm btn-icon-mob" id="btn-send-ereader" aria-label="An E-Reader senden" title="An E-Reader senden">${ICO.send}<span class="btn-lbl">E-Reader</span></button>` : ''}
             <label class="btn btn--outline btn--sm btn-icon-mob" for="attach-file-input" aria-label="Datei hochladen" title="Datei hochladen">${ICO.upload}<span class="btn-lbl">Datei</span></label>
             <input type="file" id="attach-file-input" multiple hidden />
             <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-find-annas" aria-label="Auf Anna's Archive suchen" title="Anna's Archive">${ICO.search}<span class="btn-lbl">Anna's Archive</span></button>
@@ -2593,7 +2602,6 @@ async function renderBookDetail(bookId) {
   });
 
   $('#btn-new-shelf-inline')?.addEventListener('click', () => openShelvesModal(() => renderBookDetail(book.id)));
-  $('#btn-send-ereader')?.addEventListener('click', () => openSendToDeviceModal(book));
 
   // Lazy-load cached Community Score & Wikidata Enrichment (awards, adaptations, original title, pseudonyms)
   const enrichBody = $('#detail-enrichment-body');
@@ -3015,7 +3023,12 @@ function openAuthorModal(authorName) {
 }
 
 // ─── EXTRACTED FEATURE MODALS (web/js/modals.js) ───
-const { openSurpriseModal, openSendToDeviceModal, openDevicesModal } = createFeatureModals({
+const {
+  openSurpriseModal,
+  openPublicDropsModal,
+  renderPublicDropsManager,
+  openDuplicatesModal,
+} = createFeatureModals({
   api,
   state,
   openModal,
@@ -3027,6 +3040,9 @@ const { openSurpriseModal, openSendToDeviceModal, openDevicesModal } = createFea
   bookAgeLabel,
   allGenres,
   refreshLibrary,
+  onLibraryChanged: () => {
+    if (!location.hash || location.hash === '#/') renderOverview();
+  },
 });
 
 // ─── TOOLS MODAL (PUBLIC PROFILE, BOOKBUDDY+/GOODREADS IMPORT, EXPORT, BOOKDROP, OPDS, KOREADER) ───
@@ -3039,13 +3055,15 @@ function openToolsModal() {
     const koUrl = `${location.origin}/koreader`;
     const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
     body.innerHTML = `
-      <section class="panel">
-        <div class="panel-head">
-          <h3 class="shelf-title">E-Reader &amp; KOReader Plugin</h3>
-          ${(state.me?.open_device_requests || 0) > 0 ? `<span class="badge badge--abandoned">${state.me.open_device_requests} offen</span>` : '<span class="meta-label">Drop-Box &amp; OPDS</span>'}
-        </div>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-tools-devices">E-Reader verwalten</button>
-      </section>
+      ${state.me?.is_admin ? `
+        <section class="panel" id="tools-public-drops-panel">
+          <div class="panel-head">
+            <h3 class="shelf-title">Öffentliche E-Book-Ablage &amp; Anfragen</h3>
+            ${(state.me?.open_public_requests || 0) > 0 ? `<span class="badge badge--abandoned">${state.me.open_public_requests} offen</span>` : '<span class="meta-label">Admin · .mobi empfohlen</span>'}
+          </div>
+          <div id="tools-public-drops-body"></div>
+        </section>
+      ` : ''}
 
       <section class="panel">
         <div class="panel-head">
@@ -3131,6 +3149,15 @@ function openToolsModal() {
 
       <section class="panel">
         <div class="panel-head">
+          <h3 class="shelf-title">Duplikate erkennen</h3>
+          <span class="meta-label">Titel-Vergleich &amp; Zusammenführen</span>
+        </div>
+        <p class="meta-label" style="margin:0 0 10px;">Filtert gezielt locker nach ähnlichen Titeln. Du kannst Paare als „Kein Duplikat“ markieren oder direkt zusammenführen.</p>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-tools-duplicates">Duplikate erkennen</button>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
           <h3 class="shelf-title">BookDrop / Inbox</h3>
           <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto' : 'Manuell'} · /data/inbox</span>
         </div>
@@ -3148,6 +3175,13 @@ function openToolsModal() {
             <input type="file" id="gr-file" accept=".csv,text/csv" class="input" required />
           </div>
           <button type="submit" class="btn btn--primary btn--sm">Importieren</button>
+          <div class="csv-phys-rule">
+            <label class="checkbox-row" style="margin:0;">
+              <input type="checkbox" id="gr-phys-unless" />
+              <span>Alle außer Tag/Regal als physisch markieren:</span>
+            </label>
+            <input type="text" id="gr-phys-tag" class="input input--sm" value="Kindle" placeholder="z. B. Kindle" aria-label="Ausgenommenes Tag oder Regal" />
+          </div>
         </form>
         <div id="gr-result" style="margin-top:10px;"></div>
       </section>
@@ -3172,7 +3206,11 @@ function openToolsModal() {
       const sugPub = $('#prof-suggestions', body).checked;
       el.textContent = `Aktuelle Sichtbarkeit: Bibliothek ${libPub ? 'Öffentlich' : 'Privat'} · Wunschliste ${wlPub ? 'Öffentlich' : 'Privat'} · Buchvorschläge ${sugPub ? 'Aktiv' : 'Aus'}`;
     }
-    $('#btn-tools-devices', body)?.addEventListener('click', () => openDevicesModal());
+    const adminDropsHost = $('#tools-public-drops-body', body);
+    if (adminDropsHost && state.me?.is_admin) {
+      renderPublicDropsManager(adminDropsHost);
+    }
+    $('#btn-tools-duplicates', body)?.addEventListener('click', () => openDuplicatesModal());
     syncVisibilitySummary();
 
     function fmtIsoAgo(iso) {
@@ -3388,10 +3426,12 @@ function openToolsModal() {
       e.preventDefault();
       const f = $('#gr-file', body).files?.[0];
       if (!f) return;
+      const physEnabled = Boolean($('#gr-phys-unless', body)?.checked);
+      const physTag = ($('#gr-phys-tag', body)?.value || '').trim() || 'Kindle';
       const out = $('#gr-result', body);
       out.innerHTML = '<p class="meta-label">Importiere CSV …</p>';
       try {
-        const rep = await api.importCsv(f);
+        const rep = await api.importCsv(f, physEnabled ? { physicalUnlessTag: physTag } : {});
         const fmtLabels = {
           bookbuddy: 'BookBuddy+',
           goodreads: 'Goodreads',
@@ -3400,12 +3440,13 @@ function openToolsModal() {
         };
         const fmt = fmtLabels[rep.format_detected] || rep.format_detected;
         const extras = [];
+        if (rep.physical_updated > 0) extras.push(`Als physisch markiert: ${rep.physical_updated}`);
         if (rep.shelves_created > 0) extras.push(`Neue Regale: ${rep.shelves_created}`);
         if (rep.covers_queued > 0) extras.push(`Cover werden geladen: ${rep.covers_queued}`);
         out.innerHTML = `<p class="meta-label">Format: ${esc(fmt)} · Neu: ${rep.imported} · Aktualisiert: ${rep.updated} · Übersprungen: ${rep.skipped}${extras.length ? ` · ${extras.join(' · ')}` : ''}</p>`;
         await refreshLibrary();
         if (!location.hash || location.hash === '#/') renderOverview();
-        toast(`${fmt}-Import abgeschlossen (${rep.imported} neu, ${rep.updated} aktualisiert).`, 'ok');
+        toast(`${fmt}-Import abgeschlossen (${rep.imported} neu, ${rep.updated} aktualisiert${rep.physical_updated > 0 ? `, ${rep.physical_updated} physisch` : ''}).`, 'ok');
         if (rep.covers_queued > 0) {
           setTimeout(async () => {
             try {

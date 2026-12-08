@@ -230,10 +230,20 @@ pub struct CsvImportReport {
     pub format_detected: String,
     pub imported: usize,
     pub updated: usize,
+    pub physical_updated: usize,
     pub skipped: usize,
     pub shelves_created: usize,
     pub covers_queued: usize,
     pub errors: Vec<String>,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct CsvImportOptions {
+    /// When set (e.g. `"Kindle"`), any non-wishlist book in the CSV that does NOT carry this
+    /// tag/shelf (neither in CSV Categories/Tags/Format nor in SQLite shelves) is marked as
+    /// physically owned (`physical`, or `both` if it also has digital files), including on
+    /// re-imports of existing books.
+    pub physical_unless_tag: Option<String>,
 }
 
 /// Detects whether the header row uses ',' or ';' as delimiter (Excel in DE often saves ';').
@@ -553,7 +563,17 @@ fn detect_csv_format(header: &HashMap<String, usize>) -> &'static str {
 
 /// Imports books, reading states, ratings, dates, shelves and cover URLs from
 /// BookBuddy+ (EN & DE), Goodreads or this library's own CSV exports.
+#[cfg(test)]
 pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppResult<CsvImportReport> {
+    import_csv_with_options(state, user_id, csv_text, CsvImportOptions::default()).await
+}
+
+pub async fn import_csv_with_options(
+    state: &AppState,
+    user_id: i64,
+    csv_text: &str,
+    opts: CsvImportOptions,
+) -> AppResult<CsvImportReport> {
     let db = &state.db;
     let rows = parse_csv(csv_text);
     if rows.len() < 2 {
@@ -591,6 +611,7 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
         format_detected,
         imported: 0,
         updated: 0,
+        physical_updated: 0,
         skipped: 0,
         shelves_created: 0,
         covers_queued: 0,
@@ -882,16 +903,50 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
         if is_truthy_cell(&get_any(row, &["favorites", "favorite", "favoriten", "favorit"])) {
             shelf_targets.push(("Favoriten".into(), "yellow"));
         }
-        if is_truthy_cell(&get_any(row, &["wish list", "wishlist", "wunschliste"])) {
+        let is_wishlist_row = is_truthy_cell(&get_any(row, &["wish list", "wishlist", "wunschliste"]))
+            || shelf_targets.iter().any(|(s, _)| s.eq_ignore_ascii_case("wunschliste"));
+        if is_wishlist_row && !shelf_targets.iter().any(|(s, _)| s.eq_ignore_ascii_case("wunschliste")) {
             shelf_targets.push(("Wunschliste".into(), "blue"));
         }
-        if is_truthy_cell(&get_any(row, &["up next", "als nächstes"])) {
+        if is_truthy_cell(&get_any(row, &["up next", "als nächstes"])) && !matches!(status, "reading" | "read") {
             shelf_targets.push(("Als Nächstes".into(), "red"));
         }
+
+        let has_excluded_tag_in_csv = opts.physical_unless_tag.as_deref().is_some_and(|tag| {
+            let low_tag = tag.trim().to_ascii_lowercase();
+            !low_tag.is_empty()
+                && (shelf_targets.iter().any(|(s, _)| s.trim().eq_ignore_ascii_case(&low_tag))
+                    || format_raw.contains(&low_tag))
+        });
+
         for (sname, scolor) in shelf_targets {
             if let Ok(created) = shelves::ensure_and_attach(db, user_id, &book_id, &sname, scolor).await {
                 if created {
                     report.shelves_created += 1;
+                }
+            }
+        }
+
+        // Optional BookBuddy re-import rule: mark every non-wishlist book NOT tagged/shelved with
+        // `physical_unless_tag` (e.g. "Kindle") as physically owned (or "both" if digital/files exist).
+        if let Some(ref exclude_tag) = opts.physical_unless_tag {
+            let tag_trim = exclude_tag.trim();
+            if !tag_trim.is_empty() && !is_wishlist_row && !has_excluded_tag_in_csv {
+                let in_excluded_shelf: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM shelf_books sb
+                     JOIN shelves s ON s.id = sb.shelf_id
+                     WHERE sb.book_id = ? AND s.user_id = ? AND LOWER(TRIM(s.name)) = LOWER(?)",
+                )
+                .bind(&book_id)
+                .bind(user_id)
+                .bind(tag_trim)
+                .fetch_one(db)
+                .await
+                .unwrap_or(0);
+                if in_excluded_shelf == 0 {
+                    if books::mark_physical_owned(db, user_id, &book_id).await.is_ok() {
+                        report.physical_updated += 1;
+                    }
                 }
             }
         }
@@ -924,6 +979,7 @@ pub async fn import_csv(state: &AppState, user_id: i64, csv_text: &str) -> AppRe
         }
     }
 
+    let _ = books::sync_kindle_digital_ownership(db).await;
     report.covers_queued = cover_jobs.len();
     if !cover_jobs.is_empty() {
         let st = state.clone();
@@ -1041,6 +1097,7 @@ mod tests {
             header_name: axum::http::HeaderName::from_static("remote-name"),
             header_email: axum::http::HeaderName::from_static("remote-email"),
             default_user: "tester".into(),
+            admin_user: "moritz".into(),
             trusted_proxies: Vec::new(),
             google_api_key: None,
             annas_base_url: None,
@@ -1070,8 +1127,8 @@ Dune,,Dune Chronicles,1,Frank Herbert,Chilton,1965,Science-Fiction,Arrakis.,688,
         assert_eq!(rep.format_detected, "bookbuddy");
         assert_eq!(rep.imported, 2);
         assert_eq!(rep.errors.len(), 0);
-        // Shelves: Literatur, Must-Read, Favoriten, SciFi, Als Nächstes
-        assert_eq!(rep.shelves_created, 5);
+        // Shelves: Literatur, Must-Read, Favoriten, SciFi (Dune is already Reading so not placed on Als Nächstes)
+        assert_eq!(rep.shelves_created, 4);
 
         let all = books::list(&db, user_id).await.unwrap();
         assert_eq!(all.len(), 2);
@@ -1094,5 +1151,99 @@ Dune,,Dune Chronicles,1,Frank Herbert,Chilton,1965,Science-Fiction,Arrakis.,688,
         assert!(exported.contains("Title,Subtitle,Series,Volume,Author"));
         assert!(exported.contains("Der Prozess,Roman,,,Franz Kafka,Fischer,1925,Klassiker,Ein Klassiker.,256,de,9780306406157,4.5,Finished,2026-01-05,2026-01-18"));
         assert!(exported.contains("Dune,,Dune Chronicles,1,Frank Herbert,Chilton,1965,Science-Fiction,Arrakis.,688,en,,5,Reading,2026-02-01,,312"));
+    }
+
+    #[tokio::test]
+    async fn bookbuddy_reimport_physical_unless_kindle_tag() {
+        use sqlx::sqlite::SqlitePoolOptions;
+
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let user_id: i64 = sqlx::query_scalar(
+            "INSERT INTO users (username, display_name) VALUES ('tester', 'Tester') RETURNING id",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+
+        let cfg = crate::config::Config {
+            bind_addr: "127.0.0.1:0".into(),
+            data_dir: std::env::temp_dir().join("lib_bb_reimport_test"),
+            database_url: "sqlite::memory:".into(),
+            auth_mode: crate::config::AuthMode::None,
+            header_user: axum::http::HeaderName::from_static("remote-user"),
+            header_name: axum::http::HeaderName::from_static("remote-name"),
+            header_email: axum::http::HeaderName::from_static("remote-email"),
+            default_user: "tester".into(),
+            admin_user: "moritz".into(),
+            trusted_proxies: Vec::new(),
+            google_api_key: None,
+            annas_base_url: None,
+            annas_secret_key: None,
+            max_upload_bytes: 1024 * 1024,
+            page_chars: 1800,
+            allow_private_urls: false,
+            ingest_interval_secs: 0,
+            opds_token: None,
+            hardcover_api_key: None,
+            koreader_sync_key: None,
+        };
+        let state = AppState {
+            db: db.clone(),
+            config: Arc::new(cfg),
+            http: reqwest::Client::new(),
+            user_cache: Arc::default(),
+            suggestion_limiter: Arc::default(),
+            cover_semaphore: Arc::new(Semaphore::new(2)),
+        };
+
+        let bb_csv = "\u{feff}Title,Author,Status,Tags,Wish List\r\n\
+Regalbuch,Max Autor,Unread,Favoriten,0\r\n\
+Kindlebuch,Max Autor,Unread,Kindle,0\r\n\
+Wunschbuch,Max Autor,Unread,,1\r\n";
+
+        // 1. Initial normal import (none marked physical yet)
+        let rep1 = import_csv(&state, user_id, bb_csv).await.unwrap();
+        assert_eq!(rep1.imported, 3);
+        assert_eq!(rep1.physical_updated, 0);
+
+        // Attach an e-book file to Regalbuch to ensure re-import upgrades it to 'both'
+        let all1 = books::list(&db, user_id).await.unwrap();
+        let regal_id = all1.iter().find(|b| b.title == "Regalbuch").unwrap().id.clone();
+        sqlx::query(
+            "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256)
+             VALUES ('f1', ?, 'epub', 'files/f1.epub', 'regal.epub', 100, 'abc123')",
+        )
+        .bind(&regal_id)
+        .execute(&db)
+        .await
+        .unwrap();
+
+        // 2. Re-import with physical_unless_tag = "Kindle"
+        let rep2 = import_csv_with_options(
+            &state,
+            user_id,
+            bb_csv,
+            CsvImportOptions {
+                physical_unless_tag: Some("Kindle".into()),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(rep2.imported, 0);
+        assert_eq!(rep2.physical_updated, 1);
+
+        let all2 = books::list(&db, user_id).await.unwrap();
+        let regal = all2.iter().find(|b| b.title == "Regalbuch").unwrap();
+        let kindle = all2.iter().find(|b| b.title == "Kindlebuch").unwrap();
+        let wunsch = all2.iter().find(|b| b.title == "Wunschbuch").unwrap();
+        assert_eq!(regal.ownership, "both");
+        assert_eq!(kindle.ownership, "digital");
+        assert_eq!(wunsch.ownership, "none");
     }
 }

@@ -173,6 +173,10 @@ pub fn is_kindle_shelf_name(name: &str) -> bool {
     name.trim().eq_ignore_ascii_case("kindle")
 }
 
+pub fn is_physical_shelf_name(name: &str) -> bool {
+    matches!(name.trim().to_ascii_lowercase().as_str(), "physisch" | "physical")
+}
+
 /// Automatically removes `book_id` from the user's default wishlist shelf (e.g. once it exists in their library).
 pub async fn remove_from_wishlist(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<()> {
     sqlx::query(
@@ -181,6 +185,24 @@ pub async fn remove_from_wishlist(db: &SqlitePool, user_id: i64, book_id: &str) 
            AND shelf_id IN (
                SELECT id FROM shelves
                WHERE user_id = ? AND (is_default = 1 OR LOWER(TRIM(name)) = 'wunschliste')
+           )",
+    )
+    .bind(book_id)
+    .bind(user_id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Automatically removes `book_id` from any "Als Nächstes" / "Up Next" shelf once reading starts or finishes.
+pub async fn remove_from_up_next(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<()> {
+    sqlx::query(
+        "DELETE FROM shelf_books
+         WHERE book_id = ?
+           AND shelf_id IN (
+               SELECT id FROM shelves
+               WHERE user_id = ?
+                 AND LOWER(TRIM(name)) IN ('als nächstes', 'als naechstes', 'up next')
            )",
     )
     .bind(book_id)
@@ -249,6 +271,7 @@ pub async fn set_book_shelves(
 
     let mut applied = Vec::new();
     let mut attached_kindle = false;
+    let mut attached_physical = false;
     let now = now_iso();
     for sid in shelf_ids {
         let shelf_name: Option<String> = sqlx::query_scalar("SELECT name FROM shelves WHERE id = ? AND user_id = ?")
@@ -266,10 +289,16 @@ pub async fn set_book_shelves(
             if is_kindle_shelf_name(&sname) {
                 attached_kindle = true;
             }
+            if is_physical_shelf_name(&sname) {
+                attached_physical = true;
+            }
             applied.push(sid.clone());
         }
     }
     tx.commit().await?;
+    if attached_physical {
+        let _ = crate::books::mark_physical_owned(db, user_id, book_id).await;
+    }
     if attached_kindle {
         let _ = crate::books::mark_digital_owned(db, user_id, book_id).await;
     }
@@ -336,6 +365,9 @@ pub async fn ensure_and_attach(
         .execute(db)
         .await?;
 
+    if is_physical_shelf_name(&name) {
+        let _ = crate::books::mark_physical_owned(db, user_id, book_id).await;
+    }
     if is_kindle_shelf_name(&name) {
         let _ = crate::books::mark_digital_owned(db, user_id, book_id).await;
     }

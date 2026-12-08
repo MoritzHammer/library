@@ -1055,6 +1055,7 @@ mod tests {
             header_name: axum::http::HeaderName::from_static("remote-name"),
             header_email: axum::http::HeaderName::from_static("remote-email"),
             default_user: "moritz".into(),
+            admin_user: "moritz".into(),
             trusted_proxies: Vec::new(),
             google_api_key: None,
             annas_base_url: None,

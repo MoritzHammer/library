@@ -1208,6 +1208,9 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     if is_owned_in_library(&state.ownership) {
         let _ = crate::shelves::remove_from_wishlist(db, user_id, book_id).await;
     }
+    if matches!(state.status.as_str(), "reading" | "read") {
+        let _ = crate::shelves::remove_from_up_next(db, user_id, book_id).await;
+    }
 
     Ok(state)
 }
@@ -1445,6 +1448,36 @@ pub async fn mark_digital_owned(db: &SqlitePool, user_id: i64, book_id: &str) ->
     Ok(())
 }
 
+/// Upgrades per-user ownership to 'physical' (or 'both' if already 'digital' or files exist).
+/// Also removes the book from the user's wishlist since it is now owned.
+pub async fn mark_physical_owned(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<()> {
+    let has_file: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM book_files WHERE book_id = ?")
+        .bind(book_id)
+        .fetch_one(db)
+        .await
+        .unwrap_or(0);
+    let insert_own = if has_file > 0 { "both" } else { "physical" };
+    sqlx::query(
+        "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
+         VALUES (?, ?, 'unread', ?, ?)
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+            ownership = CASE
+                WHEN reading_states.ownership IN ('digital', 'both') OR ? > 0 THEN 'both'
+                ELSE 'physical'
+            END,
+            updated_at = excluded.updated_at",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(insert_own)
+    .bind(now_iso())
+    .bind(has_file)
+    .execute(db)
+    .await?;
+    let _ = crate::shelves::remove_from_wishlist(db, user_id, book_id).await;
+    Ok(())
+}
+
 /// Updates only the chapter/page reading position (called by the built-in EPUB reader).
 pub async fn save_reader_progress(
     db: &SqlitePool,
@@ -1488,12 +1521,28 @@ pub async fn save_reader_progress(
     .bind(&now)
     .execute(db)
     .await?;
+    let _ = crate::shelves::remove_from_up_next(db, user_id, book_id).await;
     Ok(())
 }
 
-/// Ensures every book already placed on a user's "Kindle" shelf is also marked digital (or both if physical).
+/// Ensures every book on a user's "Kindle" shelf OR with attached e-book files (and without
+/// a "Physisch" tag) is automatically marked 'digital' (or 'both' if also physical).
 pub async fn sync_kindle_digital_ownership(db: &SqlitePool) -> AppResult<()> {
-    let pairs: Vec<(i64, String)> = sqlx::query_as(
+    // 1. Books explicitly on a "Physisch" shelf -> physical (or both if files exist)
+    let phys_pairs: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT s.user_id, sb.book_id
+         FROM shelf_books sb
+         JOIN shelves s ON s.id = sb.shelf_id
+         WHERE LOWER(TRIM(s.name)) IN ('physisch', 'physical')",
+    )
+    .fetch_all(db)
+    .await?;
+    for (uid, bid) in phys_pairs {
+        let _ = mark_physical_owned(db, uid, &bid).await;
+    }
+
+    // 2. Books on a user's "Kindle" shelf -> digital (or both if physical)
+    let kindle_pairs: Vec<(i64, String)> = sqlx::query_as(
         "SELECT s.user_id, sb.book_id
          FROM shelf_books sb
          JOIN shelves s ON s.id = sb.shelf_id
@@ -1501,10 +1550,451 @@ pub async fn sync_kindle_digital_ownership(db: &SqlitePool) -> AppResult<()> {
     )
     .fetch_all(db)
     .await?;
-    for (uid, bid) in pairs {
+    for (uid, bid) in kindle_pairs {
+        let _ = mark_digital_owned(db, uid, &bid).await;
+    }
+
+    // 3. Books with attached files and without a physical ownership/tag -> automatically 'digital'
+    let file_pairs: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT u.id, b.id
+         FROM users u
+         JOIN books b ON EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)
+         LEFT JOIN reading_states rs ON rs.user_id = u.id AND rs.book_id = b.id
+         WHERE COALESCE(rs.ownership, 'none') NOT IN ('digital', 'both', 'physical', 'library')
+           AND NOT EXISTS (
+               SELECT 1 FROM shelf_books sb
+               JOIN shelves s ON s.id = sb.shelf_id
+               WHERE s.user_id = u.id
+                 AND sb.book_id = b.id
+                 AND LOWER(TRIM(s.name)) IN ('physisch', 'physical')
+           )",
+    )
+    .fetch_all(db)
+    .await?;
+    for (uid, bid) in file_pairs {
         let _ = mark_digital_owned(db, uid, &bid).await;
     }
     Ok(())
+}
+
+// ─── INTERACTIVE LOOSE DUPLICATE FINDER & MERGE ───
+
+#[derive(Debug, Serialize)]
+pub struct DuplicateCandidate {
+    pub book_a: BookSummary,
+    pub book_b: BookSummary,
+    pub reason: String,
+    pub score: u8,
+}
+
+fn dice_bigrams(a: &str, b: &str) -> f64 {
+    let ca: Vec<char> = a.chars().collect();
+    let cb: Vec<char> = b.chars().collect();
+    if ca.len() < 2 || cb.len() < 2 {
+        return 0.0;
+    }
+    let mut map: std::collections::HashMap<(char, char), i32> = std::collections::HashMap::new();
+    for w in ca.windows(2) {
+        *map.entry((w[0], w[1])).or_insert(0) += 1;
+    }
+    let mut overlap = 0usize;
+    for w in cb.windows(2) {
+        if let Some(cnt) = map.get_mut(&(w[0], w[1])) {
+            if *cnt > 0 {
+                *cnt -= 1;
+                overlap += 1;
+            }
+        }
+    }
+    (2.0 * overlap as f64) / ((ca.len() - 1 + cb.len() - 1) as f64)
+}
+
+fn loose_title_duplicate_score(title_a: &str, title_b: &str) -> Option<(u8, &'static str)> {
+    let tok_a = normalize_match_tokens(title_a);
+    let tok_b = normalize_match_tokens(title_b);
+    let norm_a = tok_a.join(" ");
+    let norm_b = tok_b.join(" ");
+    if norm_a.len() < 3 || norm_b.len() < 3 {
+        return None;
+    }
+    if norm_a == norm_b {
+        return Some((98, "Gleicher Titel"));
+    }
+    let short_a = normalize_match_title(&strip_subtitle(title_a));
+    let short_b = normalize_match_title(&strip_subtitle(title_b));
+    if short_a.len() >= 4 && (short_a == short_b || short_a == norm_b) {
+        return Some((92, "Gleicher Haupttitel"));
+    }
+    if short_b.len() >= 4 && short_b == norm_a {
+        return Some((92, "Gleicher Haupttitel"));
+    }
+    if norm_a.len() >= 4 && norm_b.len() >= 4 && (norm_a.contains(&norm_b) || norm_b.contains(&norm_a)) {
+        return Some((84, "Titel enthält Titel"));
+    }
+    let set_a = significant_words(&tok_a);
+    let set_b = significant_words(&tok_b);
+    let min_len = set_a.len().min(set_b.len());
+    if min_len >= 2 {
+        let shared = set_a.iter().filter(|w| set_b.contains(*w)).count();
+        if shared * 2 >= min_len {
+            return Some((76, "Ähnliche Titelwörter"));
+        }
+    }
+    if norm_a.len() >= 5 && norm_b.len() >= 5 && dice_bigrams(&norm_a, &norm_b) >= 0.72 {
+        return Some((70, "Ähnliche Schreibweise"));
+    }
+    None
+}
+
+/// Scans the library with intentionally loose title-only matching so the user can review
+/// possible duplicates manually, mark false positives ("Kein Duplikat"), or merge true duplicates.
+pub async fn find_duplicate_candidates(db: &SqlitePool, user_id: i64) -> AppResult<Vec<DuplicateCandidate>> {
+    let all = list(db, user_id).await?;
+    let dismissed_rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT book_a, book_b FROM duplicate_dismissals WHERE user_id = ?",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+    let dismissed: std::collections::HashSet<(String, String)> = dismissed_rows.into_iter().collect();
+
+    let mut out: Vec<DuplicateCandidate> = Vec::new();
+    for i in 0..all.len() {
+        for j in (i + 1)..all.len() {
+            let a = &all[i];
+            let b = &all[j];
+            let key = if a.id < b.id {
+                (a.id.clone(), b.id.clone())
+            } else {
+                (b.id.clone(), a.id.clone())
+            };
+            if dismissed.contains(&key) {
+                continue;
+            }
+            if let Some((score, reason)) = loose_title_duplicate_score(&a.title, &b.title) {
+                out.push(DuplicateCandidate {
+                    book_a: a.clone(),
+                    book_b: b.clone(),
+                    reason: reason.into(),
+                    score,
+                });
+            }
+        }
+    }
+    out.sort_by(|x, y| {
+        y.score
+            .cmp(&x.score)
+            .then_with(|| x.book_a.title.to_lowercase().cmp(&y.book_a.title.to_lowercase()))
+    });
+    out.truncate(80);
+    Ok(out)
+}
+
+pub async fn dismiss_duplicate(db: &SqlitePool, user_id: i64, book_a: &str, book_b: &str) -> AppResult<()> {
+    let a = book_a.trim();
+    let b = book_b.trim();
+    if a.is_empty() || b.is_empty() || a == b {
+        return Err(AppError::bad("Ungültiges Buchpaar."));
+    }
+    let (first, second) = if a < b { (a, b) } else { (b, a) };
+    sqlx::query(
+        "INSERT OR IGNORE INTO duplicate_dismissals (user_id, book_a, book_b, created_at)
+         VALUES (?, ?, ?, ?)",
+    )
+    .bind(user_id)
+    .bind(first)
+    .bind(second)
+    .bind(now_iso())
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+fn combine_ownership(keep: &str, drop_own: &str) -> &'static str {
+    match (keep, drop_own) {
+        ("both", _) | (_, "both") => "both",
+        ("physical", "digital") | ("digital", "physical") => "both",
+        ("physical", _) | (_, "physical") => "physical",
+        ("digital", _) | (_, "digital") => "digital",
+        ("library", _) | (_, "library") => "library",
+        _ => "none",
+    }
+}
+
+/// Merges `drop_id` into `keep_id`, preserving all e-book files, shelves, genres, quotes,
+/// reading sessions, activity logs, suggestions, and non-empty metadata, then deletes `drop_id`.
+pub async fn merge_books(
+    state: &crate::state::AppState,
+    user_id: i64,
+    keep_id: &str,
+    drop_id: &str,
+) -> AppResult<BookDetail> {
+    let db = &state.db;
+    if keep_id.trim().is_empty() || drop_id.trim().is_empty() || keep_id == drop_id {
+        return Err(AppError::bad("Bitte zwei unterschiedliche Bücher zum Zusammenführen wählen."));
+    }
+
+    let keep_exists: Option<i64> = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ?")
+        .bind(keep_id)
+        .fetch_optional(db)
+        .await?;
+    let drop_exists: Option<i64> = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ?")
+        .bind(drop_id)
+        .fetch_optional(db)
+        .await?;
+    let (Some(keep_has_cover), Some(drop_has_cover)) = (keep_exists, drop_exists) else {
+        return Err(AppError::NotFound);
+    };
+
+    // If keeper has no cover yet and dropped book has one, copy its cover files over first.
+    let mut copied_cover = false;
+    if keep_has_cover == 0 && drop_has_cover != 0 {
+        let src_full = crate::covers::cover_path(state, drop_id, false);
+        let src_thumb = crate::covers::cover_path(state, drop_id, true);
+        let dst_full = crate::covers::cover_path(state, keep_id, false);
+        let dst_thumb = crate::covers::cover_path(state, keep_id, true);
+        if tokio::fs::copy(&src_full, &dst_full).await.is_ok() {
+            let _ = tokio::fs::copy(&src_thumb, &dst_thumb).await;
+            copied_cover = true;
+        }
+    }
+
+    let mut tx = db.begin().await?;
+
+    // 1. Move non-duplicate e-book files to keep_id (skip exact same sha256 already on keep_id).
+    sqlx::query(
+        "DELETE FROM book_files
+         WHERE book_id = ?
+           AND sha256 IN (SELECT sha256 FROM book_files WHERE book_id = ?)",
+    )
+    .bind(drop_id)
+    .bind(keep_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("UPDATE book_files SET book_id = ? WHERE book_id = ?")
+        .bind(keep_id)
+        .bind(drop_id)
+        .execute(&mut *tx)
+        .await?;
+
+    // 2. Merge shelves, genres, quotes, sessions, history, activity, queues & suggestions.
+    sqlx::query(
+        "INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at)
+         SELECT shelf_id, ?, added_at FROM shelf_books WHERE book_id = ?",
+    )
+    .bind(keep_id)
+    .bind(drop_id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "INSERT OR IGNORE INTO book_genres (book_id, genre_id)
+         SELECT ?, genre_id FROM book_genres WHERE book_id = ?",
+    )
+    .bind(keep_id)
+    .bind(drop_id)
+    .execute(&mut *tx)
+    .await?;
+
+    for table in [
+        "book_quotes",
+        "reading_sessions",
+        "rating_history",
+        "reading_activity",
+        "koreader_sync_history",
+    ] {
+        let sql = format!("UPDATE {table} SET book_id = ? WHERE book_id = ?");
+        let _ = sqlx::query(&sql)
+            .bind(keep_id)
+            .bind(drop_id)
+            .execute(&mut *tx)
+            .await;
+    }
+    let _ = sqlx::query("UPDATE book_suggestions SET accepted_book_id = ? WHERE accepted_book_id = ?")
+        .bind(keep_id)
+        .bind(drop_id)
+        .execute(&mut *tx)
+        .await;
+    let _ = sqlx::query(
+        "INSERT OR IGNORE INTO wishlist_reservations (id, owner_user_id, book_id, reserver_token, created_at)
+         SELECT id, owner_user_id, ?, reserver_token, created_at
+         FROM wishlist_reservations WHERE book_id = ?",
+    )
+    .bind(keep_id)
+    .bind(drop_id)
+    .execute(&mut *tx)
+    .await;
+
+    // 3. Merge reading_states per user (combining ownership & backfilling missing fields).
+    #[derive(FromRow)]
+    struct RsRow {
+        user_id: i64,
+        status: String,
+        ownership: String,
+        rating: Option<i64>,
+        current_page: Option<i64>,
+        current_chapter: Option<i64>,
+        started_at: Option<String>,
+        finished_at: Option<String>,
+        notes: Option<String>,
+        wishlist_rank: Option<i64>,
+        library_due_at: Option<String>,
+        lent_to: Option<String>,
+        lent_at: Option<String>,
+        is_private: i64,
+        updated_at: String,
+    }
+    let drop_states: Vec<RsRow> = sqlx::query_as(
+        "SELECT user_id, status, ownership, rating, current_page, current_chapter,
+                started_at, finished_at, notes, wishlist_rank, library_due_at,
+                lent_to, lent_at, is_private, updated_at
+         FROM reading_states WHERE book_id = ?",
+    )
+    .bind(drop_id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    for ds in drop_states {
+        let keep_state: Option<RsRow> = sqlx::query_as(
+            "SELECT user_id, status, ownership, rating, current_page, current_chapter,
+                    started_at, finished_at, notes, wishlist_rank, library_due_at,
+                    lent_to, lent_at, is_private, updated_at
+             FROM reading_states WHERE user_id = ? AND book_id = ?",
+        )
+        .bind(ds.user_id)
+        .bind(keep_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        if let Some(ks) = keep_state {
+            let status = if ks.status == "unread" && ds.status != "unread" {
+                ds.status
+            } else {
+                ks.status
+            };
+            let ownership = combine_ownership(&ks.ownership, &ds.ownership);
+            let notes = match (ks.notes, ds.notes) {
+                (Some(a), Some(b)) if !a.trim().is_empty() && !b.trim().is_empty() && a != b => {
+                    Some(format!("{a}\n\n{b}"))
+                }
+                (Some(a), _) if !a.trim().is_empty() => Some(a),
+                (_, Some(b)) if !b.trim().is_empty() => Some(b),
+                _ => None,
+            };
+            sqlx::query(
+                "UPDATE reading_states SET
+                    status = ?, ownership = ?,
+                    rating = COALESCE(rating, ?),
+                    current_page = COALESCE(current_page, ?),
+                    current_chapter = COALESCE(current_chapter, ?),
+                    started_at = COALESCE(started_at, ?),
+                    finished_at = COALESCE(finished_at, ?),
+                    notes = ?,
+                    wishlist_rank = COALESCE(wishlist_rank, ?),
+                    library_due_at = COALESCE(library_due_at, ?),
+                    lent_to = COALESCE(lent_to, ?),
+                    lent_at = COALESCE(lent_at, ?),
+                    updated_at = ?
+                 WHERE user_id = ? AND book_id = ?",
+            )
+            .bind(status)
+            .bind(ownership)
+            .bind(ds.rating)
+            .bind(ds.current_page)
+            .bind(ds.current_chapter)
+            .bind(ds.started_at)
+            .bind(ds.finished_at)
+            .bind(notes)
+            .bind(ds.wishlist_rank)
+            .bind(ds.library_due_at)
+            .bind(ds.lent_to)
+            .bind(ds.lent_at)
+            .bind(now_iso())
+            .bind(ds.user_id)
+            .bind(keep_id)
+            .execute(&mut *tx)
+            .await?;
+        } else {
+            sqlx::query(
+                "INSERT INTO reading_states
+                    (user_id, book_id, status, ownership, rating, current_page, current_chapter,
+                     started_at, finished_at, notes, wishlist_rank, library_due_at, lent_to, lent_at,
+                     is_private, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(ds.user_id)
+            .bind(keep_id)
+            .bind(ds.status)
+            .bind(ds.ownership)
+            .bind(ds.rating)
+            .bind(ds.current_page)
+            .bind(ds.current_chapter)
+            .bind(ds.started_at)
+            .bind(ds.finished_at)
+            .bind(ds.notes)
+            .bind(ds.wishlist_rank)
+            .bind(ds.library_due_at)
+            .bind(ds.lent_to)
+            .bind(ds.lent_at)
+            .bind(ds.is_private)
+            .bind(ds.updated_at)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
+    // 4. Backfill missing scalar metadata on keep_id from drop_id.
+    sqlx::query(
+        "UPDATE books SET
+            subtitle       = COALESCE(NULLIF(TRIM(subtitle), ''), (SELECT subtitle FROM books WHERE id = ?)),
+            isbn13         = COALESCE(NULLIF(TRIM(isbn13), ''), (SELECT isbn13 FROM books WHERE id = ?)),
+            isbn10         = COALESCE(NULLIF(TRIM(isbn10), ''), (SELECT isbn10 FROM books WHERE id = ?)),
+            publisher      = COALESCE(NULLIF(TRIM(publisher), ''), (SELECT publisher FROM books WHERE id = ?)),
+            published_date = COALESCE(NULLIF(TRIM(published_date), ''), (SELECT published_date FROM books WHERE id = ?)),
+            language       = COALESCE(NULLIF(TRIM(language), ''), (SELECT language FROM books WHERE id = ?)),
+            description    = COALESCE(NULLIF(TRIM(description), ''), (SELECT description FROM books WHERE id = ?)),
+            page_count     = COALESCE(page_count, (SELECT page_count FROM books WHERE id = ?)),
+            series         = COALESCE(NULLIF(TRIM(series), ''), (SELECT series FROM books WHERE id = ?)),
+            series_index   = COALESCE(series_index, (SELECT series_index FROM books WHERE id = ?)),
+            annas_md5      = COALESCE(NULLIF(TRIM(annas_md5), ''), (SELECT annas_md5 FROM books WHERE id = ?)),
+            has_cover      = CASE WHEN ? = 1 THEN 1 ELSE has_cover END,
+            cover_version  = CASE WHEN ? = 1 THEN cover_version + 1 ELSE cover_version END,
+            updated_at     = ?
+         WHERE id = ?",
+    )
+    .bind(drop_id)
+    .bind(drop_id)
+    .bind(drop_id)
+    .bind(drop_id)
+    .bind(drop_id)
+    .bind(drop_id)
+    .bind(drop_id)
+    .bind(drop_id)
+    .bind(drop_id)
+    .bind(drop_id)
+    .bind(drop_id)
+    .bind(i64::from(copied_cover))
+    .bind(i64::from(copied_cover))
+    .bind(now_iso())
+    .bind(keep_id)
+    .execute(&mut *tx)
+    .await?;
+
+    // 5. Delete the merged duplicate book row (cascading obsolete joins).
+    sqlx::query("DELETE FROM books WHERE id = ?")
+        .bind(drop_id)
+        .execute(&mut *tx)
+        .await?;
+
+    tx.commit().await?;
+
+    // Ensure digital/wishlist invariants remain clean after merge.
+    let _ = sync_kindle_digital_ownership(db).await;
+    let _ = crate::shelves::prune_owned_from_wishlists(db).await;
+    tracing::info!(user_id, keep_id, drop_id, "merged duplicate books");
+
+    detail(db, user_id, keep_id).await
 }
 
 #[cfg(test)]
@@ -1682,5 +2172,247 @@ mod tests {
             "Harry Potter und der Stein der Weisen",
             &["Rowling, Joanne K.".into()]
         ));
+    }
+
+    #[tokio::test]
+    async fn up_next_removed_on_reading_and_files_auto_digital() {
+        use sqlx::sqlite::SqlitePoolOptions;
+
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let uid: i64 = sqlx::query_scalar(
+            "INSERT INTO users (username, display_name) VALUES ('tester', 'Tester') RETURNING id",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+
+        let mut tx = db.begin().await.unwrap();
+        let b_upnext = insert(
+            &mut tx,
+            &BookInput { title: "Nächstes Buch".into(), ..Default::default() }.normalized().unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        let b_file_only = insert(
+            &mut tx,
+            &BookInput { title: "Nur E-Book Datei".into(), ..Default::default() }.normalized().unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        let b_file_phys = insert(
+            &mut tx,
+            &BookInput { title: "Datei und Physisch".into(), ..Default::default() }.normalized().unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        // Put b_upnext on "Als Nächstes", then start reading -> must be removed automatically.
+        crate::shelves::ensure_and_attach(&db, uid, &b_upnext, "Als Nächstes", "red").await.unwrap();
+        let up_id: String = sqlx::query_scalar(
+            "SELECT id FROM shelves WHERE user_id = ? AND name = 'Als Nächstes'",
+        )
+        .bind(uid)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert!(detail(&db, uid, &b_upnext).await.unwrap().summary.shelf_ids.contains(&up_id));
+
+        save_reading(
+            &db,
+            uid,
+            &b_upnext,
+            ReadingInput {
+                status: "reading".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!detail(&db, uid, &b_upnext).await.unwrap().summary.shelf_ids.contains(&up_id));
+
+        // Attach files to b_file_only and b_file_phys; put b_file_phys on "Physisch" shelf.
+        sqlx::query(
+            "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256)
+             VALUES ('bf1', ?, 'epub', 'files/bf1.epub', 'a.epub', 100, 'hash1'),
+                    ('bf2', ?, 'epub', 'files/bf2.epub', 'b.epub', 100, 'hash2')",
+        )
+        .bind(&b_file_only)
+        .bind(&b_file_phys)
+        .execute(&db)
+        .await
+        .unwrap();
+        crate::shelves::ensure_and_attach(&db, uid, &b_file_phys, "Physisch", "ink").await.unwrap();
+
+        sync_kindle_digital_ownership(&db).await.unwrap();
+
+        let own_only: String = sqlx::query_scalar(
+            "SELECT ownership FROM reading_states WHERE user_id = ? AND book_id = ?",
+        )
+        .bind(uid)
+        .bind(&b_file_only)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        let own_phys: String = sqlx::query_scalar(
+            "SELECT ownership FROM reading_states WHERE user_id = ? AND book_id = ?",
+        )
+        .bind(uid)
+        .bind(&b_file_phys)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(own_only, "digital");
+        assert_eq!(own_phys, "both");
+    }
+
+    #[tokio::test]
+    async fn loose_duplicates_dismiss_and_merge() {
+        use sqlx::sqlite::SqlitePoolOptions;
+        use std::sync::Arc;
+        use tokio::sync::Semaphore;
+
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let uid: i64 = sqlx::query_scalar(
+            "INSERT INTO users (username, display_name) VALUES ('tester', 'Tester') RETURNING id",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+
+        let cfg = crate::config::Config {
+            bind_addr: "127.0.0.1:0".into(),
+            data_dir: std::env::temp_dir().join("lib_dup_unit_test"),
+            database_url: "sqlite::memory:".into(),
+            auth_mode: crate::config::AuthMode::None,
+            header_user: axum::http::HeaderName::from_static("remote-user"),
+            header_name: axum::http::HeaderName::from_static("remote-name"),
+            header_email: axum::http::HeaderName::from_static("remote-email"),
+            default_user: "tester".into(),
+            admin_user: "moritz".into(),
+            trusted_proxies: Vec::new(),
+            google_api_key: None,
+            annas_base_url: None,
+            annas_secret_key: None,
+            max_upload_bytes: 1024 * 1024,
+            page_chars: 1800,
+            allow_private_urls: false,
+            ingest_interval_secs: 0,
+            opds_token: None,
+            hardcover_api_key: None,
+            koreader_sync_key: None,
+        };
+        let state = crate::AppState {
+            db: db.clone(),
+            config: Arc::new(cfg),
+            http: reqwest::Client::new(),
+            user_cache: Arc::default(),
+            suggestion_limiter: Arc::default(),
+            cover_semaphore: Arc::new(Semaphore::new(2)),
+        };
+
+        let mut tx = db.begin().await.unwrap();
+        let a1 = insert(
+            &mut tx,
+            &BookInput {
+                title: "Der Wüstenplanet".into(),
+                authors: vec!["Frank Herbert".into()],
+                ..Default::default()
+            }
+            .normalized()
+            .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        let a2 = insert(
+            &mut tx,
+            &BookInput {
+                title: "Der Wüstenplanet: Roman".into(),
+                authors: vec!["F. Herbert".into()],
+                page_count: Some(688),
+                ..Default::default()
+            }
+            .normalized()
+            .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        let b1 = insert(
+            &mut tx,
+            &BookInput {
+                title: "Solaris".into(),
+                authors: vec!["Stanislaw Lem".into()],
+                ..Default::default()
+            }
+            .normalized()
+            .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        let b2 = insert(
+            &mut tx,
+            &BookInput {
+                title: "Solaris (Roman)".into(),
+                authors: vec!["Stanislaw Lem".into()],
+                ..Default::default()
+            }
+            .normalized()
+            .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        // Attach a file & shelf to a2, physical ownership & another shelf to a1.
+        set_ownership(&db, uid, &a1, "physical").await.unwrap();
+        crate::shelves::ensure_and_attach(&db, uid, &a1, "Sci-Fi", "ink").await.unwrap();
+        crate::shelves::ensure_and_attach(&db, uid, &a2, "Klassiker", "gold").await.unwrap();
+        sqlx::query(
+            "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256)
+             VALUES ('dup_f1', ?, 'epub', 'files/dup_f1.epub', 'dune.epub', 123, 'duphash1')",
+        )
+        .bind(&a2)
+        .execute(&db)
+        .await
+        .unwrap();
+
+        let cands = find_duplicate_candidates(&db, uid).await.unwrap();
+        assert_eq!(cands.len(), 2);
+
+        // Dismiss Solaris pair -> only Wüstenplanet pair remains.
+        dismiss_duplicate(&db, uid, &b1, &b2).await.unwrap();
+        let cands2 = find_duplicate_candidates(&db, uid).await.unwrap();
+        assert_eq!(cands2.len(), 1);
+
+        // Merge a2 into a1 -> a2 deleted, a1 keeps file, both shelves, page_count, and 'both' ownership.
+        let merged = merge_books(&state, uid, &a1, &a2).await.unwrap();
+        assert_eq!(merged.summary.id, a1);
+        assert_eq!(merged.summary.page_count, Some(688));
+        assert_eq!(merged.summary.ownership, "both");
+        assert_eq!(merged.files.len(), 1);
+        assert_eq!(merged.summary.shelf_ids.len(), 2);
+        assert!(detail(&db, uid, &a2).await.is_err());
+
+        let cands3 = find_duplicate_candidates(&db, uid).await.unwrap();
+        assert!(cands3.is_empty());
     }
 }

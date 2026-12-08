@@ -1,0 +1,83 @@
+# AGENTS.md: Einstiegspunkt für KI-Coding-Agenten
+
+Dieses Repository enthält **Bibliothek**, eine leichtgewichtige, selbst gehostete E-Book-Bibliothek, E-Reader-Auslieferung und Lesestatistik.
+
+## 1. Rahmenbedingungen & Leitplanken
+
+- **Zielprofil:** Maximal `<= 5` Nutzer auf ressourcenarmer Hardware (geringe CPU & RAM).
+- **Stack:** Ein einzelnes **Rust/Axum**-Binary + **SQLite (WAL-Modus)** + eingebettetes **Vanilla-JS (ES-Module) & CSS** via `rust-embed`. **Kein Node-Buildstep, kein Webpack/Vite, kein Redis/Postgres, kein lokales ML/LLM.**
+- **Sprache & Stil:**
+  - Alle UI-Texte und Nutzermeldungen auf **Deutsch** (kompakt, mobilfreundlich, wenig Beschreibungstext).
+  - **Keine Gedankenstriche (`—`, Em-Dash)** in Code, UI-Texten oder Kommentaren.
+  - Bauhaus-/Swiss-Grid-Designsystem mit Tag- und Nachtmodus (`web/css/style.css`).
+- **Sicherheit & Isolation:**
+  - App unter `/app` und `/api/*` läuft hinter **Authelia ForwardAuth** (`AUTH_MODE=authelia`, Header `Remote-User`).
+  - Öffentliche Seiten (`/`, `/u/{username}`, `/api/public/*`), OPDS (`/opds/*`) und KOSync (`/koreader/*`) umgehen Authelia und authentifizieren sich über eigene Tokens.
+  - **Öffentliche E-Book-Ablage & Anfragen (`public_drops.rs`, `/data/public_drops/`)** sind strikt isoliert und dürfen **niemals** in die Hauptbibliothek schreiben oder daraus lesen. Nur der konfigurierte Admin (`ADMIN_USER`, Standard: `moritz`) verwaltet Anfragen und Datei-Uploads.
+
+## 2. Projektstruktur
+
+```text
+src/
+├── main.rs                 # Server-Start, Router, Tracing/Docker-Logs, Hintergrund-Inbox-Watcher
+├── config.rs               # ENV-Konfiguration (DATA_DIR, AUTH_MODE, ADMIN_USER, MAX_UPLOAD_MB, ...)
+├── state.rs                # AppState (SqlitePool, reqwest::Client, Cover-Semaphore)
+├── assets.rs               # rust-embed für web/ (WICHTIG: nach web/-Änderungen `touch src/assets.rs`!)
+├── auth.rs                 # Authelia-Header-Auth & Single-User-Modus
+├── books.rs                # Bücher, Reading States, Besitzart, Duplikaterkennung & Merge
+├── shelves.rs              # Regale (Wunschliste, Kindle, Favoriten, Als Nächstes) & Jahresziele
+├── ingest.rs               # E-Book-Import, SHA-256-Dedup, ZIP-Extraktion, Inbox-Scanner
+├── transfer.rs             # BookBuddy+/Goodreads CSV- & JSON-Import/Export
+├── opds.rs                 # OPDS 1.2 Katalog (/opds, /opds/u/{token})
+├── koreader.rs             # KOSync Progress Server, Multi-Device-Historie & Lesesessions
+├── public_drops.rs         # Öffentliche Buchanfragen, Admin-E-Book-Ablage (.mobi-Warnung) & ZIP-Download
+├── activity.rs             # Leselogs, vergangenheitskompatible Heatmap & Streaks
+├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
+├── discover.rs             # Deterministische Empfehlungen (ohne ML) & Buchuniversum-Graph
+├── quotes.rs               # Kindle My Clippings.txt Parser & Zitate
+├── feeds.rs                # RSS/Atom-Feeds & BookTok-Quellen
+├── public.rs               # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge
+├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
+├── reader.rs               # Eingebauter Browser-EPUB-Reader
+├── ebook/                  # EPUB- & MOBI/AZW3-Metadaten- & Cover-Parser
+├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Wikipedia-Mirrors)
+└── api/                    # HTTP-Handler (mod.rs, books.rs, extra.rs, search.rs)
+
+web/
+├── index.html              # App-Shell (Auth-App + Public-View + Mobile-Bottom-Nav + Modal-Host)
+├── sw.js                   # Service Worker (bei Frontend-Änderungen Cache-Version `vXX` erhöhen!)
+├── css/style.css           # Gesamtes Tag-/Nacht-Designsystem & Mobile-Styles
+└── js/
+    ├── app.js              # Haupt-Router, Übersicht, Detailseite, Tools-Modal, Upload, Scanner
+    ├── api.js              # HTTP-Client + Browser-ZIP-Streaming
+    ├── zip.js              # Zero-Dependency Lazy ZIP/Zip64-Entpacker im Browser
+    ├── modals.js           # Öffentliche Ablage/Anfragen, Duplikate & Überrasch-mich-Modals
+    ├── dashboard.js        # Minimalistisches „Heute“-Dashboard + Live OPDS/KOSync-Status
+    ├── discover.js         # Empfehlungen & interaktives SVG-Buchuniversum
+    ├── stats.js            # Heatmap, Multi-Ziele, Kontinente & Reading DNA
+    ├── public.js           # Öffentliche Ansicht, Buchanfragen, ZIP-Download, Reservierungen & Vorschläge
+    ├── quotes.js           # Zitate-Ansicht & Clippings-Import
+    ├── feeds.js            # RSS-Reader
+    ├── reader.js           # Browser-EPUB-Reader
+    └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
+
+migrations/                 # Sequenzielle SQLite-Migrationen (0001_... bis 0014_...)
+docs/ARCHITECTURE.md        # Ausführliche Architektur- & Performance-Dokumentation
+SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
+```
+
+## 3. Entwicklungs- & Verifikations-Workflow
+
+1. **Nach Änderungen unter `web/`:**
+   - Service-Worker-Cache-Version in `web/sw.js` (`SHELL_CACHE` / `DATA_CACHE` / `COVER_CACHE`) hochzählen.
+   - `touch src/assets.rs` ausführen, damit `rust-embed` geänderte Web-Dateien sicher neu einbettet.
+2. **Pflicht-Checks vor jedem Commit:**
+   ```bash
+   (rg -n "—" web/ src/ || echo "ZERO_EM_DASHES")
+   node --check web/sw.js web/js/*.js
+   touch src/assets.rs
+   cargo test
+   cargo build
+   ```
+3. **Datenbank-Migrationen:** Neue Tabellen/Spalten immer als neue nummerierte Datei in `migrations/00XX_name.sql` anlegen (SQLx führt sie beim Start automatisch aus).
+4. **Abhängigkeiten:** Keine neuen Cargo-Crates oder npm-Pakete hinzufügen, solange bestehende Mittel (Axum, SQLx, Reqwest, Scraper, Zip, Vanilla JS) ausreichen.

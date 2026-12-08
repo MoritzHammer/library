@@ -51,11 +51,6 @@ pub fn router() -> Router<AppState> {
         .route("/u/{token}/download/{book_id}/{file_id}", get(u_download_file))
         .route("/u/{token}/download/{book_id}/{file_id}/{filename}", get(u_download_file_named))
         .route("/u/{token}/cover/{book_id}", get(u_get_cover))
-        // Per-device Drop-Box OPDS routes (own & external e-readers)
-        .route("/d/{token}", get(crate::delivery::device_opds_feed))
-        .route("/d/{token}/", get(crate::delivery::device_opds_feed))
-        .route("/d/{token}/download/{item_id}", get(crate::delivery::device_download_item))
-        .route("/d/{token}/download/{item_id}/{filename}", get(crate::delivery::device_download_item_named))
 }
 
 #[derive(Deserialize, Default)]

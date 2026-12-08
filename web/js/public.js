@@ -228,6 +228,12 @@ export async function bootPublicView({ viewRoot, toast }) {
 
   const pubState = {
     users: [],
+    drops: [],
+    requestFormOpen: false,
+    requestRows: [{ title: '', author: '' }, { title: '', author: '' }],
+    requestName: '',
+    requestNote: '',
+    requestSuccessMsg: '',
     selectedUsername: null,
     selectedBookId: null,
     bookDetail: null,
@@ -237,6 +243,22 @@ export async function bootPublicView({ viewRoot, toast }) {
     query: '',
     userSearch: '',
   };
+
+  function fmtSizeDe(bytes) {
+    const n = Number(bytes || 0);
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+  }
+
+  async function refreshPublicDrops() {
+    try {
+      const res = await api.publicDrops();
+      pubState.drops = Array.isArray(res?.files) ? res.files : [];
+    } catch {
+      pubState.drops = [];
+    }
+  }
 
   function urlUsername() {
     const pathMatch = location.pathname.match(/^\/u\/([^/]+)/);
@@ -259,17 +281,9 @@ export async function bootPublicView({ viewRoot, toast }) {
   async function loadUsersAndInitial() {
     viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade öffentliche Übersicht …</p></div>';
     try {
-      pubState.users = await api.publicUsers();
+      const [users] = await Promise.all([api.publicUsers(), refreshPublicDrops()]);
+      pubState.users = users;
       const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
-      if (!selectable.length) {
-        viewRoot.innerHTML = `
-          <div class="state-box">
-            <h1 class="serif-heading">Noch keine öffentliche Bibliothek freigegeben.</h1>
-            <p class="body-copy">Melde dich an, um deine Bibliothek oder Wunschliste einzurichten und für Besucher freizugeben.</p>
-            <div class="form-actions"><a href="/app" class="btn btn--primary">Anmelden</a></div>
-          </div>`;
-        return;
-      }
 
       // Only load a user automatically when explicitly specified in the URL (/u/<username> or ?user=<username>).
       const explicitUser = urlUsername();
@@ -322,6 +336,7 @@ export async function bootPublicView({ viewRoot, toast }) {
       if (pushUrl && location.pathname !== '/') {
         history.pushState(null, '', '/');
       }
+      await refreshPublicDrops();
       render();
       return;
     }
@@ -424,6 +439,21 @@ export async function bootPublicView({ viewRoot, toast }) {
     const visible = q
       ? selectable.filter((u) => u.display_name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q))
       : selectable;
+    const drops = pubState.drops || [];
+
+    function syncRequestDraft() {
+      const nameEl = $('#pub-req-name', viewRoot);
+      const noteEl = $('#pub-req-note', viewRoot);
+      if (nameEl) pubState.requestName = nameEl.value;
+      if (noteEl) pubState.requestNote = noteEl.value;
+      const rows = [...viewRoot.querySelectorAll('[data-req-row]')];
+      if (rows.length) {
+        pubState.requestRows = rows.map((row) => ({
+          title: row.querySelector('[data-req-title]')?.value || '',
+          author: row.querySelector('[data-req-author]')?.value || '',
+        }));
+      }
+    }
 
     viewRoot.innerHTML = `
       <section id="public-catalog" class="pub-picker-shell">
@@ -433,46 +463,200 @@ export async function bootPublicView({ viewRoot, toast }) {
             <h1 class="section-title">BIBLIOTHEK AUSWÄHLEN</h1>
           </div>
           <div class="page-head-meta">
+            <button type="button" class="btn btn--primary btn--sm" id="btn-pub-toggle-req" aria-expanded="${pubState.requestFormOpen}">
+              ${pubState.requestFormOpen ? 'Anfrage schließen' : 'Bücher anfragen'}
+            </button>
             <a href="/app" class="btn btn--outline btn--sm">Zur eigenen Verwaltung</a>
           </div>
         </div>
+
+        ${pubState.requestFormOpen ? `
+          <section class="panel pub-req-panel" id="pub-req-section" aria-label="Bücher anfragen">
+            <div class="panel-head">
+              <h2 class="shelf-title">Bücher anfragen</h2>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-pub-close-req" aria-label="Schließen">✕</button>
+            </div>
+            <p class="meta-label" style="margin:0 0 12px;">Trage einen oder mehrere Buchtitel mit Autor ein. Nach dem Bereitstellen erscheinen die Dateien unten zum Download.</p>
+            ${pubState.requestSuccessMsg ? `<div class="pub-req-ok">${esc(pubState.requestSuccessMsg)}</div>` : ''}
+            <form id="pub-req-form" novalidate>
+              <input type="text" name="website" id="pub-req-hp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px;" aria-hidden="true" />
+              <div class="pub-req-rows" id="pub-req-rows">
+                ${pubState.requestRows.map((r, idx) => `
+                  <div class="pub-req-row" data-req-row="${idx}">
+                    <input type="text" class="input" data-req-title value="${esc(r.title)}" placeholder="Buchtitel ${idx + 1} *" aria-label="Buchtitel ${idx + 1}" />
+                    <input type="text" class="input" data-req-author value="${esc(r.author)}" placeholder="Autor" aria-label="Autor ${idx + 1}" />
+                    ${pubState.requestRows.length > 1
+                      ? `<button type="button" class="btn btn--outline btn--sm pub-req-rm" data-req-remove="${idx}" aria-label="Zeile entfernen">✕</button>`
+                      : ''}
+                  </div>
+                `).join('')}
+              </div>
+              <div style="margin:10px 0 14px;">
+                <button type="button" class="btn btn--outline btn--sm" id="btn-pub-req-add">+ Weiteres Buch</button>
+              </div>
+              <div class="form-grid" style="margin-bottom:12px;">
+                <div class="field">
+                  <label for="pub-req-name">Dein Name (optional)</label>
+                  <input type="text" id="pub-req-name" class="input" maxlength="80" value="${esc(pubState.requestName)}" placeholder="z. B. Lisa" />
+                </div>
+                <div class="field">
+                  <label for="pub-req-note">Hinweis (optional)</label>
+                  <input type="text" id="pub-req-note" class="input" maxlength="500" value="${esc(pubState.requestNote)}" placeholder="z. B. Sprache oder Ausgabe" />
+                </div>
+              </div>
+              <div id="pub-req-error" class="alert-box" hidden style="margin-bottom:10px;"></div>
+              <button type="submit" class="btn btn--primary btn--sm" id="btn-pub-req-submit">Anfrage absenden</button>
+            </form>
+          </section>
+        ` : ''}
+
+        <section class="panel" id="pub-drops-section" aria-label="Bereitgestellte E-Books">
+          <div class="panel-head">
+            <div>
+              <h2 class="shelf-title">Bereitgestellte Bücher</h2>
+              <span class="meta-label">${drops.length === 1 ? '1 Datei verfügbar' : `${drops.length} Dateien verfügbar`}</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${drops.length ? `<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--primary btn--sm">Alle als ZIP herunterladen</a>` : ''}
+            </div>
+          </div>
+          ${drops.length ? `
+            <div class="pub-drop-list">
+              ${drops.map((f) => `
+                <div class="pub-drop-row">
+                  <div class="pub-drop-row-main">
+                    <strong>${esc(f.title)}</strong>
+                    ${f.author ? `<span class="meta-label">${esc(f.author)}</span>` : ''}
+                    <span class="meta-label">${esc(f.original_name)} · ${fmtSizeDe(f.file_size)}</span>
+                  </div>
+                  <div class="pub-drop-row-actions">
+                    <span class="badge ${f.is_mobi ? '' : 'badge--nofile'}">${esc((f.format || '?').toUpperCase())}</span>
+                    <a href="${api.publicDropDownloadUrl(f.id)}" download="${esc(f.original_name)}" class="btn btn--outline btn--sm">Download</a>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<p class="meta-label">Aktuell sind keine Bücher zum Herunterladen hinterlegt. Über „Bücher anfragen“ kannst du dir Titel wünschen.</p>'}
+        </section>
 
         <section class="panel">
           <div class="panel-head">
             <h2 class="shelf-title">Nutzer suchen &amp; auswählen</h2>
             <span class="meta-label">${selectable.length} ${selectable.length === 1 ? 'Profil' : 'Profile'} verfügbar</span>
           </div>
-          <p class="body-copy" style="margin-bottom:16px;">
-            Wähle explizit einen Benutzer aus, um dessen freigegebene Bibliothek oder Wunschliste anzusehen. Ohne Auswahl werden keine Bücher angezeigt.
-          </p>
+          ${selectable.length ? `
+            <p class="body-copy" style="margin-bottom:16px;">
+              Wähle explizit einen Benutzer aus, um dessen freigegebene Bibliothek oder Wunschliste anzusehen.
+            </p>
 
-          <form id="pub-user-lookup-form" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
-            <input type="search" id="pub-user-search" class="input" style="flex:1 1 220px;" value="${esc(pubState.userSearch)}" placeholder="Nach Name oder Benutzername filtern …" aria-label="Benutzer suchen" />
-            <button type="submit" class="btn btn--primary btn--sm">Öffnen</button>
-          </form>
+            <form id="pub-user-lookup-form" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+              <input type="search" id="pub-user-search" class="input" style="flex:1 1 220px;" value="${esc(pubState.userSearch)}" placeholder="Nach Name oder Benutzername filtern …" aria-label="Benutzer suchen" />
+              <button type="submit" class="btn btn--primary btn--sm">Öffnen</button>
+            </form>
 
-          <div class="pub-user-list">
-            ${visible.length ? visible.map((u) => {
-              const parts = [];
-              if (u.public_profile) parts.push(`${u.library_count} im Bestand`);
-              if (u.public_wishlist) parts.push(`${u.wishlist_count} Wunschliste`);
-              if (u.accept_suggestions) parts.push('Vorschläge aktiv');
-              return `
-                <button type="button" class="pub-user-card" data-pick-user="${esc(u.username)}">
-                  <span class="pub-user-card-main">
-                    <strong>${esc(u.display_name)}</strong>
-                    <span class="meta-label">@${esc(u.username)}</span>
-                  </span>
-                  <span class="meta-label">${esc(parts.join(' · ') || 'Öffentliches Profil')}</span>
-                </button>`;
-            }).join('') : '<p class="body-copy">Kein passender Benutzer gefunden.</p>'}
-          </div>
+            <div class="pub-user-list">
+              ${visible.length ? visible.map((u) => {
+                const parts = [];
+                if (u.public_profile) parts.push(`${u.library_count} im Bestand`);
+                if (u.public_wishlist) parts.push(`${u.wishlist_count} Wunschliste`);
+                if (u.accept_suggestions) parts.push('Vorschläge aktiv');
+                return `
+                  <button type="button" class="pub-user-card" data-pick-user="${esc(u.username)}">
+                    <span class="pub-user-card-main">
+                      <strong>${esc(u.display_name)}</strong>
+                      <span class="meta-label">@${esc(u.username)}</span>
+                    </span>
+                    <span class="meta-label">${esc(parts.join(' · ') || 'Öffentliches Profil')}</span>
+                  </button>`;
+              }).join('') : '<p class="body-copy">Kein passender Benutzer gefunden.</p>'}
+            </div>
+          ` : '<p class="meta-label">Noch keine öffentliche Bibliothek freigegeben.</p>'}
         </section>
       </section>
     `;
 
+    $('#btn-pub-toggle-req', viewRoot)?.addEventListener('click', () => {
+      if (pubState.requestFormOpen) syncRequestDraft();
+      pubState.requestFormOpen = !pubState.requestFormOpen;
+      pubState.requestSuccessMsg = '';
+      renderUserPicker();
+      if (pubState.requestFormOpen) {
+        const firstTitle = viewRoot.querySelector('[data-req-title]');
+        firstTitle?.focus();
+      }
+    });
+
+    $('#btn-pub-close-req', viewRoot)?.addEventListener('click', () => {
+      syncRequestDraft();
+      pubState.requestFormOpen = false;
+      renderUserPicker();
+    });
+
+    $('#btn-pub-req-add', viewRoot)?.addEventListener('click', () => {
+      syncRequestDraft();
+      if (pubState.requestRows.length < 20) {
+        pubState.requestRows.push({ title: '', author: '' });
+        renderUserPicker();
+        const inputs = viewRoot.querySelectorAll('[data-req-title]');
+        inputs[inputs.length - 1]?.focus();
+      }
+    });
+
+    viewRoot.querySelectorAll('[data-req-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncRequestDraft();
+        const idx = Number(btn.dataset.reqRemove);
+        if (pubState.requestRows.length > 1) {
+          pubState.requestRows.splice(idx, 1);
+          renderUserPicker();
+        }
+      });
+    });
+
+    $('#pub-req-form', viewRoot)?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      syncRequestDraft();
+      const errBox = $('#pub-req-error', viewRoot);
+      const books = pubState.requestRows
+        .map((r) => ({ title: r.title.trim(), author: r.author.trim() || null }))
+        .filter((r) => r.title.length > 0);
+      if (!books.length) {
+        if (errBox) {
+          errBox.textContent = 'Bitte gib mindestens einen Buchtitel ein.';
+          errBox.hidden = false;
+        }
+        return;
+      }
+      const btn = $('#btn-pub-req-submit', viewRoot);
+      if (btn) btn.disabled = true;
+      if (errBox) errBox.hidden = true;
+      try {
+        const res = await api.submitPublicRequests({
+          requester_name: pubState.requestName.trim() || null,
+          note: pubState.requestNote.trim() || null,
+          website: $('#pub-req-hp', viewRoot)?.value || '',
+          books,
+        });
+        const count = res?.created || books.length;
+        pubState.requestRows = [{ title: '', author: '' }, { title: '', author: '' }];
+        pubState.requestNote = '';
+        pubState.requestSuccessMsg = count === 1
+          ? '1 Buch wurde angefragt.'
+          : `${count} Bücher wurden angefragt.`;
+        toast(pubState.requestSuccessMsg, 'ok');
+        renderUserPicker();
+      } catch (err) {
+        if (errBox) {
+          errBox.textContent = err.message;
+          errBox.hidden = false;
+        }
+        if (btn) btn.disabled = false;
+      }
+    });
+
     const searchEl = $('#pub-user-search', viewRoot);
     searchEl?.addEventListener('input', (e) => {
+      if (pubState.requestFormOpen) syncRequestDraft();
       pubState.userSearch = e.target.value;
       const pos = e.target.selectionStart;
       renderUserPicker();

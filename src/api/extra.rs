@@ -193,23 +193,88 @@ pub async fn export_json(
     Ok(Json(transfer::export_json(&state.db, user.id).await?))
 }
 
+#[derive(Deserialize, Default)]
+pub struct CsvImportQuery {
+    pub physical_unless_tag: Option<String>,
+}
+
 pub async fn import_csv(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
+    axum::extract::Query(q): axum::extract::Query<CsvImportQuery>,
     mut multipart: Multipart,
 ) -> AppResult<Json<CsvImportReport>> {
     let mut csv_bytes: Option<Vec<u8>> = None;
+    let mut form_tag: Option<String> = None;
     while let Some(field) = multipart.next_field().await.map_err(|_| AppError::bad("CSV-Upload fehlgeschlagen."))? {
+        let name = field.name().unwrap_or("").to_string();
+        if name == "physical_unless_tag" {
+            if let Ok(txt) = field.text().await {
+                let t = txt.trim().to_string();
+                if !t.is_empty() {
+                    form_tag = Some(t);
+                }
+            }
+            continue;
+        }
         let data = field.bytes().await.map_err(|_| AppError::bad("CSV konnte nicht gelesen werden."))?;
-        if !data.is_empty() {
+        if !data.is_empty() && csv_bytes.is_none() {
             csv_bytes = Some(data.to_vec());
-            break;
         }
     }
     let bytes = csv_bytes.ok_or_else(|| AppError::bad("Keine CSV-Datei ausgewählt."))?;
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    let report = transfer::import_csv(&state, user.id, &text).await?;
+    let physical_unless_tag = form_tag
+        .or(q.physical_unless_tag)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let report = transfer::import_csv_with_options(
+        &state,
+        user.id,
+        &text,
+        transfer::CsvImportOptions { physical_unless_tag },
+    )
+    .await?;
     Ok(Json(report))
+}
+
+// ─── INTERACTIVE DUPLICATE FINDER & MERGE ───
+
+pub async fn list_duplicates(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<Vec<crate::books::DuplicateCandidate>>> {
+    Ok(Json(crate::books::find_duplicate_candidates(&state.db, user.id).await?))
+}
+
+#[derive(Deserialize)]
+pub struct DuplicatePairBody {
+    pub book_a: String,
+    pub book_b: String,
+}
+
+pub async fn dismiss_duplicate(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Json(body): Json<DuplicatePairBody>,
+) -> AppResult<StatusCode> {
+    crate::books::dismiss_duplicate(&state.db, user.id, &body.book_a, &body.book_b).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct MergeDuplicateBody {
+    pub keep_id: String,
+    pub drop_id: String,
+}
+
+pub async fn merge_duplicates(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Json(body): Json<MergeDuplicateBody>,
+) -> AppResult<Json<crate::books::BookDetail>> {
+    let merged = crate::books::merge_books(&state, user.id, &body.keep_id, &body.drop_id).await?;
+    Ok(Json(merged))
 }
 
 // ─── BOOKDROP INBOX SCAN ───

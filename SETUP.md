@@ -43,6 +43,7 @@ Dadurch aktualisiert dein bestehender `ddns-updater`-Stack weiterhin nur `moritz
 LIBRARY_PORT=8085
 AUTH_MODE=authelia
 DEFAULT_USER=moritz
+ADMIN_USER=moritz
 TRUSTED_PROXIES=172.16.0.0/12,192.168.178.90/32,127.0.0.1/32
 OPDS_TOKEN=<erzeuge-mit-openssl-rand-hex-24>
 KOREADER_SYNC_KEY=

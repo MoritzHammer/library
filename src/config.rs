@@ -22,6 +22,7 @@ pub struct Config {
     pub header_name: HeaderName,
     pub header_email: HeaderName,
     pub default_user: String,
+    pub admin_user: String,
     pub trusted_proxies: Vec<IpNet>,
     pub google_api_key: Option<String>,
     pub annas_base_url: Option<String>,
@@ -89,6 +90,7 @@ impl Config {
             header_name: header("AUTH_HEADER_NAME", "Remote-Name")?,
             header_email: header("AUTH_HEADER_EMAIL", "Remote-Email")?,
             default_user: var("DEFAULT_USER").unwrap_or_else(|| "local".into()),
+            admin_user: var("ADMIN_USER").unwrap_or_else(|| "moritz".into()),
             trusted_proxies,
             google_api_key: var("GOOGLE_BOOKS_API_KEY"),
             annas_base_url,
@@ -101,6 +103,11 @@ impl Config {
             hardcover_api_key: var("HARDCOVER_API_KEY"),
             koreader_sync_key: var("KOREADER_SYNC_KEY"),
         })
+    }
+
+    pub fn is_admin(&self, username: &str) -> bool {
+        let u = username.trim();
+        !u.is_empty() && u.eq_ignore_ascii_case(self.admin_user.trim())
     }
 
     pub fn books_dir(&self) -> PathBuf {
@@ -117,5 +124,9 @@ impl Config {
 
     pub fn inbox_dir(&self) -> PathBuf {
         self.data_dir.join("inbox")
+    }
+
+    pub fn public_drops_dir(&self) -> PathBuf {
+        self.data_dir.join("public_drops")
     }
 }

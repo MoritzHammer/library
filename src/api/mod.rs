@@ -28,18 +28,17 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/me/sync-token/rotate", post(extra::rotate_sync_token))
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
-        .route("/devices", get(crate::delivery::list_devices).post(crate::delivery::create_device))
-        .route("/devices/{id}", delete(crate::delivery::delete_device))
-        .route("/devices/{id}/send-book", post(crate::delivery::send_library_book))
+        .route("/admin/drops", get(crate::public_drops::admin_list_drops))
         .route(
-            "/devices/{id}/upload",
-            post(crate::delivery::upload_standalone_book).layer(DefaultBodyLimit::max(max_body)),
+            "/admin/drops/upload",
+            post(crate::public_drops::admin_upload_drops).layer(DefaultBodyLimit::max(max_body)),
         )
-        .route("/devices/{id}/items/{item_id}", delete(crate::delivery::delete_queue_item))
-        .route("/devices/{id}/koplugin.zip", get(crate::delivery::download_koplugin_zip))
+        .route("/admin/drops/files", delete(crate::public_drops::admin_clear_drop_files))
+        .route("/admin/drops/files/{id}", delete(crate::public_drops::admin_delete_drop_file))
         .route(
-            "/devices/requests/{id}",
-            patch(crate::delivery::update_request).delete(crate::delivery::delete_request),
+            "/admin/drops/requests/{id}",
+            patch(crate::public_drops::admin_update_request)
+                .delete(crate::public_drops::admin_delete_request),
         )
         .route("/wishlist/reservations", delete(crate::public::clear_my_wishlist_reservations))
         .route("/suggestions", get(crate::public::list_my_suggestions))
@@ -104,6 +103,9 @@ pub fn router(state: AppState) -> Router<AppState> {
             post(extra::import_csv).layer(DefaultBodyLimit::max(25 * 1024 * 1024)),
         )
         .route("/inbox/scan", post(extra::scan_inbox))
+        .route("/duplicates", get(extra::list_duplicates))
+        .route("/duplicates/dismiss", post(extra::dismiss_duplicate))
+        .route("/duplicates/merge", post(extra::merge_duplicates))
         .route("/search/metadata", get(search::metadata))
         .route("/search/isbn/{isbn}", get(search::isbn))
         .route("/search/covers", get(search::covers))
@@ -128,7 +130,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/public/covers/{book_id}", get(crate::public::get_public_cover))
         .route("/public/search", get(crate::public::public_search))
-        .route("/public/suggestions", post(crate::public::submit_suggestion));
+        .route("/public/suggestions", post(crate::public::submit_suggestion))
+        .route("/public/drops", get(crate::public_drops::list_public_drops))
+        .route("/public/drops/zip", get(crate::public_drops::download_public_drops_zip))
+        .route("/public/drops/{id}/download", get(crate::public_drops::download_public_drop))
+        .route("/public/requests", post(crate::public_drops::submit_public_requests));
 
     Router::new()
         .route("/health", get(health))
@@ -164,16 +170,12 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
     .await
     .unwrap_or(0);
 
-    let open_device_requests: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*)
-         FROM ereader_requests r
-         JOIN ereader_devices d ON d.id = r.device_id
-         WHERE d.user_id = ? AND r.status = 'open'",
-    )
-    .bind(user.id)
-    .fetch_one(&state.db)
-    .await
-    .unwrap_or(0);
+    let is_admin = state.config.is_admin(&user.username);
+    let open_public_requests: i64 = if is_admin {
+        crate::public_drops::count_open_requests(&state.db).await
+    } else {
+        0
+    };
 
     let wishlist_shelf_id = crate::shelves::ensure_default_wishlist(&state.db, user.id)
         .await
@@ -198,27 +200,8 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         .await
         .ok()
         .flatten();
-    let (mut last_opds_at, mut last_opds_client, last_kosync_at, last_kosync_device) =
+    let (last_opds_at, last_opds_client, last_kosync_at, last_kosync_device) =
         ping_row.unwrap_or((None, None, None, None));
-
-    // Also reflect OPDS pings recorded on any of the user's own E-Reader devices.
-    let dev_opds: Option<(String, String)> = sqlx::query_as(
-        "SELECT last_opds_at, name FROM ereader_devices
-         WHERE user_id = ? AND kind = 'own' AND last_opds_at IS NOT NULL
-         ORDER BY last_opds_at DESC LIMIT 1",
-    )
-    .bind(user.id)
-    .fetch_optional(&state.db)
-    .await
-    .ok()
-    .flatten();
-    if let Some((dev_at, dev_name)) = dev_opds {
-        let newer = last_opds_at.as_deref().is_none_or(|cur| dev_at.as_str() > cur);
-        if newer {
-            last_opds_at = Some(dev_at);
-            last_opds_client = Some(dev_name);
-        }
-    }
 
     let ko_devices: Vec<(String, i64)> = sqlx::query_as(
         "SELECT COALESCE(NULLIF(TRIM(device), ''), 'KOReader') AS dev, MAX(timestamp) AS last_ts
@@ -239,11 +222,12 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
     Json(json!({
         "username": user.username,
         "display_name": db_display_name.or(user.display_name),
+        "is_admin": is_admin,
         "public_profile": public_profile,
         "public_wishlist": public_wishlist,
         "accept_suggestions": accept_suggestions,
         "pending_suggestions": pending_suggestions,
-        "open_device_requests": open_device_requests,
+        "open_public_requests": open_public_requests,
         "wishlist_shelf_id": wishlist_shelf_id,
         "sync_token": sync_token,
         "sync_status": {

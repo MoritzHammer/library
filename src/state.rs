@@ -30,6 +30,7 @@ impl AppState {
             config.covers_dir(),
             config.tmp_dir(),
             config.inbox_dir(),
+            config.public_drops_dir(),
         ] {
             tokio::fs::create_dir_all(&dir)
                 .await
