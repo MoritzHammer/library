@@ -264,6 +264,9 @@ export const api = {
     if (opts.physicalUnlessTag && String(opts.physicalUnlessTag).trim()) {
       fd.append('physical_unless_tag', String(opts.physicalUnlessTag).trim());
     }
+    if (opts.onlyExisting) {
+      fd.append('only_existing', '1');
+    }
     return request('/api/import/csv', { method: 'POST', body: fd });
   },
   importGoodreads: (file, opts = {}) => {
@@ -271,6 +274,9 @@ export const api = {
     fd.append('csv', file, file.name);
     if (opts.physicalUnlessTag && String(opts.physicalUnlessTag).trim()) {
       fd.append('physical_unless_tag', String(opts.physicalUnlessTag).trim());
+    }
+    if (opts.onlyExisting) {
+      fd.append('only_existing', '1');
     }
     return request('/api/import/csv', { method: 'POST', body: fd });
   },

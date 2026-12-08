@@ -3028,6 +3028,7 @@ const {
   openPublicDropsModal,
   renderPublicDropsManager,
   openDuplicatesModal,
+  openImportManualModal,
 } = createFeatureModals({
   api,
   state,
@@ -3182,6 +3183,10 @@ function openToolsModal() {
             </label>
             <input type="text" id="gr-phys-tag" class="input input--sm" value="Kindle" placeholder="z. B. Kindle" aria-label="Ausgenommenes Tag oder Regal" />
           </div>
+          <label class="checkbox-row" style="margin:0;flex:1 1 100%;">
+            <input type="checkbox" id="gr-only-existing" />
+            <span>Nur vorhandene Bücher aktualisieren (nicht gefundene am Ende manuell hinzufügen)</span>
+          </label>
         </form>
         <div id="gr-result" style="margin-top:10px;"></div>
       </section>
@@ -3404,12 +3409,38 @@ function openToolsModal() {
       }
     });
 
+    function cleanFilenameGuess(name) {
+      return String(name || '')
+        .split('/').pop()
+        .replace(/\.[^.]+$/, '')
+        .replace(/[_]+/g, ' ')
+        .trim();
+    }
+
     $('#btn-scan-inbox', body).addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
       try {
         const rep = await api.scanInbox();
-        $('#inbox-result', body).innerHTML = `<p class="meta-label">Geprüft: ${rep.scanned} · Importiert: ${rep.imported} · Duplikate: ${rep.duplicates}${rep.failed.length ? ` · Fehler: ${rep.failed.length}` : ''}</p>`;
+        const failedList = rep.failed || [];
+        const inboxEl = $('#inbox-result', body);
+        inboxEl.innerHTML = `
+          <p class="meta-label">Geprüft: ${rep.scanned} · Importiert: ${rep.imported} · Duplikate: ${rep.duplicates}${failedList.length ? ` · Fehler: ${failedList.length}` : ''}</p>
+          ${failedList.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-inbox-manual" style="margin-top:8px;">Nicht erkannte manuell hinzufügen (${failedList.length})</button>` : ''}
+        `;
+        if (failedList.length) {
+          const fallbackItems = failedList.map((entry) => {
+            const [fname, ...rest] = String(entry).split(':');
+            return {
+              source: fname.trim(),
+              title: cleanFilenameGuess(fname),
+              reason: rest.join(':').trim() || 'Import fehlgeschlagen',
+            };
+          });
+          $('#btn-inbox-manual', inboxEl)?.addEventListener('click', () => {
+            openImportManualModal(fallbackItems, 'Inbox: Bücher manuell hinzufügen');
+          });
+        }
         if (rep.imported > 0) {
           await refreshLibrary();
           if (!location.hash || location.hash === '#/') renderOverview();
@@ -3428,10 +3459,14 @@ function openToolsModal() {
       if (!f) return;
       const physEnabled = Boolean($('#gr-phys-unless', body)?.checked);
       const physTag = ($('#gr-phys-tag', body)?.value || '').trim() || 'Kindle';
+      const onlyExisting = Boolean($('#gr-only-existing', body)?.checked);
       const out = $('#gr-result', body);
       out.innerHTML = '<p class="meta-label">Importiere CSV …</p>';
       try {
-        const rep = await api.importCsv(f, physEnabled ? { physicalUnlessTag: physTag } : {});
+        const opts = {};
+        if (physEnabled) opts.physicalUnlessTag = physTag;
+        if (onlyExisting) opts.onlyExisting = true;
+        const rep = await api.importCsv(f, opts);
         const fmtLabels = {
           bookbuddy: 'BookBuddy+',
           goodreads: 'Goodreads',
@@ -3443,10 +3478,25 @@ function openToolsModal() {
         if (rep.physical_updated > 0) extras.push(`Als physisch markiert: ${rep.physical_updated}`);
         if (rep.shelves_created > 0) extras.push(`Neue Regale: ${rep.shelves_created}`);
         if (rep.covers_queued > 0) extras.push(`Cover werden geladen: ${rep.covers_queued}`);
-        out.innerHTML = `<p class="meta-label">Format: ${esc(fmt)} · Neu: ${rep.imported} · Aktualisiert: ${rep.updated} · Übersprungen: ${rep.skipped}${extras.length ? ` · ${extras.join(' · ')}` : ''}</p>`;
+        const unresolved = rep.unresolved || [];
+        out.innerHTML = `
+          <p class="meta-label">Format: ${esc(fmt)} · Neu: ${rep.imported} · Aktualisiert: ${rep.updated} · Übersprungen: ${rep.skipped}${extras.length ? ` · ${extras.join(' · ')}` : ''}</p>
+          ${unresolved.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-csv-manual-add" style="margin-top:8px;">Nicht gefundene Bücher manuell hinzufügen (${unresolved.length})</button>` : ''}
+        `;
         await refreshLibrary();
         if (!location.hash || location.hash === '#/') renderOverview();
         toast(`${fmt}-Import abgeschlossen (${rep.imported} neu, ${rep.updated} aktualisiert${rep.physical_updated > 0 ? `, ${rep.physical_updated} physisch` : ''}).`, 'ok');
+        if (unresolved.length) {
+          const manualItems = unresolved.map((u) => ({
+            ...u,
+            source: `${fmt} · Zeile ${u.line}`,
+            ownership: physEnabled ? 'physical' : 'none',
+          }));
+          $('#btn-csv-manual-add', out)?.addEventListener('click', () => {
+            openImportManualModal(manualItems, `${fmt}: Nicht gefundene Bücher (${manualItems.length})`);
+          });
+          openImportManualModal(manualItems, `${fmt}: Nicht gefundene Bücher (${manualItems.length})`);
+        }
         if (rep.covers_queued > 0) {
           setTimeout(async () => {
             try {
@@ -3815,8 +3865,27 @@ function renderUploadTab(panel, targetBookId) {
       }, opts);
       const okCount = results.filter((r) => r.ok).length;
       const errCount = results.length - okCount;
+      const manualCandidates = results
+        .filter((r) => !r.ok && !r.existing_id && r.filename && !String(r.filename).endsWith('(Hinweis)'))
+        .map((r) => {
+          const cleanTitle = String(r.filename || '')
+            .split('/').pop()
+            .replace(/\.[^.]+$/, '')
+            .replace(/[_]+/g, ' ')
+            .trim();
+          return {
+            source: r.filename,
+            title: cleanTitle,
+            reason: r.error || 'Datei konnte nicht importiert werden',
+            ownership: 'digital',
+          };
+        });
       const summaryHtml = (results.length > 1 || errCount > 0)
-        ? `<div class="panel" style="padding:12px 14px;"><p class="meta-label">Import abgeschlossen: ${okCount} importiert${errCount ? ` · ${errCount} übersprungen/Fehler (Rest fortgeführt)` : ''}</p></div>`
+        ? `
+          <div class="panel" style="padding:12px 14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+            <p class="meta-label" style="margin:0;">Import abgeschlossen: ${okCount} importiert${errCount ? ` · ${errCount} übersprungen/Fehler (Rest fortgeführt)` : ''}</p>
+            ${manualCandidates.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-upload-manual-all">Nicht erkannte manuell hinzufügen (${manualCandidates.length})</button>` : ''}
+          </div>`
         : '';
       out.innerHTML = summaryHtml + results.map((r) => {
         if (r.ok && r.outcome) {
@@ -3838,6 +3907,9 @@ function renderUploadTab(panel, targetBookId) {
           </div>`;
       }).join('');
       out.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
+      $('#btn-upload-manual-all', out)?.addEventListener('click', () => {
+        openImportManualModal(manualCandidates, `Upload: Nicht erkannte Bücher (${manualCandidates.length})`);
+      });
       await refreshLibrary();
       if (targetBookId) renderBookDetail(targetBookId);
       else if (location.hash === '' || location.hash === '#/') renderOverview();

@@ -621,10 +621,255 @@ export function createFeatureModals({
     });
   }
 
+  function openImportManualModal(rawItems = [], heading = 'Nicht gefundene Bücher manuell hinzufügen') {
+    const items = (rawItems || []).map((it, idx) => ({
+      uid: `imp_${idx}`,
+      source: it.source || (it.line ? `Zeile ${it.line}` : 'Import'),
+      title: it.title || '',
+      author: it.author || '',
+      isbn: it.isbn || '',
+      page_count: it.page_count ?? null,
+      publisher: it.publisher || null,
+      published_date: it.published_date || null,
+      language: it.language || null,
+      series: it.series || null,
+      series_index: it.series_index ?? null,
+      ownership: it.ownership || 'none',
+      reason: it.reason || 'Nicht gefunden',
+      addedBookId: null,
+      addedTitle: '',
+      dismissed: false,
+      searchHits: null,
+      searching: false,
+    }));
+
+    openModal(heading, (body) => {
+      function syncCardInputs(it) {
+        const card = body.querySelector(`[data-imp-card="${CSS.escape(it.uid)}"]`);
+        if (!card) return;
+        it.title = card.querySelector('[data-imp-title]')?.value.trim() || '';
+        it.author = card.querySelector('[data-imp-author]')?.value.trim() || '';
+        it.isbn = card.querySelector('[data-imp-isbn]')?.value.trim() || '';
+        it.ownership = card.querySelector('[data-imp-own]')?.value || 'none';
+      }
+
+      function render() {
+        const active = items.filter((x) => !x.dismissed);
+        const remaining = active.filter((x) => !x.addedBookId).length;
+        const addedCount = active.filter((x) => Boolean(x.addedBookId)).length;
+
+        if (!active.length) {
+          body.innerHTML = `
+            <div class="empty-state">
+              <strong>Alle Einträge bearbeitet.</strong>
+              <p class="meta-label" style="margin-top:6px;">Keine offenen Bücher mehr in der Import-Nachbearbeitung.</p>
+            </div>`;
+          return;
+        }
+
+        body.innerHTML = `
+          <div class="dup-toolbar">
+            <span class="meta-label">${remaining} offen${addedCount ? ` · ${addedCount} hinzugefügt` : ''}</span>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-imp-close-all">Fertig</button>
+          </div>
+          <div class="imp-manual-list">
+            ${active.map((it) => {
+              if (it.addedBookId) {
+                return `
+                  <article class="panel imp-manual-card is-added" data-imp-card="${esc(it.uid)}">
+                    <div class="dup-pair-head" style="margin:0;padding:0;border:none;">
+                      <div>
+                        <strong>✓ ${esc(it.addedTitle || it.title)}</strong>
+                        <span class="meta-label"> · erfolgreich angelegt</span>
+                      </div>
+                      <a href="#/book/${encodeURIComponent(it.addedBookId)}" class="btn btn--outline btn--sm" data-imp-open-book>Zum Buch</a>
+                    </div>
+                  </article>`;
+              }
+              return `
+                <article class="panel imp-manual-card" data-imp-card="${esc(it.uid)}">
+                  <div class="dup-pair-head">
+                    <span class="meta-label">${esc(it.source)}</span>
+                    <span class="badge badge--abandoned">${esc(it.reason)}</span>
+                  </div>
+                  <div class="imp-manual-grid">
+                    <div class="field">
+                      <label>Titel *</label>
+                      <input type="text" class="input" data-imp-title value="${esc(it.title)}" placeholder="Buchtitel eingeben …" />
+                    </div>
+                    <div class="field">
+                      <label>Autor</label>
+                      <input type="text" class="input" data-imp-author value="${esc(it.author)}" placeholder="Autor" />
+                    </div>
+                    <div class="field">
+                      <label>ISBN</label>
+                      <input type="text" class="input" data-imp-isbn value="${esc(it.isbn)}" placeholder="Optional" />
+                    </div>
+                    <div class="field">
+                      <label>Besitzart</label>
+                      <select class="select" data-imp-own>
+                        <option value="none" ${it.ownership === 'none' ? 'selected' : ''}>Ohne</option>
+                        <option value="physical" ${it.ownership === 'physical' ? 'selected' : ''}>Physisch</option>
+                        <option value="digital" ${it.ownership === 'digital' ? 'selected' : ''}>Digital</option>
+                        <option value="both" ${it.ownership === 'both' ? 'selected' : ''}>Beides</option>
+                        <option value="library" ${it.ownership === 'library' ? 'selected' : ''}>Bücherei</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="imp-manual-actions">
+                    <button type="button" class="btn btn--outline btn--sm" data-imp-search="${esc(it.uid)}" ${it.searching ? 'disabled' : ''}>
+                      ${it.searching ? 'Suche …' : 'Online suchen'}
+                    </button>
+                    <button type="button" class="btn btn--primary btn--sm" data-imp-create="${esc(it.uid)}">Manuell anlegen</button>
+                    <button type="button" class="btn btn--outline btn--sm" data-imp-skip="${esc(it.uid)}">Überspringen</button>
+                  </div>
+                  ${Array.isArray(it.searchHits) ? `
+                    <div class="imp-manual-search-hits">
+                      ${it.searchHits.length ? it.searchHits.map((h, hIdx) => `
+                        <div class="imp-manual-hit">
+                          <div class="imp-manual-hit-info">
+                            <strong>${esc(h.title)}</strong>
+                            <span class="meta-label">${esc((h.authors || []).join(', ') || 'Unbekannter Autor')}${h.published_date ? ` · ${esc(h.published_date)}` : ''}${h.page_count ? ` · ${h.page_count} S.` : ''}</span>
+                          </div>
+                          <button type="button" class="btn btn--primary btn--sm" data-imp-pick="${esc(it.uid)}" data-imp-pick-idx="${hIdx}">Übernehmen</button>
+                        </div>
+                      `).join('') : '<p class="meta-label">Keine Online-Treffer gefunden. Du kannst das Buch direkt über „Manuell anlegen“ speichern.</p>'}
+                    </div>
+                  ` : ''}
+                </article>`;
+            }).join('')}
+          </div>
+        `;
+
+        $('#btn-imp-close-all', body)?.addEventListener('click', closeModal);
+        body.querySelectorAll('[data-imp-open-book]').forEach((a) => {
+          a.addEventListener('click', () => closeModal());
+        });
+
+        body.querySelectorAll('[data-imp-skip]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const it = items.find((x) => x.uid === btn.dataset.impSkip);
+            if (!it) return;
+            it.dismissed = true;
+            render();
+          });
+        });
+
+        body.querySelectorAll('[data-imp-search]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const it = items.find((x) => x.uid === btn.dataset.impSearch);
+            if (!it) return;
+            syncCardInputs(it);
+            const q = [it.title, it.author].filter(Boolean).join(' ').trim();
+            if (!q && !it.isbn) {
+              toast('Bitte zuerst Titel, Autor oder ISBN eintragen.', 'error');
+              return;
+            }
+            it.searching = true;
+            render();
+            try {
+              const res = await api.searchMetadata(it.isbn ? { isbn: it.isbn, q } : { q });
+              it.searchHits = (Array.isArray(res) ? res : []).slice(0, 5);
+            } catch (err) {
+              it.searchHits = [];
+              toast(err.message, 'error');
+            } finally {
+              it.searching = false;
+              render();
+            }
+          });
+        });
+
+        body.querySelectorAll('[data-imp-pick]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const it = items.find((x) => x.uid === btn.dataset.impPick);
+            if (!it || !Array.isArray(it.searchHits)) return;
+            syncCardInputs(it);
+            const hit = it.searchHits[Number(btn.dataset.impPickIdx)];
+            if (!hit) return;
+            btn.disabled = true;
+            try {
+              const created = await api.createBook({
+                title: hit.title,
+                subtitle: hit.subtitle || null,
+                authors: hit.authors || [],
+                isbn13: hit.isbn13 || null,
+                isbn10: hit.isbn10 || null,
+                publisher: hit.publisher || it.publisher || null,
+                published_date: hit.published_date || it.published_date || null,
+                language: hit.language || it.language || null,
+                description: hit.description || null,
+                page_count: hit.page_count || it.page_count || null,
+                page_count_source: (hit.page_count || it.page_count) ? 'metadata' : null,
+                series: it.series || null,
+                series_index: it.series_index ?? null,
+                genres: hit.genres || [],
+                cover_url: hit.cover_url || null,
+                ownership: it.ownership || 'none',
+              });
+              it.addedBookId = created.id;
+              it.addedTitle = created.title;
+              await refreshLibrary();
+              if (typeof onLibraryChanged === 'function') onLibraryChanged();
+              toast(`„${created.title}“ angelegt.`, 'ok');
+              render();
+            } catch (err) {
+              toast(err.message, 'error');
+              btn.disabled = false;
+            }
+          });
+        });
+
+        body.querySelectorAll('[data-imp-create]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const it = items.find((x) => x.uid === btn.dataset.impCreate);
+            if (!it) return;
+            syncCardInputs(it);
+            if (!it.title) {
+              toast('Bitte gib einen Buchtitel ein.', 'error');
+              return;
+            }
+            btn.disabled = true;
+            try {
+              const authors = it.author
+                ? it.author.split(',').map((s) => s.trim()).filter(Boolean)
+                : [];
+              const created = await api.createBook({
+                title: it.title,
+                authors,
+                isbn13: it.isbn || null,
+                page_count: it.page_count || null,
+                page_count_source: it.page_count ? 'metadata' : null,
+                publisher: it.publisher || null,
+                published_date: it.published_date || null,
+                language: it.language || null,
+                series: it.series || null,
+                series_index: it.series_index ?? null,
+                ownership: it.ownership || 'none',
+              });
+              it.addedBookId = created.id;
+              it.addedTitle = created.title;
+              await refreshLibrary();
+              if (typeof onLibraryChanged === 'function') onLibraryChanged();
+              toast(`„${created.title}“ angelegt.`, 'ok');
+              render();
+            } catch (err) {
+              toast(err.message, 'error');
+              btn.disabled = false;
+            }
+          });
+        });
+      }
+
+      render();
+    });
+  }
+
   return {
     openSurpriseModal,
     openPublicDropsModal,
     renderPublicDropsManager,
     openDuplicatesModal,
+    openImportManualModal,
   };
 }

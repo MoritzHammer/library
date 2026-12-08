@@ -101,33 +101,42 @@ fn require_admin(state: &AppState, user: &CurrentUser) -> AppResult<()> {
     Ok(())
 }
 
-fn client_ip(headers: &HeaderMap, peer: SocketAddr) -> String {
-    if let Some(raw) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-        if let Some(first) = raw.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
-            return first.to_string();
+fn client_ip(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
+    let peer_ip = peer.ip().to_canonical();
+    let trust_forwarded = state.config.trusted_proxies.is_empty()
+        || state.config.trusted_proxies.iter().any(|net| net.contains(&peer_ip));
+    if trust_forwarded {
+        if let Some(raw) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            if let Some(first) = raw.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
+                return first.to_string();
+            }
+        }
+        if let Some(raw) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
+            let t = raw.trim();
+            if !t.is_empty() {
+                return t.to_string();
+            }
         }
     }
-    if let Some(raw) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
-        let t = raw.trim();
-        if !t.is_empty() {
-            return t.to_string();
-        }
-    }
-    peer.ip().to_string()
+    peer_ip.to_string()
 }
 
-async fn check_rate_limit(state: &AppState, ip: &str) -> AppResult<()> {
+async fn check_rate_limit_bucket(state: &AppState, key: &str, max_reqs: usize) -> AppResult<()> {
     let now = Instant::now();
     let mut map = state.suggestion_limiter.write().await;
-    let list = map.entry(format!("drop:{ip}")).or_default();
+    let list = map.entry(key.to_string()).or_default();
     list.retain(|&ts| now.duration_since(ts) < RATE_WINDOW);
-    if list.len() >= RATE_MAX_REQUESTS {
+    if list.len() >= max_reqs {
         return Err(AppError::bad(
             "Zu viele Anfragen in kurzer Zeit. Bitte versuche es in ein paar Minuten erneut.",
         ));
     }
     list.push(now);
     Ok(())
+}
+
+async fn check_rate_limit(state: &AppState, ip: &str) -> AppResult<()> {
+    check_rate_limit_bucket(state, &format!("drop:{ip}"), RATE_MAX_REQUESTS).await
 }
 
 fn clean_filename_stem(raw_name: &str) -> String {
@@ -483,7 +492,7 @@ pub async fn submit_public_requests(
     headers: HeaderMap,
     Json(body): Json<SubmitPublicRequestsBody>,
 ) -> AppResult<(StatusCode, Json<Value>)> {
-    let ip = client_ip(&headers, peer);
+    let ip = client_ip(&state, &headers, peer);
     check_rate_limit(&state, &ip).await?;
     let items = create_requests_db(&state.db, body).await?;
     tracing::info!(count = items.len(), "public book requests submitted");
@@ -526,7 +535,13 @@ pub async fn download_public_drop(
     Ok(resp)
 }
 
-pub async fn download_public_drops_zip(State(state): State<AppState>) -> AppResult<Response> {
+pub async fn download_public_drops_zip(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> AppResult<Response> {
+    let ip = client_ip(&state, &headers, peer);
+    check_rate_limit_bucket(&state, &format!("dropzip:{ip}"), 15).await?;
     let zip_bytes = build_all_drops_zip(&state).await?;
     let disp = content_disposition_attachment("bibliothek-ebooks.zip", "zip");
     let mut resp = (StatusCode::OK, zip_bytes).into_response();

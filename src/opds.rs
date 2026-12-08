@@ -198,11 +198,11 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
                         });
                     }
                     if let Some(expected) = &state.config.opds_token {
-                        if pass == expected.as_str() {
+                        if crate::util::constant_time_eq(pass.as_bytes(), expected.as_bytes()) {
                             let hint = if !basic_user.trim().is_empty() {
                                 Some(basic_user)
                             } else {
-                                headers.get(&state.config.header_user).and_then(|v| v.to_str().ok())
+                                None
                             };
                             let (uid, label) = resolve_fallback_user(state, hint).await?;
                             if let Some(id) = uid {
@@ -223,9 +223,11 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
 
     // 3. Global OPDS_TOKEN via query param (backwards compatibility)
     if let Some(expected) = &state.config.opds_token {
-        if q.token.as_deref() == Some(expected.as_str()) {
-            let hint = headers.get(&state.config.header_user).and_then(|v| v.to_str().ok());
-            let (uid, label) = resolve_fallback_user(state, hint).await?;
+        if q.token
+            .as_deref()
+            .is_some_and(|t| crate::util::constant_time_eq(t.as_bytes(), expected.as_bytes()))
+        {
+            let (uid, label) = resolve_fallback_user(state, None).await?;
             if let Some(id) = uid {
                 record_opds_ping(state, id, headers).await;
             }
@@ -238,31 +240,8 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
         }
     }
 
-    // 4. Authelia Remote-User header (or AUTH_MODE=none)
-    if let Some(raw_user) = headers.get(&state.config.header_user).and_then(|v| v.to_str().ok()) {
-        let uname = raw_user.trim();
-        if !uname.is_empty() {
-            let row: Option<(i64, Option<String>)> =
-                sqlx::query_as("SELECT id, display_name FROM users WHERE username = ? COLLATE NOCASE")
-                    .bind(uname)
-                    .fetch_optional(&state.db)
-                    .await?;
-            let (uid, label) = match row {
-                Some((id, dn)) => (Some(id), Some(dn.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| uname.to_string()))),
-                None => (None, Some(uname.to_string())),
-            };
-            if let Some(id) = uid {
-                record_opds_ping(state, id, headers).await;
-            }
-            return Ok(OpdsCtx {
-                user_id: uid,
-                user_label: label,
-                prefix: "/opds".into(),
-                query_token: None,
-            });
-        }
-    }
-
+    // Never trust Remote-User on /opds when AUTH_MODE=authelia because reverse proxies
+    // intentionally route /opds outside Authelia ForwardAuth so e-readers can use tokens.
     if state.config.auth_mode == AuthMode::None {
         let row: Option<(i64, String, Option<String>)> = sqlx::query_as(
             "SELECT id, username, display_name FROM users ORDER BY id ASC LIMIT 1",
@@ -285,7 +264,7 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
     }
 
     Err(AppError::Unauthorized(
-        "OPDS-Zugriff erfordert persönlichen Sync-Token (/opds/u/<token>), OPDS_TOKEN oder Authelia.".into(),
+        "OPDS-Zugriff erfordert persönlichen Sync-Token (/opds/u/<token>) oder OPDS_TOKEN.".into(),
     ))
 }
 
@@ -737,4 +716,76 @@ async fn u_get_cover(
 ) -> AppResult<Response> {
     let _ = ctx_from_path_token(&state, &headers, &token).await?;
     serve_cover(&state, &book_id, q.size.as_deref()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+    use std::sync::Arc;
+    use tokio::sync::Semaphore;
+
+    #[tokio::test]
+    async fn opds_rejects_spoofed_remote_user_header_in_authelia_mode() {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        sqlx::query("INSERT INTO users (username, display_name) VALUES ('moritz', 'Moritz')")
+            .execute(&db)
+            .await
+            .unwrap();
+
+        let cfg = crate::config::Config {
+            bind_addr: "127.0.0.1:0".into(),
+            data_dir: std::env::temp_dir().join("lib_opds_sec_test"),
+            database_url: "sqlite::memory:".into(),
+            auth_mode: AuthMode::Authelia,
+            header_user: axum::http::HeaderName::from_static("remote-user"),
+            header_name: axum::http::HeaderName::from_static("remote-name"),
+            header_email: axum::http::HeaderName::from_static("remote-email"),
+            default_user: "moritz".into(),
+            admin_user: "moritz".into(),
+            trusted_proxies: Vec::new(),
+            google_api_key: None,
+            annas_base_url: None,
+            annas_secret_key: None,
+            max_upload_bytes: 1024 * 1024,
+            page_chars: 1800,
+            allow_private_urls: false,
+            ingest_interval_secs: 0,
+            opds_token: Some("secret-opds-token".into()),
+            hardcover_api_key: None,
+            koreader_sync_key: None,
+        };
+        let state = AppState {
+            db,
+            config: Arc::new(cfg),
+            http: reqwest::Client::new(),
+            user_cache: Arc::default(),
+            suggestion_limiter: Arc::default(),
+            cover_semaphore: Arc::new(Semaphore::new(2)),
+        };
+
+        // Spoofed Remote-User header without a valid OPDS token MUST be rejected!
+        let mut headers = HeaderMap::new();
+        headers.insert("remote-user", axum::http::HeaderValue::from_static("moritz"));
+        let res = resolve_opds_ctx(&state, &headers, &OpdsQuery::default()).await;
+        assert!(res.is_err(), "spoofed Remote-User must never authenticate OPDS");
+
+        // Valid OPDS token succeeds.
+        let ok_res = resolve_opds_ctx(
+            &state,
+            &HeaderMap::new(),
+            &OpdsQuery {
+                token: Some("secret-opds-token".into()),
+                q: None,
+            },
+        )
+        .await;
+        assert!(ok_res.is_ok());
+    }
 }

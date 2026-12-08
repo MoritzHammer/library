@@ -410,16 +410,38 @@ pub async fn get_public_cover(
     Path(book_id): Path<String>,
     Query(q): Query<PublicCoverQuery>,
 ) -> AppResult<Response> {
-    // Only serve cover publicly if at least one user with a public profile or public wishlist
-    // has not marked this book private.
+    // Only serve cover publicly if:
+    // 1. No user has explicitly marked the book private, OR at least one user publicly
+    //    displays this specific book on their public profile / public wishlist with is_private = 0,
+    // 2. And specifically: it must actually appear on a public profile (owned/reading/has files)
+    //    or on a public wishlist shelf (not just exist in the DB).
     let visible: Option<i64> = sqlx::query_scalar(
         "SELECT 1 FROM books b
          WHERE b.id = ? AND b.has_cover = 1
-           AND EXISTS (
-               SELECT 1 FROM users u
-               LEFT JOIN reading_states rs ON rs.user_id = u.id AND rs.book_id = b.id
-               WHERE (u.public_profile = 1 OR u.public_wishlist = 1)
-                 AND COALESCE(rs.is_private, 0) = 0
+           AND NOT EXISTS (
+               SELECT 1 FROM reading_states rs_priv
+               WHERE rs_priv.book_id = b.id AND rs_priv.is_private = 1
+           )
+           AND (
+               EXISTS (
+                   SELECT 1 FROM users u
+                   LEFT JOIN reading_states rs ON rs.user_id = u.id AND rs.book_id = b.id
+                   WHERE u.public_profile = 1
+                     AND COALESCE(rs.is_private, 0) = 0
+                     AND (
+                         COALESCE(rs.ownership, 'none') != 'none'
+                         OR rs.status IN ('reading', 'read')
+                         OR EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)
+                     )
+               )
+               OR EXISTS (
+                   SELECT 1 FROM users u
+                   JOIN shelves s ON s.user_id = u.id AND s.is_wishlist = 1
+                   JOIN shelf_books sb ON sb.shelf_id = s.id AND sb.book_id = b.id
+                   LEFT JOIN reading_states rs ON rs.user_id = u.id AND rs.book_id = b.id
+                   WHERE u.public_wishlist = 1
+                     AND COALESCE(rs.is_private, 0) = 0
+               )
            )
          LIMIT 1",
     )
@@ -447,8 +469,13 @@ pub struct PublicSearchParams {
 
 pub async fn public_search(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Query(params): Query<PublicSearchParams>,
 ) -> AppResult<Json<Value>> {
+    let ip = client_ip_key(&state, &headers, peer);
+    check_rate_limit_bucket(&state, &format!("pubsearch:{ip}"), 30).await?;
+
     let q = params.q.trim().to_string();
     if q.chars().count() < 2 {
         return Err(AppError::bad("Bitte mindestens 2 Zeichen für die Suche eingeben."));
@@ -509,27 +536,36 @@ pub struct SubmitSuggestionInput {
     pub website: Option<String>,
 }
 
-fn client_ip_key(headers: &HeaderMap, peer: SocketAddr) -> String {
-    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-        if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
-            return first.to_string();
+fn client_ip_key(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
+    let peer_ip = peer.ip().to_canonical();
+    let trust_forwarded = state.config.trusted_proxies.is_empty()
+        || state.config.trusted_proxies.iter().any(|net| net.contains(&peer_ip));
+    if trust_forwarded {
+        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
+                return first.to_string();
+            }
         }
     }
-    peer.ip().to_string()
+    peer_ip.to_string()
 }
 
-async fn check_rate_limit(state: &AppState, ip: &str) -> AppResult<()> {
+async fn check_rate_limit_bucket(state: &AppState, bucket: &str, max_reqs: usize) -> AppResult<()> {
     let now = Instant::now();
     let mut map = state.suggestion_limiter.write().await;
-    let list = map.entry(ip.to_string()).or_default();
+    let list = map.entry(bucket.to_string()).or_default();
     list.retain(|&ts| now.duration_since(ts) < RATE_WINDOW);
-    if list.len() >= RATE_MAX_REQUESTS {
+    if list.len() >= max_reqs {
         return Err(AppError::bad(
-            "Zu viele Vorschläge in kurzer Zeit. Bitte versuche es in ein paar Minuten erneut.",
+            "Zu viele Anfragen in kurzer Zeit. Bitte versuche es in ein paar Minuten erneut.",
         ));
     }
     list.push(now);
     Ok(())
+}
+
+async fn check_rate_limit(state: &AppState, ip: &str) -> AppResult<()> {
+    check_rate_limit_bucket(state, ip, RATE_MAX_REQUESTS).await
 }
 
 pub async fn create_suggestion_in_db(
@@ -623,7 +659,7 @@ pub async fn submit_suggestion(
     headers: HeaderMap,
     Json(input): Json<SubmitSuggestionInput>,
 ) -> AppResult<(StatusCode, Json<SuggestionRecord>)> {
-    let ip = client_ip_key(&headers, peer);
+    let ip = client_ip_key(&state, &headers, peer);
     check_rate_limit(&state, &ip).await?;
     let created = create_suggestion_in_db(&state.db, input).await?;
     Ok((StatusCode::CREATED, Json(created)))

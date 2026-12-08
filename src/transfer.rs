@@ -225,6 +225,21 @@ pub async fn export_json(db: &SqlitePool, user_id: i64) -> AppResult<Vec<ExportR
 
 // ─── UNIVERSAL CSV IMPORT (BOOKBUDDY+ EN/DE, GOODREADS, LIBRARY) ───
 
+#[derive(Debug, Clone, Serialize)]
+pub struct CsvUnresolvedItem {
+    pub line: usize,
+    pub title: String,
+    pub author: Option<String>,
+    pub isbn: Option<String>,
+    pub page_count: Option<i64>,
+    pub publisher: Option<String>,
+    pub published_date: Option<String>,
+    pub language: Option<String>,
+    pub series: Option<String>,
+    pub series_index: Option<f64>,
+    pub reason: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct CsvImportReport {
     pub format_detected: String,
@@ -235,6 +250,7 @@ pub struct CsvImportReport {
     pub shelves_created: usize,
     pub covers_queued: usize,
     pub errors: Vec<String>,
+    pub unresolved: Vec<CsvUnresolvedItem>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -244,6 +260,9 @@ pub struct CsvImportOptions {
     /// physically owned (`physical`, or `both` if it also has digital files), including on
     /// re-imports of existing books.
     pub physical_unless_tag: Option<String>,
+    /// When true, only updates already-existing books and collects all unmatched CSV rows
+    /// into `report.unresolved` so the user can review and add them manually at the end.
+    pub only_existing: bool,
 }
 
 /// Detects whether the header row uses ',' or ';' as delimiter (Excel in DE often saves ';').
@@ -616,13 +635,33 @@ pub async fn import_csv_with_options(
         shelves_created: 0,
         covers_queued: 0,
         errors: Vec::new(),
+        unresolved: Vec::new(),
     };
     let mut cover_jobs: Vec<(String, Vec<String>, String, Option<String>, Option<String>)> = Vec::new();
 
     for (line_idx, row) in rows.iter().skip(1).enumerate() {
+        let csv_line = line_idx + 2;
         let title = get_any(row, &["title", "titel", "original title", "originaltitel"]);
         if title.is_empty() {
             report.skipped += 1;
+            let raw_author = clean(Some(get_any(row, &["author", "authors", "autor", "autoren"])));
+            let raw_isbn = clean_isbn_cell(&get_any(row, &["isbn13", "isbn-13", "isbn", "isbn10", "isbn-10"]));
+            let has_any_cell = row.iter().any(|c| !c.trim().is_empty());
+            if has_any_cell && (raw_author.is_some() || raw_isbn.is_some()) {
+                report.unresolved.push(CsvUnresolvedItem {
+                    line: csv_line,
+                    title: String::new(),
+                    author: raw_author,
+                    isbn: raw_isbn,
+                    page_count: None,
+                    publisher: None,
+                    published_date: None,
+                    language: None,
+                    series: None,
+                    series_index: None,
+                    reason: "Titel fehlt in der CSV-Zeile".into(),
+                });
+            }
             continue;
         }
         let subtitle = clean(Some(get_any(row, &["subtitle", "untertitel"])));
@@ -706,13 +745,13 @@ pub async fn import_csv_with_options(
             authors: authors.clone(),
             isbn13: isbn13.clone(),
             isbn10,
-            publisher,
-            published_date: published,
-            language,
+            publisher: publisher.clone(),
+            published_date: published.clone(),
+            language: language.clone(),
             description,
             page_count,
             page_count_source: page_count.map(|_| "metadata".into()),
-            series,
+            series: series.clone(),
             series_index,
             genres,
             added_at,
@@ -729,6 +768,22 @@ pub async fn import_csv_with_options(
             }
             report.updated += 1;
             id
+        } else if opts.only_existing {
+            report.skipped += 1;
+            report.unresolved.push(CsvUnresolvedItem {
+                line: csv_line,
+                title: title.clone(),
+                author: (!authors.is_empty()).then(|| authors.join(", ")),
+                isbn: isbn13.clone().or(isbn_raw.clone()),
+                page_count,
+                publisher: publisher.clone(),
+                published_date: published.clone(),
+                language: language.clone(),
+                series: series.clone(),
+                series_index,
+                reason: "Nicht in Bibliothek gefunden".into(),
+            });
+            continue;
         } else {
             match input.normalized() {
                 Ok(norm) => {
@@ -739,7 +794,21 @@ pub async fn import_csv_with_options(
                     id
                 }
                 Err(err) => {
-                    report.errors.push(format!("Zeile {}: {}", line_idx + 2, err.user_message()));
+                    let msg = err.user_message().to_string();
+                    report.errors.push(format!("Zeile {csv_line}: {msg}"));
+                    report.unresolved.push(CsvUnresolvedItem {
+                        line: csv_line,
+                        title: title.clone(),
+                        author: (!authors.is_empty()).then(|| authors.join(", ")),
+                        isbn: isbn13.clone().or(isbn_raw.clone()),
+                        page_count,
+                        publisher: publisher.clone(),
+                        published_date: published.clone(),
+                        language: language.clone(),
+                        series: series.clone(),
+                        series_index,
+                        reason: msg,
+                    });
                     continue;
                 }
             }
@@ -1231,6 +1300,7 @@ Wunschbuch,Max Autor,Unread,,1\r\n";
             bb_csv,
             CsvImportOptions {
                 physical_unless_tag: Some("Kindle".into()),
+                only_existing: false,
             },
         )
         .await
@@ -1245,5 +1315,29 @@ Wunschbuch,Max Autor,Unread,,1\r\n";
         assert_eq!(regal.ownership, "both");
         assert_eq!(kindle.ownership, "digital");
         assert_eq!(wunsch.ownership, "none");
+
+        // 3. Re-import with only_existing = true -> unknown book collected in unresolved for manual add
+        let bb_csv_extra = "\u{feff}Title,Author,ISBN,Status\r\n\
+Regalbuch,Max Autor,,Unread\r\n\
+Unbekanntes Buch,Erika Autor,9780306406157,Unread\r\n\
+,Nur Autor Ohne Titel,,Unread\r\n";
+        let rep3 = import_csv_with_options(
+            &state,
+            user_id,
+            bb_csv_extra,
+            CsvImportOptions {
+                physical_unless_tag: None,
+                only_existing: true,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(rep3.imported, 0);
+        assert_eq!(rep3.updated, 1);
+        assert_eq!(rep3.unresolved.len(), 2);
+        assert_eq!(rep3.unresolved[0].title, "Unbekanntes Buch");
+        assert_eq!(rep3.unresolved[0].isbn.as_deref(), Some("9780306406157"));
+        assert_eq!(rep3.unresolved[1].title, "");
+        assert_eq!(rep3.unresolved[1].author.as_deref(), Some("Nur Autor Ohne Titel"));
     }
 }

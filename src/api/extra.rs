@@ -196,6 +196,14 @@ pub async fn export_json(
 #[derive(Deserialize, Default)]
 pub struct CsvImportQuery {
     pub physical_unless_tag: Option<String>,
+    pub only_existing: Option<String>,
+}
+
+fn parse_bool_flag(raw: Option<&str>) -> bool {
+    matches!(
+        raw.map(str::trim).map(str::to_ascii_lowercase).as_deref(),
+        Some("1" | "true" | "yes" | "on")
+    )
 }
 
 pub async fn import_csv(
@@ -206,6 +214,7 @@ pub async fn import_csv(
 ) -> AppResult<Json<CsvImportReport>> {
     let mut csv_bytes: Option<Vec<u8>> = None;
     let mut form_tag: Option<String> = None;
+    let mut form_only_existing: Option<String> = None;
     while let Some(field) = multipart.next_field().await.map_err(|_| AppError::bad("CSV-Upload fehlgeschlagen."))? {
         let name = field.name().unwrap_or("").to_string();
         if name == "physical_unless_tag" {
@@ -214,6 +223,12 @@ pub async fn import_csv(
                 if !t.is_empty() {
                     form_tag = Some(t);
                 }
+            }
+            continue;
+        }
+        if name == "only_existing" {
+            if let Ok(txt) = field.text().await {
+                form_only_existing = Some(txt);
             }
             continue;
         }
@@ -228,11 +243,15 @@ pub async fn import_csv(
         .or(q.physical_unless_tag)
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
+    let only_existing = parse_bool_flag(form_only_existing.as_deref().or(q.only_existing.as_deref()));
     let report = transfer::import_csv_with_options(
         &state,
         user.id,
         &text,
-        transfer::CsvImportOptions { physical_unless_tag },
+        transfer::CsvImportOptions {
+            physical_unless_tag,
+            only_existing,
+        },
     )
     .await?;
     Ok(Json(report))

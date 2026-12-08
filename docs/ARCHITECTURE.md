@@ -17,15 +17,15 @@ Die Grundarchitektur (**einzelnes Rust/Axum-Binary + eingebettetes Vanilla-JS/CS
 | :--- | :--- | :--- |
 | **Kern & HTTP** | `main.rs`, `config.rs`, `state.rs`, `auth.rs`, `error.rs`, `assets.rs`, `net.rs`, `util.rs` | Axum-Router, Tracing/Docker-Logging, Authelia-Header-Auth, SSRF-Schutz, `rust-embed` |
 | **Bibliothek & Dateien** | `books.rs`, `shelves.rs`, `covers.rs`, `ingest.rs`, `reader.rs`, `ebook/*`, `transfer.rs` | Bücher, Regale, Cover-Proxy/Cache, EPUB/MOBI-Parser, Browser-Reader, CSV/JSON-Transfer |
-| **Sync & Auslieferung** | `opds.rs`, `koreader.rs`, `delivery.rs` | User-OPDS `/opds/u/{token}`, Geräte-OPDS `/opds/d/{token}`, KOSync + Historie/Sessionen, Drop-Boxen & `bibliothek.koplugin.zip` |
+| **Sync & Auslieferung** | `opds.rs`, `koreader.rs`, `public_drops.rs` | User-OPDS `/opds/u/{token}`, KOSync + Historie/Sessionen, öffentliche E-Book-Anfragen, Admin-Ablage (`.mobi`-Warnung) & ZIP-Download |
 | **Tracking & Auswertung** | `activity.rs`, `stats.rs`, `discover.rs` | Tägliche Leselogs, vergangenheitskompatible Heatmap & Streaks, Multi-Ziele, Kontinente, Reading DNA, Backlog, Empfehlungen & Buchuniversum |
 | **Inhalte & Öffentlich** | `quotes.rs`, `feeds.rs`, `public.rs` | Lieblingszitate + Kindle-Clippings, RSS/BookTok-Feeds, öffentliches Profil + Vorschläge + Wunschlisten-Reservierung |
 | **Externe Provider** | `providers/{dnb,google,openlibrary,hardcover,itunes,bookcover,wikipedia,series,enrichment,annas,gutendex}.rs` | Metadaten, Cover, Serien-Erkennung, Community-Score & Wikidata-Fakten |
 | **REST-Handler** | `api/{mod,books,extra,search,stats}.rs` | Dünne HTTP-Adapter zwischen Axum und den Fachmodulen |
 
-### Datenbank (`migrations/0001` bis `0011`)
+### Datenbank (`migrations/0001` bis `0014`)
 
-SQLite läuft im WAL-Modus mit `FOREIGN KEY`-Enforcement. Die 11 inkrementellen Migrationen sind rückwärtskompatibel und decken alle Tabellen sauber ab (`users`, `books`, `book_files`, `reading_states`, `reading_sessions`, `reading_logs`, `shelves`, `shelf_books`, `reading_goals`, `book_quotes`, `rss_feeds`, `rss_items`, `book_suggestions`, `wishlist_reservations`, `koreader_sync`, `koreader_sync_history`, `ereader_devices`, `ereader_queue_items`, `ereader_requests`, `author_geo`, `book_enrichment`, `book_score_cache`).
+SQLite läuft im WAL-Modus mit `FOREIGN KEY`-Enforcement. Die 14 inkrementellen Migrationen sind rückwärtskompatibel und decken alle Tabellen sauber ab (`users`, `books`, `book_files`, `reading_states`, `reading_sessions`, `reading_logs`, `shelves`, `shelf_books`, `reading_goals`, `book_quotes`, `rss_feeds`, `rss_items`, `book_suggestions`, `wishlist_reservations`, `koreader_sync`, `koreader_sync_history`, `duplicate_dismissals`, `public_book_requests`, `public_drop_files`, `author_geo`, `book_enrichment`, `book_score_cache`).
 
 ### Frontend (`web/js/`)
 

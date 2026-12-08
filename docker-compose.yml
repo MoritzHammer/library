@@ -1,4 +1,4 @@
-# Portainer Stack: library (Docker-Host 192.168.178.90)
+# Docker Compose Stack: library
 # Empfohlene Einrichtung in Portainer:
 #   Stacks -> Add stack -> Build method: Repository
 #   Repository URL: https://github.com/MoritzHammer/library
@@ -8,7 +8,7 @@
 services:
   library:
     # Vorgebautes Image aus GitHub Container Registry (automatisch via GitHub Actions).
-    # Spart 100 % Build-CPU auf dem Proxmox-Host; Updates dauern nur wenige Sekunden.
+    # Spart 100 % Build-CPU auf dem Host; Updates dauern nur wenige Sekunden.
     # (Für einen lokalen Build stattdessen 'image:' auskommentieren und 'build: .' nutzen.)
     image: ghcr.io/moritzhammer/library:latest
     pull_policy: always
@@ -17,26 +17,24 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      # Port 8080 ist durch 'website' belegt, 8081 Vaultwarden, 8082 Filebrowser.
-      # 8085 ist frei und sauber erreichbar für Nginx Proxy Manager (192.168.178.90:8085)
-      # sowie interne Uptime-Kuma-Checks.
-      # Hinweis: Wenn 'library' im selben externen Docker-Netz wie 'nginx_manager'
+      # Standard-Port 8085 (anpassbar über LIBRARY_PORT).
+      # Hinweis: Wenn 'library' im selben externen Docker-Netz wie der Reverse Proxy
       # läuft, kann dieser ports-Block optional auf 127.0.0.1:8085:8080 eingeschränkt werden.
       - "${LIBRARY_PORT:-8085}:8080"
     environment:
       - TZ=Europe/Berlin
       - DATA_DIR=/data
-      # 'authelia' liest Remote-User / Remote-Name / Remote-Email von NPM + Authelia.
+      # 'authelia' liest Remote-User / Remote-Name / Remote-Email vom Reverse Proxy + Authelia.
       # Für lokalen Test ohne Authelia temporär auf 'none' setzen.
       - AUTH_MODE=${AUTH_MODE:-authelia}
-      - DEFAULT_USER=${DEFAULT_USER:-moritz}
+      - DEFAULT_USER=${DEFAULT_USER:-local}
       - ADMIN_USER=${ADMIN_USER:-moritz}
       - AUTH_HEADER_USER=${AUTH_HEADER_USER:-Remote-User}
       - AUTH_HEADER_NAME=${AUTH_HEADER_NAME:-Remote-Name}
       - AUTH_HEADER_EMAIL=${AUTH_HEADER_EMAIL:-Remote-Email}
-      # Nur Docker-Proxy-Subnetze + der Docker-Host (NPM) dürfen Authelia-Header senden.
-      # Andere Clients im LAN (192.168.178.0/24) können Remote-User damit nicht fälschen.
-      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12,10.0.0.0/8,192.168.178.90/32,127.0.0.1/32}
+      # Nur vertrauenswürdige Proxy-Subnetze dürfen Authelia-Header senden.
+      # Andere Clients im LAN können Remote-User damit nicht fälschen.
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12,10.0.0.0/8,127.0.0.1/32}
       # Optional: Google Books API Key (funktioniert auch leer)
       - GOOGLE_BOOKS_API_KEY=${GOOGLE_BOOKS_API_KEY:-}
       # Optional: Hardcover.app API Token (GraphQL-Metadaten & hochauflösende Cover)
@@ -51,22 +49,22 @@ services:
       # BookDrop Auto-Import aus /data/inbox alle N Sekunden (0 = nur manuell)
       - INGEST_INTERVAL_SECS=${INGEST_INTERVAL_SECS:-30}
       # Hinweis: Cloudflare Free limitiert einzelne HTTP-Uploads auf 100 MB.
-      # Größere Batches per LAN/WireGuard oder über /data/inbox (BookDrop) einspielen.
+      # Größere Batches per LAN/VPN oder über /data/inbox (BookDrop) einspielen.
       - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-500}
     volumes:
       - library_data:/data
-      # Optionaler Bind-Mount für direkten Zugriff über 'filebrowser' (:8082) / BookDrop:
+      # Optionaler Bind-Mount für direkten BookDrop-Zugriff:
       # - /srv/docker/library/inbox:/data/inbox
     labels:
-      # WUD (What's Up Docker): SQLite-App + lokaler Git-Build -> keine unkontrollierten Auto-Updates
+      # WUD (What's Up Docker): SQLite-App -> keine unkontrollierten Auto-Updates
       - "wud.watch=false"
-      # Homepage Dashboard (falls Docker-Label-Discovery im Stack 'homepage_dashboard' aktiv ist)
+      # Optional: Homepage Dashboard Labels (URLs bei Bedarf per ENV überschreiben)
       - "homepage.group=Medien"
       - "homepage.name=Bibliothek"
       - "homepage.icon=mdi-bookshelf"
-      - "homepage.href=https://library.moritzhammer.org"
+      - "homepage.href=${LIBRARY_PUBLIC_URL:-https://library.example.com}"
       - "homepage.description=E-Books, Lesetracking & Statistik"
-      - "homepage.siteMonitor=http://192.168.178.90:8085/api/health"
+      - "homepage.siteMonitor=${LIBRARY_MONITOR_URL:-http://127.0.0.1:8085/api/health}"
 
 volumes:
   library_data:

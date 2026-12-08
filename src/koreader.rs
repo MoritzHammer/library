@@ -69,7 +69,9 @@ fn expected_sync_secret(state: &AppState) -> Option<&str> {
 
 fn matches_key(provided: &str, expected: &str) -> bool {
     let md5_hex = hex::encode(Md5::digest(expected.as_bytes()));
-    provided == expected || provided.eq_ignore_ascii_case(&md5_hex)
+    let prov_low = provided.to_ascii_lowercase();
+    crate::util::constant_time_eq(provided.as_bytes(), expected.as_bytes())
+        || crate::util::constant_time_eq(prov_low.as_bytes(), md5_hex.as_bytes())
 }
 
 /// KOReader sends `x-auth-user` and `x-auth-key` (MD5 hex of the user's password).

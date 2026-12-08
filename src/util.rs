@@ -345,6 +345,18 @@ pub fn content_disposition_attachment(name: &str, format: &str) -> String {
     )
 }
 
+/// Constant-time byte slice equality for comparing secret tokens without timing leaks.
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 /// Splits subject strings like "Fiction / Fantasy / Epic" or "Roman; Krimi"
 /// into short genre names.
 pub fn split_subjects(subjects: &[String]) -> Vec<String> {
