@@ -122,4 +122,154 @@ Die Browserkonsole meldete blockierte Cloudflare-Beacon- und Inline-Skripte unte
 
 [README.md](README.md) nennt elf, [ARCHITECTURE.md](docs/ARCHITECTURE.md) vierzehn Migrationen; im geprüften Stand existieren fünfzehn. Die Architektur empfiehlt SQLite-Backups als künftigen Ausbau, obwohl sie implementiert sind.
 
+# Security Findings: Library
+
+Datum: 10.12.2026
+
+## Prüfungsumfang
+
+Lesende Prüfung von Quellcode und mitgelieferter Deployment-Konfiguration.
+Keine Angriffe auf die Live-Instanz, keine Änderungen und kein Zugriff auf Secrets.
+Der Sichtbarkeitsfehler wurde mit synthetischen In-Memory-Testdaten reproduziert.
+
+Nicht verifiziert: produktive Firewall-/Proxy-/Authelia-Konfiguration,
+Übereinstimmung des Deployments mit dem geprüften Quellstand,
+aktuelle Dependency-Advisories und Verhalten unter Last.
+
+## Übersicht
+
+| # | Severity | File | Lines | Vulnerability | Confidence |
+|---|----------|------|-------|---------------|------------|
+| 1 | 🟠 HIGH | src/reader.rs; src/api/extra.rs | 333; 145 | Aktive EPUB-Assets unter dem App-Origin | 10/10 |
+| 2 | 🟠 HIGH | src/auth.rs; docker-compose.yml | 44; 23 | Bedingter Auth-Bypass bei direktem Backend-Zugriff | 10/10* |
+| 3 | 🟡 MEDIUM | src/public.rs; src/books.rs | 119; 291 | Private Buchmetadaten über anderes öffentliches Profil sichtbar | 10/10 |
+| 4 | 🟡 MEDIUM | src/net.rs | 36 | Redirects umgehen initialen SSRF-Schutz | 9/10 |
+| 5 | 🟡 MEDIUM | src/providers/annas.rs | 139 | Automatisch ermittelte Mirror-Hosts erhalten Mitgliedsschlüssel | 9/10 |
+
+*Konfidenz bezieht sich auf den beschriebenen Konfigurationsfall.
+Eine entsprechende Erreichbarkeit des produktiven Backends wurde nicht nachgewiesen.
+
+## SEC-01: Aktive EPUB-Inhalte unter dem App-Origin
+
+**Schweregrad:** HIGH
+
+**Problem:** EPUB-ZIP-Einträge werden über den Asset-Endpunkt unverändert
+mit einem aus dem Dateinamen bestimmten MIME-Typ ausgeliefert.
+HTML und JavaScript sind nicht ausreichend ausgeschlossen oder isoliert.
+Die CSP mit `script-src 'self'` verhindert diesen Same-Origin-Fall nicht.
+
+**Voraussetzung:** Ein manipuliertes EPUB gelangt in die Bibliothek und ein
+angemeldeter Nutzer öffnet einen entsprechenden Asset-Link.
+
+**Auswirkung:** JavaScript kann im Sitzungskontext private APIs lesen oder
+Änderungen ausführen. Beim Admin können auch administrative Funktionen
+betroffen sein. HttpOnly-Cookies verhindern solche API-Aufrufe nicht.
+
+**Maßnahmen:**
+- [ ] Asset-Typen auf benötigte und validierte sichere Inhalte beschränken.
+- [ ] HTML, XHTML, JavaScript und aktive SVG-Inhalte nicht unverändert ausliefern.
+- [ ] Falls Originaldokumente nötig sind: getrennten Origin oder geeignete Sandbox nutzen.
+- [ ] Tests für aktive Inhalte und direkte Asset-Aufrufe ergänzen.
+
+## SEC-02: Bedingter Authelia-Bypass durch direkten Backend-Zugriff
+
+**Schweregrad:** HIGH, abhängig vom Deployment
+
+**Problem:** Die Anwendung vertraut `Remote-User` aus erlaubten Quellnetzen.
+Die Beispielkonfiguration veröffentlicht den Backend-Port und vertraut
+breiten privaten Netzen. Bei leerer Vertrauensliste entfällt die Quellprüfung.
+
+**Voraussetzung:** Ein Client erreicht das Backend direkt aus einem vertrauten
+Quellbereich, ohne den authentifizierenden Reverse Proxy zu durchlaufen.
+
+**Auswirkung:** Eine fremde Identität kann vorgegeben werden, gegebenenfalls
+die des Admins. Authelia und dessen 2FA greifen bei diesem Weg nicht.
+
+**Maßnahmen:**
+- [ ] Tatsächliche Backend-Erreichbarkeit aus Internet, LAN und Containern prüfen.
+- [ ] Backend nur über ein dediziertes Proxy-Netz oder Loopback erreichbar machen.
+- [ ] `TRUSTED_PROXIES` auf den tatsächlichen Proxy begrenzen.
+- [ ] Im Authelia-Modus leere Vertrauenskonfiguration ablehnen.
+- [ ] Identitätsheader am Proxy zuverlässig überschreiben bzw. entfernen.
+
+## SEC-03: Privat-Markierung greift nicht profilübergreifend
+
+**Schweregrad:** MEDIUM
+
+**Problem:** Dateien gehören zum globalen Bestand, Privat-Markierungen werden
+jedoch nur für den jeweils betrachteten Nutzer ausgewertet. Ein bei Nutzer A
+privates digitales Buch kann dadurch im öffentlichen Profil von B erscheinen.
+
+**Voraussetzung:** Ein weiteres öffentliches Profil ohne entsprechende
+Privat-Markierung existiert.
+
+**Auswirkung:** Anonyme Offenlegung von Titel, Autor, Buch-ID und weiteren
+öffentlichen Metadaten. Kein Nachweis eines anonymen Buchdatei-Downloads.
+
+**Maßnahmen:**
+- [ ] Veröffentlichungen an eine ausdrückliche Nutzer-Buch-Zuordnung binden.
+- [ ] Bedeutung von „privat“ zentral und eindeutig festlegen.
+- [ ] Sichtbarkeit für Listen, Details und Cover konsistent prüfen.
+- [ ] Ungenutzte Standardprofile nicht automatisch veröffentlichen.
+- [ ] Regressionstest mit mindestens zwei Benutzern ergänzen.
+
+## SEC-04: SSRF über Redirect-Ziele
+
+**Schweregrad:** MEDIUM
+
+**Problem:** Die ursprüngliche URL wird einschließlich DNS-Auflösung geprüft.
+Bei Weiterleitungen werden Domainnamen nicht gleichwertig geprüft.
+Dadurch können sie auf interne Adressen auflösen.
+
+**Voraussetzung:** Eine abgerufene externe URL oder deren Redirect wird
+kontrolliert. Ein Abruf kann beispielsweise über Cover oder Feeds erfolgen;
+bei öffentlichen Vorschlägen ist ein späteres Annehmen durch einen Nutzer nötig.
+
+**Auswirkung:** Serverseitige HTTP-Anfragen auf intern erreichbare Dienste.
+Ob Antworten auslesbar sind, hängt vom Abrufpfad und Antwortformat ab.
+
+**Maßnahmen:**
+- [ ] Jeden Redirect vollständig prüfen oder automatische Redirects deaktivieren.
+- [ ] Verbotene Adressen beim tatsächlichen Verbindungsaufbau ausschließen.
+- [ ] Ausgehende Zugriffe auf interne Netze zusätzlich begrenzen.
+- [ ] Tests für Redirect-Ketten und interne DNS-Ziele ergänzen.
+
+Nur RSS zu entfernen behebt nicht alle betroffenen Abrufpfade.
+
+## SEC-05: Mitgliedsschlüssel an automatisch entdeckte Mirrors
+
+**Schweregrad:** MEDIUM
+
+**Problem:** Öffentlich bearbeitbare Wikipedia-Inhalte beeinflussen die
+Mirror-Auswahl. Syntaktisch passende Domains können anschließend den
+konfigurierten Anna’s-Archive-Mitgliedsschlüssel erhalten.
+
+**Voraussetzung:** Ein Angreifer beeinflusst die ausgewertete Mirror-Liste,
+kontrolliert einen akzeptierten Host und ein authentifizierter Abruf wird ausgelöst.
+
+**Auswirkung:** Offenlegung und möglicher Missbrauch des Mitgliedsschlüssels.
+
+**Maßnahmen:**
+- [ ] Secrets ausschließlich an eine administrativ festgelegte Host-Allowlist senden.
+- [ ] Automatisch entdeckte Mirrors nur ohne Zugangsdaten verwenden.
+- [ ] Explizite Konfiguration für authentifizierte Zugriffe verbindlich machen.
+- [ ] Redirects dürfen Secrets nicht an andere Hosts weitergeben.
+
+## Ergänzende Betriebsprüfungen
+
+- [ ] Öffentliche Downloads bewusst freigeben, sonst PIN oder Authentifizierung nutzen.
+- [ ] Persönliche OPDS-/KOReader-Tokens verwenden und bei Offenlegung rotieren.
+- [ ] Private Antworten nicht in gemeinsamem Proxy-/CDN-Cache speichern.
+- [ ] `Cache-Control: public` am geschützten EPUB-Asset-Endpunkt überprüfen.
+- [ ] Authelia-Cookies und CSRF-Schutz schreibender Endpunkte prüfen.
+- [ ] Upload-, Entpack-, Verarbeitungs- und Ratenlimits überprüfen.
+- [ ] Wiederkehrenden Dependency-Advisory- und Container-Scan ergänzen.
+
+## Reihenfolge
+
+1. Backend-Abschottung und Proxy-Vertrauen sofort verifizieren.
+2. EPUB-Auslieferung und öffentliche Sichtbarkeitslogik korrigieren.
+3. SSRF-Schutz und Secret-Empfänger absichern.
+4. Betriebsprüfungen und automatisierte Regressionstests vervollständigen.
+
 **Erwartung:** Ist-Zustand, Betriebsanleitung und geplante Erweiterungen sauber trennen. Keine gemessenen Ressourcenwerte oder vollständige Wiederherstellbarkeit ohne Verifikation behaupten.
