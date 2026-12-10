@@ -6,7 +6,7 @@ Die Grundarchitektur (**einzelnes Rust/Axum-Binary + eingebettetes Vanilla-JS/CS
 
 - **RAM-Bedarf:** ~15–25 MB im Leerlauf (kein JVM-, Node-, Python-, Redis- oder Postgres-Overhead).
 - **CPU-Last:** Keine lokalen ML-/KI-Modelle, keine Dauer-Polling-Jobs (alle externen APIs wie Wikidata, OpenLibrary, Google Books, RSS laufen strikt on-demand und werden in SQLite gecacht).
-- **Deployment:** 1 Container, 1 Volume (`/data`), automatische SQLite-Migrationen beim Start, automatischer CI-Test + GHCR-Image-Build bei Push auf `main`.
+- **Deployment:** 1 Container, 1 Volume (`/data`), automatische SQLite-Migrationen beim Start, automatischer CI-Test bei Push auf `main` und Pull Requests, GHCR-Image-Build nur beim Veröffentlichen eines GitHub-Releases (siehe [SETUP.md](../SETUP.md), Abschnitt 7).
 - **Abhängigkeiten:** Schlanke `Cargo.toml` (~25 fokussierte Crates), Frontend 100 % Vanilla ES-Module ohne Bundler- oder Framework-Ketten.
 
 ## Modulstruktur
