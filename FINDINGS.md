@@ -37,6 +37,12 @@ Bereits vorhanden und nicht als neue Features zu planen: Dublettenprüfung und M
 | F13 | P2        | Cloudflare-Skripte werden durch die aktive CSP blockiert                                           | Browserkonsole; Ursache nicht abschließend zugeordnet | T14      |
 | F14 | P2        | Architektur- und Betriebsdokumentation weichen vom Implementierungsstand ab                        | Dokumentationsabgleich                                | T15      |
 | F15 | P2        | Datenfelder haben eine falsche Formattierung. Das muss nach deutschen standards formattiert werden | Dokumentationsabgleich                                | T15      |
+| F16 | P1        | Offene öffentliche Ablage und Anna's-Archive-Anbindung bergen ein Urheberrechtsrisiko              | Code und Konfiguration; keine juristische Prüfung     | T31      |
+| F17 | P2        | Testabdeckung steht in keinem Verhältnis zum Funktionsumfang                                       | Code                                                  | T32      |
+| F18 | P2        | Rohbilder unter `web/icons/new/` werden ins Binary eingebettet und öffentlich ausgeliefert         | Code und Repository                                   | T33, T30 |
+| F19 | P2        | Jeder angemeldete Nutzer kann jedes Buch ändern, zusammenführen und löschen                        | Code; Absicht nicht geklärt                           | T34      |
+| F20 | P3        | Sehr große Direkt-Commits auf `main` ohne Review-Schritt, Deployment über `latest`                 | Git-Verlauf und Compose                               | T35      |
+
 
 ## Details und erwartetes Ergebnis
 
@@ -271,5 +277,42 @@ kontrolliert einen akzeptierten Host und ein authentifizierter Abruf wird ausgel
 2. EPUB-Auslieferung und öffentliche Sichtbarkeitslogik korrigieren.
 3. SSRF-Schutz und Secret-Empfänger absichern.
 4. Betriebsprüfungen und automatisierte Regressionstests vervollständigen.
+
+
+**Erwartung:** Ist-Zustand, Betriebsanleitung und geplante Erweiterungen sauber trennen. Keine gemessenen Ressourcenwerte oder vollständige Wiederherstellbarkeit ohne Verifikation behaupten.
+
+### F16: Öffentliche Ablage und Anna's Archive
+
+Die öffentliche E-Book-Ablage (`/api/public/drops`, Einzel- und ZIP-Download in [public_drops.rs](src/public_drops.rs)) ist ohne `PUBLIC_DROPS_PIN` für anonyme Besucher offen. [.env.example](.env.example) und [docker-compose.yml](docker-compose.yml) lassen den PIN standardmäßig leer. Zusätzlich sucht und importiert die App Dateien aus Anna's Archive ([annas.rs](src/providers/annas.rs), [search.rs](src/api/search.rs)), auch über Nachtjobs in [jobs.rs](src/jobs.rs). Zusammen ergibt das einen dokumentierten Ablauf, in dem Dateien ungeklärter Rechtelage anonym abrufbar werden können. Das Repository selbst ist öffentlich.
+
+Es handelt sich um eine rechtliche Einordnung, nicht um eine technische Schwachstelle; eine juristische Prüfung hat nicht stattgefunden. SEC-05 betrifft nur den Mitgliedsschlüssel, die Betriebsprüfung „Öffentliche Downloads bewusst freigeben“ nur die Konfiguration.
+
+**Erwartung:** Öffentliche Downloads nur mit PIN oder Anmeldung; ein Betrieb ohne PIN erfordert eine ausdrückliche Freigabe-Einstellung statt eines leeren Standardwerts. Anna's-Archive-Funktionen standardmäßig deaktiviert und in README und SETUP zurückhaltend beschrieben.
+
+**Offene Frage:** Welche Inhalte über die Ablage rechtlich zulässig bereitgestellt werden dürfen, klärt der Betreiber.
+
+### F17: Testabdeckung
+
+Der geprüfte Stand enthält 39 Rust-Testfunktionen (`#[test]`, `#[tokio::test]`) in 19 Modulen bei rund 36.000 Zeilen Rust, JavaScript, CSS und SQL. Die HTTP-Handler unter `src/api/` und [auth.rs](src/auth.rs) haben keine eigenen Tests; Frontend-Tests fehlen (siehe T04). Mehrere P1-Befunde (F03, F05, F07) und SEC-02/SEC-03 liegen genau in ungetesteten Fehler- und Berechtigungspfaden. Die Codebasis entstand im Wesentlichen zwischen dem 06.12. und 10.12.2026; die Tests haben mit diesem Tempo nicht Schritt gehalten.
+
+**Erwartung:** Tests risikogeleitet ergänzen, zuerst für Authentifizierung und Proxy-Vertrauen, Rollen (F19), Sichtbarkeit über mehrere Nutzer, Import-Teilfehler und Nachtlauf. Keine Abdeckungsquote als Selbstzweck; neue Features nur zusammen mit Tests für ihre Fehlerpfade.
+
+### F18: Rohbilder im ausgelieferten Binary
+
+Unter `web/icons/new/` liegen zwei generierte PNG-Rohbilder (zusammen etwa 6,9 MB), drei SVG-Entwürfe mit Dateinamen wie `gemini-svg(1).svg` und `icons.txt` mit dem Inhalt `create folder`. [assets.rs](src/assets.rs) bettet den gesamten Ordner `web/` per `rust-embed` ein; der Router in [main.rs](src/main.rs) liefert ihn als Fallback ohne Anmeldung aus. Die Rohdateien vergrößern damit Binary und Image und sind öffentlich abrufbar. T30 sieht die neuen Icons bewusst vor; das Problem sind die unbearbeiteten Quelldateien im Auslieferungsordner.
+
+**Erwartung:** Quell- und Entwurfsdateien außerhalb von `web/` ablegen (zum Beispiel `design/icons/`); unter `web/icons/` nur optimierte, tatsächlich referenzierte Dateien. Dateinamen in `kebab-case` ohne Leer- und Sonderzeichen.
+
+### F19: Berechtigungen für Bestandsänderungen
+
+`update`, `delete_one`, `delete_file` und die Sammelaktion `delete` in `bulk_action` ([books.rs](src/api/books.rs)) sowie `merge_duplicates` ([extra.rs](src/api/extra.rs)) prüfen keine Rolle. Bücher und Dateien gehören zum globalen Bestand (siehe SEC-03). Jeder angemeldete Nutzer kann daher Bücher anderer Nutzer samt Dateien ändern, zusammenführen oder endgültig löschen. `require_admin` wird nur in [jobs.rs](src/jobs.rs) und [public_drops.rs](src/public_drops.rs) verwendet. Für eine Familienbibliothek kann das gewollt sein; eine dokumentierte Entscheidung dazu fehlt.
+
+**Erwartung:** Rollenmodell ausdrücklich festlegen. Falls nicht alle Nutzer gleichberechtigt sein sollen: Löschen und Zusammenführen an Admin oder hinzufügenden Nutzer binden. In jedem Fall Löschungen protokollieren und mit T24 wiederherstellbar machen; Regressionstest mit mindestens zwei Nutzern.
+
+### F20: Änderungs- und Auslieferungsprozess
+
+Der Verlauf enthält 48 Commits ohne Merge-Commits; Änderungen gehen direkt auf `main`. Nach dem Initial-Commit fügen einzelne Commits 3.000 bis 4.000 Zeilen auf einmal hinzu (`b1c00aa`, `5074a05`) und bündeln dabei mehrere unabhängige Features, etwa Nachtjob-Queue, Anna's-API, Backups und UI-Umbau in einem Commit. Jeder Push auf `main` baut und veröffentlicht `ghcr.io/moritzhammer/library:latest` ([docker.yml](.github/workflows/docker.yml)); [docker-compose.yml](docker-compose.yml) nutzt `latest` mit `pull_policy: always`. Damit kommt jeder Stand von `main` beim nächsten Neustart oder Stack-Update ungeprüft in Produktion, obwohl `wud.watch=false` unkontrollierte Updates gerade vermeiden soll.
+
+**Erwartung:** Kleine, thematisch getrennte Commits; Änderungen über Branch und Pull Request mit grüner CI. Versionierte Image-Tags veröffentlichen und im Compose einen festen Tag oder Digest verwenden; Updates bewusst nach Backup (T06) einspielen.
 
 **Erwartung:** Ist-Zustand, Betriebsanleitung und geplante Erweiterungen sauber trennen. Keine gemessenen Ressourcenwerte oder vollständige Wiederherstellbarkeit ohne Verifikation behaupten.
