@@ -278,6 +278,19 @@ Priorität: P2
 - [ ] Regulären Buch-hinzufügen-Button weiterhin anbieten.
 - [ ] Eingaben beim Einklappen erhalten und Tastaturbedienung sicherstellen.
 
+### T28: Online Epub Reader mit Kindle Fortschritt syncen und andersrum
+Priorität: P2
+
+- [ ] Geht das überhaupt?
+- [ ] Konzept erstellen und nochmal absprechen
+
+
+### T29: Bei manchen mobilen menüs nochmal die schließen menüs anschauen
+Priorität: P2
+
+- [ ] Sind teilweise doppelt
+- [ ] macht dann keinen sinn
+
 #### Ziel
 
 Freunde und Tester sollen die Anwendung über einen eigenen Zugang (`testuser`) ausprobieren können, ohne dass ein Authelia-Account benötigt wird oder administrative Bereiche gefährdet sind. Bevorzugt mit isolierten Demo-Daten; falls Live-Daten angezeigt werden sollen, nur explizit freigegebene Inhalte und klar festgelegte Schreibrechte.
