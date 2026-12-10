@@ -68,6 +68,8 @@ Die Anwendung soll externe Bibliotheksangebote als zusätzliche Medienquelle int
 
 ---
 
+Daten müssen Deutsch formattiert sein. Im Dashboard sehe ich das datum als mm/dd/yyyy - es sollte überall dd/mm/yyyy sein.
+
 ## 2. Live-Testuser parallel zu Authelia umsetzen
 
 ### Ziel
