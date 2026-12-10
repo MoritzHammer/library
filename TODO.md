@@ -366,3 +366,9 @@ Für jede Implementierungsaufgabe:
 - Bei Frontend-Änderungen Service-Worker-Version und Asset-Embedding gemäß `AGENTS.md` aktualisieren.
 - Passende Syntaxchecks, Rust-Tests und Build ausführen; direkt betroffene Dokumentation aktualisieren.
 - Befund/Aufgabe erst nach nachvollziehbarer Verifikation schließen; Ergebnis und gegebenenfalls Restumfang festhalten.
+
+
+### T30: Neues icon einarbeiten, als SVG implementieren und öffentlich und im Dashboard mehr implementieren
+Priorität 1
+- unter icons/new
+- zwischen darkmode/lightmode (auch bei pwa das appicon) die icons wechseln
