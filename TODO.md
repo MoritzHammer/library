@@ -1,29 +1,174 @@
 # Projekt-Aufgaben (TODO)
 
-## 1. Bibliotheks-Integration für KOReader, Onleihe und OverDrive umsetzen
+Stand: 10.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
 
-### Ziel
+Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
+
+## Priorisierung und Leitplanken
+
+- **P1:** Korrektheit, Datenintegrität, verlässlicher Betrieb und aussagekräftige Checks.
+- **P2:** Bedienung, Datenqualität und gezielte Weiterentwicklung.
+- **P3:** Größere optionale Erweiterungen nach Stabilisierung.
+- Rust/Axum, SQLite/WAL, Vanilla-JS und ressourcenschonenden Betrieb für höchstens fünf Nutzer beibehalten. Kein Frontend-Buildstep oder neuer Dienst allein für diese Aufgaben.
+- Vorhandene Features ausbauen, nicht nochmals implementieren: Regale, Filter, Metadatenabgleich, Dubletten-Merge, PWA, Scanner, Ausleihen/ICS, Wiederlesen, Zitate, Jahresziele, OPDS/KOSync und DB-Backups.
+- Öffentliche Ablage und Hauptbibliothek strikt getrennt halten. Öffentliche Ansichten und Vorschauen müssen Freigaben respektieren.
+
+## P1: Fehler beheben und Betrieb absichern
+
+### T01: Jahresziel konsistent berechnen (F01)
+
+- [ ] Dashboard auf den jahresbezogenen Zähler umstellen; dieselbe Definition wie in der Statistik verwenden.
+- **Bereiche:** `web/js/dashboard.js`, `web/js/stats.js`, `src/stats.rs`.
+- **Abnahme:** Ein Fixture mit Büchern aus mindestens zwei Jahren liefert auf Dashboard und Statistik für dasselbe Jahr denselben Fortschritt. Gesamtzahl bleibt davon unabhängig korrekt. Fehlende Ziele und ein Jahr ohne Abschlüsse sind abgedeckt.
+
+### T02: Öffentliche Suche und Trefferzahl synchronisieren (F02)
+
+- [ ] Trefferzahl, Raster und Leerzustand über einen gemeinsamen Aktualisierungspfad pflegen.
+- **Bereich:** `web/js/public.js`.
+- **Abnahme:** Null Treffer zeigen `0 von N`; Teiltreffer und geleerte Suche zeigen korrekte Werte. Suche zusammen mit Besitzfilter und Sortierung testen; Eingabefokus erhalten.
+
+### T03: Nachtlauf nachholbar und fehlerfest machen (F03)
+
+- [ ] Letzten Versuch, letzten erfolgreichen Lauf und Fehler getrennt speichern; Fälligkeit nicht auf ein 15-Minuten-Fenster begrenzen.
+- [ ] Verpasste Läufe nach Neustart nachholen und begrenzte Wiederholungen vorsehen.
+- **Bereich:** `src/jobs.rs`, bei Schemaänderungen neue Migration.
+- **Abnahme:** Tests für Neustart nach dem Zeitfenster, belegten Queue-Lock, Fehler und späteren Erfolg, deaktivierten Zeitplan, Tageswechsel und doppelte Scheduler-Ticks. Kein paralleler oder mehrfach erfolgreicher Tageslauf; Status und Fehler sind sichtbar.
+
+### T04: JavaScript-CI korrigieren und Smoke-Tests ergänzen (F04)
+
+- [ ] Alle Dateien unter `web/js/` sowie `web/sw.js` einzeln mit `node --check` prüfen; Node-Version explizit festlegen.
+- [ ] Playwright-Smoke-Tests für Suche/Trefferzahl, Jahresziel-Konsistenz, direkte öffentliche Buchlinks und mobile Navigation ergänzen.
+- [ ] Fehlerhaftes Check-Muster auch in `AGENTS.md` und `docs/ARCHITECTURE.md` ersetzen.
+- **Abnahme:** Ein gezielt fehlerhaftes beliebiges JS-Modul lässt die CI scheitern, danach Teständerung entfernen. Tests nutzen isolierte Fixtures statt der produktiven Bibliothek und prüfen 390 px sowie Desktop. Rust-Tests bleiben Pflicht.
+
+### T05: Import bei Teilfehlern konsistent halten (F05)
+
+- [ ] DB- und Dateisystemschritte mit Staging oder kompensierendem Aufräumen absichern.
+- [ ] Wiederanlaufbaren Integritätscheck für zurückgebliebene Importartefakte vorsehen.
+- **Bereich:** `src/ingest.rs`.
+- **Abnahme:** Fehler bei Verzeichnisanlage, Rename/Copy und Dateidatensatz-Insert hinterlassen keine neuen verwaisten Bücher oder Dateien. Bestehende Bücher/Dateien bleiben erhalten. Wiederholung und Dublettenfall sind getestet; Fehler werden gemeldet.
+
+### T06: Vollständiges Backup und Restore nachweisen (F06)
+
+- [ ] Vorhandene SQLite-Backups um einen dokumentierten Gesamtbackup-Ablauf mit Büchern, Covern und weiteren erforderlichen persistenten Dateien ergänzen.
+- [ ] Konsistenten Snapshot oder kontrollierten Stopp, externe Kopie und Aufbewahrung dokumentieren; JSON-Katalogexport klar abgrenzen.
+- [ ] Restore-Test in ein leeres, isoliertes Ziel hinzufügen.
+- **Bereiche:** `src/jobs.rs`, `SETUP.md`, `src/transfer.rs`, Tests.
+- **Abnahme:** Wiederhergestellte DB besteht Integritätsprüfung und enthält Fixture-Bücher, Nutzerzuordnungen und Lesestände; Mediendateien stimmen per Prüfsumme. Ein Buch lässt sich nach Restore öffnen. Fehlende Medien werden erkannt; produktive Daten bleiben unberührt.
+
+### T07: Reader-Fortschritt explizit und ehrlich speichern (F07)
+
+- [ ] Kapitelabruf ohne implizite Statusänderung ausliefern; Fortschritt separat schreiben und erst nach Bestätigung als synchronisiert markieren.
+- [ ] Offline-Fortschritt persistent vormerken und beim Wiederverbinden übertragen.
+- **Bereiche:** `src/api/extra.rs`, `web/js/api.js`, `web/js/reader.js`, `web/sw.js`.
+- **Abnahme:** Tests für Schreibfehler, Cache-Treffer, Offline-Lesen, Browserneustart und Wiederverbindung. Keine falsche Erfolgsmeldung, keine still verlorenen Updates; veraltete Offline-Updates überschreiben neueren Gerätefortschritt nicht unbemerkt.
+
+## P2: Bedienung und Datenqualität
+
+### T08: Öffentliche Bibliothek mobil direkt zugänglich machen (F08)
+
+- [ ] Bestand, Wunschliste und aktuelle Lektüre oben direkt erreichbar machen; Bestandsuche nicht hinter allen Wünschen platzieren.
+- [ ] Initiale Kartenmenge begrenzen und weitere Einträge zugänglich nachladen/anzeigen.
+- **Bereiche:** `web/js/public.js`, `web/css/style.css`.
+- **Abnahme:** Bei 390 px sind Sektionswechsel ohne Scrollen durch die Wunschliste erreichbar. Suche erfasst den gesamten freigegebenen Bestand, nicht nur gerenderte Karten. Tastaturbedienung, leere Sektionen, Direktlinks und Zurücknavigation funktionieren.
+
+### T09: Nächsten ungelesenen Reihenband empfehlen (F09)
+
+- [ ] Bandnummer in die Empfehlung einbeziehen und den nächsten bekannten ungelesenen Band bevorzugen.
+- [ ] Unbekannte oder widersprüchliche Reihenfolge kennzeichnen statt eine Reihenfolge vorzutäuschen.
+- **Bereiche:** `src/discover.rs`, `web/js/discover.js`.
+- **Abnahme:** Tests für Band 1 gelesen/Band 2 und 3 ungelesen, Zwischenbände, fehlende Nummern und abgeschlossene Reihen. Empfehlungsgrund bleibt sichtbar; Mood-Filter funktionieren weiter.
+- **Abhängigkeit:** Einfache Bandreihenfolge unabhängig von T16 umsetzen; ausgabenübergreifende Erkennung nach T16 ergänzen.
+
+### T10: Metadaten-Qualitätsinbox mit Feldherkunft (F10)
+
+- [ ] Prüfbare Hinweise für Platzhaltertitel, unbekannte Autoren, verdächtige Seitenzahlen, abweichende Autorenschreibweisen und widersprüchliche Reihen sammeln.
+- [ ] Korrekturkandidaten mit Quelle, bisherigem Wert und Vorschau pro Feld anbieten; manuelle Korrekturen vor automatischem Überschreiben schützen.
+- **Bereiche:** `src/providers/`, `src/books.rs`, API und Verwaltungsoberfläche.
+- **Abnahme:** Jeder Hinweis erklärt seine Regel und kann bestätigt oder verworfen werden. Auffällige Werte sind nicht automatisch Fehler. Kein unbestätigtes Massenüberschreiben; erlaubte Korrekturen aktualisieren abhängige Ansichten.
+
+### T11: Frontend-Verantwortlichkeiten aufteilen (F11)
+
+- [ ] Buchdetails, Tools und Hinzufügen/Import schrittweise aus `web/js/app.js` in ES-Module auslagern.
+- **Abnahme:** Bestehende Routen, Events, Dialoge und Tastaturaktionen bleiben funktional. Gemeinsame Helfer wiederverwenden; kein Frameworkwechsel und keine zyklischen Imports. T04-Smoke-Tests vor und nach dem Split ausführen.
+
+### T12: Katalogwachstum messen und gezielt optimieren (F11)
+
+- [ ] Reproduzierbare Messung mit 350, 1.000 und 5.000 Fixture-Büchern einschließlich mehrerer Regale/Zitate auf einem dokumentierten Referenzsystem erstellen.
+- [ ] Ladezeiten, Payload, DOM-Knoten und Speicherbedarf erfassen; danach überprüfbare Budgets festlegen.
+- [ ] Nur bei belegtem Bedarf vollständiges Nachladen durch serverseitige Filter/Pagination oder inkrementelle Updates ersetzen.
+- **Bereiche:** `src/books.rs`, API, `web/js/app.js`, `web/js/public.js`.
+- **Abnahme:** Vorher-/Nachher-Messung mit identischen Fixtures. Suche, Sortierung und Zähler berücksichtigen den vollständigen berechtigten Bestand; kein vorschneller DB-Wechsel.
+
+### T13: Öffentliche Buchlinks mit passenden Vorschauen (F12)
+
+- [ ] Titel, Beschreibung, Canonical-Link sowie Open-Graph-Titel, -Beschreibung und -Cover pro freigegebenem Buch ausliefern.
+- **Abnahme:** Metadaten sind bereits im initialen HTML ohne JavaScript verfügbar. Direktaufruf und Neuladen funktionieren; private oder nicht freigegebene Bücher geben keine Buchdaten oder Cover preis. Fallback für fehlende Cover vorhanden.
+
+### T14: CSP-Konflikt im Deployment auflösen (F13)
+
+- [ ] Herkunft und Notwendigkeit der blockierten Cloudflare-/Inline-Skripte bestimmen.
+- [ ] Nicht benötigte Einbindung deaktivieren oder benötigte Einbindung gezielt CSP-kompatibel gestalten.
+- **Abnahme:** Kein entsprechender CSP-Fehler bei öffentlichen Seiten und `/app`; keine pauschale Freigabe mit `unsafe-inline` oder Wildcards. Deployment-spezifische Lösung dokumentieren.
+
+### T15: Architektur- und Betriebsdokumentation abgleichen (F14)
+
+- [ ] Migrationsstand, bereits implementierte Nachtjobs/Backups und Modulverantwortlichkeiten in `README.md`, `docs/ARCHITECTURE.md` und `SETUP.md` aktualisieren.
+- **Abnahme:** Ist-Zustand und offene Aufgaben sind klar getrennt. Backup-Anleitung entspricht T06; Syntaxcheck entspricht T04. Dokumentationszahlen stimmen mit dem Repository überein oder werden ohne schnell veraltende Zählwerte beschrieben.
+
+## P3: Größere Funktionsausbauten
+
+### T16: Werke, Ausgaben und vorhandene Exemplare/Dateien unterscheiden
+
+- [ ] Datenmodell und Migration für gemeinsames Werk, getrennte Sprach-/Format-Ausgaben und vorhandene Exemplare/Dateien entwerfen und umsetzen.
+- [ ] Vorhandene Bücher kontrolliert zuordnen; manuelle Korrektur von Zuordnungen ermöglichen.
+- **Abnahme:** Deutsche und englische Ausgabe bleiben erhalten, sind aber als dasselbe Werk erkennbar. Dateien, ISBNs, Lesedurchgänge, Notizen und Nutzerzuordnungen gehen nicht verloren. Zählregeln für Statistiken/Ziele explizit festlegen und testen.
+- **Abhängigkeit:** T05 und T06 vor Datenmigration abschließen; anschließend T09 um ausgabenübergreifende Reihenfortsetzung ergänzen.
+
+### T17: Frei definierbare intelligente Regale
+
+- [ ] Bestehende Filterkombinationen benutzerbezogen als dynamisches Regal speichern.
+- **Beispiel:** Ungelesen, digital vorhanden, unter 350 Seiten, Priorität mindestens 6.
+- **Abnahme:** Regelvorschau und Ergebnis stimmen überein; Änderungen an Büchern aktualisieren Mitgliedschaft automatisch. Manuelle Regale bleiben unverändert nutzbar. Andere Nutzer und private Daten werden nicht einbezogen.
+
+### T18: Vollständige Bücher gezielt offline mitnehmen
+
+- [ ] Für unterstützte EPUBs alle erforderlichen Kapitel und Bilder gezielt herunterladen; Offline-Verfügbarkeit, Speicherbedarf und Entfernen anbieten.
+- [ ] Vorhandenen PWA-Cache erweitern statt einen zweiten Offline-Mechanismus einzuführen.
+- **Abnahme:** Ein vorher nicht geöffnetes Kapitel samt Bildern funktioniert im Flugmodus nach Browserneustart. Speicherlimit, unvollständiger Download, Abmeldung und Nutzerwechsel sind berücksichtigt; Fortschritt wird über T07 synchronisiert.
+- **Abhängigkeit:** T07 zuerst abschließen.
+
+## Bestehender Backlog
+
+### T19: Bibliotheksintegration für KOReader, Onleihe und OverDrive
+
+Priorität: P3. Zunächst technische Machbarkeit und lesende Integration, anschließend nur nachgewiesen unterstützte Ausleihe-/Dateiabläufe umsetzen.
+
+#### Ziel
 
 Die Anwendung soll externe Bibliotheksangebote als zusätzliche Medienquelle integrieren. Nutzer können Bibliothekskonten hinterlegen, verfügbare E-Books und Zeitschriften durchsuchen, Magazine abonnieren und Titel direkt für KOReader bereitstellen.
 
-### Unterstützte Quellen (erste Version)
+#### Zu prüfende Quellen
 
 - Onleihe 24/7
 - OverDrive / Libby
 - Generische OPDS-Kataloge
 - Vorbereitung für weitere Bibliotheken
 
-### Rahmenbedingungen
+#### Rahmenbedingungen
 
 - Keine neuen Cloud-Dienste erforderlich.
 - Integration muss optional sein.
 - Keine Bibliotheks-Zugangsdaten im Klartext protokollieren.
 - Bibliotheksfunktionen müssen Multi-User-fähig sein.
 - KOReader-Synchronisation muss mit bestehender OPDS- und KOSync-Infrastruktur zusammenarbeiten.
+- Offizielle Schnittstellen, Nutzungsbedingungen, Authentifizierung und DRM-/Formatgrenzen je Provider zuerst dokumentieren. Keine DRM-Umgehung und kein pauschales Versprechen eines EPUB-Imports.
+- Phase 1 bietet Katalogsuche, Verfügbarkeit, Fristen und Deep Links, soweit vom Provider unterstützt. Kontozugriff und automatisches Bereitstellen erst nach erfolgreichem Machbarkeitsnachweis.
+- Die folgenden neuen Dateien sind Vorschläge, keine vorhandenen Module. Neue HTTP-Handler an die bestehende Struktur unter `src/api/` anbinden.
 
-### Umsetzungsschritte
+#### Umsetzungsschritte
 
-1. **Neue Bibliotheksdatenquelle einführen (`src/library_sources.rs`)**
+1. [ ] **Neue Bibliotheksdatenquelle einführen (`src/library_sources.rs`, vorgeschlagen)**
    - Neues Konzept `LibraryProvider` einführen.
    - Unterstützte Provider:
      - `Onleihe`
@@ -31,100 +176,127 @@ Die Anwendung soll externe Bibliotheksangebote als zusätzliche Medienquelle int
      - `OPDS`
    - Quellen einem Benutzer zuordnen.
 
-2. **Bibliothekskonten verwalten (`src/routes/library_accounts.rs`)**
+2. [ ] **Bibliothekskonten verwalten (`src/api/library_accounts.rs`, vorgeschlagen)**
    - CRUD-API für Bibliothekszugänge.
    - Zugangsdaten verschlüsselt speichern.
    - Verbindungstest bereitstellen.
 
-3. **Katalogsuche (`src/routes/library_search.rs`)**
+3. [ ] **Katalogsuche (`src/api/library_search.rs`, vorgeschlagen)**
    - Suche über alle konfigurierten Bibliotheken.
    - Suchergebnis enthält Titel, Autor, Cover, Bibliothek, Verfügbarkeit, Leihstatus und Dateityp.
 
-4. **Zeitschriften-Abonnements (`src/routes/library_subscriptions.rs`)**
+4. [ ] **Zeitschriften-Abonnements (`src/api/library_subscriptions.rs`, vorgeschlagen)**
    - Benutzer können Magazine abonnieren.
    - Hintergrundjob prüft neue Ausgaben.
    - Neue Ausgaben erscheinen im Dashboard.
 
-5. **Direkter Import in die Bibliothek (`src/import/library_import.rs`)**
-   - Ausgeliehene EPUBs automatisch übernehmen.
+5. [ ] **Optionaler Import über den bestehenden Importablauf (`src/ingest.rs`)**
+   - Nur rechtmäßig zugängliche, technisch unterstützte Dateien übernehmen; nicht unterstützte Ausleihen bleiben Deep Links.
    - Cover und Metadaten importieren.
    - Lesetracking sofort verfügbar machen.
 
-6. **KOReader-Integration (`src/opds.rs`, `src/kosync.rs`)**
+6. [ ] **KOReader-Integration (`src/opds.rs`, `src/koreader.rs`)**
    - Bibliothekstitel in KOReader sichtbar machen.
    - Titel über vorhandenen OPDS-Feed bereitstellen.
    - Fortschritt über KOSync synchronisieren.
    - Bibliotheksquelle als Metadatum speichern.
 
-7. **Dashboard-Erweiterung (`web/js/dashboard.js`)**
+7. [ ] **Dashboard-Erweiterung (`web/js/dashboard.js`)**
    - Widget „Bibliotheken“.
    - Widget „Neue Magazin-Ausgaben“.
    - Widget „Ausleihen laufen bald ab“.
 
-8. **Dokumentation (`SETUP.md`)**
+8. [ ] **Dokumentation (`SETUP.md`)**
    - Einrichtung von Onleihe-, OverDrive- und OPDS-Konten dokumentieren.
    - Unterstützte KOReader-Versionen dokumentieren.
    - Bekannte Einschränkungen erläutern.
 
----
+**Abnahme:** Pro Quelle dokumentierte Fähigkeiten und Grenzen; Tests mit Provider-Fixtures für Suche, leere Ergebnisse, Ablauf, Fehler und Nutzertrennung. Quellen bleiben optional; Provider-Ausfall beeinträchtigt die lokale Bibliothek nicht. Zugangsdaten tauchen weder in Logs noch Exporten auf.
 
-Daten müssen Deutsch formattiert sein. Im Dashboard sehe ich das datum als mm/dd/yyyy - es sollte überall dd/mm/yyyy sein.
+### T20: Datumsdarstellung vereinheitlichen
 
-## 2. Live-Testuser parallel zu Authelia umsetzen
+Priorität: P2. Bestehende Anforderung aus diesem Backlog.
 
-### Ziel
+- [ ] Sichtbare Datumsangaben einheitlich in der gewünschten Reihenfolge `TT/MM/JJJJ` ausgeben; gemeinsame Formatierung verwenden.
+- [ ] Native `input[type=date]` gesondert prüfen: Die Darstellung hängt von Browser und Betriebssystem ab, der übermittelte Wert bleibt ISO `YYYY-MM-DD`.
+- **Abnahme:** Dashboard, Buchdetails und Statistik mit deutscher und englischer Browser-Locale prüfen. Kalenderdatum bleibt über Zeitzonenwechsel hinweg korrekt. Falls die native Eingabe die geforderte Darstellung nicht garantiert, eine zugängliche Lösung festlegen und testen, nicht nur ein wirkungsloses Formatattribut setzen.
 
-Freunde und Tester sollen die Anwendung über einen eigenen Zugang (`testuser`) mit Live-Daten ausprobieren können, ohne dass ein Authelia-Account benötigt wird oder administrative Bereiche gefährdet sind.
+### T21: Optionalen Testzugang parallel zu Authelia umsetzen
 
-### Rahmenbedingungen & Sicherheit
+Priorität: P3. Vor Umsetzung Schreibrechte und Datenisolation ausdrücklich festlegen; kein unkontrollierter Zugriff auf produktive Nutzerdaten.
+
+#### Ziel
+
+Freunde und Tester sollen die Anwendung über einen eigenen Zugang (`testuser`) ausprobieren können, ohne dass ein Authelia-Account benötigt wird oder administrative Bereiche gefährdet sind. Bevorzugt mit isolierten Demo-Daten; falls Live-Daten angezeigt werden sollen, nur explizit freigegebene Inhalte und klar festgelegte Schreibrechte.
+
+#### Rahmenbedingungen & Sicherheit
 
 - Der Zugang darf nur aktiv sein, wenn die neue Umgebungsvariable `TEST_USER_TOKEN` explizit gesetzt ist.
 - Der Nutzername für diese Sitzungen lautet fest `testuser` und darf niemals den Rechten von `ADMIN_USER` entsprechen.
 - Zugriff auf die öffentliche E-Book-Ablage (`public_drops.rs`) bleibt weiterhin strikt auf `ADMIN_USER` beschränkt.
 - Keine neuen externen Cargo-Crates oder Node-Abhängigkeiten einführen.
 
-### Umsetzungsschritte
+#### Umsetzungsschritte
 
-1. **Konfiguration erweitern (`src/config.rs`)**
+1. [ ] **Konfiguration erweitern (`src/config.rs`)**
    - Optionale Umgebungsvariable `TEST_USER_TOKEN` einlesen (Standard: deaktiviert, wenn leer oder nicht gesetzt).
 
-2. **Login-Endpunkt unter `/api/public/*` anlegen (`src/auth.rs` / `src/main.rs`)**
+2. [ ] **Login-Endpunkt unter `/api/public/*` anlegen (`src/auth.rs` / `src/main.rs`)**
    - Route `POST /api/public/test-login` bereitstellen.
    - Token im Constant-Time-Vergleich prüfen.
    - Sitzungs-Cookie setzen.
    - Logout-Endpunkt bereitstellen.
 
-3. **Auth-Extractor anpassen (`src/auth.rs`)**
+3. [ ] **Auth-Extractor anpassen (`src/auth.rs`)**
    - Test-Cookie oder `X-Test-Token` prüfen.
    - Benutzerkontext auf `testuser` setzen.
    - Sonst unverändert Authelia verwenden.
 
-4. **Frontend-Login-Maske ergänzen (`web/index.html`, `web/js/public.js`)**
+4. [ ] **Frontend-Login-Maske ergänzen (`web/index.html`, `web/js/public.js`)**
    - Test-Zugang auf der öffentlichen Startseite.
    - Automatische Weiterleitung nach `/app`.
    - Abmelde-Schaltfläche anzeigen.
 
-5. **Optionale Daten-Bereinigung (`src/jobs.rs`)**
+5. [ ] **Optionale Daten-Bereinigung (`src/jobs.rs`)**
    - Testdaten des Benutzers `testuser` optional bereinigen.
 
-6. **Dokumentation & Verifikation (`SETUP.md`)**
+6. [ ] **Dokumentation & Verifikation (`SETUP.md`)**
    - `TEST_USER_TOKEN` dokumentieren.
    - Reverse-Proxy-Regel dokumentieren.
    - Admin-Schutz verifizieren.
 
----
+**Abnahme:** Deaktiviert ohne Konfiguration; ungültige/abgelaufene Sitzung abgewiesen; Logout, Login-Begrenzung, Cookie-Schutz und CSRF für schreibende Cookie-Endpunkte getestet. Weder Admin-APIs noch fremde private Daten oder Änderungen an fremden Beständen zugänglich. Proxy-Konfiguration bewahrt Authelia-Schutz für reguläre Zugänge.
 
-## 3. Browser-unabhängigen ISBN-Barcode-Scanner umsetzen
+### T22: Browser-unabhängigen ISBN-Barcode-Scanner umsetzen
 
-### Ziel
+Priorität: P3. Vorhandenen Kamera-, Foto- und Serien-Scan um einen Fallback erweitern.
+
+#### Ziel
 
 Der Kamera-Scanner (`web/js/scanner.js`) soll EAN-13/ISBN-Barcodes zuverlässig auf allen gängigen Browsern erkennen, ohne externe CDNs oder einen Build-Step zu verwenden.
 
-### Umsetzungsschritte
+#### Umsetzungsschritte
 
-1. **Feature-Detection beibehalten (`web/js/scanner.js`)**
-2. **Lokalen WASM-Fallback integrieren (`web/js/vendor/`)**
-3. **Canvas-Scan-Loop für Fallback-Browser (`web/js/scanner.js`)**
-4. **UI-Feedback anpassen (`web/js/scanner.js`, `web/index.html`)**
-5. **Service Worker & Asset-Embedding aktualisieren (`web/sw.js`, `src/assets.rs`)**
-6. **Pflicht-Checks & Test**
+1. [ ] **Feature-Detection beibehalten (`web/js/scanner.js`)**
+2. [ ] **Lokalen WASM-Fallback integrieren (`web/js/vendor/`)**
+3. [ ] **Canvas-Scan-Loop für Fallback-Browser (`web/js/scanner.js`)**
+4. [ ] **UI-Feedback anpassen (`web/js/scanner.js`, `web/index.html`)**
+5. [ ] **Service Worker & Asset-Embedding aktualisieren (`web/sw.js`, `src/assets.rs`)**
+6. [ ] **Pflicht-Checks und Tests**
+
+**Abnahme:** EAN-13/ISBN mit und ohne `BarcodeDetector` in Chromium, Firefox und WebKit prüfen. Ungültige Prüfziffern, Kameraverweigerung, Serien-Scan-Dubletten und manuelle Eingabe abdecken. Fallback wird nur bei Bedarf lokal geladen; kein CDN, keine Bildübertragung, kein Bundler. Drittanbieter-Lizenz und Ausnahme vom Abhängigkeitsminimum vor Aufnahme dokumentieren.
+
+## Empfohlene Reihenfolge und Definition of Done
+
+1. T01/T02 beheben und mit T04 absichern.
+2. T03, T05, T06 und T07 für verlässlichen Betrieb abschließen.
+3. T08, T09, T10 und T20 für bessere Bedienung und Datenqualität umsetzen.
+4. T11 bis T15 passend zu den betroffenen Bereichen nachziehen; große optionale Erweiterungen erst anschließend.
+
+Für jede Implementierungsaufgabe:
+
+- Abnahmekriterien und relevante Regressionstests erfüllen; keine Produktivdaten für automatisierte Tests verwenden.
+- Bestehendes Verhalten, Nutzertrennung und öffentliche Freigaben erhalten.
+- Bei Frontend-Änderungen Service-Worker-Version und Asset-Embedding gemäß `AGENTS.md` aktualisieren.
+- Passende Syntaxchecks, Rust-Tests und Build ausführen; direkt betroffene Dokumentation aktualisieren.
+- Befund/Aufgabe erst nach nachvollziehbarer Verifikation schließen; Ergebnis und gegebenenfalls Restumfang festhalten.
