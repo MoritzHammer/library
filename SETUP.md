@@ -124,4 +124,33 @@ docker run --rm -v library_library_data:/data -v /backup:/backup alpine \
 - `TRUSTED_PROXIES` auf die eigenen Proxy-Subnetze bzw. die Proxy-IP einschränken, damit kein Gerät im LAN `Remote-User`-Header direkt an Port `8085` einschleusen kann.
 - Port `8085` darf **nicht** direkt nach außen im Router/Firewall freigegeben werden (nur `443/TCP` über den Reverse Proxy).
 - Öffentliche Endpunkte (`/api/public/suggestions`, `/api/public/requests`, `/api/public/search`, `/api/public/drops/zip`) sind per IP-Rate-Limit und Honeypot-Feld geschützt; private Bücher (`is_private = 1`), Notizen, Dateipfade und E-Mail-Adressen werden öffentlich niemals ausgeliefert.
+
+  ---
+
+## 7. Neue Version veröffentlichen und einspielen
+
+Ein Push auf `main` startet nur die Tests. Ein neues Docker-Image entsteht erst, wenn auf GitHub ein Release veröffentlicht wird.
+
+### Release veröffentlichen
+1. Version in `Cargo.toml` anheben (zum Beispiel `0.2.0`), committen und auf `main` pushen. Die Tests in **Actions** müssen grün sein.
+2. Auf GitHub unter **Releases > Draft a new release** einen neuen Tag `v0.2.0` auf `main` anlegen, **Generate release notes** wählen und **Publish release** klicken.
+   Alternativ per CLI: `gh release create v0.2.0 --target main --generate-notes`
+3. GitHub Actions führt die Tests erneut aus und veröffentlicht danach das Image mit den Tags `0.2.0`, `0.2`, `latest` und `sha-<commit>`.
+
+Der Workflow bricht ab, wenn der Tag nicht dem Muster `vX.Y.Z` entspricht oder nicht zur Version in `Cargo.toml` passt; `/api/health` meldet so immer die tatsächliche Version.
+
+**Pre-Release:** Mit dem Haken **Set as a pre-release** (Tag zum Beispiel `v0.3.0-rc.1`, passend in `Cargo.toml`) entsteht nur das Image `0.3.0-rc.1`; `latest` bleibt unverändert. Zum Testen das Image in einem separaten Stack mit diesem Tag starten.
+
+**Testbuild ohne Release:** Unter **Actions > Test & Release Docker Image > Run workflow** lässt sich ein beliebiger Branch bauen. Das Image erhält nur den Tag `sha-<commit>` und ändert `latest` nicht.
+
+### Update einspielen
+1. Backup anlegen: Volume-Archiv aus Abschnitt 6 oder mindestens ein Datenbank-Backup in der App unter **Tools > Nacht-Jobs, EPUB->MOBI & SQLite-Backups**. Das Datenbank-Backup reicht für einen Rollback nach Migrationen, enthält aber keine Bücher und Cover.
+2. In Portainer den Stack mit **Pull and redeploy** aktualisieren, beziehungsweise:
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+3. `curl http://127.0.0.1:8085/api/health` muss die neue Version melden.
+
+### Zurück auf eine ältere Version
+Im Compose `image:` auf die vorherige Version setzen (zum Beispiel `ghcr.io/moritzhammer/library:0.1.0`) und neu deployen. Hat die neuere Version Datenbank-Migrationen ausgeführt, startet die ältere Version mit dieser Datenbank nicht mehr; dann zusätzlich das Backup von vor dem Update zurückspielen.
 - Container läuft mit `security_opt: no-new-privileges:true` und Non-Root-User (`library`).
