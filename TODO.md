@@ -371,4 +371,48 @@ Für jede Implementierungsaufgabe:
 ### T30: Neues icon einarbeiten, als SVG implementieren und öffentlich und im Dashboard mehr implementieren
 Priorität 1
 - unter icons/new
+
+  ## Ergänzungen aus Code- und Prozessreview (F16 bis F20)
+
+### T31: Öffentliche Ablage absichern und Anna's Archive optional machen (F16)
+Priorität: P1
+
+- [ ] Öffentliche Ablage nur mit PIN oder Anmeldung ausliefern; ohne PIN erst nach ausdrücklicher Freigabe-Einstellung starten.
+- [ ] Anna's-Archive-Suche, -Import und -Nachtjobs standardmäßig deaktivieren und nur per Einstellung aktivieren.
+- [ ] README, SETUP und `.env.example` entsprechend anpassen und zurückhaltend formulieren.
+- **Bereiche:** `src/config.rs`, `src/public_drops.rs`, `src/providers/annas.rs`, `src/jobs.rs`, Dokumentation.
+- **Abnahme:** Frische Installation ohne zusätzliche Variablen liefert keine öffentlichen Downloads aus und führt keine Anna's-Archive-Abrufe aus. Tests für fehlenden, falschen und korrekten PIN. Bestehende Installationen erhalten einen klaren Hinweis statt stiller Verhaltensänderung.
+- **Offene Frage:** Rechtliche Zulässigkeit der bereitgestellten Inhalte klärt der Betreiber.
+
+### T32: Risikogeleitete Tests für Auth, Rollen und Fehlerpfade (F17)
+Priorität: P2
+
+- [ ] Tests für Proxy-Vertrauen und Header-Auth (`src/auth.rs`), inklusive leerer und zu breiter `TRUSTED_PROXIES`.
+- [ ] Handler-Tests für Berechtigungen mit mindestens zwei Nutzern (F19, SEC-03).
+- [ ] Fehlerpfade aus T03, T05 und T07 zusammen mit diesen Aufgaben abdecken, nicht nachträglich.
+- **Abnahme:** Jeder behobene P1-Befund und jede SEC-Maßnahme hat mindestens einen Regressionstest, der vor dem Fix scheitert. Tests nutzen isolierte Fixtures; `cargo test` bleibt in der CI Pflicht.
+
+### T33: Icon-Rohdateien aus dem Auslieferungsordner entfernen (F18)
+Priorität: P2
+
+- [ ] PNG-Rohbilder, SVG-Entwürfe und `icons.txt` aus `web/icons/new/` nach `design/icons/` (außerhalb von `web/`) verschieben.
+- [ ] Im Rahmen von T30 nur optimierte, referenzierte Icons unter `web/icons/` ablegen; Dateinamen in `kebab-case`.
+- **Abnahme:** `web/` enthält keine unreferenzierten Dateien; Binary- und Image-Größe vorher und nachher festhalten. Icons für Tag-, Nachtmodus und PWA funktionieren weiter.
+
+### T34: Rollenmodell für Bestandsänderungen festlegen (F19)
+Priorität: P2
+
+- [ ] Entscheiden und dokumentieren, wer Bücher und Dateien ändern, zusammenführen und löschen darf.
+- [ ] Entscheidung in `update`, `delete_one`, `delete_file`, `bulk_action` und `merge_duplicates` durchsetzen.
+- [ ] Löschungen und Zusammenführungen mit Nutzer und Zeitpunkt protokollieren.
+- **Bereiche:** `src/api/books.rs`, `src/api/extra.rs`, `src/books.rs`, `AGENTS.md`.
+- **Abnahme:** Tests mit Admin und normalem Nutzer für jede betroffene Aktion. Nicht berechtigte Aktionen liefern 403 und ändern nichts. Abhängigkeit: Wiederherstellung über T24.
+
+### T35: Änderungs- und Auslieferungsprozess absichern (F20)
+Priorität: P3
+
+- [ ] Änderungen über Branch und Pull Request mit grüner CI nach `main` bringen; Branch-Schutz für `main` aktivieren.
+- [ ] Commits thematisch getrennt halten, ein Feature oder Fix pro Commit.
+- [ ] Versionierte Image-Tags veröffentlichen; Compose auf festen Tag oder Digest statt `latest` mit `pull_policy: always` umstellen.
+- **Abnahme:** Ein Push auf `main` ändert die Produktion nicht ohne bewusstes Update. Update- und Rollback-Ablauf inklusive Backup (T06) ist in `SETUP.md` beschrieben.
 - zwischen darkmode/lightmode (auch bei pwa das appicon) die icons wechseln
