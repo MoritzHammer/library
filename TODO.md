@@ -225,6 +225,59 @@ Priorität: P2. Bestehende Anforderung aus diesem Backlog.
 
 Priorität: P3. Vor Umsetzung Schreibrechte und Datenisolation ausdrücklich festlegen; kein unkontrollierter Zugriff auf produktive Nutzerdaten.
 
+## Ergänzungen: Fokus schärfen und Alltagsabläufe verbessern
+
+### T23: RSS-/BookTok-Bereich vollständig entfernen
+Priorität: P2
+
+- [ ] Feed-Tab aus Desktop- und Mobilnavigation entfernen.
+- [ ] Zugehörige Frontend-Module, API-Endpunkte und Abruflogik entfernen.
+- [ ] Service-Worker-Cache und Dokumentation bereinigen.
+- [ ] Alte Feed-Links kontrolliert auf eine bestehende Ansicht führen.
+- [ ] Bestehende Bücher und Wunschlisteneinträge erhalten.
+- [ ] OPDS und KOReader/KOSync unverändert erhalten.
+
+### T24: Versehentliche Änderungen gezielt rückgängig machen
+Priorität: P2
+
+- [ ] Rückgängig für Status, Besitzart, Regal und manuellen Fortschritt anbieten.
+- [ ] Bei Mehrfachänderungen individuelle Vorwerte wiederherstellen.
+- [ ] Neuere Änderungen anderer Geräte nicht still überschreiben.
+- [ ] Fehler bei der Wiederherstellung sichtbar anzeigen.
+
+### T25: Sync-Diagnose und bewusste Konfliktauflösung
+Priorität: P2
+
+- [ ] Gerätefortschritt mit Quelle, Zeitpunkt und Bestätigungsstatus anzeigen.
+- [ ] Ausstehende Offline-Updates kennzeichnen.
+- [ ] Widersprüchliche Positionen bewusst auflösen lassen.
+- [ ] Unterschiedliche Ausgaben nicht ungeprüft gleichsetzen.
+- [ ] Bestehende Sync-Historie erhalten.
+
+Abhängigkeit: T07; Ausgaben-Zuordnung später mit T16 ergänzen.
+
+### T26: Optionalen Leseplan pro Buch anbieten
+Priorität: P3
+
+- [ ] Optionales Abschlussdatum für ein aktives Buch hinterlegen.
+- [ ] Tagesbedarf aus Restseiten und verfügbaren Lesetagen berechnen.
+- [ ] Eigenes Lesetempo nur bei ausreichender Datenbasis verwenden.
+- [ ] Plan pausieren, verschieben und entfernen können.
+- [ ] Keine scheinpräzisen Prognosen oder zusätzliche Streak-Pflicht.
+
+Beispiel: 240 Restseiten / 12 Lesetage = 20 Seiten pro Lesetag.
+Abhängigkeit: T01 und T20; Datenqualität aus T10 berücksichtigen.
+
+### T27: „Schnell hinzufügen“ ein- und ausblendbar machen
+Priorität: P2
+
+- [ ] Gesamte Leiste über einen dauerhaft erreichbaren Schalter ein-/ausblenden.
+- [ ] Einstellung pro Benutzer dauerhaft speichern.
+- [ ] Ohne gespeicherte Präferenz zunächst sichtbar lassen.
+- [ ] Bibliothekssuche und Filter unabhängig davon nutzbar halten.
+- [ ] Regulären Buch-hinzufügen-Button weiterhin anbieten.
+- [ ] Eingaben beim Einklappen erhalten und Tastaturbedienung sicherstellen.
+
 #### Ziel
 
 Freunde und Tester sollen die Anwendung über einen eigenen Zugang (`testuser`) ausprobieren können, ohne dass ein Authelia-Account benötigt wird oder administrative Bereiche gefährdet sind. Bevorzugt mit isolierten Demo-Daten; falls Live-Daten angezeigt werden sollen, nur explizit freigegebene Inhalte und klar festgelegte Schreibrechte.
