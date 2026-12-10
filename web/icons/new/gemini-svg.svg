@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bibliothek Icon">
+  <style>
+    :root {
+      --bg: #F4F2EC;
+      --spine: #131416;
+      --yellow: #FBBF00;
+      --blue: #0A58EA;
+      --red: #E6231C;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #131416;
+        --spine: #F4F2EC;
+      }
+    }
+
+    .bg { fill: var(--bg); }
+    .spine { fill: var(--spine); }
+    .shape-yellow { fill: var(--yellow); }
+    .shape-blue { fill: var(--blue); }
+    .bookmark { fill: var(--red); }
+  </style>
+
+  
+  <rect class="bg" width="512" height="512" />
+
+  
+  <rect class="spine" x="52" y="52" width="88" height="408" />
+
+  
+  <path class="shape-yellow" d="M 168 52 H 251 A 95 95 0 0 1 251 242 H 168 Z" />
+
+  
+  <path class="shape-blue" d="M 168 276 A 184 184 0 0 1 352 460 H 168 Z" />
+
+  
+  <path class="bookmark" d="M 374 52 H 460 V 242 L 417 198 L 374 242 Z" />
+</svg>

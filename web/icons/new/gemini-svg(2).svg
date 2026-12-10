@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bibliothek Icon">
+  <defs>
+    
+    <linearGradient id="fold-shadow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.28" />
+      <stop offset="45%" stop-color="#000000" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <clipPath id="bookmark-clip">
+      <rect x="374" y="52" width="86" height="200" />
+    </clipPath>
+  </defs>
+
+  <style>
+    :root {
+      --bg: #F4F2EC;
+      --spine: #131416;
+      --yellow: #FBBF00;
+      --blue: #0A58EA;
+      --red: #E6231C;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #131416;
+        --spine: #F4F2EC;
+      }
+    }
+
+    .bg { fill: var(--bg); }
+
+    .spine {
+      fill: var(--spine);
+      animation: spine-fade 0.3s ease-out both;
+    }
+
+    .page-turn {
+      transform-box: view-box;
+      transform-origin: 140px 256px;
+      animation: flip-open 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+    }
+
+    .shape-yellow { fill: var(--yellow); }
+    .shape-blue { fill: var(--blue); }
+
+    .page-shade {
+      fill: url(#fold-shadow);
+      animation: shade-fade 0.8s ease-out 0.1s both;
+    }
+
+    .bookmark {
+      fill: var(--red);
+      animation: bookmark-drop 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.58s both;
+    }
+
+    @keyframes spine-fade {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    @keyframes flip-open {
+      0% {
+        opacity: 0;
+        transform: perspective(900px) rotateY(-95deg);
+      }
+      18% {
+        opacity: 1;
+      }
+      78% {
+        transform: perspective(900px) rotateY(4deg);
+      }
+      100% {
+        opacity: 1;
+        transform: perspective(900px) rotateY(0deg);
+      }
+    }
+
+    @keyframes shade-fade {
+      0%   { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes bookmark-drop {
+      from { transform: translateY(-195px); }
+      to   { transform: translateY(0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .spine,
+      .page-turn,
+      .bookmark {
+        animation: none;
+        opacity: 1;
+        transform: none;
+      }
+      .page-shade {
+        animation: none;
+        opacity: 0;
+      }
+    }
+  </style>
+
+  
+  <rect class="bg" width="512" height="512" />
+
+  
+  <rect class="spine" x="52" y="52" width="88" height="408" />
+
+  
+  <g class="page-turn">
+    <path class="shape-yellow" d="M 168 52 H 251 A 95 95 0 0 1 251 242 H 168 Z" />
+    <path class="shape-blue" d="M 168 276 A 184 184 0 0 1 352 460 H 168 Z" />
+    <rect class="page-shade" x="140" y="52" width="320" height="408" />
+  </g>
+
+  
+  <g clip-path="url(#bookmark-clip)">
+    <path class="bookmark" d="M 374 52 H 460 V 242 L 417 198 L 374 242 Z" />
+  </g>
+</svg>

@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bibliothek Icon">
+  <style>
+    :root {
+      --bg: #F4F2EC;
+      --spine: #131416;
+      --yellow: #FBBF00;
+      --blue: #0A58EA;
+      --red: #E6231C;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #131416;
+        --spine: #F4F2EC;
+      }
+    }
+
+    .bg { fill: var(--bg); }
+
+    .spine {
+      fill: var(--spine);
+      transform-origin: 96px 52px;
+      animation: spine-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+    }
+
+    .shape-yellow {
+      fill: var(--yellow);
+      animation: slide-right 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+    }
+
+    .shape-blue {
+      fill: var(--blue);
+      transform-origin: 168px 460px;
+      animation: pop-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.36s both;
+    }
+
+    .bookmark {
+      fill: var(--red);
+      animation: drop-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.52s both;
+    }
+
+    @keyframes spine-in {
+      from { opacity: 0; transform: scaleY(0.15); }
+      to   { opacity: 1; transform: scaleY(1); }
+    }
+
+    @keyframes slide-right {
+      from { opacity: 0; transform: translateX(-28px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes pop-up {
+      from { opacity: 0; transform: scale(0.75) translateY(18px); }
+      to   { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    @keyframes drop-in {
+      from { opacity: 0; transform: translateY(-64px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .spine,
+      .shape-yellow,
+      .shape-blue,
+      .bookmark {
+        animation: none;
+        opacity: 1;
+        transform: none;
+      }
+    }
+  </style>
+
+  
+  <rect class="bg" width="512" height="512" />
+
+  
+  <rect class="spine" x="52" y="52" width="88" height="408" />
+
+  
+  <path class="shape-yellow" d="M 168 52 H 251 A 95 95 0 0 1 251 242 H 168 Z" />
+
+  
+  <path class="shape-blue" d="M 168 276 A 184 184 0 0 1 352 460 H 168 Z" />
+
+  
+  <path class="bookmark" d="M 374 52 H 460 V 242 L 417 198 L 374 242 Z" />
+</svg>
