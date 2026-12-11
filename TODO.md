@@ -81,6 +81,7 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 - [ ] Bandnummer in die Empfehlung einbeziehen und den nächsten bekannten ungelesenen Band bevorzugen.
 - [ ] Unbekannte oder widersprüchliche Reihenfolge kennzeichnen statt eine Reihenfolge vorzutäuschen.
+- **Stand 11.12.2026:** Umgesetzt in `src/discover.rs` (`plan_series`): nächster bekannter ungelesener Band +45, spätere Bände +4 mit Hinweis "erst Band X lesen", fehlende Bände benannt, unbekannte/widersprüchliche Nummern gekennzeichnet. Tests für alle Abnahmefälle und Mood-Filter geschrieben; schließen, sobald `cargo test` in der CI grün ist. Ausgabenübergreifend (DE/EN) erst nach T16.
 - **Bereiche:** `src/discover.rs`, `web/js/discover.js`.
 - **Abnahme:** Tests für Band 1 gelesen/Band 2 und 3 ungelesen, Zwischenbände, fehlende Nummern und abgeschlossene Reihen. Empfehlungsgrund bleibt sichtbar; Mood-Filter funktionieren weiter.
 - **Abhängigkeit:** Einfache Bandreihenfolge unabhängig von T16 umsetzen; ausgabenübergreifende Erkennung nach T16 ergänzen.
