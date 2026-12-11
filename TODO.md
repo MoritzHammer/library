@@ -278,12 +278,13 @@ Abhängigkeit: T01 und T20; Datenqualität aus T10 berücksichtigen.
 ### T27: „Schnell hinzufügen“ ein- und ausblendbar machen
 Priorität: P2
 
-- [ ] Gesamte Leiste über einen dauerhaft erreichbaren Schalter ein-/ausblenden.
-- [ ] Einstellung pro Benutzer dauerhaft speichern.
-- [ ] Ohne gespeicherte Präferenz zunächst sichtbar lassen.
-- [ ] Bibliothekssuche und Filter unabhängig davon nutzbar halten.
-- [ ] Regulären Buch-hinzufügen-Button weiterhin anbieten.
-- [ ] Eingaben beim Einklappen erhalten und Tastaturbedienung sicherstellen.
+- [x] Gesamte Leiste über einen dauerhaft erreichbaren Schalter ein-/ausblenden.
+- [x] Einstellung pro Benutzer dauerhaft speichern.
+- [x] Ohne gespeicherte Präferenz zunächst sichtbar lassen.
+- [x] Bibliothekssuche und Filter unabhängig davon nutzbar halten.
+- [x] Regulären Buch-hinzufügen-Button weiterhin anbieten.
+- [x] Eingaben beim Einklappen erhalten und Tastaturbedienung sicherstellen.
+- **Stand 11.12.2026:** Umgesetzt (`web/js/app.js`, Tests `tests/e2e/quickadd.spec.mjs`). Gespeichert pro Nutzer im Browser (`localStorage`, nach Nutzername getrennt). Geräteübergreifend später über `/api/me/settings` möglich (braucht Migration).
 
 ### T28: Online Epub Reader mit Kindle Fortschritt syncen und andersrum
 Priorität: P2

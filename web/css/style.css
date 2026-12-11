@@ -2602,3 +2602,7 @@ html, body {
 .pub-section:focus { outline: none; }
 .pub-section:focus-visible { outline: 2px solid var(--ink); outline-offset: 6px; }
 .pub-more { display: flex; justify-content: center; margin-top: 18px; }
+
+/* T27: ausgeblendete Schnell-hinzufügen-Leiste (display:flex würde [hidden] überstimmen) */
+.quick-add-bar[hidden] { display: none; }
+.quick-add-toggle[aria-expanded="false"] { border-style: dashed; }

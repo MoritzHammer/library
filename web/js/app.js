@@ -20,6 +20,9 @@ const state = {
   featuredQuoteIdx: 0,
   filter: { q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', sort: 'added_desc', view: 'shelves' },
   mobileFiltersOpen: false,
+  // T27: Schnell-hinzufügen-Leiste; null = noch nicht geladen (Standard: sichtbar).
+  quickAddHidden: null,
+  quickAddDraft: '',
   stats: { year: String(new Date().getFullYear()), mode: 'finished', initialized: false },
   discoverMood: 'all',
   bulkMode: false,
@@ -29,6 +32,25 @@ const state = {
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
+
+// ─── T27: SCHNELL-HINZUFÜGEN-LEISTE (pro Nutzer im Browser gespeichert) ───
+function quickAddKey() {
+  return `mh_quickadd_hidden:${state.me?.username || '_'}`;
+}
+
+function isQuickAddHidden() {
+  if (state.quickAddHidden !== null) return state.quickAddHidden;
+  let hidden = false;
+  try { hidden = localStorage.getItem(quickAddKey()) === '1'; } catch { /* Standard: sichtbar */ }
+  // Erst nach dem Laden des Nutzers merken, sonst würde der Schlüssel ohne Namen gelten.
+  if (state.me) state.quickAddHidden = hidden;
+  return hidden;
+}
+
+function setQuickAddHidden(hidden) {
+  state.quickAddHidden = hidden;
+  try { localStorage.setItem(quickAddKey(), hidden ? '1' : '0'); } catch { /* nur für diese Sitzung */ }
+}
 
 const ICO = {
   dice: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg>',
@@ -852,9 +874,9 @@ function renderOverview() {
       </aside>
     ` : ''}
 
-    <div class="quick-add-bar" aria-label="Schnell hinzufügen">
+    <div class="quick-add-bar" id="quick-add-bar" role="region" aria-label="Schnell hinzufügen"${isQuickAddHidden() ? ' hidden' : ''}>
       <form class="quick-add-form" id="quick-add-form">
-        <input type="search" id="quick-add-input" class="input" placeholder="Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" />
+        <input type="search" id="quick-add-input" class="input" placeholder="Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" value="${esc(state.quickAddDraft)}" />
         <button type="submit" class="btn btn--primary btn--sm btn-icon-mob" aria-label="Suchen" title="Suchen">${ICO.search}<span class="btn-lbl">Suchen</span></button>
       </form>
       <div class="quick-add-btns">
@@ -872,6 +894,11 @@ function renderOverview() {
         </div>
         <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}">
           Filter${filterCnt ? ` (${filterCnt})` : ''}
+        </button>
+        <button type="button" class="btn btn--outline btn--sm btn-icon-mob quick-add-toggle" id="btn-quick-add-toggle"
+          aria-controls="quick-add-bar" aria-expanded="${!isQuickAddHidden()}" aria-label="Schnell hinzufügen"
+          title="${isQuickAddHidden() ? 'Schnell hinzufügen einblenden' : 'Schnell hinzufügen ausblenden'}">
+          ${ICO.plus}<span class="btn-lbl">Schnell hinzufügen</span>
         </button>
       </div>
       <div class="toolbar-filters">
@@ -1000,6 +1027,19 @@ function renderOverview() {
         btn.disabled = false;
       }
     });
+  });
+
+  // T27: Leiste ein-/ausblenden. Kein Neurendern, damit Eingaben und Fokus erhalten bleiben.
+  $('#quick-add-input')?.addEventListener('input', (e) => { state.quickAddDraft = e.target.value; });
+  $('#btn-quick-add-toggle')?.addEventListener('click', (e) => {
+    const hidden = !isQuickAddHidden();
+    setQuickAddHidden(hidden);
+    const bar = $('#quick-add-bar');
+    if (bar) bar.hidden = hidden;
+    const btn = e.currentTarget;
+    btn.setAttribute('aria-expanded', String(!hidden));
+    btn.title = hidden ? 'Schnell hinzufügen einblenden' : 'Schnell hinzufügen ausblenden';
+    if (!hidden) $('#quick-add-input')?.focus();
   });
 
   // Smart Quick-Add Bar: unified ISBN or title/author search in 1 step
