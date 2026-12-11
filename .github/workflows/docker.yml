@@ -35,6 +35,9 @@ jobs:
       - name: Check JavaScript syntax
         run: ./scripts/check-js.sh
 
+      - name: Validate docker-compose.yml
+        run: docker compose -f docker-compose.yml config --quiet
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
