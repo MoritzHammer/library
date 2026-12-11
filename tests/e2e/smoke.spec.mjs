@@ -1,0 +1,102 @@
+import { test, expect } from 'playwright/test';
+import { mockApi } from './mock-api.mjs';
+import { YEAR, GOAL_TARGET, appBooks, publicLibraryBooks } from './fixtures.mjs';
+
+const isMobile = (testInfo) => testInfo.project.name.startsWith('mobile');
+
+test.beforeEach(async ({ page }, testInfo) => {
+  testInfo.unknownApi = [];
+  testInfo.pageErrors = [];
+  page.on('pageerror', (err) => testInfo.pageErrors.push(err.message));
+  await mockApi(page, { unknown: testInfo.unknownApi });
+});
+
+test.afterEach(async ({}, testInfo) => {
+  expect(testInfo.pageErrors, 'keine JS-Fehler im Browser').toEqual([]);
+});
+
+test.describe('Öffentliche Bibliothek', () => {
+  test('Trefferzahl folgt Suche, Besitzfilter und Sortierung (T02)', async ({ page }) => {
+    const total = publicLibraryBooks.length;
+    await page.goto('/u/anna');
+    const count = page.locator('#pub-library-count');
+    const search = page.locator('#pub-filter-q');
+    await expect(count).toHaveText(`${total} von ${total}`);
+
+    await search.fill('gibt es nicht');
+    await expect(count).toHaveText(`0 von ${total}`);
+    await expect(page.locator('#pub-library-grid')).toContainText('Keine Bücher');
+    await expect(search).toBeFocused();
+
+    await search.fill('dune');
+    await expect(count).toHaveText(`1 von ${total}`);
+    await expect(page.locator('#pub-library-grid .book-grid > *')).toHaveCount(1);
+
+    await search.fill('');
+    await expect(count).toHaveText(`${total} von ${total}`);
+
+    // Besitzfilter "Bücherei" zusammen mit Suche.
+    const libraryOwned = publicLibraryBooks.filter((b) => b.ownership === 'library');
+    await page.locator('[data-pub-own="library"]').click();
+    await expect(page.locator('[data-pub-own="library"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(count).toHaveText(`${libraryOwned.length} von ${total}`);
+    await search.fill('testbuch 04');
+    const expected = libraryOwned.filter((b) => b.title.toLowerCase().includes('testbuch 04')).length;
+    await expect(count).toHaveText(`${expected} von ${total}`);
+    await expect(search).toBeFocused();
+
+    // Sortierung ändert die Trefferzahl nicht und behält die Suche.
+    await page.locator('#pub-sort').selectOption('title');
+    await expect(count).toHaveText(`${expected} von ${total}`);
+    await expect(search).toHaveValue('testbuch 04');
+  });
+
+  test('Direkter Buchlink lädt die Buchansicht', async ({ page }) => {
+    await page.goto('/u/anna/book/pub-1');
+    await expect(page.locator('#view-root')).toContainText('Dune');
+    await expect(page.locator('#view-root')).toContainText('Frank Herbert');
+    await page.reload();
+    await expect(page.locator('#view-root')).toContainText('Dune');
+  });
+
+  test('Unbekannter Buchlink zeigt Hinweis statt Buchdaten', async ({ page }) => {
+    await page.goto('/u/anna/book/gibt-es-nicht');
+    await expect(page.getByText('Dieses Buch ist nicht öffentlich verfügbar.')).toBeVisible();
+  });
+});
+
+test.describe('App', () => {
+  test('Jahresziel ist in Dashboard und Statistik gleich (T01)', async ({ page }) => {
+    const doneThisYear = appBooks.filter((b) => b.finished_at.startsWith(String(YEAR))).length;
+    expect(doneThisYear).toBeLessThan(appBooks.length);
+
+    await page.goto('/app#/dashboard');
+    const goalKpi = page.locator('.kpi-value', { hasText: '/' }).first();
+    await expect(goalKpi).toHaveText(`${doneThisYear} / ${GOAL_TARGET}`);
+
+    await page.goto('/app#/stats');
+    await expect(page.getByText(`Bücher: ${doneThisYear} / ${GOAL_TARGET}`)).toBeVisible();
+  });
+
+  test('Mobile Navigation öffnet, navigiert und schließt', async ({ page }, testInfo) => {
+    await page.goto('/app#/');
+    const menuBtn = page.locator('#menu-btn');
+    const menu = page.locator('#mobile-menu');
+    if (!isMobile(testInfo)) {
+      await expect(menuBtn).toBeHidden();
+      await expect(page.locator('.nav-tab[data-tab="stats"]')).toBeVisible();
+      return;
+    }
+    await expect(page.locator('#mobile-bottom-nav')).toBeVisible();
+    await menuBtn.click();
+    await expect(menu).toBeVisible();
+    await expect(menuBtn).toHaveAttribute('aria-expanded', 'true');
+    await menu.locator('a[data-tab="stats"]').click();
+    await expect(page).toHaveURL(/#\/stats$/);
+    await expect(menu).toBeHidden();
+    await expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
+
+    await page.locator('#mobile-bottom-nav a[data-tab="dashboard"]').click();
+    await expect(page).toHaveURL(/#\/dashboard$/);
+  });
+});

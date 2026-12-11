@@ -1,0 +1,12 @@
+{
+  "name": "bibliothek-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Playwright-Smoke-Tests mit isolierten Fixtures. Nur für Tests, nicht Teil der Auslieferung.",
+  "scripts": {
+    "test": "playwright test -c playwright.config.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

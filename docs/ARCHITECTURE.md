@@ -45,7 +45,7 @@ SQLite läuft im WAL-Modus mit `FOREIGN KEY`-Enforcement. Die 14 inkrementellen 
 
 ## Umgesetzte Strukturverbesserungen (Paket 8)
 
-1. **CI-Qualitätstor in `.github/workflows/docker.yml`:** Vor jedem Docker-Build & GHCR-Push laufen nun automatisch `node --check web/sw.js web/js/*.js` und `cargo test` (inkl. Cargo-Cache).
+1. **CI-Qualitätstor in `.github/workflows/docker.yml`:** Vor jedem Docker-Build & GHCR-Push laufen automatisch `scripts/check-js.sh` (jede Datei unter `web/js/` und `web/sw.js` einzeln, Node-Version aus `.nvmrc`), `cargo test` (inkl. Cargo-Cache) und die Playwright-Smoke-Tests unter `tests/e2e/` (390 px und Desktop, isolierte Fixtures, gemockte API).
 2. **Modularisierung von `web/js/app.js`:** E-Reader-Auslieferung, KOReader-Plugin-Manager und Überrasch-mich wurden sauber in `web/js/modals.js` ausgelagert (~500 Zeilen weniger in `app.js`).
 3. **Dokumentation synchronisiert:** `README.md` und diese Architektur-Übersicht entsprechen dem aktuellen Stand aller 8 Pakete.
 

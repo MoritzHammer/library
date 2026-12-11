@@ -75,7 +75,8 @@ SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
 2. **Pflicht-Checks vor jedem Commit:**
    ```bash
    (rg -n "—" web/ src/ || echo "ZERO_EM_DASHES")
-   node --check web/sw.js web/js/*.js
+   ./scripts/check-js.sh            # prüft jede JS-Datei einzeln
+   (cd tests/e2e && npm install && npx playwright install chromium && npm test)
    touch src/assets.rs
    cargo test
    cargo build

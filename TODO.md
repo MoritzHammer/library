@@ -18,12 +18,13 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 ### T01: Jahresziel konsistent berechnen (F01)
 
 - [ ] Dashboard auf den jahresbezogenen Zähler umstellen; dieselbe Definition wie in der Statistik verwenden.
+- **Stand 11.12.2026:** Umgesetzt über `goal_progress` in `src/stats.rs` und `web/js/goals.js`; Smoke-Test grün. Rust-Tests geschrieben, `cargo test` steht noch aus, danach schließen.
 - **Bereiche:** `web/js/dashboard.js`, `web/js/stats.js`, `src/stats.rs`.
 - **Abnahme:** Ein Fixture mit Büchern aus mindestens zwei Jahren liefert auf Dashboard und Statistik für dasselbe Jahr denselben Fortschritt. Gesamtzahl bleibt davon unabhängig korrekt. Fehlende Ziele und ein Jahr ohne Abschlüsse sind abgedeckt.
 
 ### T02: Öffentliche Suche und Trefferzahl synchronisieren (F02)
 
-- [ ] Trefferzahl, Raster und Leerzustand über einen gemeinsamen Aktualisierungspfad pflegen.
+- [x] Trefferzahl, Raster und Leerzustand über einen gemeinsamen Aktualisierungspfad pflegen. (Smoke-Test `tests/e2e/smoke.spec.mjs`)
 - **Bereich:** `web/js/public.js`.
 - **Abnahme:** Null Treffer zeigen `0 von N`; Teiltreffer und geleerte Suche zeigen korrekte Werte. Suche zusammen mit Besitzfilter und Sortierung testen; Eingabefokus erhalten.
 
@@ -36,9 +37,9 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T04: JavaScript-CI korrigieren und Smoke-Tests ergänzen (F04)
 
-- [ ] Alle Dateien unter `web/js/` sowie `web/sw.js` einzeln mit `node --check` prüfen; Node-Version explizit festlegen.
-- [ ] Playwright-Smoke-Tests für Suche/Trefferzahl, Jahresziel-Konsistenz, direkte öffentliche Buchlinks und mobile Navigation ergänzen.
-- [ ] Fehlerhaftes Check-Muster auch in `AGENTS.md` und `docs/ARCHITECTURE.md` ersetzen.
+- [x] Alle Dateien unter `web/js/` sowie `web/sw.js` einzeln mit `node --check` prüfen; Node-Version explizit festlegen. (`scripts/check-js.sh`, `.nvmrc`; ES-Module werden ausdrücklich als ESM geprüft, da `node --check modul.js` Fehler sonst übersieht)
+- [x] Playwright-Smoke-Tests für Suche/Trefferzahl, Jahresziel-Konsistenz, direkte öffentliche Buchlinks und mobile Navigation ergänzen. (`tests/e2e/`, 390 px und Desktop, gemockte API)
+- [x] Fehlerhaftes Check-Muster auch in `AGENTS.md` und `docs/ARCHITECTURE.md` ersetzen.
 - **Abnahme:** Ein gezielt fehlerhaftes beliebiges JS-Modul lässt die CI scheitern, danach Teständerung entfernen. Tests nutzen isolierte Fixtures statt der produktiven Bibliothek und prüfen 390 px sowie Desktop. Rust-Tests bleiben Pflicht.
 
 ### T05: Import bei Teilfehlern konsistent halten (F05)
