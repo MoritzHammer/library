@@ -527,7 +527,6 @@ export async function bootPublicView({ viewRoot, toast }) {
           <section class="panel pub-req-panel" id="pub-req-section" aria-label="Bücher anfragen">
             <div class="panel-head">
               <h2 class="shelf-title">Bücher anfragen</h2>
-              <button type="button" class="btn btn--outline btn--sm" id="btn-pub-close-req" aria-label="Schließen">✕</button>
             </div>
             <p class="meta-label" style="margin:0 0 12px;">Trage einen oder mehrere Buchtitel mit Autor ein. Nach dem Bereitstellen erscheinen die Dateien unten zum Download.</p>
             ${pubState.requestSuccessMsg ? `<div class="pub-req-ok">${esc(pubState.requestSuccessMsg)}</div>` : ''}
@@ -539,7 +538,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                     <input type="text" class="input" data-req-title value="${esc(r.title)}" placeholder="Buchtitel ${idx + 1} *" aria-label="Buchtitel ${idx + 1}" />
                     <input type="text" class="input" data-req-author value="${esc(r.author)}" placeholder="Autor" aria-label="Autor ${idx + 1}" />
                     ${pubState.requestRows.length > 1
-                      ? `<button type="button" class="btn btn--outline btn--sm pub-req-rm" data-req-remove="${idx}" aria-label="Zeile entfernen">✕</button>`
+                      ? `<button type="button" class="btn btn--outline btn--sm pub-req-rm" data-req-remove="${idx}" aria-label="Buchtitel ${idx + 1} entfernen"><span aria-hidden="true">✕</span><span class="pub-req-rm-lbl" aria-hidden="true">Entfernen</span></button>`
                       : ''}
                   </div>
                 `).join('')}
@@ -655,12 +654,6 @@ export async function bootPublicView({ viewRoot, toast }) {
         const firstTitle = viewRoot.querySelector('[data-req-title]');
         firstTitle?.focus();
       }
-    });
-
-    $('#btn-pub-close-req', viewRoot)?.addEventListener('click', () => {
-      syncRequestDraft();
-      pubState.requestFormOpen = false;
-      renderUserPicker();
     });
 
     $('#btn-pub-req-add', viewRoot)?.addEventListener('click', () => {

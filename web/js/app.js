@@ -5076,19 +5076,29 @@ async function boot() {
   initImageFallback();
   initOfflineSupport();
 
-  const closeMobileMenu = () => {
-    const mm = $('#mobile-menu');
-    if (mm) mm.hidden = true;
-    $('#menu-btn')?.setAttribute('aria-expanded', 'false');
+  // Ein einziger Schalter öffnet und schließt das Mobilmenü (T29). Die
+  // Beschriftung folgt dem Zustand; Escape schließt und gibt den Fokus zurück.
+  const menuBtn = $('#menu-btn');
+  const syncMenuBtn = () => {
+    const open = !$('#mobile-menu').hidden;
+    menuBtn.setAttribute('aria-expanded', String(open));
+    menuBtn.setAttribute('aria-label', open ? 'Menü schließen' : 'Menü öffnen');
   };
+  new MutationObserver(syncMenuBtn).observe($('#mobile-menu'), { attributes: true, attributeFilter: ['hidden'] });
 
-  $('#menu-btn').addEventListener('click', () => {
+  menuBtn.addEventListener('click', () => {
     const mm = $('#mobile-menu');
-    const open = mm.hidden;
-    mm.hidden = !open;
-    $('#menu-btn').setAttribute('aria-expanded', String(open));
+    mm.hidden = !mm.hidden;
+    syncMenuBtn();
   });
-  $('#mobile-menu-close')?.addEventListener('click', closeMobileMenu);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const mm = $('#mobile-menu');
+    if (mm.hidden) return;
+    mm.hidden = true;
+    syncMenuBtn();
+    menuBtn.focus();
+  });
 
   // Unauthenticated public storefront on '/' and '/u/<username>';
   // authenticated library app runs under '/app' (behind Authelia ForwardAuth).

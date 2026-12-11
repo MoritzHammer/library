@@ -80,6 +80,8 @@ test.describe('App', () => {
 
   test('Mobile Navigation öffnet, navigiert und schließt', async ({ page }, testInfo) => {
     await page.goto('/app#/');
+    await expect(page.locator('#view-root')).toContainText('Privatbuch 1');
+    await expect(page.locator('#view-root .alert-box')).toHaveCount(0);
     const menuBtn = page.locator('#menu-btn');
     const menu = page.locator('#mobile-menu');
     if (!isMobile(testInfo)) {
@@ -95,6 +97,15 @@ test.describe('App', () => {
     await expect(page).toHaveURL(/#\/stats$/);
     await expect(menu).toBeHidden();
     await expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
+
+    // T29: genau ein Schließen-Schalter, Escape schließt und gibt Fokus zurück.
+    await menuBtn.click();
+    await expect(menuBtn).toHaveAttribute('aria-label', 'Menü schließen');
+    await expect(menu.getByRole('button', { name: /schließen/i })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(menuBtn).toBeFocused();
+    await expect(menuBtn).toHaveAttribute('aria-label', 'Menü öffnen');
 
     await page.locator('#mobile-bottom-nav a[data-tab="dashboard"]').click();
     await expect(page).toHaveURL(/#\/dashboard$/);

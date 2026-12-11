@@ -108,7 +108,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
         </div>
       </div>
       <div class="page-head-meta">
-        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log">
+        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log" aria-controls="dash-log-panel" aria-expanded="${todayDone ? 'false' : 'true'}">
           ${todayDone ? '+ Weiteres Lesen loggen' : '+ Heute gelesen'}
         </button>
         <button type="button" class="btn btn--outline btn--sm" id="dash-add-book">+ Buch</button>
@@ -263,12 +263,16 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     const p = $('#dash-log-panel', viewRoot);
     if (p) {
       p.hidden = !p.hidden;
+      $('#dash-toggle-log', viewRoot)?.setAttribute('aria-expanded', String(!p.hidden));
       if (!p.hidden) $('#dl-pages', viewRoot)?.focus();
     }
   });
   $('#dash-close-log', viewRoot)?.addEventListener('click', () => {
     const p = $('#dash-log-panel', viewRoot);
     if (p) p.hidden = true;
+    const toggle = $('#dash-toggle-log', viewRoot);
+    toggle?.setAttribute('aria-expanded', 'false');
+    toggle?.focus();
   });
   $('#dash-add-book', viewRoot)?.addEventListener('click', () => onOpenAdd?.());
 

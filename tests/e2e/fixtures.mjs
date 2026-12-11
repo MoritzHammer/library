@@ -59,6 +59,7 @@ export const appBooks = Array.from({ length: 12 }, (_, i) => {
     finished_at: thisYear ? iso(YEAR, 1, i + 1) : iso(YEAR - 1, 3, i + 1),
     started_at: thisYear ? iso(YEAR, 1, i + 1) : iso(YEAR - 1, 2, i + 1),
     added_at: iso(YEAR - 2, 1, 1),
+    created_at: `${iso(YEAR - 2, 1, 1)}T10:00:${String(i).padStart(2, '0')}Z`,
     has_cover: false,
     cover_version: 0,
     files: [],

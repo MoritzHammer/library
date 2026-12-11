@@ -326,10 +326,6 @@ button:disabled, input:disabled, select:disabled, [aria-disabled="true"] { curso
 
 .mobile-menu { border-top: 1px solid var(--line); background: var(--paper); }
 .mobile-menu-inner { padding-block: 12px 20px; display: flex; flex-direction: column; gap: 14px; }
-.mobile-menu-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding-bottom: 8px; border-bottom: 1px solid var(--line);
-}
 .mobile-links { display: flex; flex-direction: column; gap: 4px; }
 .mobile-links a {
   display: flex; align-items: center; min-height: 44px; font-weight: 700;
@@ -617,6 +613,10 @@ body.is-night .badge--wish { background: #DC7AB4; color: #101113; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px;
   margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line);
 }
+/* Schließen-Kreuz bleibt in der Titelzeile, auch mobil (T29). */
+.panel-head:has(> .icon-btn:last-child) { flex-wrap: nowrap; align-items: flex-start; }
+.panel-head:has(> .icon-btn:last-child) > :first-child { min-width: 0; }
+.panel-head > .icon-btn:last-child { flex-shrink: 0; }
 
 .detail-main-head { padding-bottom: 20px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
 .detail-main-head > .meta-label { margin-bottom: 6px; }
@@ -2172,7 +2172,9 @@ html, body {
 }
 .pub-req-rm {
   padding-inline: 10px;
+  gap: 6px;
 }
+.pub-req-rm-lbl { display: none; }
 .pub-drop-list,
 .pub-drop-file-list,
 .pub-req-admin-list {
@@ -2266,6 +2268,8 @@ html, body {
   .pub-req-row {
     grid-template-columns: 1fr;
   }
+  .pub-req-rm { justify-self: end; }
+  .pub-req-rm-lbl { display: inline; }
   .pub-drop-row,
   .pub-req-admin-row {
     flex-direction: column;

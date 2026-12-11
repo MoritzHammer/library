@@ -289,8 +289,9 @@ Priorität: P2
 ### T29: Bei manchen mobilen menüs nochmal die schließen menüs anschauen
 Priorität: P2
 
-- [ ] Sind teilweise doppelt
-- [ ] macht dann keinen sinn
+- [x] Sind teilweise doppelt
+- [x] macht dann keinen sinn
+- **Stand 11.12.2026:** Mobilmenü hat nur noch den Header-Schalter (Beschriftung folgt dem Zustand, Escape schließt). Öffentliche Anfrage: doppeltes Kreuz entfernt, Zeilen-Entfernen mobil beschriftet. Dashboard: Kreuz bleibt in der Titelzeile, Fokus kehrt zum Schalter zurück. Smoke-Test in `tests/e2e/smoke.spec.mjs`.
 
 #### Ziel
 
