@@ -36,7 +36,6 @@ src/
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
 ├── discover.rs             # Deterministische Empfehlungen (ohne ML) & Buchuniversum-Graph
 ├── quotes.rs               # Kindle My Clippings.txt Parser & Zitate
-├── feeds.rs                # RSS/Atom-Feeds & BookTok-Quellen
 ├── public.rs               # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
@@ -58,7 +57,6 @@ web/
     ├── stats.js            # Heatmap, Jahresrückblick, Multi-Ziele, Kontinente & Reading DNA
     ├── public.js           # Öffentliche Ansicht, Buchanfragen, PIN-Ablage, ZIP-Download, Reservierungen & Vorschläge
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import
-    ├── feeds.js            # RSS-Reader
     ├── reader.js           # Browser-EPUB-Reader
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 

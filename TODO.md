@@ -237,12 +237,13 @@ Priorität: P3. Vor Umsetzung Schreibrechte und Datenisolation ausdrücklich fes
 ### T23: RSS-/BookTok-Bereich vollständig entfernen
 Priorität: P2
 
-- [ ] Feed-Tab aus Desktop- und Mobilnavigation entfernen.
-- [ ] Zugehörige Frontend-Module, API-Endpunkte und Abruflogik entfernen.
-- [ ] Service-Worker-Cache und Dokumentation bereinigen.
-- [ ] Alte Feed-Links kontrolliert auf eine bestehende Ansicht führen.
-- [ ] Bestehende Bücher und Wunschlisteneinträge erhalten.
-- [ ] OPDS und KOReader/KOSync unverändert erhalten.
+- [x] Feed-Tab aus Desktop- und Mobilnavigation entfernen.
+- [x] Zugehörige Frontend-Module, API-Endpunkte und Abruflogik entfernen.
+- [x] Service-Worker-Cache und Dokumentation bereinigen.
+- [x] Alte Feed-Links kontrolliert auf eine bestehende Ansicht führen.
+- [x] Bestehende Bücher und Wunschlisteneinträge erhalten.
+- [x] OPDS und KOReader/KOSync unverändert erhalten.
+- **Stand 11.12.2026:** Entfernt: Tabs (Desktop, Menü, Bottom-Nav), `web/js/feeds.js`, `src/feeds.rs`, API-Routen `/api/feeds*`, `net::fetch_text_limited`, Feed-CSS, Service-Worker-Einträge, Doku. `#/feeds` führt mit Hinweis zu Entdecken. Tabellen `rss_feeds`/`rss_items` bleiben bewusst bestehen (keine destruktive Migration); bei Bedarf später per Migration löschen. Test in `tests/e2e/smoke.spec.mjs`; Rust-Teil schließen, sobald CI grün.
 
 ### T24: Versehentliche Änderungen gezielt rückgängig machen
 Priorität: P2

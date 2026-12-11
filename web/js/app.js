@@ -1,7 +1,6 @@
 import { api, ApiError } from './api.js';
 import { renderDashboardView } from './dashboard.js';
 import { renderDiscoverView } from './discover.js';
-import { renderFeedsView } from './feeds.js';
 import { createFeatureModals } from './modals.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
@@ -4982,16 +4981,10 @@ async function route() {
       onQuotesChanged: (items) => { state.quotes = items; },
     });
   } else if (hash.startsWith('#/feeds')) {
-    updateNavActive('feeds');
-    await renderFeedsView({
-      viewRoot,
-      toast,
-      onOpenWishlistSearch: (hint) => {
-        const digits = String(hint || '').replace(/[^0-9Xx]/g, '');
-        const isIsbn = digits.length === 10 || digits.length === 13;
-        openAddModal('search', { initialSearch: hint, initialIsbn: isIsbn ? digits : '' });
-      },
-    });
+    // T23: Feeds-Bereich entfernt. Alte Links und Lesezeichen führen zu Entdecken.
+    toast('Der Feeds-Bereich wurde entfernt. Empfehlungen findest du unter Entdecken.');
+    location.replace('#/discover');
+    return;
   } else if (hash.startsWith('#/read/')) {
     updateNavActive('overview');
     const [bookId, fileId] = hash.slice('#/read/'.length).split('/').map(decodeURIComponent);

@@ -478,60 +478,6 @@ pub async fn import_clippings(
     Ok(Json(report))
 }
 
-// ─── INTEGRATED RSS BOOK-BLOG FEEDS ───
-
-#[derive(Deserialize, Default)]
-pub struct FeedsQuery {
-    #[serde(default)]
-    pub feed_id: Option<String>,
-    #[serde(default)]
-    pub limit: Option<i64>,
-}
-
-pub async fn list_feeds(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    axum::extract::Query(q): axum::extract::Query<FeedsQuery>,
-) -> AppResult<Json<crate::feeds::FeedsBundle>> {
-    let bundle = crate::feeds::list_bundle(&state.db, user.id, q.feed_id.as_deref(), q.limit.unwrap_or(80)).await?;
-    Ok(Json(bundle))
-}
-
-pub async fn add_feed(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    Json(input): Json<crate::feeds::FeedInput>,
-) -> AppResult<(StatusCode, Json<crate::feeds::RssFeed>)> {
-    let feed = crate::feeds::add_feed(&state, user.id, input).await?;
-    Ok((StatusCode::CREATED, Json(feed)))
-}
-
-pub async fn delete_feed(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    Path(feed_id): Path<String>,
-) -> AppResult<StatusCode> {
-    crate::feeds::delete_feed(&state.db, user.id, &feed_id).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn refresh_feeds(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-) -> AppResult<Json<crate::feeds::RefreshReport>> {
-    let report = crate::feeds::refresh_all_feeds(&state, user.id).await?;
-    Ok(Json(report))
-}
-
-pub async fn refresh_one_feed(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    Path(feed_id): Path<String>,
-) -> AppResult<Json<serde_json::Value>> {
-    let added = crate::feeds::refresh_single_feed(&state, user.id, &feed_id).await?;
-    Ok(Json(serde_json::json!({ "new_items": added })))
-}
-
 // ─── PERSONAL OPDS/KOSYNC TOKEN & READING ACTIVITY ───
 
 pub async fn rotate_sync_token(

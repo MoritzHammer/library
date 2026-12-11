@@ -9,7 +9,6 @@ mod covers;
 mod discover;
 mod ebook;
 mod error;
-mod feeds;
 mod ingest;
 mod jobs;
 mod koreader;

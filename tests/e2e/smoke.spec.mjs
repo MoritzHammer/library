@@ -159,3 +159,19 @@ for (const locale of ['de-DE', 'en-US']) {
     });
   });
 }
+
+test.describe('Feeds entfernt (T23)', () => {
+  test('Alter Feed-Link führt zu Entdecken, Navigation ohne Feeds', async ({ page }) => {
+    await page.route('**/api/discover/**', (route) => route.fulfill({ json: { mood: 'all', favorite_authors: [], top_genres: [], from_library: [], co_readers: [] } }));
+    let feedApiCalls = 0;
+    await page.route('**/api/feeds**', (route) => { feedApiCalls += 1; return route.fulfill({ status: 404, json: {} }); });
+    await page.goto('/app#/feeds');
+    await expect(page).toHaveURL(/#\/discover$/);
+    await expect(page.locator('[data-tab="feeds"]')).toHaveCount(0);
+    await expect(page.locator('#view-root .alert-box')).toHaveCount(0);
+    expect(feedApiCalls).toBe(0);
+    // Bücher bleiben erhalten.
+    await page.goto('/app#/');
+    await expect(page.locator('#view-root')).toContainText('Privatbuch 1');
+  });
+});

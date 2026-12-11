@@ -1233,87 +1233,6 @@ body.is-night .badge--lent { color: #101113; }
   border-color: var(--yellow);
 }
 
-/* ─── INTEGRATED RSS FEEDS TAB ─── */
-.feed-preset-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-  gap: 12px;
-}
-.feed-preset-card {
-  background: var(--paper);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-}
-.feed-preset-title {
-  display: block;
-  font-size: 16px;
-  font-weight: 700;
-  margin: 4px 0;
-}
-.feed-add-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-.feed-add-form .input { flex: 1 1 240px; background: var(--paper); }
-.feed-pill-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-.feed-pill-wrap {
-  display: inline-flex;
-  align-items: stretch;
-  gap: 4px;
-}
-.feed-del-btn {
-  width: 44px;
-  min-width: 44px;
-  font-size: 14px;
-}
-.feed-items-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.feed-item-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.feed-item-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-.feed-item-title {
-  font-family: var(--font-serif);
-  font-size: clamp(22px, 2.2vw, 28px);
-  font-weight: 400;
-  line-height: 1.18;
-}
-@media (hover: hover) {
-  .feed-item-title a:hover { color: var(--red); }
-}
-.feed-item-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
-}
-
 /* ─── SERIES TRACKER VIEW ─── */
 .series-tracker-list {
   display: flex;
@@ -1888,7 +1807,7 @@ html, body {
 
 @media (max-width: 860px) {
   .mobile-bottom-nav {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .mbn-item span {
     font-size: 9.5px;
