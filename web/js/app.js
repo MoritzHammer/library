@@ -10,6 +10,7 @@ import { createScanner } from './scanner.js';
 import { renderStatsView } from './stats.js';
 import { syncFavicon } from './brand.js';
 import { formatDate, formatDateTime, formatDayMonth, todayIso } from './dates.js';
+import { startProgressSync } from './progress-sync.js';
 
 const state = {
   me: null,
@@ -5093,6 +5094,7 @@ async function boot() {
   }
 
   initGlobalDrop();
+  startProgressSync();
 
   const bottomNav = $('#mobile-bottom-nav');
   if (bottomNav) {

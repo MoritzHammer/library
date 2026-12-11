@@ -2565,3 +2565,14 @@ html, body {
 
 
 
+
+/* Reader-Synchronisationsstatus (T07) */
+.reader-sync { max-width: 22ch; text-align: right; line-height: 1.25; }
+.reader-sync[data-state="pending"] { color: var(--yellow-deep); }
+.reader-sync[data-state="conflict"],
+.reader-sync[data-state="error"] { color: var(--red); }
+.reader-sync[data-state="saved"] { color: var(--green); }
+#reader-conflict { margin-bottom: 16px; }
+@media (max-width: 640px) {
+  .reader-sync { max-width: 14ch; font-size: 10px; }
+}

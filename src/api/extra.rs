@@ -5,10 +5,11 @@ use axum::{
     body::Body,
     extract::{Extension, Multipart, Path, State},
     http::{header, StatusCode},
-    response::Response,
+    response::{IntoResponse, Response},
     Json,
 };
 use serde::Deserialize;
+use serde_json::json;
 
 use crate::{
     auth::CurrentUser,
@@ -123,7 +124,6 @@ pub async fn reader_toc(
 
 pub async fn reader_chapter(
     State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
     Path((book_id, file_id, chapter_idx)): Path<(String, String, usize)>,
 ) -> AppResult<Json<ChapterContent>> {
     let path = resolve_epub_path(&state, &book_id, &file_id).await?;
@@ -131,15 +131,55 @@ pub async fn reader_chapter(
     let content = tokio::task::spawn_blocking(move || reader::load_chapter(&path, chapter_idx, &prefix))
         .await?
         .map_err(|_| AppError::NotFound)?;
-    let _ = books::save_reader_progress(
+    // Reiner Lesezugriff (T07): Fortschritt wird nur über PUT reader-progress gespeichert,
+    // damit ein Cache-Treffer oder ein Schreibfehler keinen falschen Stand erzeugt.
+    Ok(Json(content))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReaderProgressBody {
+    pub chapter: i64,
+    pub total_chapters: i64,
+    /// Zeitpunkt (RFC 3339), zu dem der Client den Stand erzeugt hat.
+    pub client_updated_at: Option<String>,
+    #[serde(default)]
+    pub force: bool,
+}
+
+pub async fn put_reader_progress(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(book_id): Path<String>,
+    Json(body): Json<ReaderProgressBody>,
+) -> AppResult<Response> {
+    if body.total_chapters < 1 || body.chapter < 0 || body.chapter >= body.total_chapters {
+        return Err(AppError::bad("Ungültige Kapitelangabe."));
+    }
+    let outcome = books::save_reader_progress_checked(
         &state.db,
         user.id,
         &book_id,
-        content.index as i64,
-        content.total_chapters as i64,
+        body.chapter,
+        body.total_chapters,
+        body.client_updated_at.as_deref(),
+        body.force,
     )
-    .await;
-    Ok(Json(content))
+    .await?;
+    Ok(match outcome {
+        books::ReaderProgressOutcome::Saved(progress) => {
+            (StatusCode::OK, Json(json!({ "saved": true, "progress": progress }))).into_response()
+        }
+        books::ReaderProgressOutcome::Conflict(server) => (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "saved": false,
+                "conflict": true,
+                "message": "Auf einem anderen Gerät gibt es einen neueren Lesestand.",
+                "server": server,
+            })),
+        )
+            .into_response(),
+    })
 }
 
 pub async fn reader_asset(

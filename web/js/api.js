@@ -232,6 +232,11 @@ export const api = {
   readerChapter: (bookId, fileId, idx) => request(
     `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/chapter/${idx}`,
   ),
+  saveReaderProgress: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/reader-progress`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   setCoverUrl: (bookId, url) => request(`/api/books/${encodeURIComponent(bookId)}/cover`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

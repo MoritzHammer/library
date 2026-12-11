@@ -1,0 +1,131 @@
+import { test, expect } from 'playwright/test';
+import { mockApi } from './mock-api.mjs';
+import { appBooks } from './fixtures.mjs';
+
+// Reader-Fortschritt (T07). Kapitelabruf ist rein lesend; gespeichert wird nur
+// per PUT, Erfolg erst nach Bestätigung, offline wird dauerhaft vorgemerkt.
+
+const BOOK = appBooks[0].id;
+const FILE = 'f1';
+const TOTAL = 3;
+const PENDING_KEY = 'mh_reader_pending_v1';
+
+// Der Mock verhält sich wie der Server: getBook liefert den zuletzt bestätigten Stand.
+async function mockReader(page, { onPut, currentChapter = 0 } = {}) {
+  const puts = [];
+  let serverChapter = currentChapter;
+  await page.route(`**/api/books/${BOOK}`, (route) => route.fulfill({
+    json: { ...appBooks[0], current_chapter: serverChapter, files: [{ id: FILE, format: 'epub' }] },
+  }));
+  await page.route(`**/api/books/${BOOK}/files/${FILE}/toc`, (route) => route.fulfill({
+    json: { total_chapters: TOTAL, chapters: Array.from({ length: TOTAL }, (_, i) => ({ index: i, title: `Kapitel ${i + 1}` })) },
+  }));
+  await page.route(new RegExp(`/api/books/${BOOK}/files/${FILE}/chapter/(\\d+)$`), (route) => {
+    const idx = Number(route.request().url().match(/chapter\/(\d+)$/)[1]);
+    return route.fulfill({ json: { index: idx, total_chapters: TOTAL, html: `<h1>Inhalt Kapitel ${idx + 1}</h1>` } });
+  });
+  await page.route(`**/api/books/${BOOK}/reader-progress`, async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    puts.push(body);
+    const res = onPut ? onPut(body) : { status: 200 };
+    if (res === 'abort') return route.abort('internetdisconnected');
+    if (res.status === 200) {
+      serverChapter = body.chapter;
+      return route.fulfill({ json: { saved: true, progress: { current_chapter: body.chapter, updated_at: new Date().toISOString() } } });
+    }
+    return route.fulfill({ status: res.status, json: res.json });
+  });
+  return puts;
+}
+
+const pendingIn = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || '{}'), PENDING_KEY);
+
+test.beforeEach(async ({ page }) => {
+  await mockApi(page);
+});
+
+test('Fortschritt wird explizit gespeichert und erst nach Bestätigung angezeigt', async ({ page }) => {
+  const puts = await mockReader(page);
+  await page.goto(`/app#/read/${BOOK}/${FILE}`);
+  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 1');
+  await expect(page.locator('#reader-sync')).toHaveText('Lesestand gespeichert');
+  expect(puts[0]).toMatchObject({ chapter: 0, total_chapters: TOTAL, force: false });
+  expect(typeof puts[0].client_updated_at).toBe('string');
+
+  await page.locator('#reader-next').click();
+  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 2');
+  await expect.poll(() => puts.length).toBe(2);
+  expect(puts[1].chapter).toBe(1);
+  expect(await pendingIn(page)).toEqual({});
+});
+
+test('Schreibfehler zeigt keinen Erfolg und behält den Stand', async ({ page }) => {
+  await mockReader(page, { onPut: () => ({ status: 500, json: { message: 'DB gesperrt' } }) });
+  await page.goto(`/app#/read/${BOOK}/${FILE}`);
+  // Kapitel kommt (z. B. aus dem Cache), Speichern scheitert.
+  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 1');
+  await expect(page.locator('#reader-sync')).toContainText('noch nicht gespeichert');
+  await expect(page.locator('#reader-sync')).not.toHaveText('Lesestand gespeichert');
+  const pending = await pendingIn(page);
+  expect(pending[BOOK]).toMatchObject({ chapter: 0, fileId: FILE });
+});
+
+test('Offline gelesen, Browser neu gestartet, beim Wiederverbinden übertragen', async ({ page }) => {
+  let online = false;
+  const puts = await mockReader(page, {
+    onPut: () => (online ? { status: 200 } : 'abort'),
+  });
+  await page.goto(`/app#/read/${BOOK}/${FILE}`);
+  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 1');
+  await page.locator('#reader-next').click();
+  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 2');
+  await expect(page.locator('#reader-sync')).not.toHaveText('Lesestand gespeichert');
+  const before = await pendingIn(page);
+  expect(before[BOOK].chapter).toBe(1);
+  const stamp = before[BOOK].clientUpdatedAt;
+
+  // "Browserneustart" weiterhin offline: Vormerkung bleibt, Reader setzt lokal fort.
+  await page.reload();
+  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 2');
+  expect((await pendingIn(page))[BOOK]).toMatchObject({ chapter: 1, clientUpdatedAt: stamp });
+
+  // Wiederverbinden: online-Ereignis überträgt den ursprünglichen Stand mit Zeitstempel.
+  online = true;
+  const putsBefore = puts.length;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => puts.length).toBeGreaterThan(putsBefore);
+  const flushed = puts.slice(putsBefore).find((p) => p.client_updated_at === stamp);
+  expect(flushed).toMatchObject({ chapter: 1 });
+  await expect(page.locator('#reader-sync')).toHaveText('Lesestand gespeichert');
+  await expect.poll(async () => Object.keys(await pendingIn(page)).length).toBe(0);
+});
+
+test('Neuerer Stand eines anderen Geräts wird nicht still überschrieben', async ({ page }) => {
+  const puts = await mockReader(page, {
+    onPut: (body) => (body.force
+      ? { status: 200 }
+      : { status: 409, json: { saved: false, conflict: true, message: 'Neuerer Lesestand', server: { current_chapter: 2, updated_at: '2030-01-01T10:00:00Z' } } }),
+  });
+  await page.goto(`/app#/read/${BOOK}/${FILE}`);
+  const conflict = page.locator('#reader-conflict');
+  await expect(conflict).toBeVisible();
+  await expect(conflict).toContainText('Kapitel 3');
+  await expect(page.locator('#reader-sync')).not.toHaveText('Lesestand gespeichert');
+  expect((await pendingIn(page))[BOOK].conflict).toMatchObject({ current_chapter: 2 });
+
+  await page.locator('#reader-keep-local').click();
+  await expect(page.locator('#reader-sync')).toHaveText('Lesestand gespeichert');
+  expect(puts.at(-1)).toMatchObject({ chapter: 0, force: true });
+  expect(await pendingIn(page)).toEqual({});
+});
+
+test('Konflikt: zum Stand des anderen Geräts springen', async ({ page }) => {
+  await mockReader(page, {
+    onPut: () => ({ status: 409, json: { saved: false, conflict: true, message: 'Neuerer Lesestand', server: { current_chapter: 2, updated_at: '2030-01-01T10:00:00Z' } } }),
+  });
+  await page.goto(`/app#/read/${BOOK}/${FILE}`);
+  await page.locator('#reader-use-server').click();
+  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 3');
+  await expect(page.locator('#reader-conflict')).toBeHidden();
+  expect(await pendingIn(page)).toEqual({});
+});

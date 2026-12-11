@@ -64,6 +64,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/{id}/enrichment", get(search::book_enrichment))
         .route("/books/{id}/sync-history", get(extra::book_sync_history))
         .route("/books/{id}/reading", put(books::update_reading))
+        .route("/books/{id}/reader-progress", put(extra::put_reader_progress))
         .route("/score", get(search::book_score))
         .route("/books/{id}/due.ics", get(extra::download_due_ics))
         .route("/books/{id}/sessions", post(extra::create_session))

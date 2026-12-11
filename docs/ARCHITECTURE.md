@@ -53,6 +53,12 @@ SQLite läuft im WAL-Modus mit `FOREIGN KEY`-Enforcement. Die 14 inkrementellen 
 
 - Ein neues Buch und sein Dateieintrag werden in einer Transaktion geschrieben; die Datei wird währenddessen nach `books/{book_id}/{file_id}.{ext}` gelegt. Scheitert Ordneranlage, Verschieben/Kopieren oder der Insert, wird zurückgerollt und die neue Datei samt neu angelegtem, leerem Ordner entfernt. Bestehende Bücher und Dateien bleiben unverändert; der Fehler geht an den Aufrufer.
 
+## Reader-Fortschritt (`src/api/extra.rs`, `web/js/progress-sync.js`)
+
+- `GET .../chapter/{idx}` ist rein lesend und darf aus dem Service-Worker-Cache kommen.
+- Gespeichert wird nur per `PUT /api/books/{id}/reader-progress` mit `chapter`, `total_chapters`, `client_updated_at` (Zeitpunkt des Lesens) und optional `force`. Ist der Serverstand neuer und zeigt auf ein anderes Kapitel (z. B. von KOReader), antwortet der Server `409` mit dem Serverstand statt zu überschreiben.
+- Der Browser merkt jeden Stand zuerst in `localStorage` (`mh_reader_pending_v1`) vor; erst die Bestätigung entfernt ihn. Übertragen wird beim Kapitelwechsel, beim App-Start, bei `online` und bei Rückkehr in den Tab. Der Reader zeigt „gespeichert“, „vorgemerkt“ oder einen Konfliktdialog.
+
 ## Nachtlauf (`src/jobs.rs`)
 
 - Ein 1-Minuten-Takt prüft per `scheduler_decision`, ob der Tageslauf fällig ist: ab der eingestellten Uhrzeit (`nightly_job_time`, Standard `03:00`, `off` deaktiviert), solange für den lokalen Tag kein Erfolg gespeichert ist. Kein Zeitfenster: Nach einem Neustart wird ein verpasster Lauf nachgeholt; mehrere verpasste Tage ergeben einen Lauf.
