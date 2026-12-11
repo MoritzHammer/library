@@ -19,15 +19,17 @@ Dieses Repository enthält **Bibliothek**, eine leichtgewichtige, selbst gehoste
 
 ```text
 src/
-├── main.rs                 # Server-Start, Router, Tracing/Docker-Logs, Hintergrund-Inbox-Watcher
+├── main.rs                 # Server-Start, Router, Tracing/Docker-Logs, Hintergrund-Inbox-Watcher, Befehl `verify-restore`
 ├── config.rs               # ENV-Konfiguration (DATA_DIR, AUTH_MODE, ADMIN_USER, MAX_UPLOAD_MB, ...)
 ├── state.rs                # AppState (SqlitePool, reqwest::Client, Cover-Semaphore)
 ├── assets.rs               # rust-embed für web/ (WICHTIG: nach web/-Änderungen `touch src/assets.rs`!)
 ├── auth.rs                 # Authelia-Header-Auth & Single-User-Modus
 ├── books.rs                # Bücher, Reading States, Besitzart, Duplikaterkennung & Merge
 ├── shelves.rs              # Regale (Wunschliste, Kindle, Favoriten, Als Nächstes) & Jahresziele
-├── ingest.rs               # E-Book-Import, SHA-256-Dedup, ZIP-Extraktion, Inbox-Scanner
-├── jobs.rs                 # Nacht-Job-Queue, EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung
+├── ingest.rs               # E-Book-Import (Transaktion + Aufräumen bei Teilfehlern), Integritätscheck, ZIP-Extraktion, Inbox-Scanner
+├── jobs.rs                 # Nacht-Job-Queue, Scheduler (Nachholen, Wiederholungen), EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung
+├── backup_verify.rs        # Restore-Prüfung (integrity_check, Prüfsummen, fehlende Medien)
+├── test_support.rs         # Gemeinsame isolierte Testumgebung (nur cfg(test))
 ├── transfer.rs             # BookBuddy+/Goodreads CSV- & JSON-Import/Export
 ├── opds.rs                 # OPDS 1.2 Katalog (/opds, /opds/u/{token})
 ├── koreader.rs             # KOSync Progress Server, Multi-Device-Historie & Lesesessions
@@ -58,9 +60,16 @@ web/
     ├── public.js           # Öffentliche Ansicht, Buchanfragen, PIN-Ablage, ZIP-Download, Reservierungen & Vorschläge
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import
     ├── reader.js           # Browser-EPUB-Reader
+    ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte
+    ├── goals.js            # Jahresziel-Fortschritt (Dashboard + Statistik)
+    ├── dates.js            # Einheitliches Datumsformat TT/MM/JJJJ
+    ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 
-migrations/                 # Sequenzielle SQLite-Migrationen (0001_... bis 0015_...)
+migrations/                 # Sequenzielle SQLite-Migrationen (nur ergänzen, nie ändern)
+tests/e2e/                  # Playwright-Smoke-Tests mit isolierten Fixtures und gemockter API
+scripts/check-js.sh         # JS-Syntaxcheck je Datei (Module als ESM)
+design/icons/               # Icon-Quellen, nicht ausgeliefert
 docs/ARCHITECTURE.md        # Ausführliche Architektur- & Performance-Dokumentation
 SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
 ```

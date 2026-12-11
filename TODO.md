@@ -119,7 +119,7 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T15: Architektur- und Betriebsdokumentation abgleichen (F14)
 
-- [ ] Migrationsstand, bereits implementierte Nachtjobs/Backups und Modulverantwortlichkeiten in `README.md`, `docs/ARCHITECTURE.md` und `SETUP.md` aktualisieren.
+- [x] Migrationsstand, bereits implementierte Nachtjobs/Backups und Modulverantwortlichkeiten in `README.md`, `docs/ARCHITECTURE.md` und `SETUP.md` aktualisieren. (ARCHITECTURE neu als reiner Ist-Zustand ohne veraltende Zählwerte; README: Migrationen, Datenordner, Export-Abgrenzung; SETUP-Backup aus T06)
 - **Abnahme:** Ist-Zustand und offene Aufgaben sind klar getrennt. Backup-Anleitung entspricht T06; Syntaxcheck entspricht T04. Dokumentationszahlen stimmen mit dem Repository überein oder werden ohne schnell veraltende Zählwerte beschrieben.
 
 ## P3: Größere Funktionsausbauten
