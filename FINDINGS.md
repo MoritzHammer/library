@@ -130,7 +130,7 @@ Die Browserkonsole meldete blockierte Cloudflare-Beacon- und Inline-Skripte unte
 
 # Security Findings: Library
 
-Datum: 10.12.2026
+Datum: 10.12.2026; Quellcode-Nachprüfung: 11.12.2026
 
 ## Prüfungsumfang
 
@@ -155,7 +155,7 @@ aktuelle Dependency-Advisories und Verhalten unter Last.
 *Konfidenz bezieht sich auf den beschriebenen Konfigurationsfall.
 Eine entsprechende Erreichbarkeit des produktiven Backends wurde nicht nachgewiesen.
 
-## SEC-01: Aktive EPUB-Inhalte unter dem App-Origin
+## SEC-01: Aktive EPUB-Inhalte unter dem App-Origin\n\n**Umsetzungsaufgabe:** [T36](TODO.md#t36-epub-assets-vom-app-origin-isolieren-sec-01)
 
 **Schweregrad:** HIGH
 
@@ -177,7 +177,7 @@ betroffen sein. HttpOnly-Cookies verhindern solche API-Aufrufe nicht.
 - [ ] Falls Originaldokumente nötig sind: getrennten Origin oder geeignete Sandbox nutzen.
 - [ ] Tests für aktive Inhalte und direkte Asset-Aufrufe ergänzen.
 
-## SEC-02: Bedingter Authelia-Bypass durch direkten Backend-Zugriff
+## SEC-02: Bedingter Authelia-Bypass durch direkten Backend-Zugriff\n\n**Umsetzungsaufgabe:** [T37](TODO.md#t37-authelia-header-und-backend-zugriff-absichern-sec-02)
 
 **Schweregrad:** HIGH, abhängig vom Deployment
 
@@ -198,7 +198,7 @@ die des Admins. Authelia und dessen 2FA greifen bei diesem Weg nicht.
 - [ ] Im Authelia-Modus leere Vertrauenskonfiguration ablehnen.
 - [ ] Identitätsheader am Proxy zuverlässig überschreiben bzw. entfernen.
 
-## SEC-03: Privat-Markierung greift nicht profilübergreifend
+## SEC-03: Privat-Markierung greift nicht profilübergreifend\n\n**Umsetzungsaufgabe:** [T38](TODO.md#t38-private-bucher-profilubergreifend-einheitlich-behandeln-sec-03)
 
 **Schweregrad:** MEDIUM
 
@@ -219,7 +219,7 @@ Privat-Markierung existiert.
 - [ ] Ungenutzte Standardprofile nicht automatisch veröffentlichen.
 - [ ] Regressionstest mit mindestens zwei Benutzern ergänzen.
 
-## SEC-04: SSRF über Redirect-Ziele
+## SEC-04: SSRF über Redirect-Ziele\n\n**Umsetzungsaufgabe:** [T39](TODO.md#t39-ssrf-schutz-auf-jede-redirect-stufe-ausweiten-sec-04)
 
 **Schweregrad:** MEDIUM
 
@@ -242,7 +242,7 @@ Ob Antworten auslesbar sind, hängt vom Abrufpfad und Antwortformat ab.
 
 Nur RSS zu entfernen behebt nicht alle betroffenen Abrufpfade.
 
-## SEC-05: Mitgliedsschlüssel an automatisch entdeckte Mirrors
+## SEC-05: Mitgliedsschlüssel an automatisch entdeckte Mirrors\n\n**Umsetzungsaufgabe:** [T40](TODO.md#t40-annas-archive-mitgliedsschlussel-nur-an-explizit-erlaubte-hosts-senden-sec-05)
 
 **Schweregrad:** MEDIUM
 
