@@ -26,6 +26,9 @@ pub struct StatsResponse {
     pub mode: &'static str,
     pub available_years: Vec<i32>,
     pub goal: Option<crate::shelves::ReadingGoal>,
+    /// Fortschritt für das Zieljahr (gewähltes Jahr oder aktuelles Jahr bei "Gesamt").
+    /// Einzige Quelle für Dashboard und Statistik.
+    pub goal_progress: GoalProgress,
     pub totals: Totals,
     pub monthly: Vec<MonthlyPoint>,
     pub genres: Vec<GenreStat>,
@@ -36,6 +39,38 @@ pub struct StatsResponse {
     pub reading_dna: ReadingDna,
     pub backlog: BacklogStats,
     pub recent_finished: Vec<RecentBook>,
+}
+
+#[derive(Debug, Serialize, Default, PartialEq, Eq)]
+pub struct GoalProgress {
+    pub year: i32,
+    pub books_read: i64,
+    pub pages_read: i64,
+}
+
+/// Zählt gelesene Bücher und Seiten, deren Abschlussdatum im Zieljahr liegt.
+/// Bücher ohne gültiges Abschlussdatum zählen für kein Jahresziel.
+fn goal_progress_for<'a, I>(rows: I, goal_year: i32) -> GoalProgress
+where
+    I: IntoIterator<Item = (&'a str, Option<&'a str>, Option<i64>)>,
+{
+    let mut progress = GoalProgress { year: goal_year, ..GoalProgress::default() };
+    for (status, finished_at, page_count) in rows {
+        if status != "read" {
+            continue;
+        }
+        let in_goal_year = finished_at
+            .and_then(parse_date)
+            .is_some_and(|d| d.year() == goal_year);
+        if !in_goal_year {
+            continue;
+        }
+        progress.books_read += 1;
+        if let Some(p) = page_count.filter(|&p| p > 0) {
+            progress.pages_read += p;
+        }
+    }
+    progress
 }
 
 #[derive(Debug, Serialize, Default)]
@@ -572,6 +607,11 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
 
     let goal_year = year.unwrap_or(current_year);
     let goal = crate::shelves::get_goal(db, user_id, goal_year).await?;
+    let goal_progress = goal_progress_for(
+        rows.iter()
+            .map(|r| (r.status.as_str(), r.finished_at.as_deref(), r.page_count)),
+        goal_year,
+    );
 
     Ok(StatsResponse {
         year,
@@ -581,6 +621,7 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
         },
         available_years,
         goal,
+        goal_progress,
         totals,
         monthly,
         genres,
@@ -975,5 +1016,75 @@ mod tests {
         assert_eq!(res.reading_dna.top_genres.len(), 2);
         assert_eq!(res.reading_dna.length_buckets[3].count, 1); // Dune 720p -> Epos
         assert_eq!(res.reading_dna.length_buckets[1].count, 1); // 380p -> Mittel
+    }
+
+    #[test]
+    fn goal_progress_counts_only_finishes_in_goal_year() {
+        let rows = [
+            ("read", Some("2025-12-31"), Some(300)),
+            ("read", Some("2026-01-01"), Some(200)),
+            ("read", Some("2026-06-15"), None),
+            ("read", None, Some(150)),
+            ("reading", Some("2026-03-01"), Some(400)),
+            ("read", Some("kein datum"), Some(100)),
+        ];
+        let p2026 = goal_progress_for(rows.iter().copied(), 2026);
+        assert_eq!(p2026, GoalProgress { year: 2026, books_read: 2, pages_read: 200 });
+        let p2025 = goal_progress_for(rows.iter().copied(), 2025);
+        assert_eq!(p2025, GoalProgress { year: 2025, books_read: 1, pages_read: 300 });
+        let empty = goal_progress_for(rows.iter().copied(), 2024);
+        assert_eq!(empty, GoalProgress { year: 2024, books_read: 0, pages_read: 0 });
+    }
+
+    #[tokio::test]
+    async fn goal_progress_matches_selected_year_and_ignores_total() {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('reader') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO books (id, title, authors, page_count, created_at, updated_at)
+             VALUES
+             ('a', 'A', '[\"X\"]', 100, '2025-01-01', '2025-01-01'),
+             ('b', 'B', '[\"X\"]', 200, '2025-01-01', '2025-01-01'),
+             ('c', 'C', '[\"Y\"]', 300, '2026-01-01', '2026-01-01')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO reading_states (user_id, book_id, status, started_at, finished_at, updated_at)
+             VALUES
+             (?, 'a', 'read', '2025-02-01', '2025-02-10', '2025-02-10'),
+             (?, 'b', 'read', '2025-05-01', '2025-05-10', '2025-05-10'),
+             (?, 'c', 'read', '2026-03-01', '2026-03-10', '2026-03-10')",
+        )
+        .bind(uid)
+        .bind(uid)
+        .bind(uid)
+        .execute(&db)
+        .await
+        .unwrap();
+
+        // Ohne gespeichertes Ziel: Fortschritt trotzdem jahresbezogen.
+        let res = compute(&db, uid, Some(2026), PageMode::Finished).await.unwrap();
+        assert!(res.goal.is_none());
+        assert_eq!(res.totals.read_books, 3);
+        assert_eq!(res.goal_progress, GoalProgress { year: 2026, books_read: 1, pages_read: 300 });
+        assert_eq!(res.goal_progress.books_read, res.totals.period_books_read);
+
+        let res = compute(&db, uid, Some(2025), PageMode::Finished).await.unwrap();
+        assert_eq!(res.goal_progress, GoalProgress { year: 2025, books_read: 2, pages_read: 300 });
+
+        // Jahr ohne Abschlüsse.
+        let res = compute(&db, uid, Some(2024), PageMode::Finished).await.unwrap();
+        assert_eq!(res.goal_progress.books_read, 0);
+        assert_eq!(res.totals.read_books, 3);
     }
 }

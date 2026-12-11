@@ -1,6 +1,8 @@
 // Statistics view: GitHub-style Reading Heatmap & Streaks, Multi-Target Reading Goals,
 // Reading DNA (Leseprofil), KPIs, monthly SVG bar charts, genres, ratings, authors & speeds.
 
+import { goalProgress } from './goals.js';
+
 const MONTHS_DE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
 function esc(s) {
@@ -269,11 +271,12 @@ function renderHeatmapSection(activity, books, selectedYear) {
 // ─── 3.2 MULTI-TARGET READING GOALS ───
 function renderGoalSection(data, selectedYear) {
   const nowYear = new Date().getFullYear();
-  const goalYear = selectedYear && selectedYear !== 'all' ? Number(selectedYear) : nowYear;
+  const progress = goalProgress(data, selectedYear && selectedYear !== 'all' ? Number(selectedYear) : nowYear);
+  const goalYear = progress.year;
   const g = data.goal;
   const t = data.totals;
-  const readInYear = selectedYear && selectedYear !== 'all' ? t.period_books_read : t.read_books;
-  const pagesInYear = selectedYear && selectedYear !== 'all' ? t.period_pages_read : t.all_time_pages_read;
+  const readInYear = progress.booksRead;
+  const pagesInYear = progress.pagesRead;
 
   const yearFrac = goalYear === nowYear
     ? Math.max(0.02, (Date.now() - new Date(nowYear, 0, 1).getTime()) / (365.25 * 86400000))

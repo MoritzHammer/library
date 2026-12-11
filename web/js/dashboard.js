@@ -2,6 +2,7 @@
 // live reading cards, reading streak status, and "Als Nächstes" priority queue.
 
 import { api } from './api.js';
+import { goalProgress } from './goals.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -65,9 +66,10 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || ''))
     .slice(0, 8);
 
-  const goalBooks = stats?.goal?.target_books || 0;
-  const readYear = stats?.totals?.read_books || 0;
-  const goalPct = goalBooks > 0 ? Math.min(100, Math.round((readYear / goalBooks) * 100)) : null;
+  const progress = goalProgress(stats, year);
+  const goalBooks = progress.targetBooks;
+  const readYear = progress.booksRead;
+  const goalPct = progress.booksPct;
 
   const todayDone = (activity.today_pages > 0 || activity.today_minutes > 0 || activity.today_entries > 0);
   const defaultBookId = reading[0]?.id || upNext[0]?.id || '';
