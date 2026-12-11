@@ -6,12 +6,12 @@
 #   Compose path:   docker-compose.yml
 
 services:
-  library:   library:
-     # Vorgebautes Image aus GitHub Container Registry. GitHub Actions baut es nur beim
-     # Veröffentlichen eines Releases (siehe SETUP.md, Abschnitt 7); :latest zeigt immer
-     # auf das letzte reguläre Release, nicht auf jeden Push. Für eine feste Version
-     # stattdessen z. B. ghcr.io/moritzhammer/library:0.2.0 eintragen.
-     # Spart 100 % Build-CPU auf dem Host; Updates dauern nur wenige Sekunden.
+  library:
+    # Vorgebautes Image aus GitHub Container Registry. GitHub Actions baut es nur beim
+    # Veröffentlichen eines Releases (siehe SETUP.md, Abschnitt 7); :latest zeigt immer
+    # auf das letzte reguläre Release, nicht auf jeden Push. Für eine feste Version
+    # stattdessen z. B. ghcr.io/moritzhammer/library:0.2.0 eintragen.
+    # Spart 100 % Build-CPU auf dem Host; Updates dauern nur wenige Sekunden.
     image: ghcr.io/moritzhammer/library:latest
     pull_policy: always
     container_name: library
