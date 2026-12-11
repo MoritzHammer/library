@@ -1071,8 +1071,10 @@ export function createFeatureModals({
                 <button type="submit" class="btn btn--primary btn--sm">Zeitplan speichern</button>
               </div>
             </form>
-            ${s.last_run_date || s.last_run_summary ? `
-              <p class="meta-label">Letzter Lauf${s.last_run_date ? ` (${esc(s.last_run_date)})` : ''}: ${esc(s.last_run_summary || 'OK')}</p>
+            ${s.last_run_date || s.last_run_summary || s.last_attempt_at ? `
+              <p class="meta-label">Letzter erfolgreicher Tageslauf: ${s.last_run_date ? esc(formatDate(s.last_run_date)) : 'noch keiner'}${s.last_run_summary ? ` · ${esc(s.last_run_summary)}` : ''}</p>
+              ${s.last_attempt_at ? `<p class="meta-label">Letzter Versuch: ${esc(formatDateTime(s.last_attempt_at))}${s.attempts_today > 1 ? ` · ${esc(String(s.attempts_today))} Versuche` : ''}</p>` : ''}
+              ${s.last_error ? `<div class="alert-box" role="status"><strong>Letzter Versuch fehlgeschlagen</strong><span>${esc(s.last_error)}</span><span class="meta-label">Wird automatisch bis zu 3-mal pro Tag im Abstand von 30 Min. wiederholt.</span></div>` : ''}
             ` : ''}
           ` : ''}
 

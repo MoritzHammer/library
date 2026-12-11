@@ -32,6 +32,7 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 - [ ] Letzten Versuch, letzten erfolgreichen Lauf und Fehler getrennt speichern; Fälligkeit nicht auf ein 15-Minuten-Fenster begrenzen.
 - [ ] Verpasste Läufe nach Neustart nachholen und begrenzte Wiederholungen vorsehen.
+- **Stand 11.12.2026:** Umgesetzt in `src/jobs.rs` (`scheduler_decision`, `scheduler_tick`), Status im Nacht-Jobs-Dialog. Tests geschrieben; schließen, sobald `cargo test` in der CI grün ist. Keine Migration nötig (Werte in `app_settings`).
 - **Bereich:** `src/jobs.rs`, bei Schemaänderungen neue Migration.
 - **Abnahme:** Tests für Neustart nach dem Zeitfenster, belegten Queue-Lock, Fehler und späteren Erfolg, deaktivierten Zeitplan, Tageswechsel und doppelte Scheduler-Ticks. Kein paralleler oder mehrfach erfolgreicher Tageslauf; Status und Fehler sind sichtbar.
 

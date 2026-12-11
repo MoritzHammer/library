@@ -49,6 +49,12 @@ SQLite läuft im WAL-Modus mit `FOREIGN KEY`-Enforcement. Die 14 inkrementellen 
 2. **Modularisierung von `web/js/app.js`:** E-Reader-Auslieferung, KOReader-Plugin-Manager und Überrasch-mich wurden sauber in `web/js/modals.js` ausgelagert (~500 Zeilen weniger in `app.js`).
 3. **Dokumentation synchronisiert:** `README.md` und diese Architektur-Übersicht entsprechen dem aktuellen Stand aller 8 Pakete.
 
+## Nachtlauf (`src/jobs.rs`)
+
+- Ein 1-Minuten-Takt prüft per `scheduler_decision`, ob der Tageslauf fällig ist: ab der eingestellten Uhrzeit (`nightly_job_time`, Standard `03:00`, `off` deaktiviert), solange für den lokalen Tag kein Erfolg gespeichert ist. Kein Zeitfenster: Nach einem Neustart wird ein verpasster Lauf nachgeholt; mehrere verpasste Tage ergeben einen Lauf.
+- Gespeichert werden getrennt: letzter Versuch (`nightly_last_attempt_at`), Versuche pro Tag (`nightly_attempts`), letzter Erfolg (`nightly_last_run_date`) und letzter Fehler (`nightly_last_error`). Sichtbar unter Tools > Nacht-Jobs.
+- Erfolg heißt: Ablage-Bereinigung und SQLite-Backup ohne Fehler. Sonst bis zu 3 Versuche pro Tag im Abstand von 30 Minuten. Ein belegter Queue-Lock (manueller Lauf) zählt nicht als Versuch; der Lock verhindert parallele Läufe.
+
 ## Empfohlene nächste Ausbaustufen (nur bei weiterem Wachstum)
 
 - **Frontend-Split (optional):** Sollten weitere große Views hinzukommen, lassen sich `renderBookDetail` (`web/js/detail.js`) und `openToolsModal`/`openAddModal` (`web/js/tools.js`) nach demselben Muster wie `modals.js` ohne Build-Tool auslagern.
