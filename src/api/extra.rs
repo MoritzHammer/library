@@ -332,7 +332,19 @@ pub async fn merge_duplicates(
     Extension(user): Extension<CurrentUser>,
     Json(body): Json<MergeDuplicateBody>,
 ) -> AppResult<Json<crate::books::BookDetail>> {
+    let keep_title = crate::audit::book_title(&state.db, &body.keep_id).await;
+    let drop_title = crate::audit::book_title(&state.db, &body.drop_id).await;
     let merged = crate::books::merge_books(&state, user.id, &body.keep_id, &body.drop_id).await?;
+    let detail = format!("in {} ({}) zusammengeführt", body.keep_id, keep_title.as_deref().unwrap_or("?"));
+    crate::audit::record(
+        &state.db,
+        &user,
+        crate::audit::BOOK_MERGE,
+        &body.drop_id,
+        drop_title.as_deref(),
+        Some(&detail),
+    )
+    .await;
     Ok(Json(merged))
 }
 
@@ -563,3 +575,4 @@ pub async fn book_sync_history(
     let res = crate::koreader::get_book_sync_history(&state.db, user.id, &book_id).await?;
     Ok(Json(res))
 }
+

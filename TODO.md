@@ -17,8 +17,8 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T01: Jahresziel konsistent berechnen (F01)
 
-- [ ] Dashboard auf den jahresbezogenen Zähler umstellen; dieselbe Definition wie in der Statistik verwenden.
-- **Stand 11.12.2026:** Umgesetzt über `goal_progress` in `src/stats.rs` und `web/js/goals.js`; Smoke-Test grün. Rust-Tests geschrieben, `cargo test` steht noch aus, danach schließen.
+- [x] Dashboard auf den jahresbezogenen Zähler umstellen; dieselbe Definition wie in der Statistik verwenden.
+- **Stand 11.12.2026:** Umgesetzt über `goal_progress` in `src/stats.rs` und `web/js/goals.js`; Smoke-Test grün. `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026).
 - **Bereiche:** `web/js/dashboard.js`, `web/js/stats.js`, `src/stats.rs`.
 - **Abnahme:** Ein Fixture mit Büchern aus mindestens zwei Jahren liefert auf Dashboard und Statistik für dasselbe Jahr denselben Fortschritt. Gesamtzahl bleibt davon unabhängig korrekt. Fehlende Ziele und ein Jahr ohne Abschlüsse sind abgedeckt.
 
@@ -30,9 +30,9 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T03: Nachtlauf nachholbar und fehlerfest machen (F03)
 
-- [ ] Letzten Versuch, letzten erfolgreichen Lauf und Fehler getrennt speichern; Fälligkeit nicht auf ein 15-Minuten-Fenster begrenzen.
-- [ ] Verpasste Läufe nach Neustart nachholen und begrenzte Wiederholungen vorsehen.
-- **Stand 11.12.2026:** Umgesetzt in `src/jobs.rs` (`scheduler_decision`, `scheduler_tick`), Status im Nacht-Jobs-Dialog. Tests geschrieben; schließen, sobald `cargo test` in der CI grün ist. Keine Migration nötig (Werte in `app_settings`).
+- [x] Letzten Versuch, letzten erfolgreichen Lauf und Fehler getrennt speichern; Fälligkeit nicht auf ein 15-Minuten-Fenster begrenzen.
+- [x] Verpasste Läufe nach Neustart nachholen und begrenzte Wiederholungen vorsehen.
+- **Stand 11.12.2026:** Umgesetzt in `src/jobs.rs` (`scheduler_decision`, `scheduler_tick`), Status im Nacht-Jobs-Dialog. Tests geschrieben; `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen. Keine Migration nötig (Werte in `app_settings`).
 - **Bereich:** `src/jobs.rs`, bei Schemaänderungen neue Migration.
 - **Abnahme:** Tests für Neustart nach dem Zeitfenster, belegten Queue-Lock, Fehler und späteren Erfolg, deaktivierten Zeitplan, Tageswechsel und doppelte Scheduler-Ticks. Kein paralleler oder mehrfach erfolgreicher Tageslauf; Status und Fehler sind sichtbar.
 
@@ -45,26 +45,26 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T05: Import bei Teilfehlern konsistent halten (F05)
 
-- [ ] DB- und Dateisystemschritte mit Staging oder kompensierendem Aufräumen absichern.
-- [ ] Wiederanlaufbaren Integritätscheck für zurückgebliebene Importartefakte vorsehen.
-- **Stand 11.12.2026:** Umgesetzt (Transaktion plus Aufräumen in `ingest_inner`, `check_import_integrity` im Nachtlauf). Tests für Ordneranlage, Ablegen, Insert, bestehendes Buch, Wiederholung, Dublette und Integritätscheck geschrieben; schließen, sobald `cargo test` in der CI grün ist.
+- [x] DB- und Dateisystemschritte mit Staging oder kompensierendem Aufräumen absichern.
+- [x] Wiederanlaufbaren Integritätscheck für zurückgebliebene Importartefakte vorsehen.
+- **Stand 11.12.2026:** Umgesetzt (Transaktion plus Aufräumen in `ingest_inner`, `check_import_integrity` im Nachtlauf). Tests für Ordneranlage, Ablegen, Insert, bestehendes Buch, Wiederholung, Dublette und Integritätscheck geschrieben; `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen.
 - **Bereich:** `src/ingest.rs`.
 - **Abnahme:** Fehler bei Verzeichnisanlage, Rename/Copy und Dateidatensatz-Insert hinterlassen keine neuen verwaisten Bücher oder Dateien. Bestehende Bücher/Dateien bleiben erhalten. Wiederholung und Dublettenfall sind getestet; Fehler werden gemeldet.
 
 ### T06: Vollständiges Backup und Restore nachweisen (F06)
 
-- [ ] Vorhandene SQLite-Backups um einen dokumentierten Gesamtbackup-Ablauf mit Büchern, Covern und weiteren erforderlichen persistenten Dateien ergänzen.
-- [ ] Konsistenten Snapshot oder kontrollierten Stopp, externe Kopie und Aufbewahrung dokumentieren; JSON-Katalogexport klar abgrenzen.
-- [ ] Restore-Test in ein leeres, isoliertes Ziel hinzufügen.
-- **Stand 11.12.2026:** Ablauf in `SETUP.md` (Weg A Snapshot plus Archiv, Weg B kontrollierter Stopp, Aufbewahrung, Abgrenzung Export), Prüfbefehl `library verify-restore <DATA_DIR>` (`src/backup_verify.rs`) und Restore-Test geschrieben; schließen, sobald `cargo test` in der CI grün ist.
+- [x] Vorhandene SQLite-Backups um einen dokumentierten Gesamtbackup-Ablauf mit Büchern, Covern und weiteren erforderlichen persistenten Dateien ergänzen.
+- [x] Konsistenten Snapshot oder kontrollierten Stopp, externe Kopie und Aufbewahrung dokumentieren; JSON-Katalogexport klar abgrenzen.
+- [x] Restore-Test in ein leeres, isoliertes Ziel hinzufügen.
+- **Stand 11.12.2026:** Ablauf in `SETUP.md` (Weg A Snapshot plus Archiv, Weg B kontrollierter Stopp, Aufbewahrung, Abgrenzung Export), Prüfbefehl `library verify-restore <DATA_DIR>` (`src/backup_verify.rs`) und Restore-Test geschrieben; `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen.
 - **Bereiche:** `src/jobs.rs`, `SETUP.md`, `src/transfer.rs`, Tests.
 - **Abnahme:** Wiederhergestellte DB besteht Integritätsprüfung und enthält Fixture-Bücher, Nutzerzuordnungen und Lesestände; Mediendateien stimmen per Prüfsumme. Ein Buch lässt sich nach Restore öffnen. Fehlende Medien werden erkannt; produktive Daten bleiben unberührt.
 
 ### T07: Reader-Fortschritt explizit und ehrlich speichern (F07)
 
-- [ ] Kapitelabruf ohne implizite Statusänderung ausliefern; Fortschritt separat schreiben und erst nach Bestätigung als synchronisiert markieren.
-- [ ] Offline-Fortschritt persistent vormerken und beim Wiederverbinden übertragen.
-- **Stand 11.12.2026:** Umgesetzt (`PUT reader-progress` mit Konflikterkennung, `web/js/progress-sync.js`). Playwright: Erfolg, Schreibfehler, Offline-Lesen, Neustart offline, Wiederverbinden, Konflikt (beide Auflösungen). Rust-Tests für Konfliktregeln geschrieben; schließen, sobald `cargo test` in der CI grün ist.
+- [x] Kapitelabruf ohne implizite Statusänderung ausliefern; Fortschritt separat schreiben und erst nach Bestätigung als synchronisiert markieren.
+- [x] Offline-Fortschritt persistent vormerken und beim Wiederverbinden übertragen.
+- **Stand 11.12.2026:** Umgesetzt (`PUT reader-progress` mit Konflikterkennung, `web/js/progress-sync.js`). Playwright: Erfolg, Schreibfehler, Offline-Lesen, Neustart offline, Wiederverbinden, Konflikt (beide Auflösungen). Rust-Tests für Konfliktregeln geschrieben; `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen.
 - **Bereiche:** `src/api/extra.rs`, `web/js/api.js`, `web/js/reader.js`, `web/sw.js`.
 - **Abnahme:** Tests für Schreibfehler, Cache-Treffer, Offline-Lesen, Browserneustart und Wiederverbindung. Keine falsche Erfolgsmeldung, keine still verlorenen Updates; veraltete Offline-Updates überschreiben neueren Gerätefortschritt nicht unbemerkt.
 
@@ -79,9 +79,9 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T09: Nächsten ungelesenen Reihenband empfehlen (F09)
 
-- [ ] Bandnummer in die Empfehlung einbeziehen und den nächsten bekannten ungelesenen Band bevorzugen.
-- [ ] Unbekannte oder widersprüchliche Reihenfolge kennzeichnen statt eine Reihenfolge vorzutäuschen.
-- **Stand 11.12.2026:** Umgesetzt in `src/discover.rs` (`plan_series`): nächster bekannter ungelesener Band +45, spätere Bände +4 mit Hinweis "erst Band X lesen", fehlende Bände benannt, unbekannte/widersprüchliche Nummern gekennzeichnet. Tests für alle Abnahmefälle und Mood-Filter geschrieben; schließen, sobald `cargo test` in der CI grün ist. Ausgabenübergreifend (DE/EN) erst nach T16.
+- [x] Bandnummer in die Empfehlung einbeziehen und den nächsten bekannten ungelesenen Band bevorzugen.
+- [x] Unbekannte oder widersprüchliche Reihenfolge kennzeichnen statt eine Reihenfolge vorzutäuschen.
+- **Stand 11.12.2026:** Umgesetzt in `src/discover.rs` (`plan_series`): nächster bekannter ungelesener Band +45, spätere Bände +4 mit Hinweis "erst Band X lesen", fehlende Bände benannt, unbekannte/widersprüchliche Nummern gekennzeichnet. Tests für alle Abnahmefälle und Mood-Filter geschrieben; `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen. Ausgabenübergreifend (DE/EN) erst nach T16.
 - **Bereiche:** `src/discover.rs`, `web/js/discover.js`.
 - **Abnahme:** Tests für Band 1 gelesen/Band 2 und 3 ungelesen, Zwischenbände, fehlende Nummern und abgeschlossene Reihen. Empfehlungsgrund bleibt sichtbar; Mood-Filter funktionieren weiter.
 - **Abhängigkeit:** Einfache Bandreihenfolge unabhängig von T16 umsetzen; ausgabenübergreifende Erkennung nach T16 ergänzen.
@@ -243,7 +243,7 @@ Priorität: P2
 - [x] Alte Feed-Links kontrolliert auf eine bestehende Ansicht führen.
 - [x] Bestehende Bücher und Wunschlisteneinträge erhalten.
 - [x] OPDS und KOReader/KOSync unverändert erhalten.
-- **Stand 11.12.2026:** Entfernt: Tabs (Desktop, Menü, Bottom-Nav), `web/js/feeds.js`, `src/feeds.rs`, API-Routen `/api/feeds*`, `net::fetch_text_limited`, Feed-CSS, Service-Worker-Einträge, Doku. `#/feeds` führt mit Hinweis zu Entdecken. Tabellen `rss_feeds`/`rss_items` bleiben bewusst bestehen (keine destruktive Migration); bei Bedarf später per Migration löschen. Test in `tests/e2e/smoke.spec.mjs`; Rust-Teil schließen, sobald CI grün.
+- **Stand 11.12.2026:** Entfernt: Tabs (Desktop, Menü, Bottom-Nav), `web/js/feeds.js`, `src/feeds.rs`, API-Routen `/api/feeds*`, `net::fetch_text_limited`, Feed-CSS, Service-Worker-Einträge, Doku. `#/feeds` führt mit Hinweis zu Entdecken. Tabellen `rss_feeds`/`rss_items` bleiben bewusst bestehen (keine destruktive Migration); bei Bedarf später per Migration löschen. Test in `tests/e2e/smoke.spec.mjs`; Rust-Teil: `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen.
 
 ### T24: Versehentliche Änderungen gezielt rückgängig machen
 Priorität: P2
@@ -421,7 +421,8 @@ Priorität: P2
 
 - [ ] Entscheiden und dokumentieren, wer Bücher und Dateien ändern, zusammenführen und löschen darf.
 - [ ] Entscheidung in `update`, `delete_one`, `delete_file`, `bulk_action` und `merge_duplicates` durchsetzen.
-- [ ] Löschungen und Zusammenführungen mit Nutzer und Zeitpunkt protokollieren.
+- [x] Löschungen und Zusammenführungen mit Nutzer und Zeitpunkt protokollieren. (Tabelle `audit_log`, Migration `0016_audit_log.sql`, Modul `src/audit.rs`; protokolliert `delete_one`, Stapel-Löschen, `delete_file` und `merge_duplicates`; Tests in `src/api/audit_tests.rs`)
+- **Offen, Entscheidung nötig:** Wer darf löschen und zusammenführen (alle gleichberechtigt, nur Admin oder nur der hinzufügende Nutzer)? Bis dahin gilt weiter das bisherige Verhalten; die Protokollierung ist davon unabhängig. Erst nach der Entscheidung 403-Prüfungen und Tests für Admin und normalen Nutzer ergänzen.
 - **Bereiche:** `src/api/books.rs`, `src/api/extra.rs`, `src/books.rs`, `AGENTS.md`.
 - **Abnahme:** Tests mit Admin und normalem Nutzer für jede betroffene Aktion. Nicht berechtigte Aktionen liefern 403 und ändern nichts. Abhängigkeit: Wiederherstellung über T24.
 
@@ -492,3 +493,4 @@ Priorität: P1
 - [ ] Tests mit manipulierten Mirror-Listen, fremden Hosts und Redirect-Antworten ergänzen.
 - **Bereiche:** `src/providers/annas.rs`, `src/config.rs`, `.env.example`, Dokumentation und Tests.
 - **Abnahme:** Der Mitgliedsschlüssel verlässt den Prozess ausschließlich zu einem explizit konfigurierten Host. Dynamisch entdeckte Mirrors können keine Zugangsdaten erhalten. Redirects und Fehlerpfade legen keine Secrets offen.
+

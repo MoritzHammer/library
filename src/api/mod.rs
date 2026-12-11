@@ -1,5 +1,7 @@
 //! REST API routes.
 
+#[cfg(test)]
+mod audit_tests;
 mod books;
 mod extra;
 mod search;
@@ -268,3 +270,4 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         }
     }))
 }
+
