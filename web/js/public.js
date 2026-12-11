@@ -451,6 +451,32 @@ export async function bootPublicView({ viewRoot, toast }) {
     return [...filtered].sort(cmp);
   }
 
+  function libraryCountText(shown, total) {
+    return `${shown} von ${total}`;
+  }
+
+  function libraryGridHtml(list, username) {
+    return list.length
+      ? `<div class="book-grid">${list.map((b) => renderPublicCard(b, 'library', pubState.sort, username)).join('')}</div>`
+      : '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>';
+  }
+
+  // Einziger Aktualisierungspfad für Suche, Besitzfilter und Sortierung:
+  // Trefferzahl, Raster und Leerzustand bleiben so immer konsistent und
+  // der Fokus im Suchfeld bleibt erhalten, weil nicht neu gerendert wird.
+  function updateLibraryResults() {
+    const d = pubState.data;
+    if (!d) return;
+    const list = filteredLibrary();
+    const countEl = $('#pub-library-count', viewRoot);
+    if (countEl) countEl.textContent = libraryCountText(list.length, d.library.length);
+    const gridEl = $('#pub-library-grid', viewRoot);
+    if (gridEl) {
+      gridEl.innerHTML = libraryGridHtml(list, d.user.username);
+      bindPublicBookLinks(gridEl);
+    }
+  }
+
   function renderUserPicker() {
     const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
     const q = pubState.userSearch.trim().toLowerCase();
@@ -992,7 +1018,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             <div class="shelf-header">
               <div class="shelf-header-left">
                 <h2 class="shelf-title">In der Bibliothek</h2>
-                <span class="meta-label">${filtered.length} von ${d.library.length}</span>
+                <span class="meta-label" id="pub-library-count" aria-live="polite">${libraryCountText(filtered.length, d.library.length)}</span>
               </div>
             </div>
             <div class="toolbar">
@@ -1012,11 +1038,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                 <option value="rating" ${pubState.sort === 'rating' ? 'selected' : ''}>Beste Bewertung</option>
               </select>
             </div>
-            <div id="pub-library-grid">
-              ${filtered.length
-                ? `<div class="book-grid">${filtered.map((b) => renderPublicCard(b, 'library', pubState.sort, d.user.username)).join('')}</div>`
-                : '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>'}
-            </div>
+            <div id="pub-library-grid">${libraryGridHtml(filtered, d.user.username)}</div>
           </section>
         ` : ''}
       </section>
@@ -1093,26 +1115,22 @@ export async function bootPublicView({ viewRoot, toast }) {
     if (filterInput) {
       filterInput.addEventListener('input', (e) => {
         pubState.query = e.target.value;
-        const gridEl = $('#pub-library-grid', viewRoot);
-        const list = filteredLibrary();
-        if (gridEl) {
-          gridEl.innerHTML = list.length
-            ? `<div class="book-grid">${list.map((b) => renderPublicCard(b, 'library', pubState.sort, d.user.username)).join('')}</div>`
-            : '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>';
-          bindPublicBookLinks(gridEl);
-        }
+        updateLibraryResults();
       });
     }
 
     $('#pub-sort', viewRoot)?.addEventListener('change', (e) => {
       pubState.sort = e.target.value;
-      render();
+      updateLibraryResults();
     });
 
     viewRoot.querySelectorAll('[data-pub-own]').forEach((btn) => {
       btn.addEventListener('click', () => {
         pubState.ownershipFilter = btn.dataset.pubOwn;
-        render();
+        viewRoot.querySelectorAll('[data-pub-own]').forEach((b) => {
+          b.setAttribute('aria-pressed', String(b.dataset.pubOwn === pubState.ownershipFilter));
+        });
+        updateLibraryResults();
       });
     });
 
