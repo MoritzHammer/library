@@ -139,3 +139,21 @@ test.describe('Logo und Favicon (T30)', () => {
     expect((await request.get('/icons/new/icons.txt')).status()).toBe(404);
   });
 });
+
+for (const locale of ['de-DE', 'en-US']) {
+  test.describe(`Datumsformat TT/MM/JJJJ (T20, ${locale})`, () => {
+    test.use({ locale });
+
+    test('Dashboard und öffentliche Karten', async ({ page }) => {
+      const { activityFor, publicLibraryBooks: books } = await import('./fixtures.mjs');
+      const [y, m, d] = activityFor().today.split('-');
+      await page.goto('/app#/dashboard');
+      await expect(page.locator('.page-head-titles .meta-label').first()).toContainText(`${d}/${m}/${y}`);
+
+      await page.goto('/u/anna');
+      const [ay, am, ad] = books[0].added_at.split('-');
+      await expect(page.locator('#pub-library-grid')).toContainText(`${ad}/${am}/${ay}`);
+      await expect(page.locator('#pub-library-grid')).not.toContainText(`${ad}.${am}.${ay}`);
+    });
+  });
+}

@@ -9,6 +9,7 @@ import { mountReader } from './reader.js';
 import { createScanner } from './scanner.js';
 import { renderStatsView } from './stats.js';
 import { syncFavicon } from './brand.js';
+import { formatDate, formatDateTime, formatDayMonth, todayIso } from './dates.js';
 
 const state = {
   me: null,
@@ -63,22 +64,11 @@ function fmtStars(rating) {
 }
 
 function fmtDateDe(ymd) {
-  if (!ymd || ymd.length < 10) return '–';
-  const [y, m, d] = ymd.slice(0, 10).split('-');
-  return (y && m && d) ? `${d}.${m}.${y}` : ymd;
+  return formatDate(ymd, '–');
 }
 
 function fmtDateTimeDe(iso) {
-  if (!iso) return '–';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return fmtDateDe(iso);
-  return new Intl.DateTimeFormat('de-DE', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(dt);
+  return formatDateTime(iso, '–');
 }
 
 function fmtSize(bytes) {
@@ -234,7 +224,7 @@ function renderDueBadge(ymd) {
   if (diff === 0) return `<span class="badge badge--abandoned" title="Heute fällig (${esc(fmtDateDe(ymd))})">Heute fällig</span>`;
   if (diff <= 3) return `<span class="badge badge--abandoned" title="Fällig am ${esc(fmtDateDe(ymd))}">Noch ${diff} T.</span>`;
   if (diff <= 14) return `<span class="badge badge--library" title="Fällig am ${esc(fmtDateDe(ymd))}">Noch ${diff} T.</span>`;
-  return `<span class="badge badge--library" title="Fällig am ${esc(fmtDateDe(ymd))}">Bis ${esc(fmtDateDe(ymd).slice(0, 5))}</span>`;
+  return `<span class="badge badge--library" title="Fällig am ${esc(fmtDateDe(ymd))}">Bis ${esc(formatDayMonth(ymd))}</span>`;
 }
 
 function priorityConfig(status, ownership, onWishlist) {
@@ -382,11 +372,6 @@ function allGenres() {
   const set = new Set();
   for (const b of state.books) for (const g of b.genres || []) set.add(g);
   return [...set].sort((a, b) => a.localeCompare(b, 'de'));
-}
-
-function todayIso() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function daysSince(iso) {
@@ -1597,7 +1582,7 @@ function openQuickRateModal(book) {
     let draftWishlistRank = book.wishlist_rank || null;
     let assignedShelves = new Set(book.shelf_ids || []);
     const wlId = state.me?.wishlist_shelf_id;
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = todayIso();
 
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
@@ -2962,7 +2947,7 @@ function openSuggestionsModal() {
               return `
                 <div class="panel" style="padding:16px;">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-                    <span class="meta-label">Von ${esc(s.suggester_name)} · ${esc((s.created_at || '').slice(0, 10))}</span>
+                    <span class="meta-label">Von ${esc(s.suggester_name)} · ${esc(formatDate(s.created_at))}</span>
                     <div style="display:flex;gap:6px;align-items:center;">
                       <span class="badge" data-sug-score="${esc(s.id)}" hidden></span>
                       ${badge}
@@ -4144,7 +4129,7 @@ function renderScanTab(panel) {
       add_to_wishlist: wishlist,
     });
     if (markRead) {
-      await api.updateReading(created.id, { status: 'read', finished_at: new Date().toISOString().slice(0, 10) });
+      await api.updateReading(created.id, { status: 'read', finished_at: todayIso() });
     }
     return created;
   }
@@ -4460,7 +4445,7 @@ function renderCandidateAdder(box, list) {
       add_to_wishlist: wishlist,
     });
     if (markRead) {
-      await api.updateReading(created.id, { status: 'read', finished_at: new Date().toISOString().slice(0, 10) });
+      await api.updateReading(created.id, { status: 'read', finished_at: todayIso() });
     }
     await refreshLibrary();
     return state.books.find((b) => b.id === created.id) || created;
@@ -4709,7 +4694,7 @@ function renderAnnasTab(panel, opts = {}) {
 }
 
 function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew = false) {
-  const defaultAdded = (b.added_at || b.created_at || new Date().toISOString()).slice(0, 10);
+  const defaultAdded = (b.added_at || b.created_at || todayIso()).slice(0, 10);
   return `
     <form id="book-meta-form">
       <div class="form-grid" style="margin-bottom:14px;">

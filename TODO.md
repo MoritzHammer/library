@@ -218,8 +218,9 @@ Die Anwendung soll externe Bibliotheksangebote als zusätzliche Medienquelle int
 
 Priorität: P2. Bestehende Anforderung aus diesem Backlog.
 
-- [ ] Sichtbare Datumsangaben einheitlich in der gewünschten Reihenfolge `TT/MM/JJJJ` ausgeben; gemeinsame Formatierung verwenden.
+- [x] Sichtbare Datumsangaben einheitlich in der gewünschten Reihenfolge `TT/MM/JJJJ` ausgeben; gemeinsame Formatierung verwenden. (`web/js/dates.js`, Smoke-Test mit `de-DE` und `en-US`; "heute" wird lokal statt in UTC bestimmt)
 - [ ] Native `input[type=date]` gesondert prüfen: Die Darstellung hängt von Browser und Betriebssystem ab, der übermittelte Wert bleibt ISO `YYYY-MM-DD`.
+- **Offen, Entscheidung nötig:** 11 native Datumsfelder zeigen das Format der Browsersprache (z. B. `12/11/2026` in en-US). Erzwingen lässt sich das nicht. Optionen: (a) nativ lassen (Kalender-Picker bleibt), (b) eigenes Textfeld `TT/MM/JJJJ` mit Prüfung und ISO-Wert im Hintergrund (Picker entfällt).
 - **Abnahme:** Dashboard, Buchdetails und Statistik mit deutscher und englischer Browser-Locale prüfen. Kalenderdatum bleibt über Zeitzonenwechsel hinweg korrekt. Falls die native Eingabe die geforderte Darstellung nicht garantiert, eine zugängliche Lösung festlegen und testen, nicht nur ein wirkungsloses Formatattribut setzen.
 
 ### T21: Optionalen Testzugang parallel zu Authelia umsetzen

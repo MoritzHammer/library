@@ -3,6 +3,8 @@
 // - Admin public E-Book drop-box & visitor book requests
 // - Loose duplicate finder & merge
 
+import { formatDate, formatDateTime } from './dates.js';
+
 export function createFeatureModals({
   api,
   state,
@@ -317,7 +319,7 @@ export function createFeatureModals({
                           ${r.author ? `<span class="meta-label"> · ${esc(r.author)}</span>` : ''}
                         </div>
                         <div class="meta-label">
-                          ${r.requester_name ? `Von ${esc(r.requester_name)} · ` : ''}${esc((r.created_at || '').slice(0, 10))}
+                          ${r.requester_name ? `Von ${esc(r.requester_name)} · ` : ''}${esc(formatDate(r.created_at))}
                           ${r.status === 'fulfilled' ? ' · Erledigt' : r.status === 'dismissed' ? ' · Verworfen' : ''}
                           ${libMatch ? ` · In Bibliothek gefunden` : ''}
                         </div>
@@ -1114,7 +1116,7 @@ export function createFeatureModals({
                           ${j.query_author ? `<span class="meta-label"> · ${esc(j.query_author)}</span>` : ''}
                         </div>
                         <div class="meta-label">
-                          ${esc(KIND_LABELS[j.kind] || j.kind)} · ${esc((j.created_at || '').slice(0, 10))}
+                          ${esc(KIND_LABELS[j.kind] || j.kind)} · ${esc(formatDate(j.created_at))}
                           ${j.result_message ? ` · ${esc(j.result_message)}` : ''}
                         </div>
                       </div>
@@ -1140,7 +1142,7 @@ export function createFeatureModals({
                     <div class="file-row">
                       <div class="pub-drop-file-info">
                         <span class="file-row-name">${esc(b.filename)}</span>
-                        <span class="meta-label">${fmtSize(b.size_bytes)}${b.modified_at ? ` · ${esc(b.modified_at.slice(0, 16).replace('T', ' '))}` : ''}</span>
+                        <span class="meta-label">${fmtSize(b.size_bytes)}${b.modified_at ? ` · ${esc(formatDateTime(b.modified_at))}` : ''}</span>
                       </div>
                       <div class="file-row-actions">
                         <a href="${api.backupDownloadUrl(b.filename)}" download="${esc(b.filename)}" class="btn btn--outline btn--sm">Download</a>

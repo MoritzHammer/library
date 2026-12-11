@@ -5,6 +5,7 @@
 
 import { api } from './api.js';
 import { brandMarkSvg } from './brand.js';
+import { formatDate } from './dates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -24,9 +25,7 @@ function accentFor(str) {
 }
 
 function fmtDateDe(ymd) {
-  if (!ymd || ymd.length < 10) return '';
-  const [y, m, d] = ymd.slice(0, 10).split('-');
-  return (y && m && d) ? `${d}.${m}.${y}` : ymd;
+  return formatDate(ymd, '');
 }
 
 function thaliaUrlFor(book) {

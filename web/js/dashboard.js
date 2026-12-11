@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { goalProgress } from './goals.js';
 import { brandMarkSvg } from './brand.js';
+import { formatDate, todayIso } from './dates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -17,9 +18,7 @@ function esc(str) {
 }
 
 function fmtDateDe(ymd) {
-  if (!ymd || ymd.length < 10) return '';
-  const [y, m, d] = ymd.slice(0, 10).split('-');
-  return (y && m && d) ? `${d}.${m}.${y}` : ymd;
+  return formatDate(ymd, '');
 }
 
 function accentFor(str) {
@@ -74,7 +73,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
 
   const todayDone = (activity.today_pages > 0 || activity.today_minutes > 0 || activity.today_entries > 0);
   const defaultBookId = reading[0]?.id || upNext[0]?.id || '';
-  const todayStr = activity.today || new Date().toISOString().slice(0, 10);
+  const todayStr = activity.today || todayIso();
 
   const sync = freshMe?.sync_status || {};
   const fmtAgo = (iso) => {

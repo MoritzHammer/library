@@ -2,6 +2,7 @@
 // Reading DNA (Leseprofil), KPIs, monthly SVG bar charts, genres, ratings, authors & speeds.
 
 import { goalProgress } from './goals.js';
+import { formatDate } from './dates.js';
 
 const MONTHS_DE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -25,9 +26,7 @@ function fmtDec(n, digits = 1) {
 
 function fmtDateDe(iso) {
   if (!iso || typeof iso !== 'string') return '–';
-  const parts = iso.slice(0, 10).split('-');
-  if (parts.length !== 3) return iso;
-  return `${parts[2]}.${parts[1]}.${parts[0]}`;
+  return formatDate(iso, '–');
 }
 
 function todayIso() {
