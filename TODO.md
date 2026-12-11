@@ -290,8 +290,10 @@ Priorität: P2
 ### T28: Online Epub Reader mit Kindle Fortschritt syncen und andersrum
 Priorität: P2
 
-- [ ] Geht das überhaupt?
-- [ ] Konzept erstellen und nochmal absprechen
+- [x] Geht das überhaupt? Ohne Jailbreak nicht verlässlich (keine öffentliche Whispersync-API, Goodreads-API eingestellt); mit KOReader auf dem Kindle ja, über das vorhandene KOSync.
+- [x] Konzept erstellen: [docs/konzept-kindle-sync.md](docs/konzept-kindle-sync.md)
+- [ ] Absprechen (Fragen im Konzept, Abschnitt "Zur Abstimmung")
+- **Gefundene Lücke (für T25):** KOSync setzt `current_page`, aber nicht `current_chapter`; der Online-Reader startet nach KOReader-Lesen beim alten Kapitel, und die Konflikterkennung aus T07 sieht KOReader-Fortschritt nicht. Abhilfe: Prozent in Kapitel umrechnen (siehe Konzept).
 
 
 ### T29: Bei manchen mobilen menüs nochmal die schließen menüs anschauen
