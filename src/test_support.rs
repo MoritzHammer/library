@@ -55,7 +55,9 @@ pub async fn test_state(tag: &str) -> (AppState, i64) {
         http: reqwest::Client::new(),
         user_cache: Arc::default(),
         suggestion_limiter: Arc::default(),
-        cover_semaphore: Arc::new(Semaphore::new(2)),
+        // 0 Plätze: Hintergrund-Cover-Downloads nach Importen warten für immer und
+        // laufen in Tests nie los. Tests bleiben so offline und deterministisch.
+        cover_semaphore: Arc::new(Semaphore::new(0)),
     };
     for d in [
         state.config.books_dir(),

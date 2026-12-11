@@ -113,12 +113,57 @@ Optional einen Bind-Mount auf `/data/inbox` setzen; abgelegte `.epub`-, `.mobi`-
 ## 6. Backup & Sicherheit
 
 ### Backup
-Alle Daten liegen im Volume `library_data` unter `/data` (`library.sqlite`, `books/`, `covers/`, `public_drops/`):
+
+Alle Daten liegen im Volume `library_data` unter `/data`:
+
+| Pfad | Inhalt | Im Gesamtbackup |
+| --- | --- | --- |
+| `library.sqlite` (+ `-wal`, `-shm`) | Datenbank im WAL-Modus | nur als Snapshot (siehe unten) |
+| `books/` | E-Book-Dateien | ja |
+| `covers/` | Cover-Bilder | ja |
+| `public_drops/` | Öffentliche Ablage | ja |
+| `backups/` | Datenbank-Snapshots der App (`library-JJJJ-MM-TT.sqlite`) | ja |
+| `inbox/`, `tmp/`, `quarantine/` | Eingang, Zwischendateien, Quarantäne | nein |
+
+**Wichtig:** Die laufende `library.sqlite` nicht einfach mitkopieren. Im WAL-Modus liegen Änderungen zeitweise in `library.sqlite-wal`; eine Kopie im laufenden Betrieb kann inkonsistent sein. Stattdessen einen der beiden Wege nutzen.
+
+**Weg A, ohne Stopp (empfohlen):**
+
+1. Konsistenten Datenbank-Snapshot anlegen: in der App unter **Tools > Nacht-Jobs** auf **Jetzt sichern** oder den Nachtlauf abwarten. Er erzeugt `/data/backups/library-JJJJ-MM-TT.sqlite` per `VACUUM INTO`.
+2. Direkt danach Medien und Snapshots archivieren, die Live-Datenbank ausgenommen:
 
 ```bash
-docker run --rm -v library_library_data:/data -v /backup:/backup alpine \
-  tar czf "/backup/library-$(date +%F).tar.gz" -C /data .
+docker run --rm -v library_library_data:/data:ro -v /backup:/backup alpine \
+  tar czf "/backup/library-full-$(date +%F).tar.gz" -C /data \
+  --exclude=./library.sqlite --exclude=./library.sqlite-wal --exclude=./library.sqlite-shm \
+  --exclude=./tmp --exclude=./inbox --exclude=./quarantine .
 ```
+
+Bücher, die zwischen Snapshot und Archiv hinzukommen, sind im Archiv, aber nicht in der Datenbank; der nächtliche Integritätscheck verschiebt sie nach dem Restore in die Quarantäne. Deshalb Snapshot und Archiv unmittelbar nacheinander erstellen.
+
+**Weg B, kontrollierter Stopp:** `docker compose stop library`, danach das komplette Volume archivieren (`tar czf ... -C /data .`), anschließend `docker compose start library`. Beim Stoppen schreibt SQLite die WAL-Datei zurück; die Kopie ist konsistent.
+
+**Externe Kopie und Aufbewahrung:** Die Snapshots unter `/data/backups/` liegen im selben Volume und ersetzen kein Backup. Archive regelmäßig auf ein anderes Gerät kopieren, zum Beispiel 7 tägliche und 4 wöchentliche Stände, davon mindestens einer außer Haus. Die App selbst bewahrt nur `backup_keep_days` Datenbank-Snapshots auf.
+
+**Abgrenzung JSON-/CSV-Export:** Der Export unter **Tools > Export & Backup** enthält Katalogdaten zum Weiterverwenden oder Migrieren, aber keine Buchdateien, Cover, Regale anderer Nutzer oder Einstellungen. Er ist kein Ersatz für das Gesamtbackup und wird für den Restore nicht verwendet.
+
+### Restore und Restore-Test
+
+Immer zuerst in ein **leeres, separates** Volume zurückspielen und prüfen; das produktive Volume bleibt dabei unberührt.
+
+```bash
+docker volume create library_restore_test
+docker run --rm -v library_restore_test:/data -v /backup:/backup alpine sh -c '
+  tar xzf /backup/library-full-JJJJ-MM-TT.tar.gz -C /data &&
+  cp "$(ls -1 /data/backups/library-*.sqlite | sort | tail -n 1)" /data/library.sqlite'
+docker run --rm -v library_restore_test:/data ghcr.io/moritzhammer/library:latest verify-restore /data
+```
+
+`verify-restore` startet keinen Server. Es prüft `PRAGMA integrity_check`, zählt Nutzer, Bücher, Lesestände und Regalzuordnungen und vergleicht jede Buchdatei per SHA-256. Fehlende oder veränderte Dateien und fehlende Cover werden aufgelistet; der Exit-Code ist dann `2`. Bei Weg B liegt die Datenbank bereits als `library.sqlite` im Archiv, der `cp`-Schritt entfällt.
+
+Wenn die Prüfung `Ergebnis: OK` meldet, das Test-Volume als neues Daten-Volume einbinden oder die Dateien in das (vorher gesicherte) produktive Volume übernehmen. Danach `docker volume rm library_restore_test`.
+
+Den Restore-Test mindestens vierteljährlich und vor größeren Updates durchführen. Automatisiert prüft `cargo test` denselben Ablauf (`backup_verify::tests`).
 
 ### Härtung
 - `TRUSTED_PROXIES` auf die eigenen Proxy-Subnetze bzw. die Proxy-IP einschränken, damit kein Gerät im LAN `Remote-User`-Header direkt an Port `8085` einschleusen kann.
@@ -144,7 +189,7 @@ Der Workflow bricht ab, wenn der Tag nicht dem Muster `vX.Y.Z` entspricht oder n
 **Testbuild ohne Release:** Unter **Actions > Test & Release Docker Image > Run workflow** lässt sich ein beliebiger Branch bauen. Das Image erhält nur den Tag `sha-<commit>` und ändert `latest` nicht.
 
 ### Update einspielen
-1. Backup anlegen: Volume-Archiv aus Abschnitt 6 oder mindestens ein Datenbank-Backup in der App unter **Tools > Nacht-Jobs, EPUB->MOBI & SQLite-Backups**. Das Datenbank-Backup reicht für einen Rollback nach Migrationen, enthält aber keine Bücher und Cover.
+1. Backup anlegen: Gesamtbackup aus Abschnitt 6 (Weg A oder B) oder mindestens ein Datenbank-Backup in der App unter **Tools > Nacht-Jobs, EPUB->MOBI & SQLite-Backups**. Das Datenbank-Backup reicht für einen Rollback nach Migrationen, enthält aber keine Bücher und Cover.
 2. In Portainer den Stack mit **Pull and redeploy** aktualisieren, beziehungsweise:
    ```bash
    docker compose pull && docker compose up -d

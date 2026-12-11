@@ -56,6 +56,7 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 - [ ] Vorhandene SQLite-Backups um einen dokumentierten Gesamtbackup-Ablauf mit Büchern, Covern und weiteren erforderlichen persistenten Dateien ergänzen.
 - [ ] Konsistenten Snapshot oder kontrollierten Stopp, externe Kopie und Aufbewahrung dokumentieren; JSON-Katalogexport klar abgrenzen.
 - [ ] Restore-Test in ein leeres, isoliertes Ziel hinzufügen.
+- **Stand 11.12.2026:** Ablauf in `SETUP.md` (Weg A Snapshot plus Archiv, Weg B kontrollierter Stopp, Aufbewahrung, Abgrenzung Export), Prüfbefehl `library verify-restore <DATA_DIR>` (`src/backup_verify.rs`) und Restore-Test geschrieben; schließen, sobald `cargo test` in der CI grün ist.
 - **Bereiche:** `src/jobs.rs`, `SETUP.md`, `src/transfer.rs`, Tests.
 - **Abnahme:** Wiederhergestellte DB besteht Integritätsprüfung und enthält Fixture-Bücher, Nutzerzuordnungen und Lesestände; Mediendateien stimmen per Prüfsumme. Ein Buch lässt sich nach Restore öffnen. Fehlende Medien werden erkannt; produktive Daten bleiben unberührt.
 

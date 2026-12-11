@@ -24,7 +24,7 @@ pub struct IngestOutcome {
     pub attached_to_existing: bool,
 }
 
-async fn sha256_file(path: &Path) -> AppResult<(String, i64)> {
+pub(crate) async fn sha256_file(path: &Path) -> AppResult<(String, i64)> {
     let mut file = tokio::fs::File::open(path).await?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
