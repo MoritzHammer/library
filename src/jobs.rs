@@ -985,6 +985,7 @@ async fn run_cycle_locked(
     let mut expired_drops_removed = 0usize;
     let mut backup_created: Option<String> = None;
     let mut maintenance_errors: Vec<String> = Vec::new();
+    let mut integrity: Option<ingest::ImportIntegrityReport> = None;
 
     if include_maintenance {
         match prune_expired_public_drops(state, settings.public_drops_ttl_days).await {
@@ -1001,6 +1002,14 @@ async fn run_cycle_locked(
                     tracing::warn!(error = %err, "nightly SQLite backup failed");
                     maintenance_errors.push(format!("Backup: {err}"));
                 }
+            }
+        }
+        // Zurückgebliebene Importartefakte (T05). Dateien jünger als 1 h bleiben unberührt.
+        match ingest::check_import_integrity(state, Duration::from_secs(3600)).await {
+            Ok(report) => integrity = Some(report),
+            Err(err) => {
+                tracing::warn!(error = %err, "nightly import integrity check failed");
+                maintenance_errors.push(format!("Integritätscheck: {err}"));
             }
         }
     }
@@ -1077,6 +1086,14 @@ async fn run_cycle_locked(
     }
     if let Some(ref b) = backup_created {
         summary_parts.push(format!("Backup {b}"));
+    }
+    if let Some(ref r) = integrity {
+        if r.orphan_files_quarantined > 0 {
+            summary_parts.push(format!("{} verwaiste Importdateien in Quarantäne", r.orphan_files_quarantined));
+        }
+        if !r.missing_file_ids.is_empty() {
+            summary_parts.push(format!("{} Dateieinträge ohne Datei", r.missing_file_ids.len()));
+        }
     }
     if maintenance_error.is_some() {
         summary_parts.push("Wartung fehlgeschlagen".into());

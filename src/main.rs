@@ -24,6 +24,8 @@ mod state;
 mod stats;
 mod transfer;
 mod util;
+#[cfg(test)]
+mod test_support;
 
 use std::{io::IsTerminal, net::SocketAddr, time::{Duration, Instant}};
 

@@ -49,11 +49,16 @@ SQLite läuft im WAL-Modus mit `FOREIGN KEY`-Enforcement. Die 14 inkrementellen 
 2. **Modularisierung von `web/js/app.js`:** E-Reader-Auslieferung, KOReader-Plugin-Manager und Überrasch-mich wurden sauber in `web/js/modals.js` ausgelagert (~500 Zeilen weniger in `app.js`).
 3. **Dokumentation synchronisiert:** `README.md` und diese Architektur-Übersicht entsprechen dem aktuellen Stand aller 8 Pakete.
 
+## Import (`src/ingest.rs`)
+
+- Ein neues Buch und sein Dateieintrag werden in einer Transaktion geschrieben; die Datei wird währenddessen nach `books/{book_id}/{file_id}.{ext}` gelegt. Scheitert Ordneranlage, Verschieben/Kopieren oder der Insert, wird zurückgerollt und die neue Datei samt neu angelegtem, leerem Ordner entfernt. Bestehende Bücher und Dateien bleiben unverändert; der Fehler geht an den Aufrufer.
+
 ## Nachtlauf (`src/jobs.rs`)
 
 - Ein 1-Minuten-Takt prüft per `scheduler_decision`, ob der Tageslauf fällig ist: ab der eingestellten Uhrzeit (`nightly_job_time`, Standard `03:00`, `off` deaktiviert), solange für den lokalen Tag kein Erfolg gespeichert ist. Kein Zeitfenster: Nach einem Neustart wird ein verpasster Lauf nachgeholt; mehrere verpasste Tage ergeben einen Lauf.
 - Gespeichert werden getrennt: letzter Versuch (`nightly_last_attempt_at`), Versuche pro Tag (`nightly_attempts`), letzter Erfolg (`nightly_last_run_date`) und letzter Fehler (`nightly_last_error`). Sichtbar unter Tools > Nacht-Jobs.
-- Erfolg heißt: Ablage-Bereinigung und SQLite-Backup ohne Fehler. Sonst bis zu 3 Versuche pro Tag im Abstand von 30 Minuten. Ein belegter Queue-Lock (manueller Lauf) zählt nicht als Versuch; der Lock verhindert parallele Läufe.
+- Zur Wartung gehört der Integritätscheck für Importe (`ingest::check_import_integrity`): Unreferenzierte Dateien unter `books/`, älter als 1 Stunde, wandern nach `DATA_DIR/quarantine/import-YYYY-MM-DD/`; Dateieinträge ohne Datei werden nur gemeldet.
+- Erfolg heißt: Ablage-Bereinigung, SQLite-Backup und Integritätscheck ohne Fehler. Sonst bis zu 3 Versuche pro Tag im Abstand von 30 Minuten. Ein belegter Queue-Lock (manueller Lauf) zählt nicht als Versuch; der Lock verhindert parallele Läufe.
 
 ## Empfohlene nächste Ausbaustufen (nur bei weiterem Wachstum)
 

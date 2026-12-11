@@ -47,6 +47,7 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 - [ ] DB- und Dateisystemschritte mit Staging oder kompensierendem Aufräumen absichern.
 - [ ] Wiederanlaufbaren Integritätscheck für zurückgebliebene Importartefakte vorsehen.
+- **Stand 11.12.2026:** Umgesetzt (Transaktion plus Aufräumen in `ingest_inner`, `check_import_integrity` im Nachtlauf). Tests für Ordneranlage, Ablegen, Insert, bestehendes Buch, Wiederholung, Dublette und Integritätscheck geschrieben; schließen, sobald `cargo test` in der CI grün ist.
 - **Bereich:** `src/ingest.rs`.
 - **Abnahme:** Fehler bei Verzeichnisanlage, Rename/Copy und Dateidatensatz-Insert hinterlassen keine neuen verwaisten Bücher oder Dateien. Bestehende Bücher/Dateien bleiben erhalten. Wiederholung und Dublettenfall sind getestet; Fehler werden gemeldet.
 
