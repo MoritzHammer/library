@@ -405,6 +405,7 @@ Priorität: P2
 
 - [ ] Tests für Proxy-Vertrauen und Header-Auth (`src/auth.rs`), inklusive leerer und zu breiter `TRUSTED_PROXIES`.
 - [ ] Handler-Tests für Berechtigungen mit mindestens zwei Nutzern (F19, SEC-03).
+- [ ] Security-Regressionstests aus T36 bis T40 in die CI aufnehmen und Findings erst nach erfolgreicher Verifikation schließen.
 - [ ] Fehlerpfade aus T03, T05 und T07 zusammen mit diesen Aufgaben abdecken, nicht nachträglich.
 - **Abnahme:** Jeder behobene P1-Befund und jede SEC-Maßnahme hat mindestens einen Regressionstest, der vor dem Fix scheitert. Tests nutzen isolierte Fixtures; `cargo test` bleibt in der CI Pflicht.
 
@@ -431,4 +432,63 @@ Priorität: P3
 - [ ] Commits thematisch getrennt halten, ein Feature oder Fix pro Commit.
 - [ ] Versionierte Image-Tags veröffentlichen; Compose auf festen Tag oder Digest statt `latest` mit `pull_policy: always` umstellen.
 - **Abnahme:** Ein Push auf `main` ändert die Produktion nicht ohne bewusstes Update. Update- und Rollback-Ablauf inklusive Backup (T06) ist in `SETUP.md` beschrieben.
-- zwischen darkmode/lightmode (auch bei pwa das appicon) die icons wechseln
+
+
+
+## P1: Security-Fixes aus dem Security-Review
+
+Die folgenden Aufgaben beziehen sich auf SEC-01 bis SEC-05 in [FINDINGS.md](FINDINGS.md). Die Befunde wurden am 11.12.2026 erneut gegen den aktuellen Quellcode geprüft. Das ist keine Prüfung der produktiven Proxy-/Firewall-Konfiguration.
+
+### T36: EPUB-Assets vom App-Origin isolieren (SEC-01)
+Priorität: P1
+
+- [ ] Aktive EPUB-Inhalte wie HTML, XHTML und JavaScript nicht unverändert unter dem Origin der Anwendung ausliefern.
+- [ ] Benötigte Bild- und Schriftressourcen anhand einer engen Allowlist und tatsächlicher Dateiinhalte validieren; SVG nur nach sicherer Sanitization oder gar nicht ausliefern.
+- [ ] Falls Originaldokumente benötigt werden, sie von einem separaten Origin ohne App-Sitzung ausliefern oder in einer restriktiven Sandbox darstellen.
+- [ ] Für Asset-Antworten sichere MIME-Typen und geeignete Header setzen; keine pauschale öffentliche Cache-Freigabe für geschützte Inhalte.
+- [ ] Tests für HTML, XHTML, JavaScript, SVG, MIME-Spoofing und direkte Asset-Aufrufe ergänzen.
+- **Bereiche:** `src/reader.rs`, `src/api/extra.rs`, `web/js/reader.js`, gegebenenfalls Deployment-Konfiguration.
+- **Abnahme:** Ein manipuliertes EPUB kann keinen Code im App-Origin ausführen und keine authentifizierten API-Aktionen im Namen des Lesers auslösen. Erlaubte Bilder und Schriftarten funktionieren weiterhin. Tests belegen, dass aktive Inhalte blockiert oder isoliert sind.
+
+### T37: Authelia-Header und Backend-Zugriff absichern (SEC-02)
+Priorität: P1
+
+- [ ] Backend-Port in der Standard-Compose-Konfiguration nicht öffentlich veröffentlichen; Zugriff ausschließlich über ein dediziertes Proxy-Netz oder explizit auf Loopback begrenzen.
+- [ ] `TRUSTED_PROXIES` auf die konkrete Proxy-Adresse bzw. das kleinstmögliche dedizierte Netz begrenzen; breite private Netze als Standard vermeiden.
+- [ ] Im Modus `AUTH_MODE=authelia` eine leere oder ungültige Vertrauenskonfiguration beim Start ablehnen.
+- [ ] Sicherstellen, dass der Reverse Proxy eingehende Identitätsheader entfernt und ausschließlich die von Authelia bestätigten Werte neu setzt.
+- [ ] Tests für erlaubte und nicht erlaubte Quelladressen, leere Proxy-Liste, gefälschte Header und Admin-Identität ergänzen.
+- **Bereiche:** `src/auth.rs`, `src/config.rs`, `docker-compose.yml`, `SETUP.md`, `tests/`.
+- **Abnahme:** Ein direkter Backend-Aufruf kann keine Identität vorgeben. Im Authelia-Modus startet die Anwendung nicht mit fehlender Proxy-Vertrauensgrenze. Der dokumentierte Proxy-Zugriff funktioniert weiterhin.
+
+### T38: Private Bücher profilübergreifend einheitlich behandeln (SEC-03)
+Priorität: P1
+
+- [ ] Verbindliche Semantik festlegen: Eine private Markierung eines Nutzers darf nicht durch ein anderes öffentliches Profil desselben globalen Buchdatensatzes umgangen werden.
+- [ ] Eine zentrale Sichtbarkeitsregel für öffentliche Profil-Listen, Buchdetails, Reihen-Zusammenhänge und Cover verwenden.
+- [ ] Prüfen, ob eine explizite nutzerbezogene Freigabe statt einer globalen Privat-Sperre fachlich gewollt ist; Datenmodell und UI müssen dieselbe Semantik abbilden.
+- [ ] Regressionstests mit mindestens zwei Nutzern, privaten und öffentlichen Zuordnungen sowie anonymen Aufrufen ergänzen.
+- **Bereiche:** `src/public.rs`, `src/books.rs`, API-Handler und Tests.
+- **Abnahme:** Ein bei Nutzer A privates Buch erscheint weder in der öffentlichen Liste noch in Details oder Reihen von Nutzer B, sofern die festgelegte Freigaberegel dies nicht ausdrücklich erlaubt. Cover- und Metadaten-Endpunkte verhalten sich identisch.
+
+### T39: SSRF-Schutz auf jede Redirect-Stufe ausweiten (SEC-04)
+Priorität: P1
+
+- [ ] Automatische Redirects deaktivieren oder jede Redirect-Stufe erneut vollständig validieren.
+- [ ] Bei jedem Ziel Hostname, DNS-Auflösung und alle aufgelösten IPv4-/IPv6-Adressen gegen Loopback, private, Link-Local, ULA, nicht spezifizierte und sonstige reservierte Bereiche prüfen.
+- [ ] DNS-Rebinding verhindern: Die geprüfte Zieladresse muss auch für den tatsächlichen Verbindungsaufbau maßgeblich sein.
+- [ ] Redirects auf nicht-http(s)-Schemas und unerlaubte Ports ablehnen.
+- [ ] Tests für Redirect-Ketten, Domainnamen mit internen DNS-Zielen, IPv4/IPv6, DNS-Wechsel und erlaubte öffentliche Ziele ergänzen.
+- **Bereiche:** `src/net.rs`, HTTP-Client-Konfiguration in `src/state.rs`, alle Abrufpfade und Tests.
+- **Abnahme:** Kein Redirect kann eine Anfrage auf interne oder lokale Dienste umlenken. Die Prüfung greift für Cover, Feeds und weitere URL-basierte Abrufe gleichermaßen.
+
+### T40: Anna's-Archive-Mitgliedsschlüssel nur an explizit erlaubte Hosts senden (SEC-05)
+Priorität: P1
+
+- [ ] Authentifizierte Member-API-Aufrufe ausschließlich an administrativ konfigurierte und validierte Hosts senden.
+- [ ] Automatisch aus Wikipedia ermittelte Mirrors nur für nicht authentifizierte Abrufe verwenden.
+- [ ] Bei authentifizierten Aufrufen keine automatische Weiterleitung zulassen; Zugangsdaten und Cookies niemals hostübergreifend weitergeben.
+- [ ] Fehler, Debug-Ausgaben und Tracing auf versehentlich enthaltene Schlüssel, Cookies oder vollständige URLs mit Secrets prüfen.
+- [ ] Tests mit manipulierten Mirror-Listen, fremden Hosts und Redirect-Antworten ergänzen.
+- **Bereiche:** `src/providers/annas.rs`, `src/config.rs`, `.env.example`, Dokumentation und Tests.
+- **Abnahme:** Der Mitgliedsschlüssel verlässt den Prozess ausschließlich zu einem explizit konfigurierten Host. Dynamisch entdeckte Mirrors können keine Zugangsdaten erhalten. Redirects und Fehlerpfade legen keine Secrets offen.
