@@ -8,6 +8,7 @@ import { renderQuotesView } from './quotes.js';
 import { mountReader } from './reader.js';
 import { createScanner } from './scanner.js';
 import { renderStatsView } from './stats.js';
+import { syncFavicon } from './brand.js';
 
 const state = {
   me: null,
@@ -112,6 +113,7 @@ function toast(msg, kind = 'info') {
 // ─── THEME (SYNCED WITH MORITZHAMMER/INFO VIA localStorage.mh_theme) ───
 function applyTheme(night) {
   document.body.classList.toggle('is-night', night);
+  syncFavicon(night);
   try { localStorage.setItem('mh_theme', night ? 'night' : 'day'); } catch {}
   for (const id of ['btn-day', 'btn-day-mob']) {
     const b = document.getElementById(id);

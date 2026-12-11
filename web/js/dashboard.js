@@ -3,6 +3,7 @@
 
 import { api } from './api.js';
 import { goalProgress } from './goals.js';
+import { brandMarkSvg } from './brand.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -91,7 +92,9 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
 
   viewRoot.innerHTML = `
     <div class="page-head">
-      <div>
+      <div class="page-head-brand">
+        ${brandMarkSvg({ animated: true })}
+        <div class="page-head-titles">
         <span class="meta-label">${esc(fmtDateDe(todayStr))}${me?.display_name ? ` · ${esc(me.display_name)}` : ''}</span>
         <h1 class="section-title">HEUTE</h1>
         <div class="continent-chips" style="margin-top:6px;">
@@ -101,6 +104,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
           <span class="conn-pill ${sync.kosync_connected ? 'conn-pill--ok' : ''}" title="${sync.kosync_connected ? `KOSync aktiv (${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? `, ${esc(koAgo)}` : ''})` : 'Noch kein KOSync registriert'}">
             <span class="conn-dot"></span>KOSync${sync.kosync_connected ? ` · ${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? ` (${esc(koAgo)})` : ''}` : ': offen'}
           </span>
+        </div>
         </div>
       </div>
       <div class="page-head-meta">

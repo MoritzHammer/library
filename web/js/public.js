@@ -4,6 +4,7 @@
 // and book suggestion form.
 
 import { api } from './api.js';
+import { brandMarkSvg } from './brand.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -505,9 +506,12 @@ export async function bootPublicView({ viewRoot, toast }) {
     viewRoot.innerHTML = `
       <section id="public-catalog" class="pub-picker-shell">
         <div class="page-head">
-          <div>
-            <p class="meta-label">Öffentliche Ansicht</p>
-            <h1 class="section-title">BIBLIOTHEK AUSWÄHLEN</h1>
+          <div class="pub-hero">
+            ${brandMarkSvg({ animated: true })}
+            <div class="page-head-titles">
+              <p class="meta-label">Öffentliche Ansicht</p>
+              <h1 class="section-title">BIBLIOTHEK AUSWÄHLEN</h1>
+            </div>
           </div>
           <div class="page-head-meta">
             ${!dropsLocked ? `
@@ -976,9 +980,12 @@ export async function bootPublicView({ viewRoot, toast }) {
     viewRoot.innerHTML = `
       <section id="public-catalog">
         <div class="page-head">
-          <div>
-            <p class="meta-label">Öffentliche Ansicht${metaParts.length ? ` · ${metaParts.join(' · ')}` : ''}</p>
-            <h1 class="section-title">${esc(d.user.display_name)}</h1>
+          <div class="page-head-brand">
+            ${brandMarkSvg()}
+            <div class="page-head-titles">
+              <p class="meta-label">Öffentliche Ansicht${metaParts.length ? ` · ${metaParts.join(' · ')}` : ''}</p>
+              <h1 class="section-title">${esc(d.user.display_name)}</h1>
+            </div>
           </div>
           <div class="page-head-meta">
             ${userSelectHtml}

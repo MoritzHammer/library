@@ -228,14 +228,40 @@ button:disabled, input:disabled, select:disabled, [aria-disabled="true"] { curso
   display: flex; align-items: center; justify-content: space-between; gap: 20px;
 }
 .logo { display: inline-flex; align-items: center; gap: 11px; min-height: 44px; flex-shrink: 0; }
-.mark { width: 27px; height: 26px; display: inline-block; flex-shrink: 0; }
-.mark svg { width: 100%; height: 100%; display: block; overflow: visible; isolation: isolate; }
-.mark circle { transform-box: view-box; transform-origin: 50% 50%; mix-blend-mode: multiply; transition: transform 0.28s var(--ease-out); }
-body.is-night .mark circle { mix-blend-mode: screen; }
+.mark { width: 26px; height: 26px; display: inline-block; flex-shrink: 0; color: var(--ink); }
+.mark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+/* Logo (design/icons/logo-static.svg). Buchrücken folgt dem Thema. */
+.brand-mark { display: block; color: var(--ink); overflow: visible; }
+.brand-mark .bm-red { transform-box: view-box; transition: transform 0.28s var(--ease-out); }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .logo:hover .c-yellow { transform: translateY(-4px); }
-  .logo:hover .c-blue { transform: translate(-4px, 3px); }
-  .logo:hover .c-red { transform: translate(4px, 3px); }
+  .logo:hover .bm-red { transform: translateY(14px); }
+}
+.brand-mark--animated .bm-spine { transform-box: view-box; transform-origin: 96px 52px; animation: bm-spine-in 0.45s var(--ease-out) 0.05s both; }
+.brand-mark--animated .bm-yellow { animation: bm-slide-right 0.45s var(--ease-out) 0.22s both; }
+.brand-mark--animated .bm-blue { transform-box: view-box; transform-origin: 168px 460px; animation: bm-pop-up 0.45s var(--ease-out) 0.36s both; }
+.brand-mark--animated .bm-red { animation: bm-drop-in 0.5s var(--ease-out) 0.52s both; }
+@keyframes bm-spine-in { from { opacity: 0; transform: scaleY(0.15); } to { opacity: 1; transform: scaleY(1); } }
+@keyframes bm-slide-right { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes bm-pop-up { from { opacity: 0; transform: scale(0.75) translateY(18px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes bm-drop-in { from { opacity: 0; transform: translateY(-64px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark--animated .bm-spine,
+  .brand-mark--animated .bm-yellow,
+  .brand-mark--animated .bm-blue,
+  .brand-mark--animated .bm-red { animation: none; }
+}
+
+/* Öffentliche Startseite: großes Logo als Einstieg */
+.pub-hero { display: flex; align-items: center; gap: clamp(16px, 3vw, 32px); }
+.pub-hero .brand-mark { width: clamp(64px, 12vw, 120px); height: auto; aspect-ratio: 1; flex-shrink: 0; }
+.page-head > div.pub-hero:first-child,
+.page-head > div.page-head-brand:first-child { flex-direction: row; align-items: center; }
+.page-head-titles { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.page-head-brand { display: flex; align-items: center; gap: 14px; }
+.page-head-brand .brand-mark { width: 40px; height: 40px; flex-shrink: 0; }
+@media (max-width: 640px) {
+  .page-head-brand .brand-mark { width: 32px; height: 32px; }
 }
 .wordmark {
   font-family: var(--font-display); font-weight: 900; font-size: 24px;

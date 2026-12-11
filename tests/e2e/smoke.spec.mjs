@@ -100,3 +100,31 @@ test.describe('App', () => {
     await expect(page).toHaveURL(/#\/dashboard$/);
   });
 });
+
+test.describe('Logo und Favicon (T30)', () => {
+  test('Favicon folgt dem App-Thema', async ({ page }, testInfo) => {
+    await page.goto('/app#/');
+    const fav = page.locator('#favicon-svg');
+    await expect(page.locator('.logo .brand-mark')).toBeVisible();
+    if (isMobile(testInfo)) {
+      await page.locator('#menu-btn').click();
+      await page.locator('#btn-night-mob').click();
+    } else {
+      await page.locator('#btn-night').click();
+    }
+    await expect(fav).toHaveAttribute('href', /icon-dark\.svg/);
+    if (isMobile(testInfo)) {
+      await page.locator('#btn-day-mob').click();
+    } else {
+      await page.locator('#btn-day').click();
+    }
+    await expect(fav).toHaveAttribute('href', /icon-light\.svg/);
+  });
+
+  test('Ausgelieferte Icons sind erreichbar, Rohdateien nicht', async ({ request }) => {
+    for (const p of ['/icons/icon.svg', '/icons/icon-light.svg', '/icons/icon-dark.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png', '/favicon.svg']) {
+      expect((await request.get(p)).status(), p).toBe(200);
+    }
+    expect((await request.get('/icons/new/icons.txt')).status()).toBe(404);
+  });
+});

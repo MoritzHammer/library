@@ -372,6 +372,10 @@ Für jede Implementierungsaufgabe:
 ### T30: Neues icon einarbeiten, als SVG implementieren und öffentlich und im Dashboard mehr implementieren
 Priorität 1
 - unter icons/new
+- [x] Neues Logo als SVG im Header, auf der öffentlichen Startseite (animiert), auf öffentlichen Nutzerseiten und im Dashboard (`web/js/brand.js`).
+- [x] Favicon wechselt mit Tag-/Nachtmodus der App (`icon-light.svg`/`icon-dark.svg`), ohne Wahl per `prefers-color-scheme` (`icon.svg`).
+- [x] PWA-PNGs aus dem SVG neu erzeugt (`design/icons/render_pngs.py`), Maskable mit sicherer Zone.
+- **Grenze:** Installierte PWA- und Apple-Touch-Icons können nicht automatisch zwischen Tag und Nacht wechseln; das Web-Manifest unterstützt das nicht. Sie nutzen die dunkle Variante passend zu `background_color`.
 
   ## Ergänzungen aus Code- und Prozessreview (F16 bis F20)
 
@@ -396,8 +400,8 @@ Priorität: P2
 ### T33: Icon-Rohdateien aus dem Auslieferungsordner entfernen (F18)
 Priorität: P2
 
-- [ ] PNG-Rohbilder, SVG-Entwürfe und `icons.txt` aus `web/icons/new/` nach `design/icons/` (außerhalb von `web/`) verschieben.
-- [ ] Im Rahmen von T30 nur optimierte, referenzierte Icons unter `web/icons/` ablegen; Dateinamen in `kebab-case`.
+- [x] PNG-Rohbilder, SVG-Entwürfe und `icons.txt` aus `web/icons/new/` nach `design/icons/` (außerhalb von `web/`) verschieben. (`icons.txt` enthielt nur "create folder" und wurde entfernt)
+- [x] Im Rahmen von T30 nur optimierte, referenzierte Icons unter `web/icons/` ablegen; Dateinamen in `kebab-case`. (`web/` vorher ca. 7,7 MB, nachher ca. 0,8 MB)
 - **Abnahme:** `web/` enthält keine unreferenzierten Dateien; Binary- und Image-Größe vorher und nachher festhalten. Icons für Tag-, Nachtmodus und PWA funktionieren weiter.
 
 ### T34: Rollenmodell für Bestandsänderungen festlegen (F19)
