@@ -1448,6 +1448,11 @@ body.is-night .badge--lent { color: #101113; }
   }
   .toolbar.is-filters-open .toolbar-filters { display: flex; }
   .toolbar-filters .select { width: 100%; max-width: 100%; flex: none; }
+  /* Direkte Kinder (öffentliche Leiste): flex-basis aus der Tablet-Regel
+     würde in der Spaltenrichtung als Höhe wirken (T08). */
+  .toolbar > .search-field,
+  .toolbar > .select,
+  .toolbar > .seg-group { flex: none; width: 100%; }
   .seg-group {
     display: flex;
     flex-wrap: wrap;
@@ -2576,3 +2581,24 @@ html, body {
 @media (max-width: 640px) {
   .reader-sync { max-width: 14ch; font-size: 10px; }
 }
+
+/* Öffentliche Bibliothek: Bereichsnavigation und Nachladen (T08) */
+.pub-section-nav {
+  position: sticky; top: var(--site-header-h, 68px); z-index: 40;
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  margin: -8px 0 20px; padding: 8px 0;
+  background: var(--paper); border-bottom: 1px solid var(--line);
+}
+.pub-section-nav::-webkit-scrollbar { display: none; }
+.pub-section-link {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  min-height: 40px; padding: 0 14px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.pub-section-link:hover, .pub-section-link:focus-visible { border-color: var(--ink); }
+.pub-section-count { font-weight: 600; color: var(--muted); }
+.pub-section { scroll-margin-top: calc(var(--site-header-h, 68px) + 64px); }
+.pub-section:focus { outline: none; }
+.pub-section:focus-visible { outline: 2px solid var(--ink); outline-offset: 6px; }
+.pub-more { display: flex; justify-content: center; margin-top: 18px; }

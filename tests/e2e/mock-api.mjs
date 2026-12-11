@@ -15,7 +15,11 @@ export async function mockApi(page, { unknown = [] } = {}) {
     if (p === '/api/public/users') return json(route, fx.publicUsers);
     if (p === '/api/public/drops') return json(route, { enabled: false, files: [], pin_required: false });
     let m = p.match(/^\/api\/public\/users\/([^/]+)\/library$/);
-    if (m) return m[1] === fx.publicUser.username ? json(route, fx.publicLibrary) : json(route, { message: 'nicht gefunden' }, 404);
+    if (m) {
+      if (m[1] === fx.publicUser.username) return json(route, fx.publicLibrary);
+      if (m[1] === fx.emptyUser.username) return json(route, fx.emptyLibrary);
+      return json(route, { message: 'nicht gefunden' }, 404);
+    }
     m = p.match(/^\/api\/public\/users\/([^/]+)\/books\/([^/]+)$/);
     if (m) {
       const detail = fx.publicBookDetail(decodeURIComponent(m[2]));

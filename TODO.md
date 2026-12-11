@@ -72,8 +72,8 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T08: Öffentliche Bibliothek mobil direkt zugänglich machen (F08)
 
-- [ ] Bestand, Wunschliste und aktuelle Lektüre oben direkt erreichbar machen; Bestandsuche nicht hinter allen Wünschen platzieren.
-- [ ] Initiale Kartenmenge begrenzen und weitere Einträge zugänglich nachladen/anzeigen.
+- [x] Bestand, Wunschliste und aktuelle Lektüre oben direkt erreichbar machen; Bestandsuche nicht hinter allen Wünschen platzieren. (klebende Bereichsnavigation mit Ankern)
+- [x] Initiale Kartenmenge begrenzen und weitere Einträge zugänglich nachladen/anzeigen. (24 Bestand, 8 Wünsche, "Weitere anzeigen" mit Fokus auf erste neue Karte; nebenbei mobiler Leisten-Layoutfehler behoben. Tests: `tests/e2e/public-mobile.spec.mjs`)
 - **Bereiche:** `web/js/public.js`, `web/css/style.css`.
 - **Abnahme:** Bei 390 px sind Sektionswechsel ohne Scrollen durch die Wunschliste erreichbar. Suche erfasst den gesamten freigegebenen Bestand, nicht nur gerenderte Karten. Tastaturbedienung, leere Sektionen, Direktlinks und Zurücknavigation funktionieren.
 

@@ -13,7 +13,7 @@ export const publicUser = {
   accept_suggestions: false,
 };
 
-export const publicLibraryBooks = Array.from({ length: 24 }, (_, i) => ({
+export const publicLibraryBooks = Array.from({ length: 60 }, (_, i) => ({
   id: `pub-${i + 1}`,
   title: i === 0 ? 'Dune' : `Testbuch ${String(i + 1).padStart(2, '0')}`,
   authors: [i === 0 ? 'Frank Herbert' : `Autorin ${i % 5}`],
@@ -31,13 +31,32 @@ export const publicLibraryBooks = Array.from({ length: 24 }, (_, i) => ({
 export const publicLibrary = {
   user: publicUser,
   library: publicLibraryBooks,
-  wishlist: [
-    { id: 'wish-1', title: 'Wunschbuch', authors: ['Jemand'], ownership: 'none', wishlist_rank: 8, has_cover: false, cover_version: 0 },
-  ],
+  wishlist: Array.from({ length: 20 }, (_, i) => ({
+    id: `wish-${i + 1}`,
+    title: i === 0 ? 'Wunschbuch' : `Wunsch ${String(i + 1).padStart(2, '0')}`,
+    authors: ['Jemand'],
+    ownership: 'none',
+    wishlist_rank: 10 - (i % 10),
+    has_cover: false,
+    cover_version: 0,
+  })),
   currently_reading: [],
 };
 
-export const publicUsers = [{ ...publicUser, library_count: publicLibraryBooks.length, wishlist_count: 1 }];
+export const emptyUser = {
+  username: 'leer',
+  display_name: 'Leer Test',
+  public_profile: true,
+  public_wishlist: true,
+  accept_suggestions: false,
+};
+
+export const emptyLibrary = { user: emptyUser, library: [], wishlist: [], currently_reading: [] };
+
+export const publicUsers = [
+  { ...publicUser, library_count: publicLibraryBooks.length, wishlist_count: 20 },
+  { ...emptyUser, library_count: 0, wishlist_count: 0 },
+];
 
 export function publicBookDetail(id) {
   const b = publicLibraryBooks.find((x) => x.id === id);

@@ -151,6 +151,8 @@ for (const locale of ['de-DE', 'en-US']) {
       await expect(page.locator('.page-head-titles .meta-label').first()).toContainText(`${d}/${m}/${y}`);
 
       await page.goto('/u/anna');
+      // Startmenge ist begrenzt (T08): gesuchte Karte per Suche einblenden.
+      await page.locator('#pub-filter-q').fill(books[0].title);
       const [ay, am, ad] = books[0].added_at.split('-');
       await expect(page.locator('#pub-library-grid')).toContainText(`${ad}/${am}/${ay}`);
       await expect(page.locator('#pub-library-grid')).not.toContainText(`${ad}.${am}.${ay}`);
