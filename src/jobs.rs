@@ -14,7 +14,7 @@ use axum::{
     response::Response,
     Json,
 };
-use chrono::Utc;
+use chrono::{NaiveDate, NaiveDateTime, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::{FromRow, SqlitePool};
@@ -59,8 +59,15 @@ pub struct NightlySettings {
     pub nightly_job_time: String,
     pub public_drops_ttl_days: i64,
     pub backup_keep_days: i64,
+    /// Datum des letzten erfolgreichen Tageslaufs (lokal, YYYY-MM-DD).
     pub last_run_date: Option<String>,
     pub last_run_summary: Option<String>,
+    /// Letzter Startversuch des Tageslaufs (lokal, YYYY-MM-DDTHH:MM:SS).
+    pub last_attempt_at: Option<String>,
+    /// Fehler des letzten Versuchs; leer nach Erfolg.
+    pub last_error: Option<String>,
+    /// Versuche am Tag des letzten Versuchs.
+    pub attempts_today: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,6 +115,8 @@ pub struct BackupFileInfo {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct QueueRunReport {
+    /// Fehler bei Wartung (Ablage-Bereinigung, Backup). `None`, wenn alles lief.
+    pub maintenance_error: Option<String>,
     pub processed: usize,
     pub succeeded: usize,
     pub failed: usize,
@@ -184,12 +193,17 @@ pub async fn load_settings(db: &SqlitePool) -> NightlySettings {
         .clamp(0, 90);
     let last_run_date = get_setting(db, "nightly_last_run_date").await;
     let last_run_summary = get_setting(db, "nightly_last_run_summary").await;
+    let sched = load_scheduler_state(db).await;
+    let last_error = get_setting(db, "nightly_last_error").await.filter(|v| !v.is_empty());
     NightlySettings {
         nightly_job_time,
         public_drops_ttl_days,
         backup_keep_days,
         last_run_date,
         last_run_summary,
+        last_attempt_at: sched.last_attempt_at.map(|t| t.format(LOCAL_TS_FMT).to_string()),
+        last_error,
+        attempts_today: sched.attempts,
     }
 }
 
@@ -955,25 +969,55 @@ async fn run_single_job(state: &AppState, job: &NightlyJob) -> Result<String, (&
 /// Runs nightly maintenance (expired drops cleanup + daily SQLite backup) and drains the job queue
 /// strictly sequentially. Safe against concurrent triggers via `QUEUE_RUNNING`.
 pub async fn run_nightly_cycle(state: &AppState, include_maintenance: bool) -> AppResult<QueueRunReport> {
-    let Some(_guard) = RunGuard::acquire() else {
+    let Some(guard) = RunGuard::acquire() else {
         return Err(AppError::bad("Ein Nacht-Job-Lauf ist bereits aktiv."));
     };
+    run_cycle_locked(state, include_maintenance, guard).await
+}
 
+/// Führt den Lauf aus, während der Aufrufer den Queue-Lock hält.
+async fn run_cycle_locked(
+    state: &AppState,
+    include_maintenance: bool,
+    _guard: RunGuard,
+) -> AppResult<QueueRunReport> {
     let settings = load_settings(&state.db).await;
     let mut expired_drops_removed = 0usize;
     let mut backup_created: Option<String> = None;
+    let mut maintenance_errors: Vec<String> = Vec::new();
+    let mut integrity: Option<ingest::ImportIntegrityReport> = None;
 
     if include_maintenance {
-        expired_drops_removed = prune_expired_public_drops(state, settings.public_drops_ttl_days)
-            .await
-            .unwrap_or(0);
+        match prune_expired_public_drops(state, settings.public_drops_ttl_days).await {
+            Ok(n) => expired_drops_removed = n,
+            Err(err) => {
+                tracing::warn!(error = %err, "nightly public drop pruning failed");
+                maintenance_errors.push(format!("Ablage-Bereinigung: {err}"));
+            }
+        }
         if settings.backup_keep_days > 0 {
             match run_sqlite_backup(state, settings.backup_keep_days).await {
                 Ok(info) => backup_created = Some(info.filename),
-                Err(err) => tracing::warn!(error = %err, "nightly SQLite backup failed"),
+                Err(err) => {
+                    tracing::warn!(error = %err, "nightly SQLite backup failed");
+                    maintenance_errors.push(format!("Backup: {err}"));
+                }
+            }
+        }
+        // Zurückgebliebene Importartefakte (T05). Dateien jünger als 1 h bleiben unberührt.
+        match ingest::check_import_integrity(state, Duration::from_secs(3600)).await {
+            Ok(report) => integrity = Some(report),
+            Err(err) => {
+                tracing::warn!(error = %err, "nightly import integrity check failed");
+                maintenance_errors.push(format!("Integritätscheck: {err}"));
             }
         }
     }
+    let maintenance_error = if maintenance_errors.is_empty() {
+        None
+    } else {
+        Some(maintenance_errors.join(" · "))
+    };
 
     // Recover any stale `running` jobs from a previous crash back to `queued`.
     let _ = sqlx::query("UPDATE nightly_jobs SET status = 'queued' WHERE status = 'running'")
@@ -1043,12 +1087,20 @@ pub async fn run_nightly_cycle(state: &AppState, include_maintenance: bool) -> A
     if let Some(ref b) = backup_created {
         summary_parts.push(format!("Backup {b}"));
     }
+    if let Some(ref r) = integrity {
+        if r.orphan_files_quarantined > 0 {
+            summary_parts.push(format!("{} verwaiste Importdateien in Quarantäne", r.orphan_files_quarantined));
+        }
+        if !r.missing_file_ids.is_empty() {
+            summary_parts.push(format!("{} Dateieinträge ohne Datei", r.missing_file_ids.len()));
+        }
+    }
+    if maintenance_error.is_some() {
+        summary_parts.push("Wartung fehlgeschlagen".into());
+    }
     let summary = summary_parts.join(" · ");
 
     let _ = set_setting(&state.db, "nightly_last_run_summary", &summary).await;
-    if include_maintenance {
-        let _ = set_setting(&state.db, "nightly_last_run_date", &today()).await;
-    }
 
     tracing::info!(
         processed,
@@ -1061,6 +1113,7 @@ pub async fn run_nightly_cycle(state: &AppState, include_maintenance: bool) -> A
     );
 
     Ok(QueueRunReport {
+        maintenance_error,
         processed,
         succeeded,
         failed,
@@ -1082,35 +1135,162 @@ fn minutes_since_midnight(hhmm: &str) -> Option<i32> {
     }
 }
 
-/// Spawns a lightweight 1-minute scheduler loop that runs nightly jobs, TTL pruning and backups
-/// once per day at the configured local time (`nightly_job_time`, default `03:00`).
+// ─── SCHEDULER (T03) ───
+//
+// Regeln:
+// - Fällig, sobald die lokale Uhrzeit die Zielzeit erreicht hat und für den
+//   heutigen Tag noch kein erfolgreicher Lauf gespeichert ist. Es gibt kein
+//   Zeitfenster: Ein Neustart nach der Zielzeit holt den Lauf nach.
+//   Mehrere verpasste Tage werden zu einem Lauf zusammengefasst.
+// - Versuch, Erfolg und Fehler werden getrennt gespeichert. Erst ein Lauf ohne
+//   Wartungsfehler setzt das Erfolgsdatum.
+// - Höchstens NIGHTLY_MAX_ATTEMPTS Versuche pro Tag mit NIGHTLY_RETRY_MINUTES
+//   Abstand. Ein belegter Queue-Lock zählt nicht als Versuch.
+
+pub const NIGHTLY_MAX_ATTEMPTS: u32 = 3;
+pub const NIGHTLY_RETRY_MINUTES: i64 = 30;
+const LOCAL_TS_FMT: &str = "%Y-%m-%dT%H:%M:%S";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SchedulerState {
+    pub last_success_date: Option<NaiveDate>,
+    pub attempts_date: Option<NaiveDate>,
+    pub attempts: u32,
+    pub last_attempt_at: Option<NaiveDateTime>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SchedulerDecision {
+    Disabled,
+    NotYetDue,
+    AlreadyDone,
+    RetryLater,
+    GiveUpToday,
+    Busy,
+    Run,
+}
+
+/// Reine Entscheidungsfunktion, unabhängig von Uhr und Datenbank testbar.
+pub fn scheduler_decision(now: NaiveDateTime, schedule: &str, st: &SchedulerState) -> SchedulerDecision {
+    if schedule.trim().eq_ignore_ascii_case("off") {
+        return SchedulerDecision::Disabled;
+    }
+    let Some(target_min) = minutes_since_midnight(schedule.trim()) else {
+        return SchedulerDecision::Disabled;
+    };
+    let today = now.date();
+    if st.last_success_date.is_some_and(|d| d >= today) {
+        return SchedulerDecision::AlreadyDone;
+    }
+    let now_min = (now.hour() * 60 + now.minute()) as i32;
+    if now_min < target_min {
+        return SchedulerDecision::NotYetDue;
+    }
+    let attempts = if st.attempts_date == Some(today) { st.attempts } else { 0 };
+    if attempts >= NIGHTLY_MAX_ATTEMPTS {
+        return SchedulerDecision::GiveUpToday;
+    }
+    if attempts > 0 {
+        if let Some(last) = st.last_attempt_at {
+            if now.signed_duration_since(last) < chrono::Duration::minutes(NIGHTLY_RETRY_MINUTES) {
+                return SchedulerDecision::RetryLater;
+            }
+        }
+    }
+    SchedulerDecision::Run
+}
+
+pub async fn load_scheduler_state(db: &SqlitePool) -> SchedulerState {
+    let last_success_date = get_setting(db, "nightly_last_run_date")
+        .await
+        .and_then(|v| NaiveDate::parse_from_str(v.trim(), "%Y-%m-%d").ok());
+    let last_attempt_at = get_setting(db, "nightly_last_attempt_at")
+        .await
+        .and_then(|v| NaiveDateTime::parse_from_str(v.trim(), LOCAL_TS_FMT).ok());
+    let (attempts_date, attempts) = get_setting(db, "nightly_attempts")
+        .await
+        .and_then(|v| {
+            let (d, n) = v.split_once(':')?;
+            Some((NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()?, n.parse::<u32>().ok()?))
+        })
+        .map(|(d, n)| (Some(d), n))
+        .unwrap_or((None, 0));
+    SchedulerState {
+        last_success_date,
+        attempts_date,
+        attempts,
+        last_attempt_at,
+    }
+}
+
+async fn record_attempt(db: &SqlitePool, now: NaiveDateTime) -> AppResult<()> {
+    let st = load_scheduler_state(db).await;
+    let today = now.date();
+    let attempts = if st.attempts_date == Some(today) { st.attempts + 1 } else { 1 };
+    set_setting(db, "nightly_attempts", &format!("{}:{attempts}", today.format("%Y-%m-%d"))).await?;
+    set_setting(db, "nightly_last_attempt_at", &now.format(LOCAL_TS_FMT).to_string()).await?;
+    Ok(())
+}
+
+async fn record_success(db: &SqlitePool, day: NaiveDate) -> AppResult<()> {
+    set_setting(db, "nightly_last_run_date", &day.format("%Y-%m-%d").to_string()).await?;
+    set_setting(db, "nightly_last_error", "").await?;
+    Ok(())
+}
+
+async fn record_failure(db: &SqlitePool, msg: &str) -> AppResult<()> {
+    set_setting(db, "nightly_last_error", msg).await
+}
+
+/// Ein Scheduler-Schritt. `now` ist die lokale Zeit; in Tests frei wählbar.
+pub async fn scheduler_tick(state: &AppState, now: NaiveDateTime) -> SchedulerDecision {
+    let settings = load_settings(&state.db).await;
+    let st = load_scheduler_state(&state.db).await;
+    let decision = scheduler_decision(now, &settings.nightly_job_time, &st);
+    if decision != SchedulerDecision::Run {
+        return decision;
+    }
+    // Lock vor dem Zählen holen: ein laufender manueller Lauf verbraucht keinen Versuch.
+    let Some(guard) = RunGuard::acquire() else {
+        return SchedulerDecision::Busy;
+    };
+    if let Err(err) = record_attempt(&state.db, now).await {
+        tracing::warn!(error = %err, "could not record nightly attempt");
+        return SchedulerDecision::RetryLater;
+    }
+    match run_cycle_locked(state, true, guard).await {
+        Ok(report) => match report.maintenance_error {
+            None => {
+                if let Err(err) = record_success(&state.db, now.date()).await {
+                    tracing::warn!(error = %err, "could not record nightly success");
+                }
+            }
+            Some(msg) => {
+                tracing::warn!(error = %msg, "nightly maintenance failed, will retry");
+                let _ = record_failure(&state.db, &msg).await;
+            }
+        },
+        Err(err) => {
+            tracing::warn!(error = %err, "scheduled nightly cycle failed, will retry");
+            let _ = record_failure(&state.db, &err.to_string()).await;
+        }
+    }
+    SchedulerDecision::Run
+}
+
+/// Spawns a lightweight 1-minute scheduler loop. See the rules above.
 pub fn spawn_scheduler(state: AppState) {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(60));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         // Skip the immediate startup tick so boot stays instant.
         interval.tick().await;
         loop {
             interval.tick().await;
-            let settings = load_settings(&state.db).await;
-            if settings.nightly_job_time.eq_ignore_ascii_case("off") {
-                continue;
-            }
-            let Some(target_min) = minutes_since_midnight(&settings.nightly_job_time) else {
-                continue;
-            };
-            let now = chrono::Local::now();
-            let now_date = now.format("%Y-%m-%d").to_string();
-            if settings.last_run_date.as_deref() == Some(now_date.as_str()) {
-                continue;
-            }
-            let now_min = (now.format("%H").to_string().parse::<i32>().unwrap_or(0) * 60)
-                + now.format("%M").to_string().parse::<i32>().unwrap_or(0);
-            let diff = now_min - target_min;
-            if (0..=15).contains(&diff) {
-                let _ = set_setting(&state.db, "nightly_last_run_date", &now_date).await;
-                if let Err(err) = run_nightly_cycle(&state, true).await {
-                    tracing::warn!(error = %err, "scheduled nightly cycle skipped/failed");
-                }
+            let now = chrono::Local::now().naive_local();
+            let decision = scheduler_tick(&state, now).await;
+            if matches!(decision, SchedulerDecision::GiveUpToday) {
+                tracing::debug!("nightly cycle gave up for today after max attempts");
             }
         }
     });
@@ -1328,6 +1508,132 @@ mod tests {
         std::fs::create_dir_all(state.config.public_drops_dir()).unwrap();
         std::fs::create_dir_all(state.config.backups_dir()).unwrap();
         (state, uid)
+    }
+
+    fn at(d: &str, hm: &str) -> NaiveDateTime {
+        NaiveDateTime::parse_from_str(&format!("{d}T{hm}:00"), LOCAL_TS_FMT).unwrap()
+    }
+    fn day(d: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(d, "%Y-%m-%d").unwrap()
+    }
+
+    #[test]
+    fn scheduler_runs_after_restart_outside_old_window() {
+        let st = SchedulerState { last_success_date: Some(day("2026-12-10")), ..Default::default() };
+        // Vorher nur 03:00 bis 03:15. Jetzt holt ein Start um 14:30 den Lauf nach.
+        assert_eq!(scheduler_decision(at("2026-12-11", "14:30"), "03:00", &st), SchedulerDecision::Run);
+        assert_eq!(scheduler_decision(at("2026-12-11", "02:59"), "03:00", &st), SchedulerDecision::NotYetDue);
+        assert_eq!(scheduler_decision(at("2026-12-11", "03:00"), "03:00", &st), SchedulerDecision::Run);
+    }
+
+    #[test]
+    fn scheduler_collapses_missed_days_and_handles_day_change() {
+        // Mehrere Tage verpasst: ein einziger Lauf heute nach Zielzeit.
+        let st = SchedulerState { last_success_date: Some(day("2026-12-01")), ..Default::default() };
+        assert_eq!(scheduler_decision(at("2026-12-11", "03:05"), "03:00", &st), SchedulerDecision::Run);
+        // Erfolg kurz vor Mitternacht, nach Tageswechsel wieder fällig ab Zielzeit.
+        let st = SchedulerState { last_success_date: Some(day("2026-12-10")), ..Default::default() };
+        assert_eq!(scheduler_decision(at("2026-12-10", "23:59"), "23:30", &st), SchedulerDecision::AlreadyDone);
+        assert_eq!(scheduler_decision(at("2026-12-11", "00:01"), "23:30", &st), SchedulerDecision::NotYetDue);
+        assert_eq!(scheduler_decision(at("2026-12-11", "23:31"), "23:30", &st), SchedulerDecision::Run);
+        // Uhr zurückgestellt: Erfolg in der "Zukunft" gilt als erledigt.
+        let st = SchedulerState { last_success_date: Some(day("2026-12-12")), ..Default::default() };
+        assert_eq!(scheduler_decision(at("2026-12-11", "04:00"), "03:00", &st), SchedulerDecision::AlreadyDone);
+    }
+
+    #[test]
+    fn scheduler_disabled_and_invalid_schedule() {
+        let st = SchedulerState::default();
+        assert_eq!(scheduler_decision(at("2026-12-11", "04:00"), "off", &st), SchedulerDecision::Disabled);
+        assert_eq!(scheduler_decision(at("2026-12-11", "04:00"), "OFF", &st), SchedulerDecision::Disabled);
+        assert_eq!(scheduler_decision(at("2026-12-11", "04:00"), "25:00", &st), SchedulerDecision::Disabled);
+    }
+
+    #[test]
+    fn scheduler_retries_with_backoff_and_limit() {
+        let mut st = SchedulerState {
+            last_success_date: Some(day("2026-12-10")),
+            attempts_date: Some(day("2026-12-11")),
+            attempts: 1,
+            last_attempt_at: Some(at("2026-12-11", "03:00")),
+        };
+        assert_eq!(scheduler_decision(at("2026-12-11", "03:10"), "03:00", &st), SchedulerDecision::RetryLater);
+        assert_eq!(scheduler_decision(at("2026-12-11", "03:30"), "03:00", &st), SchedulerDecision::Run);
+        st.attempts = NIGHTLY_MAX_ATTEMPTS;
+        assert_eq!(scheduler_decision(at("2026-12-11", "09:00"), "03:00", &st), SchedulerDecision::GiveUpToday);
+        // Versuche von gestern zählen heute nicht.
+        st.attempts_date = Some(day("2026-12-10"));
+        assert_eq!(scheduler_decision(at("2026-12-11", "09:00"), "03:00", &st), SchedulerDecision::Run);
+    }
+
+    // Einziger Test, der den globalen Queue-Lock benutzt (Tests laufen parallel).
+    #[tokio::test]
+    async fn scheduler_tick_records_attempts_errors_and_success() {
+        let (state, _uid) = test_state("sched").await;
+        save_settings(
+            &state.db,
+            UpdateNightlySettingsBody {
+                nightly_job_time: Some("03:00".into()),
+                public_drops_ttl_days: None,
+                backup_keep_days: Some(2),
+            },
+        )
+        .await
+        .unwrap();
+
+        // Vor der Zielzeit passiert nichts.
+        assert_eq!(scheduler_tick(&state, at("2026-12-11", "02:00")).await, SchedulerDecision::NotYetDue);
+        assert_eq!(load_scheduler_state(&state.db).await.attempts, 0);
+
+        // Belegter Lock: kein Versuch verbraucht, kein Erfolg gespeichert.
+        {
+            let _held = RunGuard::acquire().expect("lock frei");
+            assert_eq!(scheduler_tick(&state, at("2026-12-11", "03:01")).await, SchedulerDecision::Busy);
+        }
+        let st = load_scheduler_state(&state.db).await;
+        assert_eq!(st.attempts, 0);
+        assert_eq!(st.last_success_date, None);
+
+        // Backup schlägt fehl (Datei statt Ordner): Versuch und Fehler gespeichert, kein Erfolg.
+        let backups = state.config.backups_dir();
+        std::fs::remove_dir_all(&backups).unwrap();
+        std::fs::write(&backups, b"kein ordner").unwrap();
+        assert_eq!(scheduler_tick(&state, at("2026-12-11", "03:02")).await, SchedulerDecision::Run);
+        let settings = load_settings(&state.db).await;
+        assert_eq!(settings.attempts_today, 1);
+        assert!(settings.last_error.as_deref().unwrap_or("").contains("Backup"));
+        assert_eq!(settings.last_run_date, None);
+
+        // Wiederholung erst nach Wartezeit.
+        assert_eq!(scheduler_tick(&state, at("2026-12-11", "03:10")).await, SchedulerDecision::RetryLater);
+
+        // Problem behoben: späterer Versuch gelingt, Fehler wird geleert.
+        std::fs::remove_file(&backups).unwrap();
+        std::fs::create_dir_all(&backups).unwrap();
+        assert_eq!(scheduler_tick(&state, at("2026-12-11", "03:40")).await, SchedulerDecision::Run);
+        let settings = load_settings(&state.db).await;
+        assert_eq!(settings.last_run_date.as_deref(), Some("2026-12-11"));
+        assert_eq!(settings.last_error, None);
+        assert_eq!(settings.attempts_today, 2);
+        assert_eq!(list_backups(&state).await.unwrap().len(), 1);
+
+        // Doppelte Ticks danach: kein zweiter erfolgreicher Lauf am selben Tag.
+        assert_eq!(scheduler_tick(&state, at("2026-12-11", "03:41")).await, SchedulerDecision::AlreadyDone);
+        assert_eq!(scheduler_tick(&state, at("2026-12-11", "23:59")).await, SchedulerDecision::AlreadyDone);
+        assert_eq!(load_scheduler_state(&state.db).await.attempts, 2);
+
+        // Deaktivierter Zeitplan läuft am Folgetag nicht.
+        save_settings(
+            &state.db,
+            UpdateNightlySettingsBody {
+                nightly_job_time: Some("off".into()),
+                public_drops_ttl_days: None,
+                backup_keep_days: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(scheduler_tick(&state, at("2026-12-12", "04:00")).await, SchedulerDecision::Disabled);
     }
 
     #[tokio::test]

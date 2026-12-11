@@ -1,16 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
-  <rect width="512" height="512" fill="#101113"/>
-  <g transform="translate(256, 256) scale(1.32) translate(-256, -256)">
-    <rect x="108" y="96" width="296" height="320" rx="16" fill="#181A1F" stroke="#F2EFE9" stroke-width="13"/>
-    <path d="M124 96 H160 V416 H124 A16 16 0 0 1 108 400 V112 A16 16 0 0 1 124 96 Z" fill="#242832" stroke="#F2EFE9" stroke-width="13" stroke-linejoin="round"/>
-    <line x1="122" y1="142" x2="146" y2="142" stroke="#F2EFE9" stroke-width="7" stroke-linecap="round"/>
-    <line x1="122" y1="370" x2="146" y2="370" stroke="#F2EFE9" stroke-width="7" stroke-linecap="round"/>
-    <path d="M330 96 L330 166 L351 149 L372 166 L372 96 Z" fill="#F25C5C"/>
-    <g style="isolation:isolate">
-      <circle cx="278" cy="218" r="58" fill="#F5C431" style="mix-blend-mode:screen"/>
-      <circle cx="244" cy="276" r="58" fill="#4F8BFF" style="mix-blend-mode:screen"/>
-      <circle cx="312" cy="276" r="58" fill="#F25C5C" style="mix-blend-mode:screen"/>
-    </g>
-    <line x1="196" y1="366" x2="358" y2="366" stroke="#F2EFE9" stroke-width="11" stroke-linecap="round"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <style>.b{fill:#F4F2EC}.s{fill:#131416}@media (prefers-color-scheme:dark){.b{fill:#131416}.s{fill:#F4F2EC}}</style>
+  <rect width="512" height="512" class="b"/>
+  <rect x="52" y="52" width="88" height="408" class="s"/>
+  <path d="M168 52H251A95 95 0 0 1 251 242H168Z" fill="#FBBF00"/>
+  <path d="M168 276A184 184 0 0 1 352 460H168Z" fill="#0A58EA"/>
+  <path d="M374 52H460V242L417 198L374 242Z" fill="#E6231C"/>
 </svg>

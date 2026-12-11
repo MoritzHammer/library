@@ -24,7 +24,7 @@ pub struct IngestOutcome {
     pub attached_to_existing: bool,
 }
 
-async fn sha256_file(path: &Path) -> AppResult<(String, i64)> {
+pub(crate) async fn sha256_file(path: &Path) -> AppResult<(String, i64)> {
     let mut file = tokio::fs::File::open(path).await?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
@@ -40,7 +40,19 @@ async fn sha256_file(path: &Path) -> AppResult<(String, i64)> {
     Ok((hex::encode(hasher.finalize()), total))
 }
 
+/// Testweise Fehlerinjektion für Dateisystemschritte (T05). Im Betrieb immer `default()`.
+#[derive(Debug, Clone, Copy, Default)]
+struct IngestFaults {
+    fail_place_file: bool,
+}
+
 /// Ingests an e-book stored at `tmp_path`. Always removes `tmp_path` on error.
+///
+/// Konsistenz bei Teilfehlern: Ein neues Buch und sein Dateieintrag werden in
+/// einer Transaktion geschrieben. Die Datei wird innerhalb dieser Transaktion
+/// abgelegt; scheitert ein Schritt, wird zurückgerollt und eine bereits
+/// abgelegte Datei sowie ein neu angelegter Ordner werden entfernt. Bestehende
+/// Bücher und Dateien bleiben unverändert.
 pub async fn ingest_temp_file(
     state: &AppState,
     user_id: i64,
@@ -49,11 +61,66 @@ pub async fn ingest_temp_file(
     target_book_id: Option<&str>,
     annas_md5: Option<&str>,
 ) -> AppResult<IngestOutcome> {
-    let res = ingest_inner(state, user_id, &tmp_path, original_name, target_book_id, annas_md5).await;
+    ingest_temp_file_with(
+        state,
+        user_id,
+        tmp_path,
+        original_name,
+        target_book_id,
+        annas_md5,
+        IngestFaults::default(),
+    )
+    .await
+}
+
+async fn ingest_temp_file_with(
+    state: &AppState,
+    user_id: i64,
+    tmp_path: PathBuf,
+    original_name: &str,
+    target_book_id: Option<&str>,
+    annas_md5: Option<&str>,
+    faults: IngestFaults,
+) -> AppResult<IngestOutcome> {
+    let res = ingest_inner(state, user_id, &tmp_path, original_name, target_book_id, annas_md5, faults).await;
     if res.is_err() {
         let _ = tokio::fs::remove_file(&tmp_path).await;
     }
     res
+}
+
+/// Legt die Datei unter `dest_path` ab. Gibt zurück, ob `dest_dir` dabei neu angelegt wurde.
+async fn place_file(
+    tmp_path: &Path,
+    dest_dir: &Path,
+    dest_path: &Path,
+    faults: IngestFaults,
+    created_dir: &mut bool,
+) -> AppResult<()> {
+    *created_dir = !tokio::fs::try_exists(dest_dir).await.unwrap_or(false);
+    tokio::fs::create_dir_all(dest_dir).await?;
+    if faults.fail_place_file {
+        return Err(AppError::Internal(anyhow::anyhow!("Testfehler beim Ablegen der Datei")));
+    }
+    if tokio::fs::rename(tmp_path, dest_path).await.is_err() {
+        // Cross-device fallback.
+        if let Err(err) = tokio::fs::copy(tmp_path, dest_path).await {
+            let _ = tokio::fs::remove_file(dest_path).await;
+            return Err(err.into());
+        }
+        let _ = tokio::fs::remove_file(tmp_path).await;
+    }
+    Ok(())
+}
+
+/// Entfernt Artefakte eines gescheiterten Imports. Löscht nur die neue Datei
+/// und einen in diesem Import angelegten, danach leeren Ordner.
+async fn cleanup_failed_placement(dest_dir: &Path, dest_path: &Path, created_dir: bool) {
+    let _ = tokio::fs::remove_file(dest_path).await;
+    if created_dir {
+        // remove_dir scheitert bei nicht leerem Ordner; dann bleibt er bestehen.
+        let _ = tokio::fs::remove_dir(dest_dir).await;
+    }
 }
 
 async fn ingest_inner(
@@ -63,6 +130,7 @@ async fn ingest_inner(
     original_name: &str,
     target_book_id: Option<&str>,
     annas_md5: Option<&str>,
+    faults: IngestFaults,
 ) -> AppResult<IngestOutcome> {
     let safe_name = sanitize_filename(original_name);
     let (sha256, file_size) = sha256_file(tmp_path).await?;
@@ -115,7 +183,8 @@ async fn ingest_inner(
     let effective_isbn = meta.isbn.as_deref().or(fn_fallback.isbn.as_deref());
     let effective_md5 = annas_md5.or(fn_fallback.md5.as_deref());
     let parsed_input = meta_to_input(&meta, original_name).ok();
-    let (book_id, attached_to_existing) = if let Some(tid) = target_book_id {
+    // Existierendes Ziel bestimmen; ein neues Buch wird erst in der Transaktion unten angelegt.
+    let existing_book_id: Option<String> = if let Some(tid) = target_book_id {
         let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")
             .bind(tid)
             .fetch_optional(&state.db)
@@ -123,53 +192,68 @@ async fn ingest_inner(
         if exists.is_none() {
             return Err(AppError::NotFound);
         }
-        (tid.to_string(), true)
+        Some(tid.to_string())
     } else {
         let input = meta_to_input(&meta, original_name)?;
-        if let Some(existing) = books::find_duplicate(&state.db, &input.title, &input.authors, effective_isbn).await? {
-            (existing, true)
-        } else {
-            let mut tx = state.db.begin().await?;
-            let id = books::insert(&mut tx, &input, user_id).await?;
-            tx.commit().await?;
-            (id, false)
-        }
+        books::find_duplicate(&state.db, &input.title, &input.authors, effective_isbn).await?
     };
+    let attached_to_existing = existing_book_id.is_some();
 
-    // Move file into its final directory.
-    let file_id = new_id();
-    let rel_path = format!("{book_id}/{file_id}.{}", format.as_str());
-    let dest_dir = state.config.books_dir().join(&book_id);
-    tokio::fs::create_dir_all(&dest_dir).await?;
-    let dest_path = state.config.books_dir().join(&rel_path);
-    if tokio::fs::rename(tmp_path, &dest_path).await.is_err() {
-        // Cross-device fallback.
-        tokio::fs::copy(tmp_path, &dest_path).await?;
-        let _ = tokio::fs::remove_file(tmp_path).await;
-    }
-
-    let hash_path = dest_path.clone();
+    // KOReader-Hash vor dem Verschieben berechnen, damit in der Transaktion nur
+    // Dateisystem- und Insert-Schritte liegen.
+    let hash_path = tmp_path.to_path_buf();
     let koreader_hash = tokio::task::spawn_blocking(move || crate::koreader::partial_md5(&hash_path).ok())
         .await
         .ok()
         .flatten();
 
-    sqlx::query(
-        "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256, koreader_hash, uploaded_by, uploaded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&file_id)
-    .bind(&book_id)
-    .bind(format.as_str())
-    .bind(&rel_path)
-    .bind(&safe_name)
-    .bind(file_size)
-    .bind(&sha256)
-    .bind(&koreader_hash)
-    .bind(user_id)
-    .bind(now_iso())
-    .execute(&state.db)
-    .await?;
+    let mut tx = state.db.begin().await?;
+    let book_id = match existing_book_id {
+        Some(id) => id,
+        None => {
+            let input = meta_to_input(&meta, original_name)?;
+            books::insert(&mut tx, &input, user_id).await?
+        }
+    };
+
+    let file_id = new_id();
+    let rel_path = format!("{book_id}/{file_id}.{}", format.as_str());
+    let dest_dir = state.config.books_dir().join(&book_id);
+    let dest_path = state.config.books_dir().join(&rel_path);
+    let mut created_dir = false;
+
+    let staged: AppResult<()> = async {
+        place_file(tmp_path, &dest_dir, &dest_path, faults, &mut created_dir).await?;
+        sqlx::query(
+            "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256, koreader_hash, uploaded_by, uploaded_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&file_id)
+        .bind(&book_id)
+        .bind(format.as_str())
+        .bind(&rel_path)
+        .bind(&safe_name)
+        .bind(file_size)
+        .bind(&sha256)
+        .bind(&koreader_hash)
+        .bind(user_id)
+        .bind(now_iso())
+        .execute(&mut *tx)
+        .await?;
+        Ok::<(), AppError>(())
+    }
+    .await;
+
+    let committed = match staged {
+        Ok(()) => tx.commit().await.map_err(AppError::from),
+        Err(err) => Err(err),
+    };
+    if let Err(err) = committed {
+        // Transaktion wird beim Drop zurückgerollt (falls nicht schon geschehen).
+        cleanup_failed_placement(&dest_dir, &dest_path, created_dir).await;
+        tracing::warn!(error = %err, %book_id, attached_to_existing, "ingest failed, rolled back");
+        return Err(err);
+    }
 
     // Non-destructively fill any missing metadata fields on existing books.
     if attached_to_existing {
@@ -249,6 +333,108 @@ async fn ingest_inner(
         format: format.as_str().to_string(),
         attached_to_existing,
     })
+}
+
+// ─── INTEGRITÄTSCHECK FÜR IMPORTARTEFAKTE (T05) ───
+
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
+pub struct ImportIntegrityReport {
+    /// Dateien unter books/, die kein Dateieintrag referenziert; in die Quarantäne verschoben.
+    pub orphan_files_quarantined: usize,
+    /// Leere Buchordner, die entfernt wurden.
+    pub empty_dirs_removed: usize,
+    /// Verwaiste Dateien, die jünger als die Mindestzeit sind (evtl. laufender Import).
+    pub skipped_recent: usize,
+    /// Dateieinträge, deren Datei fehlt (nur gemeldet, nichts gelöscht).
+    pub missing_file_ids: Vec<String>,
+}
+
+/// Prüft books/ gegen book_files. Wiederholbar und unterbrechbar: Jeder Lauf
+/// setzt dort fort, wo der letzte aufgehört hat. Es wird nichts gelöscht, was
+/// referenziert ist; unreferenzierte Dateien wandern nach
+/// DATA_DIR/quarantine/import-YYYY-MM-DD/ statt gelöscht zu werden.
+pub async fn check_import_integrity(
+    state: &AppState,
+    min_age: std::time::Duration,
+) -> AppResult<ImportIntegrityReport> {
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, file_path FROM book_files")
+        .fetch_all(&state.db)
+        .await?;
+    let books_dir = state.config.books_dir();
+    let quarantine_dir = state
+        .config
+        .data_dir
+        .join("quarantine")
+        .join(format!("import-{}", crate::util::today()));
+
+    tokio::task::spawn_blocking(move || -> AppResult<ImportIntegrityReport> {
+        let mut report = ImportIntegrityReport::default();
+        let referenced: std::collections::HashSet<String> =
+            rows.iter().map(|(_, p)| p.replace('\\', "/")).collect();
+
+        for (id, rel) in &rows {
+            if !books_dir.join(rel).is_file() {
+                report.missing_file_ids.push(id.clone());
+            }
+        }
+
+        let Ok(entries) = std::fs::read_dir(&books_dir) else {
+            return Ok(report);
+        };
+        let now = std::time::SystemTime::now();
+        for entry in entries.flatten() {
+            let dir_path = entry.path();
+            if !dir_path.is_dir() {
+                continue;
+            }
+            let dir_name = entry.file_name().to_string_lossy().to_string();
+            let Ok(files) = std::fs::read_dir(&dir_path) else { continue };
+            for f in files.flatten() {
+                let path = f.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let name = f.file_name().to_string_lossy().to_string();
+                let rel = format!("{dir_name}/{name}");
+                if referenced.contains(&rel) {
+                    continue;
+                }
+                let age = f
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|m| now.duration_since(m).ok())
+                    .unwrap_or_default();
+                if age < min_age {
+                    report.skipped_recent += 1;
+                    continue;
+                }
+                let target_dir = quarantine_dir.join(&dir_name);
+                std::fs::create_dir_all(&target_dir)?;
+                let target = target_dir.join(&name);
+                if std::fs::rename(&path, &target).is_err() {
+                    std::fs::copy(&path, &target)?;
+                    std::fs::remove_file(&path)?;
+                }
+                report.orphan_files_quarantined += 1;
+            }
+            let is_empty = std::fs::read_dir(&dir_path)
+                .map(|mut it| it.next().is_none())
+                .unwrap_or(false);
+            // Frisch angelegte leere Ordner gehören evtl. zu einem laufenden Import.
+            let dir_age = std::fs::metadata(&dir_path)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|m| now.duration_since(m).ok())
+                .unwrap_or_default();
+            if is_empty && dir_age >= min_age && std::fs::remove_dir(&dir_path).is_ok() {
+                report.empty_dirs_removed += 1;
+            }
+        }
+        Ok(report)
+    })
+    .await
+    .map_err(|e| AppError::Internal(anyhow::anyhow!("Integritätscheck abgebrochen: {e}")))?
 }
 
 /// Recursively extracts `.mobi`, `.azw3`, `.azw`, `.prc`, and `.epub` files (plus extensionless EPUB/MOBI
@@ -506,6 +692,197 @@ pub async fn scan_inbox(state: &AppState, user_id: i64) -> AppResult<InboxScanRe
 mod tests {
     use super::*;
     use std::io::Write;
+
+    use crate::test_support::test_state;
+
+    /// Schreibt eine als EPUB erkannte Testdatei (ZIP-Signatur, eindeutiger Inhalt) nach tmp/.
+    fn tmp_ebook(state: &AppState, content: &str) -> PathBuf {
+        let path = state.config.tmp_dir().join(format!("{}.upload", new_id()));
+        let mut bytes = b"PK\x03\x04".to_vec();
+        bytes.extend_from_slice(content.as_bytes());
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    async fn count(state: &AppState, table: &str) -> i64 {
+        sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+            .fetch_one(&state.db)
+            .await
+            .unwrap()
+    }
+
+    /// Alle Dateien unterhalb von books/ (relativ), sortiert.
+    fn files_under_books(state: &AppState) -> Vec<String> {
+        let mut out = Vec::new();
+        let root = state.config.books_dir();
+        if let Ok(dirs) = std::fs::read_dir(&root) {
+            for d in dirs.flatten() {
+                if let Ok(files) = std::fs::read_dir(d.path()) {
+                    for f in files.flatten() {
+                        out.push(format!(
+                            "{}/{}",
+                            d.file_name().to_string_lossy(),
+                            f.file_name().to_string_lossy()
+                        ));
+                    }
+                } else {
+                    out.push(d.file_name().to_string_lossy().to_string());
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    fn dirs_under_books(state: &AppState) -> usize {
+        std::fs::read_dir(state.config.books_dir())
+            .map(|it| it.flatten().filter(|e| e.path().is_dir()).count())
+            .unwrap_or(0)
+    }
+
+    async fn fail_file_inserts(state: &AppState, on: bool) {
+        let sql = if on {
+            "CREATE TRIGGER test_fail_book_files BEFORE INSERT ON book_files BEGIN SELECT RAISE(ABORT, 'Testfehler Insert'); END;"
+        } else {
+            "DROP TRIGGER IF EXISTS test_fail_book_files;"
+        };
+        sqlx::query(sql).execute(&state.db).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn ingest_success_creates_book_file_and_row() {
+        let (state, uid) = test_state("ingest_ok").await;
+        let tmp = tmp_ebook(&state, "ok-1");
+        let out = ingest_temp_file(&state, uid, tmp.clone(), "Erfolg.epub", None, None).await.unwrap();
+        assert!(!out.attached_to_existing);
+        assert_eq!(count(&state, "books").await, 1);
+        assert_eq!(count(&state, "book_files").await, 1);
+        assert_eq!(files_under_books(&state).len(), 1);
+        assert!(!tmp.exists());
+    }
+
+    #[tokio::test]
+    async fn ingest_dir_creation_failure_leaves_nothing() {
+        let (state, uid) = test_state("ingest_dir").await;
+        // books/ ist eine Datei: Ordneranlage scheitert.
+        let books = state.config.books_dir();
+        std::fs::remove_dir_all(&books).unwrap();
+        std::fs::write(&books, b"kein ordner").unwrap();
+        let tmp = tmp_ebook(&state, "dir-1");
+        let err = ingest_temp_file(&state, uid, tmp.clone(), "Ordner.epub", None, None).await;
+        assert!(err.is_err());
+        assert_eq!(count(&state, "books").await, 0);
+        assert_eq!(count(&state, "book_files").await, 0);
+        assert!(!tmp.exists());
+    }
+
+    #[tokio::test]
+    async fn ingest_place_failure_rolls_back_new_book() {
+        let (state, uid) = test_state("ingest_place").await;
+        let tmp = tmp_ebook(&state, "place-1");
+        let faults = IngestFaults { fail_place_file: true };
+        let err = ingest_temp_file_with(&state, uid, tmp.clone(), "Ablage.epub", None, None, faults).await;
+        assert!(err.is_err());
+        assert_eq!(count(&state, "books").await, 0);
+        assert_eq!(count(&state, "book_files").await, 0);
+        assert!(files_under_books(&state).is_empty());
+        assert_eq!(dirs_under_books(&state), 0, "neu angelegter Ordner wird entfernt");
+        assert!(!tmp.exists());
+    }
+
+    #[tokio::test]
+    async fn ingest_insert_failure_rolls_back_and_retry_works() {
+        let (state, uid) = test_state("ingest_insert").await;
+        fail_file_inserts(&state, true).await;
+        let tmp = tmp_ebook(&state, "insert-1");
+        let err = ingest_temp_file(&state, uid, tmp.clone(), "Insert.epub", None, None).await;
+        assert!(err.is_err());
+        assert_eq!(count(&state, "books").await, 0);
+        assert!(files_under_books(&state).is_empty());
+        assert_eq!(dirs_under_books(&state), 0);
+
+        // Wiederholung nach Behebung: kein Dublettenfehler durch Reste des ersten Versuchs.
+        fail_file_inserts(&state, false).await;
+        let tmp = tmp_ebook(&state, "insert-1");
+        ingest_temp_file(&state, uid, tmp, "Insert.epub", None, None).await.unwrap();
+        assert_eq!(count(&state, "books").await, 1);
+        assert_eq!(count(&state, "book_files").await, 1);
+        assert_eq!(files_under_books(&state).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn ingest_failure_on_existing_book_keeps_existing_data() {
+        let (state, uid) = test_state("ingest_existing").await;
+        let first = ingest_temp_file(&state, uid, tmp_ebook(&state, "ex-1"), "Bestand.epub", None, None)
+            .await
+            .unwrap();
+        let book_id = first.book.id.clone();
+        let before = files_under_books(&state);
+
+        fail_file_inserts(&state, true).await;
+        let err = ingest_temp_file(&state, uid, tmp_ebook(&state, "ex-2"), "Zweite.epub", Some(&book_id), None).await;
+        assert!(err.is_err());
+        assert_eq!(count(&state, "books").await, 1);
+        assert_eq!(count(&state, "book_files").await, 1);
+        assert_eq!(files_under_books(&state), before, "bestehende Datei bleibt, neue ist entfernt");
+
+        // Gleicher Fall mit Fehler beim Ablegen.
+        fail_file_inserts(&state, false).await;
+        let faults = IngestFaults { fail_place_file: true };
+        let err = ingest_temp_file_with(&state, uid, tmp_ebook(&state, "ex-3"), "Dritte.epub", Some(&book_id), None, faults).await;
+        assert!(err.is_err());
+        assert_eq!(files_under_books(&state), before);
+        assert_eq!(dirs_under_books(&state), 1, "Ordner des bestehenden Buchs bleibt");
+    }
+
+    #[tokio::test]
+    async fn ingest_duplicate_file_is_rejected_without_artifacts() {
+        let (state, uid) = test_state("ingest_dup").await;
+        ingest_temp_file(&state, uid, tmp_ebook(&state, "dup-1"), "Dublette.epub", None, None).await.unwrap();
+        let tmp = tmp_ebook(&state, "dup-1");
+        let err = ingest_temp_file(&state, uid, tmp.clone(), "Dublette-Kopie.epub", None, None).await;
+        assert!(matches!(err, Err(AppError::Conflict { .. })));
+        assert_eq!(count(&state, "books").await, 1);
+        assert_eq!(count(&state, "book_files").await, 1);
+        assert_eq!(files_under_books(&state).len(), 1);
+        assert!(!tmp.exists());
+    }
+
+    #[tokio::test]
+    async fn integrity_check_quarantines_orphans_and_is_repeatable() {
+        let (state, uid) = test_state("integrity").await;
+        let ok = ingest_temp_file(&state, uid, tmp_ebook(&state, "int-1"), "Gut.epub", None, None).await.unwrap();
+        let books = state.config.books_dir();
+        // Verwaiste Datei in eigenem Ordner und eine im Ordner des echten Buchs.
+        std::fs::create_dir_all(books.join("verwaist")).unwrap();
+        std::fs::write(books.join("verwaist").join("rest.epub"), b"x").unwrap();
+        std::fs::write(books.join(&ok.book.id).join("rest2.epub"), b"y").unwrap();
+        // Dateieintrag ohne Datei.
+        sqlx::query("INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256, uploaded_by, uploaded_at) VALUES ('fehlt', ?, 'epub', 'gibtsnicht/fehlt.epub', 'f.epub', 1, 'abc', ?, '2026-01-01T00:00:00Z')")
+            .bind(&ok.book.id)
+            .bind(uid)
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+        // Junge Dateien bleiben unberührt.
+        let r = check_import_integrity(&state, std::time::Duration::from_secs(3600)).await.unwrap();
+        assert_eq!(r.orphan_files_quarantined, 0);
+        assert_eq!(r.skipped_recent, 2);
+        assert_eq!(r.missing_file_ids, vec!["fehlt".to_string()]);
+
+        let r = check_import_integrity(&state, std::time::Duration::ZERO).await.unwrap();
+        assert_eq!(r.orphan_files_quarantined, 2);
+        assert_eq!(r.empty_dirs_removed, 1);
+        assert_eq!(files_under_books(&state).len(), 1, "referenzierte Datei bleibt");
+        let q = state.config.data_dir.join("quarantine");
+        assert!(q.exists());
+
+        // Erneuter Lauf findet nichts mehr.
+        let r = check_import_integrity(&state, std::time::Duration::ZERO).await.unwrap();
+        assert_eq!(r.orphan_files_quarantined, 0);
+        assert_eq!(r.empty_dirs_removed, 0);
+    }
 
     #[tokio::test]
     async fn extracts_mobi_recursively_from_kindle_zip() {

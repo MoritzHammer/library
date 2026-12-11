@@ -2,6 +2,9 @@
 // live reading cards, reading streak status, and "Als Nächstes" priority queue.
 
 import { api } from './api.js';
+import { goalProgress } from './goals.js';
+import { brandMarkSvg } from './brand.js';
+import { formatDate, todayIso } from './dates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -15,9 +18,7 @@ function esc(str) {
 }
 
 function fmtDateDe(ymd) {
-  if (!ymd || ymd.length < 10) return '';
-  const [y, m, d] = ymd.slice(0, 10).split('-');
-  return (y && m && d) ? `${d}.${m}.${y}` : ymd;
+  return formatDate(ymd, '');
 }
 
 function accentFor(str) {
@@ -65,13 +66,14 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || ''))
     .slice(0, 8);
 
-  const goalBooks = stats?.goal?.target_books || 0;
-  const readYear = stats?.totals?.read_books || 0;
-  const goalPct = goalBooks > 0 ? Math.min(100, Math.round((readYear / goalBooks) * 100)) : null;
+  const progress = goalProgress(stats, year);
+  const goalBooks = progress.targetBooks;
+  const readYear = progress.booksRead;
+  const goalPct = progress.booksPct;
 
   const todayDone = (activity.today_pages > 0 || activity.today_minutes > 0 || activity.today_entries > 0);
   const defaultBookId = reading[0]?.id || upNext[0]?.id || '';
-  const todayStr = activity.today || new Date().toISOString().slice(0, 10);
+  const todayStr = activity.today || todayIso();
 
   const sync = freshMe?.sync_status || {};
   const fmtAgo = (iso) => {
@@ -89,7 +91,9 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
 
   viewRoot.innerHTML = `
     <div class="page-head">
-      <div>
+      <div class="page-head-brand">
+        ${brandMarkSvg({ animated: true })}
+        <div class="page-head-titles">
         <span class="meta-label">${esc(fmtDateDe(todayStr))}${me?.display_name ? ` · ${esc(me.display_name)}` : ''}</span>
         <h1 class="section-title">HEUTE</h1>
         <div class="continent-chips" style="margin-top:6px;">
@@ -100,9 +104,10 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
             <span class="conn-dot"></span>KOSync${sync.kosync_connected ? ` · ${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? ` (${esc(koAgo)})` : ''}` : ': offen'}
           </span>
         </div>
+        </div>
       </div>
       <div class="page-head-meta">
-        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log">
+        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log" aria-controls="dash-log-panel" aria-expanded="${todayDone ? 'false' : 'true'}">
           ${todayDone ? '+ Weiteres Lesen loggen' : '+ Heute gelesen'}
         </button>
         <button type="button" class="btn btn--outline btn--sm" id="dash-add-book">+ Buch</button>
@@ -257,12 +262,16 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     const p = $('#dash-log-panel', viewRoot);
     if (p) {
       p.hidden = !p.hidden;
+      $('#dash-toggle-log', viewRoot)?.setAttribute('aria-expanded', String(!p.hidden));
       if (!p.hidden) $('#dl-pages', viewRoot)?.focus();
     }
   });
   $('#dash-close-log', viewRoot)?.addEventListener('click', () => {
     const p = $('#dash-log-panel', viewRoot);
     if (p) p.hidden = true;
+    const toggle = $('#dash-toggle-log', viewRoot);
+    toggle?.setAttribute('aria-expanded', 'false');
+    toggle?.focus();
   });
   $('#dash-add-book', viewRoot)?.addEventListener('click', () => onOpenAdd?.());
 

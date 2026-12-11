@@ -2,13 +2,13 @@ mod activity;
 mod api;
 mod assets;
 mod auth;
+mod backup_verify;
 mod books;
 mod config;
 mod covers;
 mod discover;
 mod ebook;
 mod error;
-mod feeds;
 mod ingest;
 mod jobs;
 mod koreader;
@@ -24,6 +24,8 @@ mod state;
 mod stats;
 mod transfer;
 mod util;
+#[cfg(test)]
+mod test_support;
 
 use std::{io::IsTerminal, net::SocketAddr, time::{Duration, Instant}};
 
@@ -52,6 +54,20 @@ async fn main() -> anyhow::Result<()> {
                 .with_target(true),
         )
         .init();
+
+    // Wartungsbefehl: Wiederherstellung prüfen, ohne den Server zu starten (T06).
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("verify-restore") {
+        let Some(dir) = args.get(2) else {
+            anyhow::bail!("Aufruf: library verify-restore <DATA_DIR>");
+        };
+        let report = backup_verify::verify_restore(std::path::Path::new(dir)).await?;
+        println!("{}", report.render());
+        if !report.is_ok() {
+            std::process::exit(2);
+        }
+        return Ok(());
+    }
 
     let cfg = Config::from_env()?;
     let bind: SocketAddr = cfg.bind_addr.parse()?;

@@ -1,13 +1,15 @@
 import { api, ApiError } from './api.js';
 import { renderDashboardView } from './dashboard.js';
 import { renderDiscoverView } from './discover.js';
-import { renderFeedsView } from './feeds.js';
 import { createFeatureModals } from './modals.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
 import { mountReader } from './reader.js';
 import { createScanner } from './scanner.js';
 import { renderStatsView } from './stats.js';
+import { syncFavicon } from './brand.js';
+import { formatDate, formatDateTime, formatDayMonth, todayIso } from './dates.js';
+import { startProgressSync } from './progress-sync.js';
 
 const state = {
   me: null,
@@ -17,6 +19,9 @@ const state = {
   featuredQuoteIdx: 0,
   filter: { q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', sort: 'added_desc', view: 'shelves' },
   mobileFiltersOpen: false,
+  // T27: Schnell-hinzufügen-Leiste; null = noch nicht geladen (Standard: sichtbar).
+  quickAddHidden: null,
+  quickAddDraft: '',
   stats: { year: String(new Date().getFullYear()), mode: 'finished', initialized: false },
   discoverMood: 'all',
   bulkMode: false,
@@ -26,6 +31,25 @@ const state = {
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
+
+// ─── T27: SCHNELL-HINZUFÜGEN-LEISTE (pro Nutzer im Browser gespeichert) ───
+function quickAddKey() {
+  return `mh_quickadd_hidden:${state.me?.username || '_'}`;
+}
+
+function isQuickAddHidden() {
+  if (state.quickAddHidden !== null) return state.quickAddHidden;
+  let hidden = false;
+  try { hidden = localStorage.getItem(quickAddKey()) === '1'; } catch { /* Standard: sichtbar */ }
+  // Erst nach dem Laden des Nutzers merken, sonst würde der Schlüssel ohne Namen gelten.
+  if (state.me) state.quickAddHidden = hidden;
+  return hidden;
+}
+
+function setQuickAddHidden(hidden) {
+  state.quickAddHidden = hidden;
+  try { localStorage.setItem(quickAddKey(), hidden ? '1' : '0'); } catch { /* nur für diese Sitzung */ }
+}
 
 const ICO = {
   dice: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg>',
@@ -62,22 +86,11 @@ function fmtStars(rating) {
 }
 
 function fmtDateDe(ymd) {
-  if (!ymd || ymd.length < 10) return '–';
-  const [y, m, d] = ymd.slice(0, 10).split('-');
-  return (y && m && d) ? `${d}.${m}.${y}` : ymd;
+  return formatDate(ymd, '–');
 }
 
 function fmtDateTimeDe(iso) {
-  if (!iso) return '–';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return fmtDateDe(iso);
-  return new Intl.DateTimeFormat('de-DE', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(dt);
+  return formatDateTime(iso, '–');
 }
 
 function fmtSize(bytes) {
@@ -112,6 +125,7 @@ function toast(msg, kind = 'info') {
 // ─── THEME (SYNCED WITH MORITZHAMMER/INFO VIA localStorage.mh_theme) ───
 function applyTheme(night) {
   document.body.classList.toggle('is-night', night);
+  syncFavicon(night);
   try { localStorage.setItem('mh_theme', night ? 'night' : 'day'); } catch {}
   for (const id of ['btn-day', 'btn-day-mob']) {
     const b = document.getElementById(id);
@@ -232,7 +246,7 @@ function renderDueBadge(ymd) {
   if (diff === 0) return `<span class="badge badge--abandoned" title="Heute fällig (${esc(fmtDateDe(ymd))})">Heute fällig</span>`;
   if (diff <= 3) return `<span class="badge badge--abandoned" title="Fällig am ${esc(fmtDateDe(ymd))}">Noch ${diff} T.</span>`;
   if (diff <= 14) return `<span class="badge badge--library" title="Fällig am ${esc(fmtDateDe(ymd))}">Noch ${diff} T.</span>`;
-  return `<span class="badge badge--library" title="Fällig am ${esc(fmtDateDe(ymd))}">Bis ${esc(fmtDateDe(ymd).slice(0, 5))}</span>`;
+  return `<span class="badge badge--library" title="Fällig am ${esc(fmtDateDe(ymd))}">Bis ${esc(formatDayMonth(ymd))}</span>`;
 }
 
 function priorityConfig(status, ownership, onWishlist) {
@@ -380,11 +394,6 @@ function allGenres() {
   const set = new Set();
   for (const b of state.books) for (const g of b.genres || []) set.add(g);
   return [...set].sort((a, b) => a.localeCompare(b, 'de'));
-}
-
-function todayIso() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function daysSince(iso) {
@@ -864,9 +873,9 @@ function renderOverview() {
       </aside>
     ` : ''}
 
-    <div class="quick-add-bar" aria-label="Schnell hinzufügen">
+    <div class="quick-add-bar" id="quick-add-bar" role="region" aria-label="Schnell hinzufügen"${isQuickAddHidden() ? ' hidden' : ''}>
       <form class="quick-add-form" id="quick-add-form">
-        <input type="search" id="quick-add-input" class="input" placeholder="Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" />
+        <input type="search" id="quick-add-input" class="input" placeholder="Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" value="${esc(state.quickAddDraft)}" />
         <button type="submit" class="btn btn--primary btn--sm btn-icon-mob" aria-label="Suchen" title="Suchen">${ICO.search}<span class="btn-lbl">Suchen</span></button>
       </form>
       <div class="quick-add-btns">
@@ -884,6 +893,11 @@ function renderOverview() {
         </div>
         <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}">
           Filter${filterCnt ? ` (${filterCnt})` : ''}
+        </button>
+        <button type="button" class="btn btn--outline btn--sm btn-icon-mob quick-add-toggle" id="btn-quick-add-toggle"
+          aria-controls="quick-add-bar" aria-expanded="${!isQuickAddHidden()}" aria-label="Schnell hinzufügen"
+          title="${isQuickAddHidden() ? 'Schnell hinzufügen einblenden' : 'Schnell hinzufügen ausblenden'}">
+          ${ICO.plus}<span class="btn-lbl">Schnell hinzufügen</span>
         </button>
       </div>
       <div class="toolbar-filters">
@@ -1012,6 +1026,19 @@ function renderOverview() {
         btn.disabled = false;
       }
     });
+  });
+
+  // T27: Leiste ein-/ausblenden. Kein Neurendern, damit Eingaben und Fokus erhalten bleiben.
+  $('#quick-add-input')?.addEventListener('input', (e) => { state.quickAddDraft = e.target.value; });
+  $('#btn-quick-add-toggle')?.addEventListener('click', (e) => {
+    const hidden = !isQuickAddHidden();
+    setQuickAddHidden(hidden);
+    const bar = $('#quick-add-bar');
+    if (bar) bar.hidden = hidden;
+    const btn = e.currentTarget;
+    btn.setAttribute('aria-expanded', String(!hidden));
+    btn.title = hidden ? 'Schnell hinzufügen einblenden' : 'Schnell hinzufügen ausblenden';
+    if (!hidden) $('#quick-add-input')?.focus();
   });
 
   // Smart Quick-Add Bar: unified ISBN or title/author search in 1 step
@@ -1595,7 +1622,7 @@ function openQuickRateModal(book) {
     let draftWishlistRank = book.wishlist_rank || null;
     let assignedShelves = new Set(book.shelf_ids || []);
     const wlId = state.me?.wishlist_shelf_id;
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = todayIso();
 
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
@@ -2960,7 +2987,7 @@ function openSuggestionsModal() {
               return `
                 <div class="panel" style="padding:16px;">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-                    <span class="meta-label">Von ${esc(s.suggester_name)} · ${esc((s.created_at || '').slice(0, 10))}</span>
+                    <span class="meta-label">Von ${esc(s.suggester_name)} · ${esc(formatDate(s.created_at))}</span>
                     <div style="display:flex;gap:6px;align-items:center;">
                       <span class="badge" data-sug-score="${esc(s.id)}" hidden></span>
                       ${badge}
@@ -4142,7 +4169,7 @@ function renderScanTab(panel) {
       add_to_wishlist: wishlist,
     });
     if (markRead) {
-      await api.updateReading(created.id, { status: 'read', finished_at: new Date().toISOString().slice(0, 10) });
+      await api.updateReading(created.id, { status: 'read', finished_at: todayIso() });
     }
     return created;
   }
@@ -4458,7 +4485,7 @@ function renderCandidateAdder(box, list) {
       add_to_wishlist: wishlist,
     });
     if (markRead) {
-      await api.updateReading(created.id, { status: 'read', finished_at: new Date().toISOString().slice(0, 10) });
+      await api.updateReading(created.id, { status: 'read', finished_at: todayIso() });
     }
     await refreshLibrary();
     return state.books.find((b) => b.id === created.id) || created;
@@ -4707,7 +4734,7 @@ function renderAnnasTab(panel, opts = {}) {
 }
 
 function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew = false) {
-  const defaultAdded = (b.added_at || b.created_at || new Date().toISOString()).slice(0, 10);
+  const defaultAdded = (b.added_at || b.created_at || todayIso()).slice(0, 10);
   return `
     <form id="book-meta-form">
       <div class="form-grid" style="margin-bottom:14px;">
@@ -4954,16 +4981,10 @@ async function route() {
       onQuotesChanged: (items) => { state.quotes = items; },
     });
   } else if (hash.startsWith('#/feeds')) {
-    updateNavActive('feeds');
-    await renderFeedsView({
-      viewRoot,
-      toast,
-      onOpenWishlistSearch: (hint) => {
-        const digits = String(hint || '').replace(/[^0-9Xx]/g, '');
-        const isIsbn = digits.length === 10 || digits.length === 13;
-        openAddModal('search', { initialSearch: hint, initialIsbn: isIsbn ? digits : '' });
-      },
-    });
+    // T23: Feeds-Bereich entfernt. Alte Links und Lesezeichen führen zu Entdecken.
+    toast('Der Feeds-Bereich wurde entfernt. Empfehlungen findest du unter Entdecken.');
+    location.replace('#/discover');
+    return;
   } else if (hash.startsWith('#/read/')) {
     updateNavActive('overview');
     const [bookId, fileId] = hash.slice('#/read/'.length).split('/').map(decodeURIComponent);
@@ -5074,19 +5095,29 @@ async function boot() {
   initImageFallback();
   initOfflineSupport();
 
-  const closeMobileMenu = () => {
-    const mm = $('#mobile-menu');
-    if (mm) mm.hidden = true;
-    $('#menu-btn')?.setAttribute('aria-expanded', 'false');
+  // Ein einziger Schalter öffnet und schließt das Mobilmenü (T29). Die
+  // Beschriftung folgt dem Zustand; Escape schließt und gibt den Fokus zurück.
+  const menuBtn = $('#menu-btn');
+  const syncMenuBtn = () => {
+    const open = !$('#mobile-menu').hidden;
+    menuBtn.setAttribute('aria-expanded', String(open));
+    menuBtn.setAttribute('aria-label', open ? 'Menü schließen' : 'Menü öffnen');
   };
+  new MutationObserver(syncMenuBtn).observe($('#mobile-menu'), { attributes: true, attributeFilter: ['hidden'] });
 
-  $('#menu-btn').addEventListener('click', () => {
+  menuBtn.addEventListener('click', () => {
     const mm = $('#mobile-menu');
-    const open = mm.hidden;
-    mm.hidden = !open;
-    $('#menu-btn').setAttribute('aria-expanded', String(open));
+    mm.hidden = !mm.hidden;
+    syncMenuBtn();
   });
-  $('#mobile-menu-close')?.addEventListener('click', closeMobileMenu);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const mm = $('#mobile-menu');
+    if (mm.hidden) return;
+    mm.hidden = true;
+    syncMenuBtn();
+    menuBtn.focus();
+  });
 
   // Unauthenticated public storefront on '/' and '/u/<username>';
   // authenticated library app runs under '/app' (behind Authelia ForwardAuth).
@@ -5096,6 +5127,7 @@ async function boot() {
   }
 
   initGlobalDrop();
+  startProgressSync();
 
   const bottomNav = $('#mobile-bottom-nav');
   if (bottomNav) {

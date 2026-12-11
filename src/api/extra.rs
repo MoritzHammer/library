@@ -5,10 +5,11 @@ use axum::{
     body::Body,
     extract::{Extension, Multipart, Path, State},
     http::{header, StatusCode},
-    response::Response,
+    response::{IntoResponse, Response},
     Json,
 };
 use serde::Deserialize;
+use serde_json::json;
 
 use crate::{
     auth::CurrentUser,
@@ -123,7 +124,6 @@ pub async fn reader_toc(
 
 pub async fn reader_chapter(
     State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
     Path((book_id, file_id, chapter_idx)): Path<(String, String, usize)>,
 ) -> AppResult<Json<ChapterContent>> {
     let path = resolve_epub_path(&state, &book_id, &file_id).await?;
@@ -131,15 +131,55 @@ pub async fn reader_chapter(
     let content = tokio::task::spawn_blocking(move || reader::load_chapter(&path, chapter_idx, &prefix))
         .await?
         .map_err(|_| AppError::NotFound)?;
-    let _ = books::save_reader_progress(
+    // Reiner Lesezugriff (T07): Fortschritt wird nur über PUT reader-progress gespeichert,
+    // damit ein Cache-Treffer oder ein Schreibfehler keinen falschen Stand erzeugt.
+    Ok(Json(content))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReaderProgressBody {
+    pub chapter: i64,
+    pub total_chapters: i64,
+    /// Zeitpunkt (RFC 3339), zu dem der Client den Stand erzeugt hat.
+    pub client_updated_at: Option<String>,
+    #[serde(default)]
+    pub force: bool,
+}
+
+pub async fn put_reader_progress(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(book_id): Path<String>,
+    Json(body): Json<ReaderProgressBody>,
+) -> AppResult<Response> {
+    if body.total_chapters < 1 || body.chapter < 0 || body.chapter >= body.total_chapters {
+        return Err(AppError::bad("Ungültige Kapitelangabe."));
+    }
+    let outcome = books::save_reader_progress_checked(
         &state.db,
         user.id,
         &book_id,
-        content.index as i64,
-        content.total_chapters as i64,
+        body.chapter,
+        body.total_chapters,
+        body.client_updated_at.as_deref(),
+        body.force,
     )
-    .await;
-    Ok(Json(content))
+    .await?;
+    Ok(match outcome {
+        books::ReaderProgressOutcome::Saved(progress) => {
+            (StatusCode::OK, Json(json!({ "saved": true, "progress": progress }))).into_response()
+        }
+        books::ReaderProgressOutcome::Conflict(server) => (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "saved": false,
+                "conflict": true,
+                "message": "Auf einem anderen Gerät gibt es einen neueren Lesestand.",
+                "server": server,
+            })),
+        )
+            .into_response(),
+    })
 }
 
 pub async fn reader_asset(
@@ -436,60 +476,6 @@ pub async fn import_clippings(
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let report = crate::quotes::import_kindle_clippings(&state.db, user.id, &text).await?;
     Ok(Json(report))
-}
-
-// ─── INTEGRATED RSS BOOK-BLOG FEEDS ───
-
-#[derive(Deserialize, Default)]
-pub struct FeedsQuery {
-    #[serde(default)]
-    pub feed_id: Option<String>,
-    #[serde(default)]
-    pub limit: Option<i64>,
-}
-
-pub async fn list_feeds(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    axum::extract::Query(q): axum::extract::Query<FeedsQuery>,
-) -> AppResult<Json<crate::feeds::FeedsBundle>> {
-    let bundle = crate::feeds::list_bundle(&state.db, user.id, q.feed_id.as_deref(), q.limit.unwrap_or(80)).await?;
-    Ok(Json(bundle))
-}
-
-pub async fn add_feed(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    Json(input): Json<crate::feeds::FeedInput>,
-) -> AppResult<(StatusCode, Json<crate::feeds::RssFeed>)> {
-    let feed = crate::feeds::add_feed(&state, user.id, input).await?;
-    Ok((StatusCode::CREATED, Json(feed)))
-}
-
-pub async fn delete_feed(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    Path(feed_id): Path<String>,
-) -> AppResult<StatusCode> {
-    crate::feeds::delete_feed(&state.db, user.id, &feed_id).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-pub async fn refresh_feeds(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-) -> AppResult<Json<crate::feeds::RefreshReport>> {
-    let report = crate::feeds::refresh_all_feeds(&state, user.id).await?;
-    Ok(Json(report))
-}
-
-pub async fn refresh_one_feed(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    Path(feed_id): Path<String>,
-) -> AppResult<Json<serde_json::Value>> {
-    let added = crate::feeds::refresh_single_feed(&state, user.id, &feed_id).await?;
-    Ok(Json(serde_json::json!({ "new_items": added })))
 }
 
 // ─── PERSONAL OPDS/KOSYNC TOKEN & READING ACTIVITY ───

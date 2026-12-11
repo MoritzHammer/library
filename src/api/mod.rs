@@ -64,6 +64,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/{id}/enrichment", get(search::book_enrichment))
         .route("/books/{id}/sync-history", get(extra::book_sync_history))
         .route("/books/{id}/reading", put(books::update_reading))
+        .route("/books/{id}/reader-progress", put(extra::put_reader_progress))
         .route("/score", get(search::book_score))
         .route("/books/{id}/due.ics", get(extra::download_due_ics))
         .route("/books/{id}/sessions", post(extra::create_session))
@@ -90,10 +91,6 @@ pub fn router(state: AppState) -> Router<AppState> {
             "/quotes/import-clippings",
             post(extra::import_clippings).layer(DefaultBodyLimit::max(15 * 1024 * 1024)),
         )
-        .route("/feeds", get(extra::list_feeds).post(extra::add_feed))
-        .route("/feeds/refresh", post(extra::refresh_feeds))
-        .route("/feeds/{id}", delete(extra::delete_feed))
-        .route("/feeds/{id}/refresh", post(extra::refresh_one_feed))
         .route("/shelves", get(extra::list_shelves).post(extra::create_shelf))
         .route("/shelves/{id}", delete(extra::delete_shelf))
         .route("/shelves/{id}/pin", put(extra::pin_shelf))

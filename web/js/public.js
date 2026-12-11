@@ -4,6 +4,8 @@
 // and book suggestion form.
 
 import { api } from './api.js';
+import { brandMarkSvg } from './brand.js';
+import { formatDate } from './dates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -23,9 +25,7 @@ function accentFor(str) {
 }
 
 function fmtDateDe(ymd) {
-  if (!ymd || ymd.length < 10) return '';
-  const [y, m, d] = ymd.slice(0, 10).split('-');
-  return (y && m && d) ? `${d}.${m}.${y}` : ymd;
+  return formatDate(ymd, '');
 }
 
 function thaliaUrlFor(book) {
@@ -157,12 +157,25 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
     </article>`;
 }
 
+// Anzahl Karten, die zuerst gerendert werden (T08). Suche und Zähler arbeiten
+// immer auf dem vollständigen freigegebenen Bestand.
+const LIBRARY_PAGE = 24;
+const WISHLIST_PAGE = 8;
+
 export async function bootPublicView({ viewRoot, toast }) {
   const logoLink = $('.logo');
   if (logoLink) logoLink.setAttribute('href', '/');
 
   const bottomNav = $('#mobile-bottom-nav');
   if (bottomNav) bottomNav.hidden = true;
+
+  // Höhe des klebenden Headers für die klebende Bereichsnavigation (T08).
+  const siteHeader = $('#site-header');
+  const syncHeaderHeight = () => {
+    if (siteHeader) document.documentElement.style.setProperty('--site-header-h', `${siteHeader.offsetHeight}px`);
+  };
+  syncHeaderHeight();
+  window.addEventListener('resize', syncHeaderHeight);
 
   function scrollToSection(id, focusId = null) {
     const target = document.getElementById(id);
@@ -246,6 +259,9 @@ export async function bootPublicView({ viewRoot, toast }) {
     bookDetail: null,
     data: null,
     ownershipFilter: 'all', // all | physical | digital | library
+    // T08: begrenzte Startmenge, weitere Karten per Schaltfläche.
+    libraryLimit: LIBRARY_PAGE,
+    wishlistLimit: WISHLIST_PAGE,
     sort: 'added_desc',
     query: '',
     userSearch: '',
@@ -362,6 +378,8 @@ export async function bootPublicView({ viewRoot, toast }) {
     pubState.ownershipFilter = 'all';
     pubState.sort = 'added_desc';
     pubState.query = '';
+    pubState.libraryLimit = LIBRARY_PAGE;
+    pubState.wishlistLimit = WISHLIST_PAGE;
     viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade Bibliothek …</p></div>';
     try {
       pubState.data = await api.publicLibrary(username);
@@ -451,6 +469,130 @@ export async function bootPublicView({ viewRoot, toast }) {
     return [...filtered].sort(cmp);
   }
 
+  function libraryCountText(shown, total) {
+    return `${shown} von ${total}`;
+  }
+
+  function moreButtonHtml(id, shown, total, step) {
+    if (shown >= total) return '';
+    const next = Math.min(step, total - shown);
+    return `<div class="pub-more"><button type="button" class="btn btn--outline btn--sm" id="${id}">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
+  }
+
+  function libraryGridHtml(list, username) {
+    if (!list.length) {
+      return '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>';
+    }
+    const shown = list.slice(0, pubState.libraryLimit);
+    return `<div class="book-grid">${shown.map((b) => renderPublicCard(b, 'library', pubState.sort, username)).join('')}</div>`
+      + moreButtonHtml('pub-library-more', shown.length, list.length, LIBRARY_PAGE);
+  }
+
+  function wishlistGridHtml(d) {
+    if (!d.wishlist.length) {
+      return `<div class="state-box" style="padding:24px;"><p class="body-copy">Die Wunschliste von ${esc(d.user.display_name)} ist aktuell leer.</p></div>`;
+    }
+    const shown = d.wishlist.slice(0, pubState.wishlistLimit);
+    return `<div class="book-grid book-grid--wishlist">${shown.map((b) => renderPublicCard(b, 'wishlist', pubState.sort, d.user.username)).join('')}</div>`
+      + moreButtonHtml('pub-wishlist-more', shown.length, d.wishlist.length, WISHLIST_PAGE);
+  }
+
+  // Nach "Weitere anzeigen" den Fokus auf die erste neue Karte setzen (Tastatur).
+  function focusCardAt(container, index) {
+    const cards = container.querySelectorAll('.book-grid > *');
+    const target = cards[index]?.querySelector('a, button');
+    if (target) target.focus();
+  }
+
+  function wireReserveButtons(container) {
+    const d = pubState.data;
+    if (!d) return;
+    container.querySelectorAll('[data-reserve-wl]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const bookId = btn.dataset.reserveWl;
+        const title = btn.dataset.reserveTitle || 'dieses Buch';
+        if (!confirm(`„${title}“ als Geschenk reservieren?\n\nAndere Besucher sehen, dass es schon besorgt wird. ${d.user.display_name} selbst sieht davon nichts, damit die Überraschung bleibt.`)) {
+          return;
+        }
+        btn.disabled = true;
+        try {
+          const res = await api.reserveWishlist(d.user.username, bookId, {});
+          if (res?.cancel_token) {
+            setOwnReserveToken(d.user.username, bookId, res.cancel_token);
+          }
+          const target = pubState.data?.wishlist?.find((x) => x.id === bookId);
+          if (target) target.wishlist_reserved = true;
+          toast('Als Geschenk reserviert (spoilerfrei).', 'ok');
+          render();
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-unreserve-wl]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const bookId = btn.dataset.unreserveWl;
+        const token = getOwnReserveToken(d.user.username, bookId);
+        if (!token) return;
+        btn.disabled = true;
+        try {
+          await api.cancelWishlistReservation(d.user.username, bookId, token);
+          setOwnReserveToken(d.user.username, bookId, '');
+          const target = pubState.data?.wishlist?.find((x) => x.id === bookId);
+          if (target) target.wishlist_reserved = false;
+          toast('Reservierung aufgehoben.', 'ok');
+          render();
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  function wireLibraryMore() {
+    $('#pub-library-more', viewRoot)?.addEventListener('click', () => {
+      const prev = pubState.libraryLimit;
+      pubState.libraryLimit += LIBRARY_PAGE;
+      updateLibraryResults();
+      focusCardAt($('#pub-library-grid', viewRoot), prev);
+    });
+  }
+
+  function wireWishlistMore() {
+    const d = pubState.data;
+    $('#pub-wishlist-more', viewRoot)?.addEventListener('click', () => {
+      const prev = pubState.wishlistLimit;
+      pubState.wishlistLimit += WISHLIST_PAGE;
+      const el = $('#pub-wishlist-grid', viewRoot);
+      if (!el || !d) return;
+      el.innerHTML = wishlistGridHtml(d);
+      bindPublicBookLinks(el);
+      wireReserveButtons(el);
+      wireWishlistMore();
+      focusCardAt(el, prev);
+    });
+  }
+
+  // Einziger Aktualisierungspfad für Suche, Besitzfilter und Sortierung:
+  // Trefferzahl, Raster und Leerzustand bleiben so immer konsistent und
+  // der Fokus im Suchfeld bleibt erhalten, weil nicht neu gerendert wird.
+  function updateLibraryResults() {
+    const d = pubState.data;
+    if (!d) return;
+    const list = filteredLibrary();
+    const countEl = $('#pub-library-count', viewRoot);
+    if (countEl) countEl.textContent = libraryCountText(list.length, d.library.length);
+    const gridEl = $('#pub-library-grid', viewRoot);
+    if (gridEl) {
+      gridEl.innerHTML = libraryGridHtml(list, d.user.username);
+      bindPublicBookLinks(gridEl);
+      wireLibraryMore();
+    }
+  }
+
   function renderUserPicker() {
     const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
     const q = pubState.userSearch.trim().toLowerCase();
@@ -479,9 +621,12 @@ export async function bootPublicView({ viewRoot, toast }) {
     viewRoot.innerHTML = `
       <section id="public-catalog" class="pub-picker-shell">
         <div class="page-head">
-          <div>
-            <p class="meta-label">Öffentliche Ansicht</p>
-            <h1 class="section-title">BIBLIOTHEK AUSWÄHLEN</h1>
+          <div class="pub-hero">
+            ${brandMarkSvg({ animated: true })}
+            <div class="page-head-titles">
+              <p class="meta-label">Öffentliche Ansicht</p>
+              <h1 class="section-title">BIBLIOTHEK AUSWÄHLEN</h1>
+            </div>
           </div>
           <div class="page-head-meta">
             ${!dropsLocked ? `
@@ -497,7 +642,6 @@ export async function bootPublicView({ viewRoot, toast }) {
           <section class="panel pub-req-panel" id="pub-req-section" aria-label="Bücher anfragen">
             <div class="panel-head">
               <h2 class="shelf-title">Bücher anfragen</h2>
-              <button type="button" class="btn btn--outline btn--sm" id="btn-pub-close-req" aria-label="Schließen">✕</button>
             </div>
             <p class="meta-label" style="margin:0 0 12px;">Trage einen oder mehrere Buchtitel mit Autor ein. Nach dem Bereitstellen erscheinen die Dateien unten zum Download.</p>
             ${pubState.requestSuccessMsg ? `<div class="pub-req-ok">${esc(pubState.requestSuccessMsg)}</div>` : ''}
@@ -509,7 +653,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                     <input type="text" class="input" data-req-title value="${esc(r.title)}" placeholder="Buchtitel ${idx + 1} *" aria-label="Buchtitel ${idx + 1}" />
                     <input type="text" class="input" data-req-author value="${esc(r.author)}" placeholder="Autor" aria-label="Autor ${idx + 1}" />
                     ${pubState.requestRows.length > 1
-                      ? `<button type="button" class="btn btn--outline btn--sm pub-req-rm" data-req-remove="${idx}" aria-label="Zeile entfernen">✕</button>`
+                      ? `<button type="button" class="btn btn--outline btn--sm pub-req-rm" data-req-remove="${idx}" aria-label="Buchtitel ${idx + 1} entfernen"><span aria-hidden="true">✕</span><span class="pub-req-rm-lbl" aria-hidden="true">Entfernen</span></button>`
                       : ''}
                   </div>
                 `).join('')}
@@ -625,12 +769,6 @@ export async function bootPublicView({ viewRoot, toast }) {
         const firstTitle = viewRoot.querySelector('[data-req-title]');
         firstTitle?.focus();
       }
-    });
-
-    $('#btn-pub-close-req', viewRoot)?.addEventListener('click', () => {
-      syncRequestDraft();
-      pubState.requestFormOpen = false;
-      renderUserPicker();
     });
 
     $('#btn-pub-req-add', viewRoot)?.addEventListener('click', () => {
@@ -916,6 +1054,29 @@ export async function bootPublicView({ viewRoot, toast }) {
     });
   }
 
+  // Direkter Zugang zu den Bereichen (T08). Echte Anker: Tastatur, Direktlinks
+  // (/u/name#public-library-section) und Zurück-Navigation funktionieren nativ.
+  function sectionNavHtml(d) {
+    const items = [];
+    if (d.user.public_profile) items.push(['public-library-section', 'Bestand', d.library.length]);
+    if (d.user.public_wishlist) items.push(['wishlist', 'Wunschliste', d.wishlist.length]);
+    if (d.user.public_profile) items.push(['reading', 'Liest gerade', d.currently_reading.length]);
+    if (items.length < 2) return '';
+    return `<nav class="pub-section-nav" aria-label="Bereiche">
+      ${items.map(([id, label, n]) => `<a href="#${id}" class="pub-section-link" data-section="${id}">${label} <span class="pub-section-count">${n}</span></a>`).join('')}
+    </nav>`;
+  }
+
+  function focusHashSection() {
+    const id = decodeURIComponent((location.hash || '').slice(1));
+    if (!id) return;
+    const el = document.getElementById(id);
+    if (!el || !el.classList.contains('pub-section')) return;
+    el.scrollIntoView({ block: 'start' });
+    el.focus({ preventScroll: true });
+  }
+  window.addEventListener('hashchange', focusHashSection);
+
   function render() {
     updateSuggestNavVisibility();
     const d = pubState.data;
@@ -950,9 +1111,12 @@ export async function bootPublicView({ viewRoot, toast }) {
     viewRoot.innerHTML = `
       <section id="public-catalog">
         <div class="page-head">
-          <div>
-            <p class="meta-label">Öffentliche Ansicht${metaParts.length ? ` · ${metaParts.join(' · ')}` : ''}</p>
-            <h1 class="section-title">${esc(d.user.display_name)}</h1>
+          <div class="page-head-brand">
+            ${brandMarkSvg()}
+            <div class="page-head-titles">
+              <p class="meta-label">Öffentliche Ansicht${metaParts.length ? ` · ${metaParts.join(' · ')}` : ''}</p>
+              <h1 class="section-title">${esc(d.user.display_name)}</h1>
+            </div>
           </div>
           <div class="page-head-meta">
             ${userSelectHtml}
@@ -961,22 +1125,22 @@ export async function bootPublicView({ viewRoot, toast }) {
           </div>
         </div>
 
+        ${sectionNavHtml(d)}
+
         ${d.user.public_wishlist ? `
-          <section class="shelf-section" id="wishlist" aria-label="Wunschliste">
+          <section class="shelf-section pub-section" id="wishlist" aria-label="Wunschliste" tabindex="-1">
             <div class="shelf-header">
               <div class="shelf-header-left">
                 <h2 class="shelf-title">Wunschliste</h2>
                 <span class="meta-label">${d.wishlist.length} ${d.wishlist.length === 1 ? 'Buch' : 'Bücher'} · nach Priorität sortiert · Reservierungen bleiben für ${esc(d.user.display_name)} unsichtbar</span>
               </div>
             </div>
-            ${d.wishlist.length
-              ? `<div class="book-grid book-grid--wishlist">${d.wishlist.map((b) => renderPublicCard(b, 'wishlist', pubState.sort, d.user.username)).join('')}</div>`
-              : `<div class="state-box" style="padding:24px;"><p class="body-copy">Die Wunschliste von ${esc(d.user.display_name)} ist aktuell leer.</p></div>`}
+            <div id="pub-wishlist-grid">${wishlistGridHtml(d)}</div>
           </section>
         ` : ''}
 
         ${d.user.public_profile ? `
-          <section class="shelf-section" aria-label="Aktuell am Lesen">
+          <section class="shelf-section pub-section" id="reading" aria-label="Aktuell am Lesen" tabindex="-1">
             <div class="shelf-header">
               <div class="shelf-header-left">
                 <h2 class="shelf-title">Aktuell am Lesen</h2>
@@ -988,11 +1152,11 @@ export async function bootPublicView({ viewRoot, toast }) {
               : `<div class="state-box" style="padding:24px;"><p class="body-copy">${esc(d.user.display_name)} liest gerade kein Buch aktiv.</p></div>`}
           </section>
 
-          <section class="shelf-section" id="public-library-section" aria-label="In der Bibliothek">
+          <section class="shelf-section pub-section" id="public-library-section" aria-label="In der Bibliothek" tabindex="-1">
             <div class="shelf-header">
               <div class="shelf-header-left">
                 <h2 class="shelf-title">In der Bibliothek</h2>
-                <span class="meta-label">${filtered.length} von ${d.library.length}</span>
+                <span class="meta-label" id="pub-library-count" aria-live="polite">${libraryCountText(filtered.length, d.library.length)}</span>
               </div>
             </div>
             <div class="toolbar">
@@ -1012,11 +1176,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                 <option value="rating" ${pubState.sort === 'rating' ? 'selected' : ''}>Beste Bewertung</option>
               </select>
             </div>
-            <div id="pub-library-grid">
-              ${filtered.length
-                ? `<div class="book-grid">${filtered.map((b) => renderPublicCard(b, 'library', pubState.sort, d.user.username)).join('')}</div>`
-                : '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>'}
-            </div>
+            <div id="pub-library-grid">${libraryGridHtml(filtered, d.user.username)}</div>
           </section>
         ` : ''}
       </section>
@@ -1080,6 +1240,11 @@ export async function bootPublicView({ viewRoot, toast }) {
     `;
 
     bindPublicBookLinks(viewRoot);
+    // Direktlink mit Bereichsanker: nach dem ersten Rendern dorthin springen.
+    if (!pubState.initialHashDone) {
+      pubState.initialHashDone = true;
+      focusHashSection();
+    }
 
     $('#pub-user-select', viewRoot)?.addEventListener('change', (e) => {
       selectUser(e.target.value);
@@ -1093,72 +1258,31 @@ export async function bootPublicView({ viewRoot, toast }) {
     if (filterInput) {
       filterInput.addEventListener('input', (e) => {
         pubState.query = e.target.value;
-        const gridEl = $('#pub-library-grid', viewRoot);
-        const list = filteredLibrary();
-        if (gridEl) {
-          gridEl.innerHTML = list.length
-            ? `<div class="book-grid">${list.map((b) => renderPublicCard(b, 'library', pubState.sort, d.user.username)).join('')}</div>`
-            : '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>';
-          bindPublicBookLinks(gridEl);
-        }
+        pubState.libraryLimit = LIBRARY_PAGE;
+        updateLibraryResults();
       });
     }
 
     $('#pub-sort', viewRoot)?.addEventListener('change', (e) => {
       pubState.sort = e.target.value;
-      render();
+      pubState.libraryLimit = LIBRARY_PAGE;
+      updateLibraryResults();
     });
 
     viewRoot.querySelectorAll('[data-pub-own]').forEach((btn) => {
       btn.addEventListener('click', () => {
         pubState.ownershipFilter = btn.dataset.pubOwn;
-        render();
+        pubState.libraryLimit = LIBRARY_PAGE;
+        viewRoot.querySelectorAll('[data-pub-own]').forEach((b) => {
+          b.setAttribute('aria-pressed', String(b.dataset.pubOwn === pubState.ownershipFilter));
+        });
+        updateLibraryResults();
       });
     });
 
-    viewRoot.querySelectorAll('[data-reserve-wl]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const bookId = btn.dataset.reserveWl;
-        const title = btn.dataset.reserveTitle || 'dieses Buch';
-        if (!confirm(`„${title}“ als Geschenk reservieren?\n\nAndere Besucher sehen, dass es schon besorgt wird. ${d.user.display_name} selbst sieht davon nichts, damit die Überraschung bleibt.`)) {
-          return;
-        }
-        btn.disabled = true;
-        try {
-          const res = await api.reserveWishlist(d.user.username, bookId, {});
-          if (res?.cancel_token) {
-            setOwnReserveToken(d.user.username, bookId, res.cancel_token);
-          }
-          const target = pubState.data?.wishlist?.find((x) => x.id === bookId);
-          if (target) target.wishlist_reserved = true;
-          toast('Als Geschenk reserviert (spoilerfrei).', 'ok');
-          render();
-        } catch (err) {
-          toast(err.message, 'error');
-          btn.disabled = false;
-        }
-      });
-    });
-
-    viewRoot.querySelectorAll('[data-unreserve-wl]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const bookId = btn.dataset.unreserveWl;
-        const token = getOwnReserveToken(d.user.username, bookId);
-        if (!token) return;
-        btn.disabled = true;
-        try {
-          await api.cancelWishlistReservation(d.user.username, bookId, token);
-          setOwnReserveToken(d.user.username, bookId, '');
-          const target = pubState.data?.wishlist?.find((x) => x.id === bookId);
-          if (target) target.wishlist_reserved = false;
-          toast('Reservierung aufgehoben.', 'ok');
-          render();
-        } catch (err) {
-          toast(err.message, 'error');
-          btn.disabled = false;
-        }
-      });
-    });
+    wireReserveButtons(viewRoot);
+    wireLibraryMore();
+    wireWishlistMore();
 
     $('#pub-search-form', viewRoot)?.addEventListener('submit', async (e) => {
       e.preventDefault();

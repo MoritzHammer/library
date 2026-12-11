@@ -1479,6 +1479,78 @@ pub async fn mark_physical_owned(db: &SqlitePool, user_id: i64, book_id: &str) -
 }
 
 /// Updates only the chapter/page reading position (called by the built-in EPUB reader).
+/// Gespeicherter Reader-Fortschritt eines Nutzers für ein Buch.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ReaderProgressState {
+    pub current_chapter: Option<i64>,
+    pub current_page: Option<i64>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ReaderProgressOutcome {
+    Saved(ReaderProgressState),
+    /// Auf dem Server liegt ein neuerer, abweichender Stand (z. B. von KOReader).
+    Conflict(ReaderProgressState),
+}
+
+async fn load_reader_progress(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<Option<ReaderProgressState>> {
+    let row: Option<(Option<i64>, Option<i64>, String)> = sqlx::query_as(
+        "SELECT current_chapter, current_page, updated_at FROM reading_states WHERE user_id = ? AND book_id = ?",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .fetch_optional(db)
+    .await?;
+    Ok(row.map(|(current_chapter, current_page, updated_at)| ReaderProgressState {
+        current_chapter,
+        current_page,
+        updated_at: Some(updated_at),
+    }))
+}
+
+/// true, wenn `server` zeitlich nach `client` liegt. Unlesbare Werte gelten nicht als neuer.
+fn server_is_newer(server: &str, client: &str) -> bool {
+    match (
+        chrono::DateTime::parse_from_rfc3339(server.trim()),
+        chrono::DateTime::parse_from_rfc3339(client.trim()),
+    ) {
+        (Ok(s), Ok(c)) => s > c,
+        _ => false,
+    }
+}
+
+/// Explizites Speichern des Reader-Fortschritts (T07).
+///
+/// `client_updated_at` ist der Zeitpunkt, zu dem der Client den Stand erzeugt
+/// hat (bei Offline-Updates der Zeitpunkt des Lesens). Ist der Serverstand
+/// neuer und zeigt auf ein anderes Kapitel, wird nicht überschrieben, sondern
+/// ein Konflikt gemeldet. `force` überschreibt bewusst.
+pub async fn save_reader_progress_checked(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    chapter: i64,
+    total_chapters: i64,
+    client_updated_at: Option<&str>,
+    force: bool,
+) -> AppResult<ReaderProgressOutcome> {
+    if !force {
+        if let (Some(current), Some(client)) = (load_reader_progress(db, user_id, book_id).await?, client_updated_at) {
+            let newer = current.updated_at.as_deref().is_some_and(|u| server_is_newer(u, client));
+            let differs = current.current_chapter.is_some_and(|c| c != chapter);
+            if newer && differs {
+                return Ok(ReaderProgressOutcome::Conflict(current));
+            }
+        }
+    }
+    save_reader_progress(db, user_id, book_id, chapter, total_chapters).await?;
+    let saved = load_reader_progress(db, user_id, book_id)
+        .await?
+        .ok_or_else(|| AppError::Internal(anyhow::anyhow!("Fortschritt nach dem Speichern nicht gefunden")))?;
+    Ok(ReaderProgressOutcome::Saved(saved))
+}
+
 pub async fn save_reader_progress(
     db: &SqlitePool,
     user_id: i64,
@@ -2002,6 +2074,91 @@ mod tests {
     use super::*;
     use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
     use std::str::FromStr;
+
+    async fn progress_fixture() -> (SqlitePool, i64, String) {
+        let (state, uid) = crate::test_support::test_state("reader_progress").await;
+        let mut tx = state.db.begin().await.unwrap();
+        let id = insert(
+            &mut tx,
+            &BookInput { title: "Fortschritt".into(), page_count: Some(100), ..Default::default() }
+                .normalized()
+                .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        (state.db.clone(), uid, id)
+    }
+
+    async fn chapter_of(db: &SqlitePool, uid: i64, book: &str) -> Option<i64> {
+        sqlx::query_scalar("SELECT current_chapter FROM reading_states WHERE user_id = ? AND book_id = ?")
+            .bind(uid)
+            .bind(book)
+            .fetch_one(db)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn reader_progress_saves_and_detects_newer_device_progress() {
+        let (db, uid, book) = progress_fixture().await;
+
+        // Erster Stand ohne Vorgeschichte.
+        let out = save_reader_progress_checked(&db, uid, &book, 2, 10, Some("2026-12-11T08:00:00.123Z"), false)
+            .await
+            .unwrap();
+        assert!(matches!(out, ReaderProgressOutcome::Saved(ref s) if s.current_chapter == Some(2)));
+
+        // Anderes Gerät (z. B. KOReader) ist später weiter.
+        sqlx::query("UPDATE reading_states SET current_chapter = 5, updated_at = '2030-01-01T00:00:00Z' WHERE user_id = ? AND book_id = ?")
+            .bind(uid)
+            .bind(&book)
+            .execute(&db)
+            .await
+            .unwrap();
+
+        // Veraltetes Offline-Update überschreibt nicht unbemerkt.
+        let out = save_reader_progress_checked(&db, uid, &book, 3, 10, Some("2026-12-11T09:00:00Z"), false)
+            .await
+            .unwrap();
+        assert!(matches!(out, ReaderProgressOutcome::Conflict(ref s) if s.current_chapter == Some(5)));
+        assert_eq!(chapter_of(&db, uid, &book).await, Some(5));
+
+        // Gleiches Kapitel ist kein Konflikt.
+        let out = save_reader_progress_checked(&db, uid, &book, 5, 10, Some("2026-12-11T09:00:00Z"), false)
+            .await
+            .unwrap();
+        assert!(matches!(out, ReaderProgressOutcome::Saved(_)));
+
+        // Bewusst überschreiben.
+        sqlx::query("UPDATE reading_states SET updated_at = '2030-01-01T00:00:00Z' WHERE user_id = ? AND book_id = ?")
+            .bind(uid)
+            .bind(&book)
+            .execute(&db)
+            .await
+            .unwrap();
+        let out = save_reader_progress_checked(&db, uid, &book, 3, 10, Some("2026-12-11T09:00:00Z"), true)
+            .await
+            .unwrap();
+        assert!(matches!(out, ReaderProgressOutcome::Saved(ref s) if s.current_chapter == Some(3)));
+        assert_eq!(chapter_of(&db, uid, &book).await, Some(3));
+
+        // Neuerer Client-Stand und fehlender Zeitstempel speichern normal.
+        let out = save_reader_progress_checked(&db, uid, &book, 4, 10, Some("2099-01-01T00:00:00Z"), false)
+            .await
+            .unwrap();
+        assert!(matches!(out, ReaderProgressOutcome::Saved(_)));
+        let out = save_reader_progress_checked(&db, uid, &book, 6, 10, None, false).await.unwrap();
+        assert!(matches!(out, ReaderProgressOutcome::Saved(ref s) if s.current_chapter == Some(6)));
+    }
+
+    #[test]
+    fn server_is_newer_handles_formats() {
+        assert!(server_is_newer("2026-12-11T08:00:01Z", "2026-12-11T08:00:00.999Z"));
+        assert!(!server_is_newer("2026-12-11T08:00:00Z", "2026-12-11T08:00:00.500Z"));
+        assert!(!server_is_newer("kaputt", "2026-12-11T08:00:00Z"));
+    }
 
     #[tokio::test]
     async fn kindle_shelf_marks_books_digital() {

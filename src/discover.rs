@@ -30,6 +30,7 @@ pub struct RecommendedBook {
     pub genres: Vec<String>,
     pub page_count: Option<i64>,
     pub series: Option<String>,
+    pub series_index: Option<f64>,
     pub has_cover: bool,
     pub cover_version: i64,
     pub status: String,
@@ -106,6 +107,7 @@ struct LocalBookRow {
     authors: String,
     page_count: Option<i64>,
     series: Option<String>,
+    series_index: Option<f64>,
     has_cover: bool,
     cover_version: i64,
     status: String,
@@ -114,6 +116,137 @@ struct LocalBookRow {
     genres: Option<String>,
     score_avg: Option<f64>,
     awards_json: Option<String>,
+}
+
+// ─── SERIES ORDER (T09) ───
+
+pub(crate) struct SeriesBook<'a> {
+    pub id: &'a str,
+    pub series: Option<&'a str>,
+    pub index: Option<f64>,
+    pub read: bool,
+    pub unread: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum SeriesRole {
+    /// Kleinster ungelesener Band mit bekannter Nummer.
+    Next { missing: Vec<f64> },
+    /// Späterer ungelesener Band; `next` sollte vorher gelesen werden.
+    Later { next: f64 },
+    /// Bandnummer dieses Buchs ist unbekannt.
+    UnknownIndex,
+    /// Nummern in der Reihe widersprechen sich (z. B. zwei Bücher mit Band 2).
+    Contradictory,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SeriesHint {
+    pub series: String,
+    pub index: Option<f64>,
+    pub role: SeriesRole,
+}
+
+fn fmt_index(v: f64) -> String {
+    if (v - v.round()).abs() < 1e-9 {
+        format!("{}", v.round() as i64)
+    } else {
+        format!("{v:.1}").replace('.', ",")
+    }
+}
+
+impl SeriesHint {
+    pub(crate) fn score_and_reasons(&self) -> (i64, Vec<String>) {
+        let ser = &self.series;
+        match &self.role {
+            SeriesRole::Next { missing } => {
+                let idx = self.index.map(fmt_index).unwrap_or_default();
+                let mut reasons = vec![format!("Nächster Band: {ser} #{idx}")];
+                match missing.len() {
+                    0 => {}
+                    1 => reasons.push(format!("Band {} fehlt in der Bibliothek", fmt_index(missing[0]))),
+                    _ => reasons.push(format!(
+                        "Bände {} fehlen in der Bibliothek",
+                        missing.iter().map(|m| fmt_index(*m)).collect::<Vec<_>>().join(", ")
+                    )),
+                }
+                (45, reasons)
+            }
+            SeriesRole::Later { next } => {
+                let idx = self.index.map(fmt_index).unwrap_or_default();
+                (4, vec![format!("{ser} #{idx}: erst Band {} lesen", fmt_index(*next))])
+            }
+            SeriesRole::UnknownIndex => (15, vec![format!("Reihe fortsetzen: {ser} (Bandnummer unbekannt)")]),
+            SeriesRole::Contradictory => (15, vec![format!("Reihe fortsetzen: {ser} (Reihenfolge widersprüchlich)")]),
+        }
+    }
+}
+
+/// Ordnet ungelesene Bücher begonnener Reihen ein. Nur Reihen mit mindestens
+/// einem gelesenen Band werden betrachtet; abgeschlossene Reihen liefern nichts.
+pub(crate) fn plan_series<'a, I>(books: I) -> HashMap<String, SeriesHint>
+where
+    I: IntoIterator<Item = SeriesBook<'a>>,
+{
+    let mut groups: HashMap<String, (String, Vec<SeriesBook<'a>>)> = HashMap::new();
+    for b in books {
+        let Some(ser) = b.series.map(str::trim).filter(|s| !s.is_empty()) else { continue };
+        groups
+            .entry(norm_key(ser))
+            .or_insert_with(|| (ser.to_string(), Vec::new()))
+            .1
+            .push(b);
+    }
+
+    let mut out = HashMap::new();
+    for (_, (display, members)) in groups {
+        if !members.iter().any(|b| b.read) {
+            continue;
+        }
+        // Widerspruch: zwei verschiedene Bücher mit derselben Bandnummer.
+        let mut known: Vec<f64> = members.iter().filter_map(|b| b.index).collect();
+        known.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let contradictory = known.windows(2).any(|w| (w[0] - w[1]).abs() < 1e-9);
+
+        let mut unread_known: Vec<&SeriesBook> = members.iter().filter(|b| b.unread && b.index.is_some()).collect();
+        unread_known.sort_by(|a, b| a.index.partial_cmp(&b.index).unwrap_or(std::cmp::Ordering::Equal));
+        let next = unread_known.first().and_then(|b| b.index);
+
+        for b in members.iter().filter(|b| b.unread) {
+            let role = if contradictory {
+                SeriesRole::Contradictory
+            } else {
+                match (b.index, next) {
+                    (None, _) => SeriesRole::UnknownIndex,
+                    (Some(i), Some(n)) if (i - n).abs() < 1e-9 => {
+                        // Fehlende ganzzahlige Bände zwischen letztem gelesenen davor und diesem.
+                        let floor_read = members
+                            .iter()
+                            .filter(|m| m.read)
+                            .filter_map(|m| m.index)
+                            .filter(|&ri| ri < i)
+                            .fold(0.0_f64, f64::max);
+                        let mut missing = Vec::new();
+                        let mut k = floor_read.floor() + 1.0;
+                        while k < i && missing.len() < 20 {
+                            if !known.iter().any(|&x| (x - k).abs() < 1e-9) {
+                                missing.push(k);
+                            }
+                            k += 1.0;
+                        }
+                        SeriesRole::Next { missing }
+                    }
+                    (Some(_), Some(n)) => SeriesRole::Later { next: n },
+                    (Some(_), None) => SeriesRole::UnknownIndex,
+                }
+            };
+            out.insert(
+                b.id.to_string(),
+                SeriesHint { series: display.clone(), index: b.index, role },
+            );
+        }
+    }
+    out
 }
 
 fn norm_key(s: &str) -> String {
@@ -183,7 +316,7 @@ pub async fn compute_recommendations(
     };
 
     let rows: Vec<LocalBookRow> = sqlx::query_as(
-        "SELECT b.id, b.title, b.authors, b.page_count, b.series, b.has_cover, b.cover_version,
+        "SELECT b.id, b.title, b.authors, b.page_count, b.series, b.series_index, b.has_cover, b.cover_version,
                 COALESCE(rs.status, 'unread') AS status,
                 COALESCE(rs.ownership, 'none') AS ownership,
                 rs.rating,
@@ -201,7 +334,6 @@ pub async fn compute_recommendations(
     // 1. Build deterministic taste profile from user's read & highly-rated books
     let mut author_scores: HashMap<String, (String, i64, i64, String)> = HashMap::new(); // key -> (display, count, rating_sum, seed_title)
     let mut genre_scores: HashMap<String, (String, i64, i64)> = HashMap::new(); // key -> (display, count, rating_sum)
-    let mut read_series: HashSet<String> = HashSet::new();
     let mut loved_book_ids: HashMap<String, String> = HashMap::new(); // book_id -> title
     let mut read_book_ids: HashSet<String> = HashSet::new();
 
@@ -213,9 +345,6 @@ pub async fn compute_recommendations(
         let rt = r.rating.unwrap_or(7); // default neutral-positive 3.5★ if unrated
         if r.rating.is_some_and(|v| v >= 8) {
             loved_book_ids.insert(r.id.clone(), r.title.clone());
-        }
-        if let Some(ser) = r.series.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            read_series.insert(norm_key(ser));
         }
         for a in parse_authors(&r.authors) {
             let k = norm_key(&a);
@@ -263,6 +392,14 @@ pub async fn compute_recommendations(
         .map(|(idx, (k, disp, _))| (k.clone(), (idx, disp.clone())))
         .collect();
 
+    let series_hints = plan_series(rows.iter().map(|r| SeriesBook {
+        id: r.id.as_str(),
+        series: r.series.as_deref(),
+        index: r.series_index,
+        read: r.status == "read",
+        unread: r.status == "unread",
+    }));
+
     // 2. Score unread / wishlist books in library deterministically
     let mut scored: Vec<RecommendedBook> = Vec::new();
     for r in &rows {
@@ -284,12 +421,11 @@ pub async fn compute_recommendations(
         let mut pts: i64 = 0;
         let mut reasons: Vec<String> = Vec::new();
 
-        // Series continuation
-        if let Some(ser) = r.series.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            if read_series.contains(&norm_key(ser)) {
-                pts += 38;
-                reasons.push(format!("Reihe fortsetzen: {ser}"));
-            }
+        // Series continuation (T09): next known unread volume first.
+        if let Some(hint) = series_hints.get(&r.id) {
+            let (bonus, mut hint_reasons) = hint.score_and_reasons();
+            pts += bonus;
+            reasons.append(&mut hint_reasons);
         }
 
         // Favorite author match
@@ -347,6 +483,7 @@ pub async fn compute_recommendations(
                 genres,
                 page_count: r.page_count,
                 series: r.series.clone(),
+                series_index: r.series_index,
                 has_cover: r.has_cover,
                 cover_version: r.cover_version,
                 status: r.status.clone(),
@@ -412,6 +549,7 @@ pub async fn compute_recommendations(
                                 .unwrap_or_default(),
                             page_count: r.page_count,
                             series: r.series.clone(),
+                            series_index: r.series_index,
                             has_cover: r.has_cover,
                             cover_version: r.cover_version,
                             status: r.status.clone(),
@@ -765,6 +903,123 @@ pub async fn build_universe(db: &SqlitePool, user_id: i64) -> AppResult<Universe
 mod tests {
     use super::*;
     use sqlx::sqlite::SqlitePoolOptions;
+
+    fn sb<'a>(id: &'a str, series: &'a str, index: Option<f64>, read: bool) -> SeriesBook<'a> {
+        SeriesBook { id, series: Some(series), index, read, unread: !read }
+    }
+
+    #[test]
+    fn series_next_volume_after_first() {
+        let plan = plan_series(vec![
+            sb("b1", "Dune", Some(1.0), true),
+            sb("b2", "Dune", Some(2.0), false),
+            sb("b3", "Dune", Some(3.0), false),
+        ]);
+        assert_eq!(plan["b2"].role, SeriesRole::Next { missing: vec![] });
+        assert_eq!(plan["b3"].role, SeriesRole::Later { next: 2.0 });
+        assert!(plan["b2"].score_and_reasons().0 > plan["b3"].score_and_reasons().0);
+        assert_eq!(plan["b2"].score_and_reasons().1[0], "Nächster Band: Dune #2");
+        assert_eq!(plan["b3"].score_and_reasons().1[0], "Dune #3: erst Band 2 lesen");
+    }
+
+    #[test]
+    fn series_skipped_intermediate_volume_is_next() {
+        let plan = plan_series(vec![
+            sb("b1", "Expanse", Some(1.0), true),
+            sb("b2", "Expanse", Some(2.0), false),
+            sb("b3", "Expanse", Some(3.0), true),
+            sb("b4", "Expanse", Some(4.0), false),
+        ]);
+        assert_eq!(plan["b2"].role, SeriesRole::Next { missing: vec![] });
+        assert_eq!(plan["b4"].role, SeriesRole::Later { next: 2.0 });
+    }
+
+    #[test]
+    fn series_missing_volumes_are_named() {
+        let plan = plan_series(vec![sb("b1", "Saga", Some(1.0), true), sb("b4", "Saga", Some(4.0), false)]);
+        assert_eq!(plan["b4"].role, SeriesRole::Next { missing: vec![2.0, 3.0] });
+        let reasons = plan["b4"].score_and_reasons().1;
+        assert_eq!(reasons[1], "Bände 2, 3 fehlen in der Bibliothek");
+    }
+
+    #[test]
+    fn series_unknown_and_contradictory_order_is_marked() {
+        let plan = plan_series(vec![
+            sb("b1", "Saga", Some(1.0), true),
+            sb("b2", "Saga", None, false),
+            sb("b3", "Saga", Some(2.0), false),
+        ]);
+        assert_eq!(plan["b2"].role, SeriesRole::UnknownIndex);
+        assert_eq!(plan["b3"].role, SeriesRole::Next { missing: vec![] });
+
+        let plan = plan_series(vec![
+            sb("b1", "Kram", Some(1.0), true),
+            sb("b2", "Kram", Some(2.0), false),
+            sb("b3", "kram ", Some(2.0), false),
+        ]);
+        assert_eq!(plan["b2"].role, SeriesRole::Contradictory);
+        assert_eq!(plan["b3"].role, SeriesRole::Contradictory);
+        assert!(plan["b2"].score_and_reasons().1[0].contains("widersprüchlich"));
+    }
+
+    #[test]
+    fn series_completed_or_unstarted_gives_no_hint() {
+        let plan = plan_series(vec![sb("b1", "Fertig", Some(1.0), true), sb("b2", "Fertig", Some(2.0), true)]);
+        assert!(plan.is_empty());
+        let plan = plan_series(vec![sb("b1", "Neu", Some(1.0), false), sb("b2", "Neu", Some(2.0), false)]);
+        assert!(plan.is_empty());
+    }
+
+    #[tokio::test]
+    async fn recommends_next_volume_before_later_one_and_keeps_mood() {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('u1') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        // Children of Dune (Band 3) ist alphabetisch vor Dune Messiah und war vorher vorn.
+        sqlx::query(
+            "INSERT INTO books (id, title, authors, page_count, series, series_index, created_at, updated_at)
+             VALUES
+             ('d1', 'Dune', '[\"Frank Herbert\"]', 700, 'Dune', 1, '2026-01-01', '2026-01-01'),
+             ('d3', 'Children of Dune', '[\"Frank Herbert\"]', 250, 'Dune', 3, '2026-01-01', '2026-01-01'),
+             ('d2', 'Dune Messiah', '[\"Frank Herbert\"]', 260, 'Dune', 2, '2026-01-01', '2026-01-01')",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO reading_states (user_id, book_id, status, ownership, rating, updated_at)
+             VALUES (?, 'd1', 'read', 'physical', 10, '2026-01-10'),
+                    (?, 'd2', 'unread', 'physical', NULL, '2026-01-10'),
+                    (?, 'd3', 'unread', 'physical', NULL, '2026-01-10')",
+        )
+        .bind(uid)
+        .bind(uid)
+        .bind(uid)
+        .execute(&db)
+        .await
+        .unwrap();
+
+        let rec = compute_recommendations(&db, uid, Some("all")).await.unwrap();
+        assert_eq!(rec.from_library[0].id, "d2");
+        assert_eq!(rec.from_library[0].series_index, Some(2.0));
+        assert!(rec.from_library[0].reasons.iter().any(|r| r == "Nächster Band: Dune #2"));
+        assert!(rec.from_library[1].reasons.iter().any(|r| r.contains("erst Band 2")));
+
+        // Mood-Filter funktioniert weiter und behält den Empfehlungsgrund.
+        let rec = compute_recommendations(&db, uid, Some("kurz")).await.unwrap();
+        assert_eq!(rec.mood, "kurz");
+        let first = &rec.from_library[0];
+        assert_eq!(first.id, "d2");
+        assert!(first.reasons.iter().any(|r| r.starts_with("Mood: Kurz")));
+        assert!(first.reasons.iter().any(|r| r.starts_with("Nächster Band")));
+    }
 
     #[tokio::test]
     async fn deterministic_recommendations_and_universe_graph() {

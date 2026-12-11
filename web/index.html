@@ -13,9 +13,9 @@
   <meta name="apple-mobile-web-app-title" content="Bibliothek" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=2" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=2" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=3" id="favicon-svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=3" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -25,10 +25,11 @@
     <div class="wrap nav-inner">
       <a class="logo" href="#/" aria-label="Bibliothek, Übersicht">
         <span class="mark" aria-hidden="true">
-          <svg width="140" height="136" viewBox="0 0 140 136" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle class="c-yellow" cx="70" cy="44" r="42" fill="#F2B705"/>
-            <circle class="c-blue" cx="45" cy="87" r="42" fill="#1858C8"/>
-            <circle class="c-red" cx="95" cy="87" r="42" fill="#D92B2B"/>
+          <svg class="brand-mark" viewBox="52 52 408 408" focusable="false" xmlns="http://www.w3.org/2000/svg">
+            <rect class="bm-spine" x="52" y="52" width="88" height="408" fill="currentColor"/>
+            <path class="bm-yellow" d="M168 52H251A95 95 0 0 1 251 242H168Z" fill="#FBBF00"/>
+            <path class="bm-blue" d="M168 276A184 184 0 0 1 352 460H168Z" fill="#0A58EA"/>
+            <path class="bm-red" d="M374 52H460V242L417 198L374 242Z" fill="#E6231C"/>
           </svg>
         </span>
         <span class="wordmark">BIBLIOTHEK</span>
@@ -39,7 +40,6 @@
         <a href="#/" class="nav-tab" data-tab="overview">Bücher</a>
         <a href="#/discover" class="nav-tab" data-tab="discover">Entdecken</a>
         <a href="#/quotes" class="nav-tab" data-tab="quotes">Zitate</a>
-        <a href="#/feeds" class="nav-tab" data-tab="feeds">Feeds</a>
         <a href="#/stats" class="nav-tab" data-tab="stats">Statistik</a>
       </nav>
 
@@ -62,10 +62,6 @@
 
     <div class="mobile-menu" id="mobile-menu" hidden>
       <div class="wrap mobile-menu-inner">
-        <div class="mobile-menu-head">
-          <span class="meta-label">Menü</span>
-          <button type="button" class="icon-btn" id="mobile-menu-close" aria-label="Menü schließen">✕</button>
-        </div>
         <div class="mobile-menu-row" id="mobile-user-row" hidden>
           <span class="meta-label">Profil</span>
           <button type="button" class="btn btn--outline btn--sm" id="user-pill-mob"></button>
@@ -75,7 +71,6 @@
           <a href="#/" data-tab="overview">Bücher</a>
           <a href="#/discover" data-tab="discover">Entdecken</a>
           <a href="#/quotes" data-tab="quotes">Zitate</a>
-          <a href="#/feeds" data-tab="feeds">Feeds</a>
           <a href="#/stats" data-tab="stats">Statistik</a>
         </nav>
         <div class="mobile-menu-actions">
@@ -143,14 +138,6 @@
         <path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/>
       </svg>
       <span>Zitate</span>
-    </a>
-    <a href="#/feeds" class="mbn-item" data-tab="feeds" aria-label="Feeds">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path d="M4 11a9 9 0 0 1 9 9"/>
-        <path d="M4 4a16 16 0 0 1 16 16"/>
-        <circle cx="5" cy="19" r="1.5"/>
-      </svg>
-      <span>Feeds</span>
     </a>
     <a href="#/stats" class="mbn-item" data-tab="stats" aria-label="Statistik">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

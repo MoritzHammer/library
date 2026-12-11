@@ -19,15 +19,17 @@ Dieses Repository enthält **Bibliothek**, eine leichtgewichtige, selbst gehoste
 
 ```text
 src/
-├── main.rs                 # Server-Start, Router, Tracing/Docker-Logs, Hintergrund-Inbox-Watcher
+├── main.rs                 # Server-Start, Router, Tracing/Docker-Logs, Hintergrund-Inbox-Watcher, Befehl `verify-restore`
 ├── config.rs               # ENV-Konfiguration (DATA_DIR, AUTH_MODE, ADMIN_USER, MAX_UPLOAD_MB, ...)
 ├── state.rs                # AppState (SqlitePool, reqwest::Client, Cover-Semaphore)
 ├── assets.rs               # rust-embed für web/ (WICHTIG: nach web/-Änderungen `touch src/assets.rs`!)
 ├── auth.rs                 # Authelia-Header-Auth & Single-User-Modus
 ├── books.rs                # Bücher, Reading States, Besitzart, Duplikaterkennung & Merge
 ├── shelves.rs              # Regale (Wunschliste, Kindle, Favoriten, Als Nächstes) & Jahresziele
-├── ingest.rs               # E-Book-Import, SHA-256-Dedup, ZIP-Extraktion, Inbox-Scanner
-├── jobs.rs                 # Nacht-Job-Queue, EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung
+├── ingest.rs               # E-Book-Import (Transaktion + Aufräumen bei Teilfehlern), Integritätscheck, ZIP-Extraktion, Inbox-Scanner
+├── jobs.rs                 # Nacht-Job-Queue, Scheduler (Nachholen, Wiederholungen), EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung
+├── backup_verify.rs        # Restore-Prüfung (integrity_check, Prüfsummen, fehlende Medien)
+├── test_support.rs         # Gemeinsame isolierte Testumgebung (nur cfg(test))
 ├── transfer.rs             # BookBuddy+/Goodreads CSV- & JSON-Import/Export
 ├── opds.rs                 # OPDS 1.2 Katalog (/opds, /opds/u/{token})
 ├── koreader.rs             # KOSync Progress Server, Multi-Device-Historie & Lesesessions
@@ -36,7 +38,6 @@ src/
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
 ├── discover.rs             # Deterministische Empfehlungen (ohne ML) & Buchuniversum-Graph
 ├── quotes.rs               # Kindle My Clippings.txt Parser & Zitate
-├── feeds.rs                # RSS/Atom-Feeds & BookTok-Quellen
 ├── public.rs               # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
@@ -58,11 +59,17 @@ web/
     ├── stats.js            # Heatmap, Jahresrückblick, Multi-Ziele, Kontinente & Reading DNA
     ├── public.js           # Öffentliche Ansicht, Buchanfragen, PIN-Ablage, ZIP-Download, Reservierungen & Vorschläge
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import
-    ├── feeds.js            # RSS-Reader
     ├── reader.js           # Browser-EPUB-Reader
+    ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte
+    ├── goals.js            # Jahresziel-Fortschritt (Dashboard + Statistik)
+    ├── dates.js            # Einheitliches Datumsformat TT/MM/JJJJ
+    ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 
-migrations/                 # Sequenzielle SQLite-Migrationen (0001_... bis 0015_...)
+migrations/                 # Sequenzielle SQLite-Migrationen (nur ergänzen, nie ändern)
+tests/e2e/                  # Playwright-Smoke-Tests mit isolierten Fixtures und gemockter API
+scripts/check-js.sh         # JS-Syntaxcheck je Datei (Module als ESM)
+design/icons/               # Icon-Quellen, nicht ausgeliefert
 docs/ARCHITECTURE.md        # Ausführliche Architektur- & Performance-Dokumentation
 SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
 ```
@@ -75,7 +82,8 @@ SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
 2. **Pflicht-Checks vor jedem Commit:**
    ```bash
    (rg -n "—" web/ src/ || echo "ZERO_EM_DASHES")
-   node --check web/sw.js web/js/*.js
+   ./scripts/check-js.sh            # prüft jede JS-Datei einzeln
+   (cd tests/e2e && npm install && npx playwright install chromium && npm test)
    touch src/assets.rs
    cargo test
    cargo build

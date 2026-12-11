@@ -232,6 +232,11 @@ export const api = {
   readerChapter: (bookId, fileId, idx) => request(
     `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/chapter/${idx}`,
   ),
+  saveReaderProgress: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/reader-progress`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   setCoverUrl: (bookId, url) => request(`/api/books/${encodeURIComponent(bookId)}/cover`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -446,18 +451,6 @@ export const api = {
     fd.append('file', file, file.name);
     return request('/api/quotes/import-clippings', { method: 'POST', body: fd });
   },
-  listFeeds: (feedId = null) => {
-    const qs = feedId ? `?feed_id=${encodeURIComponent(feedId)}` : '';
-    return request(`/api/feeds${qs}`);
-  },
-  addFeed: (payload) => request('/api/feeds', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }),
-  deleteFeed: (id) => request(`/api/feeds/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  refreshFeeds: () => request('/api/feeds/refresh', { method: 'POST' }),
-  refreshFeed: (id) => request(`/api/feeds/${encodeURIComponent(id)}/refresh`, { method: 'POST' }),
   annasStatus: (refresh = false) => request(`/api/search/annas/status${refresh ? '?refresh=true' : ''}`),
   listJobs: () => request('/api/jobs'),
   saveJobSettings: (payload) => request('/api/jobs/settings', {

@@ -18,12 +18,13 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 ### T01: Jahresziel konsistent berechnen (F01)
 
 - [ ] Dashboard auf den jahresbezogenen Zähler umstellen; dieselbe Definition wie in der Statistik verwenden.
+- **Stand 11.12.2026:** Umgesetzt über `goal_progress` in `src/stats.rs` und `web/js/goals.js`; Smoke-Test grün. Rust-Tests geschrieben, `cargo test` steht noch aus, danach schließen.
 - **Bereiche:** `web/js/dashboard.js`, `web/js/stats.js`, `src/stats.rs`.
 - **Abnahme:** Ein Fixture mit Büchern aus mindestens zwei Jahren liefert auf Dashboard und Statistik für dasselbe Jahr denselben Fortschritt. Gesamtzahl bleibt davon unabhängig korrekt. Fehlende Ziele und ein Jahr ohne Abschlüsse sind abgedeckt.
 
 ### T02: Öffentliche Suche und Trefferzahl synchronisieren (F02)
 
-- [ ] Trefferzahl, Raster und Leerzustand über einen gemeinsamen Aktualisierungspfad pflegen.
+- [x] Trefferzahl, Raster und Leerzustand über einen gemeinsamen Aktualisierungspfad pflegen. (Smoke-Test `tests/e2e/smoke.spec.mjs`)
 - **Bereich:** `web/js/public.js`.
 - **Abnahme:** Null Treffer zeigen `0 von N`; Teiltreffer und geleerte Suche zeigen korrekte Werte. Suche zusammen mit Besitzfilter und Sortierung testen; Eingabefokus erhalten.
 
@@ -31,20 +32,22 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 - [ ] Letzten Versuch, letzten erfolgreichen Lauf und Fehler getrennt speichern; Fälligkeit nicht auf ein 15-Minuten-Fenster begrenzen.
 - [ ] Verpasste Läufe nach Neustart nachholen und begrenzte Wiederholungen vorsehen.
+- **Stand 11.12.2026:** Umgesetzt in `src/jobs.rs` (`scheduler_decision`, `scheduler_tick`), Status im Nacht-Jobs-Dialog. Tests geschrieben; schließen, sobald `cargo test` in der CI grün ist. Keine Migration nötig (Werte in `app_settings`).
 - **Bereich:** `src/jobs.rs`, bei Schemaänderungen neue Migration.
 - **Abnahme:** Tests für Neustart nach dem Zeitfenster, belegten Queue-Lock, Fehler und späteren Erfolg, deaktivierten Zeitplan, Tageswechsel und doppelte Scheduler-Ticks. Kein paralleler oder mehrfach erfolgreicher Tageslauf; Status und Fehler sind sichtbar.
 
 ### T04: JavaScript-CI korrigieren und Smoke-Tests ergänzen (F04)
 
-- [ ] Alle Dateien unter `web/js/` sowie `web/sw.js` einzeln mit `node --check` prüfen; Node-Version explizit festlegen.
-- [ ] Playwright-Smoke-Tests für Suche/Trefferzahl, Jahresziel-Konsistenz, direkte öffentliche Buchlinks und mobile Navigation ergänzen.
-- [ ] Fehlerhaftes Check-Muster auch in `AGENTS.md` und `docs/ARCHITECTURE.md` ersetzen.
+- [x] Alle Dateien unter `web/js/` sowie `web/sw.js` einzeln mit `node --check` prüfen; Node-Version explizit festlegen. (`scripts/check-js.sh`, `.nvmrc`; ES-Module werden ausdrücklich als ESM geprüft, da `node --check modul.js` Fehler sonst übersieht)
+- [x] Playwright-Smoke-Tests für Suche/Trefferzahl, Jahresziel-Konsistenz, direkte öffentliche Buchlinks und mobile Navigation ergänzen. (`tests/e2e/`, 390 px und Desktop, gemockte API)
+- [x] Fehlerhaftes Check-Muster auch in `AGENTS.md` und `docs/ARCHITECTURE.md` ersetzen.
 - **Abnahme:** Ein gezielt fehlerhaftes beliebiges JS-Modul lässt die CI scheitern, danach Teständerung entfernen. Tests nutzen isolierte Fixtures statt der produktiven Bibliothek und prüfen 390 px sowie Desktop. Rust-Tests bleiben Pflicht.
 
 ### T05: Import bei Teilfehlern konsistent halten (F05)
 
 - [ ] DB- und Dateisystemschritte mit Staging oder kompensierendem Aufräumen absichern.
 - [ ] Wiederanlaufbaren Integritätscheck für zurückgebliebene Importartefakte vorsehen.
+- **Stand 11.12.2026:** Umgesetzt (Transaktion plus Aufräumen in `ingest_inner`, `check_import_integrity` im Nachtlauf). Tests für Ordneranlage, Ablegen, Insert, bestehendes Buch, Wiederholung, Dublette und Integritätscheck geschrieben; schließen, sobald `cargo test` in der CI grün ist.
 - **Bereich:** `src/ingest.rs`.
 - **Abnahme:** Fehler bei Verzeichnisanlage, Rename/Copy und Dateidatensatz-Insert hinterlassen keine neuen verwaisten Bücher oder Dateien. Bestehende Bücher/Dateien bleiben erhalten. Wiederholung und Dublettenfall sind getestet; Fehler werden gemeldet.
 
@@ -53,6 +56,7 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 - [ ] Vorhandene SQLite-Backups um einen dokumentierten Gesamtbackup-Ablauf mit Büchern, Covern und weiteren erforderlichen persistenten Dateien ergänzen.
 - [ ] Konsistenten Snapshot oder kontrollierten Stopp, externe Kopie und Aufbewahrung dokumentieren; JSON-Katalogexport klar abgrenzen.
 - [ ] Restore-Test in ein leeres, isoliertes Ziel hinzufügen.
+- **Stand 11.12.2026:** Ablauf in `SETUP.md` (Weg A Snapshot plus Archiv, Weg B kontrollierter Stopp, Aufbewahrung, Abgrenzung Export), Prüfbefehl `library verify-restore <DATA_DIR>` (`src/backup_verify.rs`) und Restore-Test geschrieben; schließen, sobald `cargo test` in der CI grün ist.
 - **Bereiche:** `src/jobs.rs`, `SETUP.md`, `src/transfer.rs`, Tests.
 - **Abnahme:** Wiederhergestellte DB besteht Integritätsprüfung und enthält Fixture-Bücher, Nutzerzuordnungen und Lesestände; Mediendateien stimmen per Prüfsumme. Ein Buch lässt sich nach Restore öffnen. Fehlende Medien werden erkannt; produktive Daten bleiben unberührt.
 
@@ -60,6 +64,7 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 - [ ] Kapitelabruf ohne implizite Statusänderung ausliefern; Fortschritt separat schreiben und erst nach Bestätigung als synchronisiert markieren.
 - [ ] Offline-Fortschritt persistent vormerken und beim Wiederverbinden übertragen.
+- **Stand 11.12.2026:** Umgesetzt (`PUT reader-progress` mit Konflikterkennung, `web/js/progress-sync.js`). Playwright: Erfolg, Schreibfehler, Offline-Lesen, Neustart offline, Wiederverbinden, Konflikt (beide Auflösungen). Rust-Tests für Konfliktregeln geschrieben; schließen, sobald `cargo test` in der CI grün ist.
 - **Bereiche:** `src/api/extra.rs`, `web/js/api.js`, `web/js/reader.js`, `web/sw.js`.
 - **Abnahme:** Tests für Schreibfehler, Cache-Treffer, Offline-Lesen, Browserneustart und Wiederverbindung. Keine falsche Erfolgsmeldung, keine still verlorenen Updates; veraltete Offline-Updates überschreiben neueren Gerätefortschritt nicht unbemerkt.
 
@@ -67,8 +72,8 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T08: Öffentliche Bibliothek mobil direkt zugänglich machen (F08)
 
-- [ ] Bestand, Wunschliste und aktuelle Lektüre oben direkt erreichbar machen; Bestandsuche nicht hinter allen Wünschen platzieren.
-- [ ] Initiale Kartenmenge begrenzen und weitere Einträge zugänglich nachladen/anzeigen.
+- [x] Bestand, Wunschliste und aktuelle Lektüre oben direkt erreichbar machen; Bestandsuche nicht hinter allen Wünschen platzieren. (klebende Bereichsnavigation mit Ankern)
+- [x] Initiale Kartenmenge begrenzen und weitere Einträge zugänglich nachladen/anzeigen. (24 Bestand, 8 Wünsche, "Weitere anzeigen" mit Fokus auf erste neue Karte; nebenbei mobiler Leisten-Layoutfehler behoben. Tests: `tests/e2e/public-mobile.spec.mjs`)
 - **Bereiche:** `web/js/public.js`, `web/css/style.css`.
 - **Abnahme:** Bei 390 px sind Sektionswechsel ohne Scrollen durch die Wunschliste erreichbar. Suche erfasst den gesamten freigegebenen Bestand, nicht nur gerenderte Karten. Tastaturbedienung, leere Sektionen, Direktlinks und Zurücknavigation funktionieren.
 
@@ -76,6 +81,7 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 - [ ] Bandnummer in die Empfehlung einbeziehen und den nächsten bekannten ungelesenen Band bevorzugen.
 - [ ] Unbekannte oder widersprüchliche Reihenfolge kennzeichnen statt eine Reihenfolge vorzutäuschen.
+- **Stand 11.12.2026:** Umgesetzt in `src/discover.rs` (`plan_series`): nächster bekannter ungelesener Band +45, spätere Bände +4 mit Hinweis "erst Band X lesen", fehlende Bände benannt, unbekannte/widersprüchliche Nummern gekennzeichnet. Tests für alle Abnahmefälle und Mood-Filter geschrieben; schließen, sobald `cargo test` in der CI grün ist. Ausgabenübergreifend (DE/EN) erst nach T16.
 - **Bereiche:** `src/discover.rs`, `web/js/discover.js`.
 - **Abnahme:** Tests für Band 1 gelesen/Band 2 und 3 ungelesen, Zwischenbände, fehlende Nummern und abgeschlossene Reihen. Empfehlungsgrund bleibt sichtbar; Mood-Filter funktionieren weiter.
 - **Abhängigkeit:** Einfache Bandreihenfolge unabhängig von T16 umsetzen; ausgabenübergreifende Erkennung nach T16 ergänzen.
@@ -113,7 +119,7 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T15: Architektur- und Betriebsdokumentation abgleichen (F14)
 
-- [ ] Migrationsstand, bereits implementierte Nachtjobs/Backups und Modulverantwortlichkeiten in `README.md`, `docs/ARCHITECTURE.md` und `SETUP.md` aktualisieren.
+- [x] Migrationsstand, bereits implementierte Nachtjobs/Backups und Modulverantwortlichkeiten in `README.md`, `docs/ARCHITECTURE.md` und `SETUP.md` aktualisieren. (ARCHITECTURE neu als reiner Ist-Zustand ohne veraltende Zählwerte; README: Migrationen, Datenordner, Export-Abgrenzung; SETUP-Backup aus T06)
 - **Abnahme:** Ist-Zustand und offene Aufgaben sind klar getrennt. Backup-Anleitung entspricht T06; Syntaxcheck entspricht T04. Dokumentationszahlen stimmen mit dem Repository überein oder werden ohne schnell veraltende Zählwerte beschrieben.
 
 ## P3: Größere Funktionsausbauten
@@ -217,8 +223,9 @@ Die Anwendung soll externe Bibliotheksangebote als zusätzliche Medienquelle int
 
 Priorität: P2. Bestehende Anforderung aus diesem Backlog.
 
-- [ ] Sichtbare Datumsangaben einheitlich in der gewünschten Reihenfolge `TT/MM/JJJJ` ausgeben; gemeinsame Formatierung verwenden.
+- [x] Sichtbare Datumsangaben einheitlich in der gewünschten Reihenfolge `TT/MM/JJJJ` ausgeben; gemeinsame Formatierung verwenden. (`web/js/dates.js`, Smoke-Test mit `de-DE` und `en-US`; "heute" wird lokal statt in UTC bestimmt)
 - [ ] Native `input[type=date]` gesondert prüfen: Die Darstellung hängt von Browser und Betriebssystem ab, der übermittelte Wert bleibt ISO `YYYY-MM-DD`.
+- **Offen, Entscheidung nötig:** 11 native Datumsfelder zeigen das Format der Browsersprache (z. B. `12/11/2026` in en-US). Erzwingen lässt sich das nicht. Optionen: (a) nativ lassen (Kalender-Picker bleibt), (b) eigenes Textfeld `TT/MM/JJJJ` mit Prüfung und ISO-Wert im Hintergrund (Picker entfällt).
 - **Abnahme:** Dashboard, Buchdetails und Statistik mit deutscher und englischer Browser-Locale prüfen. Kalenderdatum bleibt über Zeitzonenwechsel hinweg korrekt. Falls die native Eingabe die geforderte Darstellung nicht garantiert, eine zugängliche Lösung festlegen und testen, nicht nur ein wirkungsloses Formatattribut setzen.
 
 ### T21: Optionalen Testzugang parallel zu Authelia umsetzen
@@ -230,12 +237,13 @@ Priorität: P3. Vor Umsetzung Schreibrechte und Datenisolation ausdrücklich fes
 ### T23: RSS-/BookTok-Bereich vollständig entfernen
 Priorität: P2
 
-- [ ] Feed-Tab aus Desktop- und Mobilnavigation entfernen.
-- [ ] Zugehörige Frontend-Module, API-Endpunkte und Abruflogik entfernen.
-- [ ] Service-Worker-Cache und Dokumentation bereinigen.
-- [ ] Alte Feed-Links kontrolliert auf eine bestehende Ansicht führen.
-- [ ] Bestehende Bücher und Wunschlisteneinträge erhalten.
-- [ ] OPDS und KOReader/KOSync unverändert erhalten.
+- [x] Feed-Tab aus Desktop- und Mobilnavigation entfernen.
+- [x] Zugehörige Frontend-Module, API-Endpunkte und Abruflogik entfernen.
+- [x] Service-Worker-Cache und Dokumentation bereinigen.
+- [x] Alte Feed-Links kontrolliert auf eine bestehende Ansicht führen.
+- [x] Bestehende Bücher und Wunschlisteneinträge erhalten.
+- [x] OPDS und KOReader/KOSync unverändert erhalten.
+- **Stand 11.12.2026:** Entfernt: Tabs (Desktop, Menü, Bottom-Nav), `web/js/feeds.js`, `src/feeds.rs`, API-Routen `/api/feeds*`, `net::fetch_text_limited`, Feed-CSS, Service-Worker-Einträge, Doku. `#/feeds` führt mit Hinweis zu Entdecken. Tabellen `rss_feeds`/`rss_items` bleiben bewusst bestehen (keine destruktive Migration); bei Bedarf später per Migration löschen. Test in `tests/e2e/smoke.spec.mjs`; Rust-Teil schließen, sobald CI grün.
 
 ### T24: Versehentliche Änderungen gezielt rückgängig machen
 Priorität: P2
@@ -271,25 +279,29 @@ Abhängigkeit: T01 und T20; Datenqualität aus T10 berücksichtigen.
 ### T27: „Schnell hinzufügen“ ein- und ausblendbar machen
 Priorität: P2
 
-- [ ] Gesamte Leiste über einen dauerhaft erreichbaren Schalter ein-/ausblenden.
-- [ ] Einstellung pro Benutzer dauerhaft speichern.
-- [ ] Ohne gespeicherte Präferenz zunächst sichtbar lassen.
-- [ ] Bibliothekssuche und Filter unabhängig davon nutzbar halten.
-- [ ] Regulären Buch-hinzufügen-Button weiterhin anbieten.
-- [ ] Eingaben beim Einklappen erhalten und Tastaturbedienung sicherstellen.
+- [x] Gesamte Leiste über einen dauerhaft erreichbaren Schalter ein-/ausblenden.
+- [x] Einstellung pro Benutzer dauerhaft speichern.
+- [x] Ohne gespeicherte Präferenz zunächst sichtbar lassen.
+- [x] Bibliothekssuche und Filter unabhängig davon nutzbar halten.
+- [x] Regulären Buch-hinzufügen-Button weiterhin anbieten.
+- [x] Eingaben beim Einklappen erhalten und Tastaturbedienung sicherstellen.
+- **Stand 11.12.2026:** Umgesetzt (`web/js/app.js`, Tests `tests/e2e/quickadd.spec.mjs`). Gespeichert pro Nutzer im Browser (`localStorage`, nach Nutzername getrennt). Geräteübergreifend später über `/api/me/settings` möglich (braucht Migration).
 
 ### T28: Online Epub Reader mit Kindle Fortschritt syncen und andersrum
 Priorität: P2
 
-- [ ] Geht das überhaupt?
-- [ ] Konzept erstellen und nochmal absprechen
+- [x] Geht das überhaupt? Ohne Jailbreak nicht verlässlich (keine öffentliche Whispersync-API, Goodreads-API eingestellt); mit KOReader auf dem Kindle ja, über das vorhandene KOSync.
+- [x] Konzept erstellen: [docs/konzept-kindle-sync.md](docs/konzept-kindle-sync.md)
+- [ ] Absprechen (Fragen im Konzept, Abschnitt "Zur Abstimmung")
+- **Gefundene Lücke (für T25):** KOSync setzt `current_page`, aber nicht `current_chapter`; der Online-Reader startet nach KOReader-Lesen beim alten Kapitel, und die Konflikterkennung aus T07 sieht KOReader-Fortschritt nicht. Abhilfe: Prozent in Kapitel umrechnen (siehe Konzept).
 
 
 ### T29: Bei manchen mobilen menüs nochmal die schließen menüs anschauen
 Priorität: P2
 
-- [ ] Sind teilweise doppelt
-- [ ] macht dann keinen sinn
+- [x] Sind teilweise doppelt
+- [x] macht dann keinen sinn
+- **Stand 11.12.2026:** Mobilmenü hat nur noch den Header-Schalter (Beschriftung folgt dem Zustand, Escape schließt). Öffentliche Anfrage: doppeltes Kreuz entfernt, Zeilen-Entfernen mobil beschriftet. Dashboard: Kreuz bleibt in der Titelzeile, Fokus kehrt zum Schalter zurück. Smoke-Test in `tests/e2e/smoke.spec.mjs`.
 
 #### Ziel
 
@@ -371,6 +383,10 @@ Für jede Implementierungsaufgabe:
 ### T30: Neues icon einarbeiten, als SVG implementieren und öffentlich und im Dashboard mehr implementieren
 Priorität 1
 - unter icons/new
+- [x] Neues Logo als SVG im Header, auf der öffentlichen Startseite (animiert), auf öffentlichen Nutzerseiten und im Dashboard (`web/js/brand.js`).
+- [x] Favicon wechselt mit Tag-/Nachtmodus der App (`icon-light.svg`/`icon-dark.svg`), ohne Wahl per `prefers-color-scheme` (`icon.svg`).
+- [x] PWA-PNGs aus dem SVG neu erzeugt (`design/icons/render_pngs.py`), Maskable mit sicherer Zone.
+- **Grenze:** Installierte PWA- und Apple-Touch-Icons können nicht automatisch zwischen Tag und Nacht wechseln; das Web-Manifest unterstützt das nicht. Sie nutzen die dunkle Variante passend zu `background_color`.
 
   ## Ergänzungen aus Code- und Prozessreview (F16 bis F20)
 
@@ -395,8 +411,8 @@ Priorität: P2
 ### T33: Icon-Rohdateien aus dem Auslieferungsordner entfernen (F18)
 Priorität: P2
 
-- [ ] PNG-Rohbilder, SVG-Entwürfe und `icons.txt` aus `web/icons/new/` nach `design/icons/` (außerhalb von `web/`) verschieben.
-- [ ] Im Rahmen von T30 nur optimierte, referenzierte Icons unter `web/icons/` ablegen; Dateinamen in `kebab-case`.
+- [x] PNG-Rohbilder, SVG-Entwürfe und `icons.txt` aus `web/icons/new/` nach `design/icons/` (außerhalb von `web/`) verschieben. (`icons.txt` enthielt nur "create folder" und wurde entfernt)
+- [x] Im Rahmen von T30 nur optimierte, referenzierte Icons unter `web/icons/` ablegen; Dateinamen in `kebab-case`. (`web/` vorher ca. 7,7 MB, nachher ca. 0,8 MB)
 - **Abnahme:** `web/` enthält keine unreferenzierten Dateien; Binary- und Image-Größe vorher und nachher festhalten. Icons für Tag-, Nachtmodus und PWA funktionieren weiter.
 
 ### T34: Rollenmodell für Bestandsänderungen festlegen (F19)

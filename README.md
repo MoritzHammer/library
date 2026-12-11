@@ -34,21 +34,23 @@ GitHub-Heatmap, Reading Streaks, Multi-Ziele (Bücher, Seiten, Autoren, Genres, 
 - **GitHub-Heatmap, Streaks, Multi-Ziele, Reading DNA & Backlog (`#/stats`):** Vergangenheitskompatible 12-Monats- bzw. Jahres-Heatmap (aus KOSync, historischen Lesezeiträumen & analogem Nachtragen), aktuelle/längste Serie, Ziele für **Bücher, Seiten, Autoren, Genres & Kontinente** (on-demand Wikidata-Cache), **Leseprofil (Reading DNA)** und **Backlog-Kennzahlen** (ungelesene Seiten & Restzeit in Jahren).
 - **Community Book-Score & Wikidata-Enrichment:** On-demand gecachter Book-Score (OpenLibrary & Google Books) für Bücher und eingehende Vorschläge sowie Wikidata-Fakten (**Auszeichnungen**, **Verfilmungen** mit Jahr & Regie, **Originaltitel**, **Originalsprache**, **Autoren-Pseudonyme**).
 - **Deterministische Empfehlungen & Buchuniversum (`#/discover`):** Regelbasierte Empfehlungen ohne KI/ML (Lieblingsautoren, Top-Genres, Reihen, Auszeichnungen, Mood-Filter, lokale Multi-User-Überschneidungen & OpenLibrary-Entdeckungen) plus interaktive **Buchuniversum-Karte** (SVG-Galaxie nach Genre-Clustern).
-- **Lieblingszitate (`#/quotes`) & RSS-/BookTok-Feeds (`#/feeds`):** Eigene Tabs für Zitate (inkl. Kindle `My Clippings.txt`-Import) und Buchblogs/BookTok-RSS-Feeds mit 1-Klick-Wunschliste.
-- **BookBuddy+ & Goodreads Kompatibilität:** Bidirektionaler CSV-Import & -Export (DE & EN), JSON-Backup und automatischer Cover-Nachlader (DNB/VLB, Goodreads, Apple Books, OpenLibrary).
+- **Lieblingszitate (`#/quotes`):** Eigener Tab für Zitate inkl. Kindle `My Clippings.txt`-Import. (Der frühere RSS-/BookTok-Feeds-Bereich wurde entfernt; alte `#/feeds`-Links führen zu Entdecken.)
+- **BookBuddy+ & Goodreads Kompatibilität:** Bidirektionaler CSV-Import & -Export (DE & EN), JSON-Export (Katalogdaten, kein Gesamtbackup; siehe SETUP.md Abschnitt 6) und automatischer Cover-Nachlader (DNB/VLB, Goodreads, Apple Books, OpenLibrary).
 - **Öffentliche Ansicht (`/`) & Multi-User:** Getrennte Sichtbarkeits-Schalter für öffentliche Bibliothek und Wunschliste (inkl. anonymer Geschenk-Reservierung), schreibgeschützte Buchübersicht und Besucher-Buchvorschläge mit 1-Klick-Übernahme.
-- **Mobile-First PWA:** Offline-Service-Worker, 6-Tab-Bottom-Navigation, 44px-Icon-Buttons auf Mobilgeräten und kompakte UI-Texte.
+- **Mobile-First PWA:** Offline-Service-Worker, Bottom-Navigation, 44px-Icon-Buttons auf Mobilgeräten und kompakte UI-Texte.
 
 ## Architektur
 
 Eine detaillierte Bewertung von Architektur, Modulstruktur, Datenmodell und Skalierungsgrenzen steht in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
-- **Einzelnes Binary:** Statische Web-Assets inkl. WOFF2-Schriften sind via `rust-embed` eingebettet; 11 SQLite-Migrationen laufen automatisch beim Start.
+- **Einzelnes Binary:** Statische Web-Assets inkl. WOFF2-Schriften sind via `rust-embed` eingebettet; alle SQLite-Migrationen unter `migrations/` laufen automatisch beim Start.
 - **Persistenz:** Alle Daten liegen in einem einzigen Docker-Volume unter `/data`:
   - `/data/library.sqlite` (SQLite im WAL-Modus)
   - `/data/books/{book_id}/{file_id}.{ext}`
   - `/data/covers/{book_id}.jpg` & `{book_id}_thumb.jpg`
-  - `/data/deliveries/{device_id}/{item_id}.{ext}` (Fremdgerät-Drop-Boxen)
+  - `/data/public_drops/` (öffentliche Ablage)
+  - `/data/backups/` (Datenbank-Snapshots des Nachtlaufs)
+  - `/data/quarantine/` (verwaiste Importdateien aus dem Integritätscheck)
   - `/data/inbox/` (BookDrop-Ordner)
 
 ## Schnellstart mit Docker
