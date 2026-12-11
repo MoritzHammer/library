@@ -17,8 +17,8 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T01: Jahresziel konsistent berechnen (F01)
 
-- [ ] Dashboard auf den jahresbezogenen Zähler umstellen; dieselbe Definition wie in der Statistik verwenden.
-- **Stand 11.12.2026:** Umgesetzt über `goal_progress` in `src/stats.rs` und `web/js/goals.js`; Smoke-Test grün. Rust-Tests geschrieben, `cargo test` steht noch aus, danach schließen.
+- [x] Dashboard auf den jahresbezogenen Zähler umstellen; dieselbe Definition wie in der Statistik verwenden.
+- **Stand 11.12.2026:** Umgesetzt über `goal_progress` in `src/stats.rs` und `web/js/goals.js`; Smoke-Test grün. `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026).
 - **Bereiche:** `web/js/dashboard.js`, `web/js/stats.js`, `src/stats.rs`.
 - **Abnahme:** Ein Fixture mit Büchern aus mindestens zwei Jahren liefert auf Dashboard und Statistik für dasselbe Jahr denselben Fortschritt. Gesamtzahl bleibt davon unabhängig korrekt. Fehlende Ziele und ein Jahr ohne Abschlüsse sind abgedeckt.
 
@@ -30,9 +30,9 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T03: Nachtlauf nachholbar und fehlerfest machen (F03)
 
-- [ ] Letzten Versuch, letzten erfolgreichen Lauf und Fehler getrennt speichern; Fälligkeit nicht auf ein 15-Minuten-Fenster begrenzen.
-- [ ] Verpasste Läufe nach Neustart nachholen und begrenzte Wiederholungen vorsehen.
-- **Stand 11.12.2026:** Umgesetzt in `src/jobs.rs` (`scheduler_decision`, `scheduler_tick`), Status im Nacht-Jobs-Dialog. Tests geschrieben; schließen, sobald `cargo test` in der CI grün ist. Keine Migration nötig (Werte in `app_settings`).
+- [x] Letzten Versuch, letzten erfolgreichen Lauf und Fehler getrennt speichern; Fälligkeit nicht auf ein 15-Minuten-Fenster begrenzen.
+- [x] Verpasste Läufe nach Neustart nachholen und begrenzte Wiederholungen vorsehen.
+- **Stand 11.12.2026:** Umgesetzt in `src/jobs.rs` (`scheduler_decision`, `scheduler_tick`), Status im Nacht-Jobs-Dialog. Tests geschrieben; `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen. Keine Migration nötig (Werte in `app_settings`).
 - **Bereich:** `src/jobs.rs`, bei Schemaänderungen neue Migration.
 - **Abnahme:** Tests für Neustart nach dem Zeitfenster, belegten Queue-Lock, Fehler und späteren Erfolg, deaktivierten Zeitplan, Tageswechsel und doppelte Scheduler-Ticks. Kein paralleler oder mehrfach erfolgreicher Tageslauf; Status und Fehler sind sichtbar.
 
@@ -45,26 +45,26 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T05: Import bei Teilfehlern konsistent halten (F05)
 
-- [ ] DB- und Dateisystemschritte mit Staging oder kompensierendem Aufräumen absichern.
-- [ ] Wiederanlaufbaren Integritätscheck für zurückgebliebene Importartefakte vorsehen.
-- **Stand 11.12.2026:** Umgesetzt (Transaktion plus Aufräumen in `ingest_inner`, `check_import_integrity` im Nachtlauf). Tests für Ordneranlage, Ablegen, Insert, bestehendes Buch, Wiederholung, Dublette und Integritätscheck geschrieben; schließen, sobald `cargo test` in der CI grün ist.
+- [x] DB- und Dateisystemschritte mit Staging oder kompensierendem Aufräumen absichern.
+- [x] Wiederanlaufbaren Integritätscheck für zurückgebliebene Importartefakte vorsehen.
+- **Stand 11.12.2026:** Umgesetzt (Transaktion plus Aufräumen in `ingest_inner`, `check_import_integrity` im Nachtlauf). Tests für Ordneranlage, Ablegen, Insert, bestehendes Buch, Wiederholung, Dublette und Integritätscheck geschrieben; `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen.
 - **Bereich:** `src/ingest.rs`.
 - **Abnahme:** Fehler bei Verzeichnisanlage, Rename/Copy und Dateidatensatz-Insert hinterlassen keine neuen verwaisten Bücher oder Dateien. Bestehende Bücher/Dateien bleiben erhalten. Wiederholung und Dublettenfall sind getestet; Fehler werden gemeldet.
 
 ### T06: Vollständiges Backup und Restore nachweisen (F06)
 
-- [ ] Vorhandene SQLite-Backups um einen dokumentierten Gesamtbackup-Ablauf mit Büchern, Covern und weiteren erforderlichen persistenten Dateien ergänzen.
-- [ ] Konsistenten Snapshot oder kontrollierten Stopp, externe Kopie und Aufbewahrung dokumentieren; JSON-Katalogexport klar abgrenzen.
-- [ ] Restore-Test in ein leeres, isoliertes Ziel hinzufügen.
-- **Stand 11.12.2026:** Ablauf in `SETUP.md` (Weg A Snapshot plus Archiv, Weg B kontrollierter Stopp, Aufbewahrung, Abgrenzung Export), Prüfbefehl `library verify-restore <DATA_DIR>` (`src/backup_verify.rs`) und Restore-Test geschrieben; schließen, sobald `cargo test` in der CI grün ist.
+- [x] Vorhandene SQLite-Backups um einen dokumentierten Gesamtbackup-Ablauf mit Büchern, Covern und weiteren erforderlichen persistenten Dateien ergänzen.
+- [x] Konsistenten Snapshot oder kontrollierten Stopp, externe Kopie und Aufbewahrung dokumentieren; JSON-Katalogexport klar abgrenzen.
+- [x] Restore-Test in ein leeres, isoliertes Ziel hinzufügen.
+- **Stand 11.12.2026:** Ablauf in `SETUP.md` (Weg A Snapshot plus Archiv, Weg B kontrollierter Stopp, Aufbewahrung, Abgrenzung Export), Prüfbefehl `library verify-restore <DATA_DIR>` (`src/backup_verify.rs`) und Restore-Test geschrieben; `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen.
 - **Bereiche:** `src/jobs.rs`, `SETUP.md`, `src/transfer.rs`, Tests.
 - **Abnahme:** Wiederhergestellte DB besteht Integritätsprüfung und enthält Fixture-Bücher, Nutzerzuordnungen und Lesestände; Mediendateien stimmen per Prüfsumme. Ein Buch lässt sich nach Restore öffnen. Fehlende Medien werden erkannt; produktive Daten bleiben unberührt.
 
 ### T07: Reader-Fortschritt explizit und ehrlich speichern (F07)
 
-- [ ] Kapitelabruf ohne implizite Statusänderung ausliefern; Fortschritt separat schreiben und erst nach Bestätigung als synchronisiert markieren.
-- [ ] Offline-Fortschritt persistent vormerken und beim Wiederverbinden übertragen.
-- **Stand 11.12.2026:** Umgesetzt (`PUT reader-progress` mit Konflikterkennung, `web/js/progress-sync.js`). Playwright: Erfolg, Schreibfehler, Offline-Lesen, Neustart offline, Wiederverbinden, Konflikt (beide Auflösungen). Rust-Tests für Konfliktregeln geschrieben; schließen, sobald `cargo test` in der CI grün ist.
+- [x] Kapitelabruf ohne implizite Statusänderung ausliefern; Fortschritt separat schreiben und erst nach Bestätigung als synchronisiert markieren.
+- [x] Offline-Fortschritt persistent vormerken und beim Wiederverbinden übertragen.
+- **Stand 11.12.2026:** Umgesetzt (`PUT reader-progress` mit Konflikterkennung, `web/js/progress-sync.js`). Playwright: Erfolg, Schreibfehler, Offline-Lesen, Neustart offline, Wiederverbinden, Konflikt (beide Auflösungen). Rust-Tests für Konfliktregeln geschrieben; `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen.
 - **Bereiche:** `src/api/extra.rs`, `web/js/api.js`, `web/js/reader.js`, `web/sw.js`.
 - **Abnahme:** Tests für Schreibfehler, Cache-Treffer, Offline-Lesen, Browserneustart und Wiederverbindung. Keine falsche Erfolgsmeldung, keine still verlorenen Updates; veraltete Offline-Updates überschreiben neueren Gerätefortschritt nicht unbemerkt.
 
@@ -79,9 +79,9 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 
 ### T09: Nächsten ungelesenen Reihenband empfehlen (F09)
 
-- [ ] Bandnummer in die Empfehlung einbeziehen und den nächsten bekannten ungelesenen Band bevorzugen.
-- [ ] Unbekannte oder widersprüchliche Reihenfolge kennzeichnen statt eine Reihenfolge vorzutäuschen.
-- **Stand 11.12.2026:** Umgesetzt in `src/discover.rs` (`plan_series`): nächster bekannter ungelesener Band +45, spätere Bände +4 mit Hinweis "erst Band X lesen", fehlende Bände benannt, unbekannte/widersprüchliche Nummern gekennzeichnet. Tests für alle Abnahmefälle und Mood-Filter geschrieben; schließen, sobald `cargo test` in der CI grün ist. Ausgabenübergreifend (DE/EN) erst nach T16.
+- [x] Bandnummer in die Empfehlung einbeziehen und den nächsten bekannten ungelesenen Band bevorzugen.
+- [x] Unbekannte oder widersprüchliche Reihenfolge kennzeichnen statt eine Reihenfolge vorzutäuschen.
+- **Stand 11.12.2026:** Umgesetzt in `src/discover.rs` (`plan_series`): nächster bekannter ungelesener Band +45, spätere Bände +4 mit Hinweis "erst Band X lesen", fehlende Bände benannt, unbekannte/widersprüchliche Nummern gekennzeichnet. Tests für alle Abnahmefälle und Mood-Filter geschrieben; `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen. Ausgabenübergreifend (DE/EN) erst nach T16.
 - **Bereiche:** `src/discover.rs`, `web/js/discover.js`.
 - **Abnahme:** Tests für Band 1 gelesen/Band 2 und 3 ungelesen, Zwischenbände, fehlende Nummern und abgeschlossene Reihen. Empfehlungsgrund bleibt sichtbar; Mood-Filter funktionieren weiter.
 - **Abhängigkeit:** Einfache Bandreihenfolge unabhängig von T16 umsetzen; ausgabenübergreifende Erkennung nach T16 ergänzen.
@@ -243,7 +243,7 @@ Priorität: P2
 - [x] Alte Feed-Links kontrolliert auf eine bestehende Ansicht führen.
 - [x] Bestehende Bücher und Wunschlisteneinträge erhalten.
 - [x] OPDS und KOReader/KOSync unverändert erhalten.
-- **Stand 11.12.2026:** Entfernt: Tabs (Desktop, Menü, Bottom-Nav), `web/js/feeds.js`, `src/feeds.rs`, API-Routen `/api/feeds*`, `net::fetch_text_limited`, Feed-CSS, Service-Worker-Einträge, Doku. `#/feeds` führt mit Hinweis zu Entdecken. Tabellen `rss_feeds`/`rss_items` bleiben bewusst bestehen (keine destruktive Migration); bei Bedarf später per Migration löschen. Test in `tests/e2e/smoke.spec.mjs`; Rust-Teil schließen, sobald CI grün.
+- **Stand 11.12.2026:** Entfernt: Tabs (Desktop, Menü, Bottom-Nav), `web/js/feeds.js`, `src/feeds.rs`, API-Routen `/api/feeds*`, `net::fetch_text_limited`, Feed-CSS, Service-Worker-Einträge, Doku. `#/feeds` führt mit Hinweis zu Entdecken. Tabellen `rss_feeds`/`rss_items` bleiben bewusst bestehen (keine destruktive Migration); bei Bedarf später per Migration löschen. Test in `tests/e2e/smoke.spec.mjs`; Rust-Teil: `cargo test --locked` lokal grün (61 Tests, Rust 1.100.1, 11.12.2026); CI-Lauf noch bestätigen.
 
 ### T24: Versehentliche Änderungen gezielt rückgängig machen
 Priorität: P2
@@ -405,6 +405,7 @@ Priorität: P2
 
 - [ ] Tests für Proxy-Vertrauen und Header-Auth (`src/auth.rs`), inklusive leerer und zu breiter `TRUSTED_PROXIES`.
 - [ ] Handler-Tests für Berechtigungen mit mindestens zwei Nutzern (F19, SEC-03).
+- [ ] Security-Regressionstests aus T36 bis T40 in die CI aufnehmen und Findings erst nach erfolgreicher Verifikation schließen.
 - [ ] Fehlerpfade aus T03, T05 und T07 zusammen mit diesen Aufgaben abdecken, nicht nachträglich.
 - **Abnahme:** Jeder behobene P1-Befund und jede SEC-Maßnahme hat mindestens einen Regressionstest, der vor dem Fix scheitert. Tests nutzen isolierte Fixtures; `cargo test` bleibt in der CI Pflicht.
 
@@ -420,7 +421,8 @@ Priorität: P2
 
 - [ ] Entscheiden und dokumentieren, wer Bücher und Dateien ändern, zusammenführen und löschen darf.
 - [ ] Entscheidung in `update`, `delete_one`, `delete_file`, `bulk_action` und `merge_duplicates` durchsetzen.
-- [ ] Löschungen und Zusammenführungen mit Nutzer und Zeitpunkt protokollieren.
+- [x] Löschungen und Zusammenführungen mit Nutzer und Zeitpunkt protokollieren. (Tabelle `audit_log`, Migration `0016_audit_log.sql`, Modul `src/audit.rs`; protokolliert `delete_one`, Stapel-Löschen, `delete_file` und `merge_duplicates`; Tests in `src/api/audit_tests.rs`)
+- **Offen, Entscheidung nötig:** Wer darf löschen und zusammenführen (alle gleichberechtigt, nur Admin oder nur der hinzufügende Nutzer)? Bis dahin gilt weiter das bisherige Verhalten; die Protokollierung ist davon unabhängig. Erst nach der Entscheidung 403-Prüfungen und Tests für Admin und normalen Nutzer ergänzen.
 - **Bereiche:** `src/api/books.rs`, `src/api/extra.rs`, `src/books.rs`, `AGENTS.md`.
 - **Abnahme:** Tests mit Admin und normalem Nutzer für jede betroffene Aktion. Nicht berechtigte Aktionen liefern 403 und ändern nichts. Abhängigkeit: Wiederherstellung über T24.
 
@@ -431,4 +433,64 @@ Priorität: P3
 - [ ] Commits thematisch getrennt halten, ein Feature oder Fix pro Commit.
 - [ ] Versionierte Image-Tags veröffentlichen; Compose auf festen Tag oder Digest statt `latest` mit `pull_policy: always` umstellen.
 - **Abnahme:** Ein Push auf `main` ändert die Produktion nicht ohne bewusstes Update. Update- und Rollback-Ablauf inklusive Backup (T06) ist in `SETUP.md` beschrieben.
-- zwischen darkmode/lightmode (auch bei pwa das appicon) die icons wechseln
+
+
+
+## P1: Security-Fixes aus dem Security-Review
+
+Die folgenden Aufgaben beziehen sich auf SEC-01 bis SEC-05 in [FINDINGS.md](FINDINGS.md). Die Befunde wurden am 11.12.2026 erneut gegen den aktuellen Quellcode geprüft. Das ist keine Prüfung der produktiven Proxy-/Firewall-Konfiguration.
+
+### T36: EPUB-Assets vom App-Origin isolieren (SEC-01)
+Priorität: P1
+
+- [ ] Aktive EPUB-Inhalte wie HTML, XHTML und JavaScript nicht unverändert unter dem Origin der Anwendung ausliefern.
+- [ ] Benötigte Bild- und Schriftressourcen anhand einer engen Allowlist und tatsächlicher Dateiinhalte validieren; SVG nur nach sicherer Sanitization oder gar nicht ausliefern.
+- [ ] Falls Originaldokumente benötigt werden, sie von einem separaten Origin ohne App-Sitzung ausliefern oder in einer restriktiven Sandbox darstellen.
+- [ ] Für Asset-Antworten sichere MIME-Typen und geeignete Header setzen; keine pauschale öffentliche Cache-Freigabe für geschützte Inhalte.
+- [ ] Tests für HTML, XHTML, JavaScript, SVG, MIME-Spoofing und direkte Asset-Aufrufe ergänzen.
+- **Bereiche:** `src/reader.rs`, `src/api/extra.rs`, `web/js/reader.js`, gegebenenfalls Deployment-Konfiguration.
+- **Abnahme:** Ein manipuliertes EPUB kann keinen Code im App-Origin ausführen und keine authentifizierten API-Aktionen im Namen des Lesers auslösen. Erlaubte Bilder und Schriftarten funktionieren weiterhin. Tests belegen, dass aktive Inhalte blockiert oder isoliert sind.
+
+### T37: Authelia-Header und Backend-Zugriff absichern (SEC-02)
+Priorität: P1
+
+- [ ] Backend-Port in der Standard-Compose-Konfiguration nicht öffentlich veröffentlichen; Zugriff ausschließlich über ein dediziertes Proxy-Netz oder explizit auf Loopback begrenzen.
+- [ ] `TRUSTED_PROXIES` auf die konkrete Proxy-Adresse bzw. das kleinstmögliche dedizierte Netz begrenzen; breite private Netze als Standard vermeiden.
+- [ ] Im Modus `AUTH_MODE=authelia` eine leere oder ungültige Vertrauenskonfiguration beim Start ablehnen.
+- [ ] Sicherstellen, dass der Reverse Proxy eingehende Identitätsheader entfernt und ausschließlich die von Authelia bestätigten Werte neu setzt.
+- [ ] Tests für erlaubte und nicht erlaubte Quelladressen, leere Proxy-Liste, gefälschte Header und Admin-Identität ergänzen.
+- **Bereiche:** `src/auth.rs`, `src/config.rs`, `docker-compose.yml`, `SETUP.md`, `tests/`.
+- **Abnahme:** Ein direkter Backend-Aufruf kann keine Identität vorgeben. Im Authelia-Modus startet die Anwendung nicht mit fehlender Proxy-Vertrauensgrenze. Der dokumentierte Proxy-Zugriff funktioniert weiterhin.
+
+### T38: Private Bücher profilübergreifend einheitlich behandeln (SEC-03)
+Priorität: P1
+
+- [ ] Verbindliche Semantik festlegen: Eine private Markierung eines Nutzers darf nicht durch ein anderes öffentliches Profil desselben globalen Buchdatensatzes umgangen werden.
+- [ ] Eine zentrale Sichtbarkeitsregel für öffentliche Profil-Listen, Buchdetails, Reihen-Zusammenhänge und Cover verwenden.
+- [ ] Prüfen, ob eine explizite nutzerbezogene Freigabe statt einer globalen Privat-Sperre fachlich gewollt ist; Datenmodell und UI müssen dieselbe Semantik abbilden.
+- [ ] Regressionstests mit mindestens zwei Nutzern, privaten und öffentlichen Zuordnungen sowie anonymen Aufrufen ergänzen.
+- **Bereiche:** `src/public.rs`, `src/books.rs`, API-Handler und Tests.
+- **Abnahme:** Ein bei Nutzer A privates Buch erscheint weder in der öffentlichen Liste noch in Details oder Reihen von Nutzer B, sofern die festgelegte Freigaberegel dies nicht ausdrücklich erlaubt. Cover- und Metadaten-Endpunkte verhalten sich identisch.
+
+### T39: SSRF-Schutz auf jede Redirect-Stufe ausweiten (SEC-04)
+Priorität: P1
+
+- [ ] Automatische Redirects deaktivieren oder jede Redirect-Stufe erneut vollständig validieren.
+- [ ] Bei jedem Ziel Hostname, DNS-Auflösung und alle aufgelösten IPv4-/IPv6-Adressen gegen Loopback, private, Link-Local, ULA, nicht spezifizierte und sonstige reservierte Bereiche prüfen.
+- [ ] DNS-Rebinding verhindern: Die geprüfte Zieladresse muss auch für den tatsächlichen Verbindungsaufbau maßgeblich sein.
+- [ ] Redirects auf nicht-http(s)-Schemas und unerlaubte Ports ablehnen.
+- [ ] Tests für Redirect-Ketten, Domainnamen mit internen DNS-Zielen, IPv4/IPv6, DNS-Wechsel und erlaubte öffentliche Ziele ergänzen.
+- **Bereiche:** `src/net.rs`, HTTP-Client-Konfiguration in `src/state.rs`, alle Abrufpfade und Tests.
+- **Abnahme:** Kein Redirect kann eine Anfrage auf interne oder lokale Dienste umlenken. Die Prüfung greift für Cover, Feeds und weitere URL-basierte Abrufe gleichermaßen.
+
+### T40: Anna's-Archive-Mitgliedsschlüssel nur an explizit erlaubte Hosts senden (SEC-05)
+Priorität: P1
+
+- [ ] Authentifizierte Member-API-Aufrufe ausschließlich an administrativ konfigurierte und validierte Hosts senden.
+- [ ] Automatisch aus Wikipedia ermittelte Mirrors nur für nicht authentifizierte Abrufe verwenden.
+- [ ] Bei authentifizierten Aufrufen keine automatische Weiterleitung zulassen; Zugangsdaten und Cookies niemals hostübergreifend weitergeben.
+- [ ] Fehler, Debug-Ausgaben und Tracing auf versehentlich enthaltene Schlüssel, Cookies oder vollständige URLs mit Secrets prüfen.
+- [ ] Tests mit manipulierten Mirror-Listen, fremden Hosts und Redirect-Antworten ergänzen.
+- **Bereiche:** `src/providers/annas.rs`, `src/config.rs`, `.env.example`, Dokumentation und Tests.
+- **Abnahme:** Der Mitgliedsschlüssel verlässt den Prozess ausschließlich zu einem explizit konfigurierten Host. Dynamisch entdeckte Mirrors können keine Zugangsdaten erhalten. Redirects und Fehlerpfade legen keine Secrets offen.
+

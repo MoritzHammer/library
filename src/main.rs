@@ -1,6 +1,7 @@
 mod activity;
 mod api;
 mod assets;
+mod audit;
 mod auth;
 mod backup_verify;
 mod books;
@@ -223,3 +224,4 @@ async fn shutdown_signal() {
     }
     tracing::info!("shutting down gracefully");
 }
+

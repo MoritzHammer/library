@@ -113,12 +113,15 @@ pub async fn update(
 
 pub async fn delete_one(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<String>,
 ) -> AppResult<StatusCode> {
+    let title = crate::audit::book_title(&state.db, &id).await;
     let res = sqlx::query("DELETE FROM books WHERE id = ?").bind(&id).execute(&state.db).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound);
     }
+    crate::audit::record(&state.db, &user, crate::audit::BOOK_DELETE, &id, title.as_deref(), None).await;
     let mut conn = state.db.acquire().await?;
     let _ = books::cleanup_genres(&mut conn).await;
     covers::remove_cover_files(&state, &id).await;
@@ -245,9 +248,19 @@ pub async fn bulk_action(
         }
         "delete" => {
             for bid in &body.book_ids {
+                let title = crate::audit::book_title(&state.db, bid).await;
                 let res = sqlx::query("DELETE FROM books WHERE id = ?").bind(bid).execute(&state.db).await?;
                 if res.rows_affected() > 0 {
                     affected += 1;
+                    crate::audit::record(
+                        &state.db,
+                        &user,
+                        crate::audit::BOOK_DELETE,
+                        bid,
+                        title.as_deref(),
+                        Some("Stapel-Aktion"),
+                    )
+                    .await;
                     covers::remove_cover_files(&state, bid).await;
                     let _ = tokio::fs::remove_dir_all(state.config.books_dir().join(bid)).await;
                 }
@@ -580,16 +593,27 @@ pub async fn download_file(
 
 pub async fn delete_file(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path((book_id, file_id)): Path<(String, String)>,
 ) -> AppResult<StatusCode> {
-    let rel: Option<String> = sqlx::query_scalar(
-        "DELETE FROM book_files WHERE id = ? AND book_id = ? RETURNING file_path",
+    let title = crate::audit::book_title(&state.db, &book_id).await;
+    let row: Option<(String, String)> = sqlx::query_as(
+        "DELETE FROM book_files WHERE id = ? AND book_id = ? RETURNING file_path, original_name",
     )
     .bind(&file_id)
     .bind(&book_id)
     .fetch_optional(&state.db)
     .await?;
-    let rel = rel.ok_or(AppError::NotFound)?;
+    let (rel, original_name) = row.ok_or(AppError::NotFound)?;
+    crate::audit::record(
+        &state.db,
+        &user,
+        crate::audit::BOOK_FILE_DELETE,
+        &book_id,
+        title.as_deref(),
+        Some(&original_name),
+    )
+    .await;
     let _ = tokio::fs::remove_file(state.config.books_dir().join(rel)).await;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -746,3 +770,4 @@ pub async fn assign_series(
     tracing::info!(user = %user.username, series = %name, assigned, removed, "series books updated");
     Ok(Json(json!({ "series_name": name, "assigned": assigned, "removed": removed })))
 }
+
