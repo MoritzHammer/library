@@ -96,3 +96,58 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+
+      - name: Image-Tags bestimmen und Version prüfen
+        id: tags
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tags="${IMAGE}:sha-${SHA}"
+          version="sha-${SHA}"
+          if [ "$EVENT" = "release" ]; then
+            if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+              echo "::error::Release-Tag '$TAG' entspricht nicht dem Muster vX.Y.Z"
+              exit 1
+            fi
+            version="${TAG#v}"
+            cargo_version="$(sed -nE 's/^version = "([^"]+)"/\1/p' Cargo.toml | head -n 1)"
+            if [ "$version" != "$cargo_version" ]; then
+              echo "::error::Release-Tag '$TAG' passt nicht zur Version in Cargo.toml ($cargo_version)"
+              exit 1
+            fi
+            tags="${tags},${IMAGE}:${version}"
+            if [ "$PRERELEASE" != "true" ]; then
+              minor="$(printf '%s' "$version" | cut -d. -f1,2)"
+              tags="${tags},${IMAGE}:${minor},${IMAGE}:latest"
+            fi
+          fi
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Tags: ${tags}"
+
+      - name: Bei GitHub Container Registry anmelden
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker Buildx einrichten
+        uses: docker/setup-buildx-action@v3
+
+      - name: Image bauen und veröffentlichen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.tags.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
