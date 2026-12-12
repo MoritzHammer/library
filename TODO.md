@@ -358,6 +358,10 @@ Freunde und Tester sollen die Anwendung über einen eigenen Zugang (`testuser`) 
 
 Priorität: P3. Vorhandenen Kamera-, Foto- und Serien-Scan um einen Fallback erweitern.
 
+### T30: Diverses
+Priorität: P1
+Zudem noch folgendes: die git heatmap ist falschrum. Mehr lesen sollte heller sein als wenig lesen. Weiteres: irgendwie meine markierten zeilen aus meinem kindle (bei jedem buch) als zitate extrahieren - mit zeilen, titel und halt alles was ein zitat ausmacht. Bei jedem user ist Zitate, entdecken und statistik per 401 gesperrt.
+
 #### Ziel
 
 Der Kamera-Scanner (`web/js/scanner.js`) soll EAN-13/ISBN-Barcodes zuverlässig auf allen gängigen Browsern erkennen, ohne externe CDNs oder einen Build-Step zu verwenden.
