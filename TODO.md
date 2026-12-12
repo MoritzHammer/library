@@ -12,6 +12,15 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 - Rust/Axum, SQLite/WAL, Vanilla-JS und ressourcenschonenden Betrieb für höchstens fünf Nutzer beibehalten. Kein Frontend-Buildstep oder neuer Dienst allein für diese Aufgaben.
 - Vorhandene Features ausbauen, nicht nochmals implementieren: Regale, Filter, Metadatenabgleich, Dubletten-Merge, PWA, Scanner, Ausleihen/ICS, Wiederlesen, Zitate, Jahresziele, OPDS/KOSync und DB-Backups.
 - Öffentliche Ablage und Hauptbibliothek strikt getrennt halten. Öffentliche Ansichten und Vorschauen müssen Freigaben respektieren.
+- 
+## 🔴 Hohe Priorität: Bugs & Multi-User-Isolation
+
+- [ ] **Userübergreifendes Teilen standardmäßig deaktivieren (Strict Isolation / Opt-in)**
+  - **Problem:** Bücher werden aktuell userübergreifend angezeigt/geteilt, was im Multi-User-Betrieb verwirrend ist.
+  - **Soll-Zustand:** Standardmäßig sieht jeder Nutzer (`Remote-User`) ausschließlich seine eigenen Bücher. Bücher anderer Nutzer werden erst sichtbar, wenn der Besitzer sie explizit freigibt.
+  - **Backend:** Alle Lese-Abfragen (Bibliothek, Suche, Statistiken, Empfehlungen, OPDS) strikt auf den aktuellen Nutzer einschränken; fremde Bücher nur bei explizitem Opt-in und entsprechender Filter-Option ausliefern.
+  - **Frontend:** Filter in der Bibliotheksansicht ergänzen (*Nur meine Bücher* als Standard, optional *Geteilte Bücher* bzw. nach Besitzer filterbar) und geteilte Bücher optisch klar kennzeichnen.
+  - **Tests:** Multi-User-Test in `tests/e2e` ergänzen, der verifiziert, dass neu angelegte Bücher ohne explizite Freigabe für andere Accounts unsichtbar bleiben.
 
 ## P1: Fehler beheben und Betrieb absichern
 
@@ -630,3 +639,23 @@ Meilenstein 3: Activity-Feed, Zitate & Live-SSE
 ⚬ E2E-Tests unter tests/e2e, die zwei Nutzer über unterschiedliche Remote-User-Header simulieren (Prüfung auf Sichtbarkeitsgrenzen, Klonen und unabhängiges Löschen).
 
 Wenn du möchtest, können wir als nächsten Schritt direkt in eines der Details einsteigen – zum Beispiel die konkrete Rust/Axum-Modulstruktur entwerfen oder eine fertige TODO.md- / Issue-Checkliste für dein Repository erstellen.
+Weitere Todos:
+Authelia: SMTP & Passwort-Änderung
+
+SMTP-Zugangsdaten bzw. App-Passwort erstellen
+Server, Port (587 STARTTLS oder 465 TLS), Benutzername und App-Passwort bereitlegen
+
+SMTP-Notifier in configuration.yaml eintragen
+filesystem-Block auskommentieren, smtp-Block inkl. identifier: 'moritzhammer.org' ergänzen
+
+Schreibrechte auf users_database.yml prüfen
+Sicherstellen, dass das Config-Volume in docker-compose.yml nicht als :ro gemountet ist
+
+Authelia-Konfiguration validieren und Mail-Versand testen
+validate-config ausführen, Container neu starten und Passwort-Reset-Mail auslösen
+
+Zugangsdaten an Patricia übergeben
+Sie ändert ihr Startpasswort über das Authelia-Portal (Einstellungen oder Passwort-Reset)
+
+
+
