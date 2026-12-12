@@ -432,3 +432,201 @@ Priorität: P3
 - [ ] Versionierte Image-Tags veröffentlichen; Compose auf festen Tag oder Digest statt `latest` mit `pull_policy: always` umstellen.
 - **Abnahme:** Ein Push auf `main` ändert die Produktion nicht ohne bewusstes Update. Update- und Rollback-Ablauf inklusive Backup (T06) ist in `SETUP.md` beschrieben.
 - zwischen darkmode/lightmode (auch bei pwa das appicon) die icons wechseln
+
+# Feature Priorität P1
+Hier ist eine ausgearbeitete Feature-Spezifikation (PRD & Technisches Konzept) für ein internes Sharing- und Social-Reading-System, zugeschnitten auf die bestehende Architektur der Anwendung (Rust/Axum, SQLite im WAL-Modus, Docker mit Authelia ForwardAuth für ≤ 5 Nutzer, Mobile-First PWA im Bauhaus-/Swiss-Grid-Design).
+
+Feature-Spezifikation: Interne Bibliotheks-Kreise & Sharing (#/circle)
+
+1. Zielbild & Scope
+
+Nutzer derselben Instanz sollen sich gegenseitig folgen, ihren aktuellen Lesestatus, Bewertungen und Lieblingszitate live teilen sowie E-Books (und optional physische Bücher) unkompliziert untereinander austauschen können – ohne die Unabhängigkeit der eigenen Bibliothek oder die Leichtgewichtigkeit des Systems aufzugeben.
+
+Abgrenzung (Non-Goals):
+
+⚬ Keine Kommunikation zwischen getrennten Server-Instanzen (keine Föderation).
+⚬ Kein gemeinsames Bearbeiten derselben Buch-Metadaten (jeder Nutzer behält seine eigenen Regale, Bewertungen und seinen eigenen KOSync-Fortschritt).
+⚬ Bei Single-User-Betrieb (AUTH_MODE=none) bleibt das Feature vollständig ausgeblendet.
+
+2. Funktionale Anforderungen
+
+A. 3-Stufen-Sichtbarkeitsmodell & Privatsphäre
+
+Aktuell existieren getrennte Sichtbarkeitsschalter für die öffentliche Bibliothek und Wunschliste (/). Dieses Modell wird um eine interne Ebene (nur für angemeldete Nutzer derselben Instanz) erweitert:
+
+⚬ Globale Nutzer-Einstellungen (Opt-in):
+  ⚬ share_catalog: Anderen Nutzern erlauben, meine Bücher zu sehen (Aus / Nur Metadaten / Metadaten + E-Book-Direktübernahme).
+  ⚬ share_reading_status: Aktuelle Lektüre und Lesefortschritt (inkl. KOSync-Prozentwert) im Kreis anzeigen.
+  ⚬ share_ratings: Eigene Bewertungen und Kurznotizen teilen.
+  ⚬ share_quotes: Als „geteilt“ markierte Zitate aus #/quotes im Kreis anzeigen.
+  ⚬ share_wishlist: Eigene Wunschliste intern sichtbar machen (inkl. bestehender Geschenk-Reservierung).
+⚬ Buch-spezifischer Override: Einzelne Bücher können jederzeit explizit auf Privat gestellt werden (überschreibt die globale Freigabe).
+
+B. Verbindungen (Folgen)
+
+⚬ Nutzer sehen eine Übersicht aller anderen Konten der Instanz, die mindestens eine interne Freigabe aktiviert haben.
+⚬ Per 1-Klick kann man anderen Nutzern folgen (damit deren Aktivitäten im eigenen Feed erscheinen) oder wieder entfolgen.
+
+C. Buch-Übernahme & Interne Anfragen
+
+Wenn Nutzer B im freigegebenen Katalog von Nutzer A stöbert, gibt es je nach Freigabestufe zwei Wege:
+
+1. 1-Klick-Direktübernahme (E-Books): Analog zur bestehenden 1-Klick-Übernahme bei Besucher-Buchvorschlägen wird das Buch (Metadaten, Cover, E-Book-Dateien in .epub, .mobi oder .azw3) direkt in die Bibliothek von Nutzer B geklont.
+2. Interne Anfrage (E-Books & physische Bücher):
+  ⚬ E-Book-Kopie anfragen: Wenn Nutzer A nur Metadaten teilt, kann Nutzer B eine Kopie anfragen. Nach Zustimmung durch Nutzer A wird das Buch automatisch in Nutzer Bs Bibliothek geklont.
+  ⚬ Physische Ausleihe: Für physische Bücher kann Nutzer B eine Ausleihe anfragen; nach Bestätigung wird am Buch der Status „Ausgeliehen an Nutzer B“ (inkl. Rückgabe-Button) vermerkt.
+
+D. Live-Activity-Feed & Reaktionen
+
+Ein chronologischer Feed zeigt Aktivitäten der gefolgten Nutzer:
+
+⚬ „Max liest jetzt Dune“
+⚬ „Lisa hat Der Name des Windes beendet (★★★★★)“
+⚬ „Max hat ein Zitat aus 1984 geteilt“
+⚬ „Lisa hat Project Hail Mary zur Bibliothek hinzugefügt“
+
+Schnellaktionen direkt im Feed:
+
+⚬ Auf Wunschliste setzen (1-Klick)
+⚬ In eigene Bibliothek übernehmen / anfragen (falls E-Book freigegeben)
+
+3. Technisches Design
+
+A. Datenbank-Migration (migrations/)
+
+Die neuen Tabellen werden als reguläre SQLite-Migration unter migrations/ angelegt, sodass sie beim Container-Start automatisch ausgeführt werden:
+
+-- 1. Granulare Sharing-Einstellungen pro Nutzer
+CREATE TABLE user_sharing_settings (
+    user_id TEXT PRIMARY KEY,
+    catalog_mode TEXT NOT NULL DEFAULT 'private', -- 'private' | 'metadata' | 'direct_clone'
+    share_reading_status INTEGER NOT NULL DEFAULT 0,
+    share_ratings INTEGER NOT NULL DEFAULT 0,
+    share_quotes INTEGER NOT NULL DEFAULT 0,
+    share_wishlist INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
+-- 2. Follow-Beziehungen
+CREATE TABLE user_follows (
+    follower_id TEXT NOT NULL,
+    followee_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (follower_id, followee_id)
+);
+
+-- 3. Buch-spezifische Sichtbarkeit & Herkunft (Spalten-Erweiterung an books)
+-- ALTER TABLE books ADD COLUMN internal_visibility TEXT NOT NULL DEFAULT 'inherit'; -- 'inherit' | 'private' | 'internal'
+-- ALTER TABLE books ADD COLUMN cloned_from_user_id TEXT;
+-- ALTER TABLE books ADD COLUMN cloned_from_book_id INTEGER;
+
+-- 4. Interne Buch- & Leihanfragen
+CREATE TABLE internal_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    requester_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    book_id INTEGER NOT NULL,
+    request_type TEXT NOT NULL, -- 'ebook_copy' | 'physical_loan'
+    status TEXT NOT NULL DEFAULT 'pending', -- 'pending' | 'approved' | 'declined' | 'returned'
+    note TEXT,
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+
+-- 5. Activity-Feed-Events
+CREATE TABLE activity_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_id TEXT NOT NULL,
+    event_type TEXT NOT NULL, -- 'started' | 'finished' | 'rated' | 'quoted' | 'added'
+    book_id INTEGER,
+    quote_id INTEGER,
+    payload_json TEXT NOT NULL, -- z. B. Titel, Autor, Sterne, Zitat-Auszug
+    created_at TEXT NOT NULL
+);
+
+-- 6. Benachrichtigungen (für Anfragen & Genehmigungen)
+CREATE TABLE notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL, -- 'request_received' | 'request_approved' | 'request_declined'
+    reference_id INTEGER NOT NULL,
+    read_at TEXT,
+    created_at TEXT NOT NULL
+);
+
+
+B. Dateihandling & Löschsicherheit (/data)
+
+Alle Daten liegen in einem einzelnen Docker-Volume unter /data – darunter /data/books/{book_id}/{file_id}.{ext} und /data/covers/{book_id}.jpg (sowie _thumb.jpg).
+
+Empfohlene Strategie beim Klonen eines E-Books:
+
+1. Neue book_id & Metadaten-Kopie: Für den Empfänger wird ein neuer Datensatz in der Datenbank angelegt (inkl. SHA-256-Prüfung, damit derselbe Nutzer keine Duplikate importiert).
+2. Dateisystem-Hardlinks (std::fs::hard_link): Da Quelle und Ziel im selben Docker-Volume /data liegen, werden E-Book-Dateien und Cover zunächst als Hardlink an die neue Ziel-ID verknüpft (mit automatischem Fallback auf std::fs::copy, falls das zugrunde liegende Dateisystem keine Hardlinks unterstützt).
+  ⚬ Vorteil 1: Kein doppelter Speicherplatzverbrauch.
+  ⚬ Vorteil 2: Volle Unabhängigkeit beim Löschen – löscht Nutzer A sein Buch, bleibt die Datei bei Nutzer B intakt, ohne dass eine fehleranfällige Referenzzählung im Rust-Code gepflegt werden muss.
+  ⚬ Vorteil 3: Voll kompatibel mit bestehenden Integritätschecks (/data/quarantine/) und Backups (/data/backups/).
+
+C. Backend-API (Rust / Axum)
+
+Alle Endpunkte nutzen den bestehenden Authentifizierungs-Layer über AUTH_HEADER_USER (Remote-User).
+
+Methode & Route	Zweck
+GET /api/circle/settings & PUT /api/circle/settings	Eigene Sharing-Präferenzen abrufen & speichern
+GET /api/circle/members	Liste anderer Nutzer inkl. Follow-Status & „Liest gerade“
+POST /api/circle/follow/{user} & DELETE ...	Nutzer folgen / entfolgen
+GET /api/circle/members/{user}/books	Freigegebenen Katalog eines Nutzers durchsuchen
+POST /api/circle/books/{book_id}/clone	Freigegebenes E-Book per 1-Klick übernehmen
+GET /api/circle/requests & POST /api/circle/requests	Eingehende/ausgehende Anfragen abrufen & erstellen
+POST /api/circle/requests/{id}/respond	Anfrage annehmen (triggert Klonen/Leihstatus) oder ablehnen
+GET /api/circle/feed?cursor=...	Paginierter Activity-Feed der gefolgten Nutzer
+GET /api/circle/stream	Server-Sent Events (SSE) für Live-Updates
+
+D. Live-Updates via Server-Sent Events (SSE)
+
+Statt WebSockets genügt im Axum-Backend ein leichtgewichtiger tokio::sync::broadcast::Sender<CircleEvent> im App-State:
+
+⚬ Sobald ein Nutzer ein Buch startet/beendet, eine Bewertung speichert, ein Zitat teilt oder eine Anfrage sendet, wird das Event in SQLite gespeichert und in den Broadcast-Channel gesendet.
+⚬ Der SSE-Endpunkt (/api/circle/stream) filtert eingehende Events serverseitig: Ein Client erhält nur Events von Nutzern, denen er folgt (und die das jeweilige Feld freigegeben haben), sowie eigene Benachrichtigungen.
+⚬ Bei ≤ 5 Nutzern liegt der RAM- und CPU-Overhead faktisch bei null.
+
+E. Sicherheits- & Datenschutzregeln
+
+⚬ Serverseitige Filterung: Jeder Endpunkt prüft zwingend user_sharing_settings und den Buch-Override internal_visibility. Ein direkter Aufruf von /api/circle/books/{book_id}/clone für ein privates Buch liefert strikt 403 Forbidden.
+⚬ Nachträglicher Widerruf: Schaltet ein Nutzer share_quotes oder share_ratings später wieder aus, blendet der Feed-Query historische Events dieses Typs sofort aus (kein Löschen nötig, sofortige Wirkung).
+⚬ OPDS & KOSync bleiben isoliert: Persönliche OPDS-URLs (/opds/u/<token>) und der KOReader-Sync (/koreader) bleiben strikt auf die eigene Bibliothek des jeweiligen Nutzers beschränkt. Erst ein aktiv übernommenes (geklontes) Buch erscheint im eigenen OPDS-Feed.
+
+4. UI/UX-Konzept (Bauhaus / Swiss-Grid PWA)
+
+Die Oberfläche fügt sich in die bestehende, per rust-embed eingebettete Web-App mit lokal gehosteten Schriften (Big Shoulders Display, Instrument Sans, Instrument Serif), Tag-/Nachtmodus und 44px-Touch-Targets ein:
+
+1. Navigation: Ein eigener Bereich #/circle (erreichbar über ein kompaktes Icon in der Bottom-Navigation mit kleinem Punkt-Badge bei ungelesenen Anfragen).
+2. Drei klare Unter-Tabs in #/circle:
+  ⚬ Feed: Schlichte Karten im Swiss-Grid-Raster (Nutzername, Aktion, Buchcover-Thumbnail, Sterne/Zitat, 1-Klick-Button „Übernehmen“ oder „Auf Wunschliste“).
+  ⚬ Kreis (Bibliotheken): Kompakte Nutzerkarten („Liest gerade: … · 42%“) mit direktem Klick in den durchsuchbaren, schreibgeschützten Katalog des jeweiligen Nutzers.
+  ⚬ Anfragen: Zweigeteilte Liste (Eingehend mit 44px-Buttons für Annehmen/Ablehnen, Ausgehend mit aktuellem Status).
+3. Kontext-Integration in bestehende Views:
+  ⚬ Buchdetail: Dezenter Hinweis „Auch bei [Nutzername] (★★★★☆)“ – eine natürliche Erweiterung der lokalen Multi-User-Überschneidungen aus #/discover.
+  ⚬ Zitate (#/quotes): Kleiner Toggle pro Zitat („Im Kreis teilen“).
+  ⚬ Einstellungen: Neue Sektion „Internes Sharing“ direkt unter den bestehenden öffentlichen Sichtbarkeitsschaltern.
+
+5. Umsetzungsplan in 3 Meilensteinen
+
+Meilenstein 1: Fundament & Read-Only-Kreis
+
+⚬ SQLite-Migration für user_sharing_settings, user_follows und books.internal_visibility.
+⚬ API + UI für Sharing-Einstellungen und Folgen/Entfolgen.
+⚬ Ansicht fremder, freigegebener Kataloge inkl. aktuellem Lesestatus und Bewertungen.
+
+Meilenstein 2: Buch-Übernahme & Anfragesystem
+
+⚬ Klon-Logik im Backend (Metadaten-Kopie + Hardlink-Dateihandling unter /data/books/ und /data/covers/ + SHA-256-Duplikatprüfung).
+⚬ internal_requests-Tabelle, API und Anfragen-Inbox im Frontend (E-Book-Kopie & physische Ausleihe).
+
+Meilenstein 3: Activity-Feed, Zitate & Live-SSE
+
+⚬ activity_events- & notifications-Tabellen samt Event-Emission bei Status-/Bewertungs-/Zitat-Änderungen.
+⚬ SSE-Stream (/api/circle/stream) mit automatischem Reconnect im Frontend.
+⚬ E2E-Tests unter tests/e2e, die zwei Nutzer über unterschiedliche Remote-User-Header simulieren (Prüfung auf Sichtbarkeitsgrenzen, Klonen und unabhängiges Löschen).
+
+Wenn du möchtest, können wir als nächsten Schritt direkt in eines der Details einsteigen – zum Beispiel die konkrete Rust/Axum-Modulstruktur entwerfen oder eine fertige TODO.md- / Issue-Checkliste für dein Repository erstellen.
