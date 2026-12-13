@@ -2512,11 +2512,6 @@ async function boot() {
   if (bottomNav) {
     bottomNav.hidden = false;
     document.body.classList.add('has-bottom-nav');
-    $('#mbn-add')?.addEventListener('click', () => {
-      $('#mobile-menu').hidden = true;
-      $('#menu-btn').setAttribute('aria-expanded', 'false');
-      openAddModal('upload');
-    });
   }
 
   $('#btn-open-add').addEventListener('click', () => openAddModal('upload'));
