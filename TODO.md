@@ -847,3 +847,27 @@ Priorität: P3
 - [ ] Bei physischen Leihanfragen im Circle vorab prüfen und anzeigen, ob das Buch bereits verliehen ist (`lent_to`).
 - **Bereiche:** `web/index.html`, `web/js/app.js`, `web/js/quotes.js`, `web/js/circle.js`, `src/circle.rs`.
 - **Abnahme:** Einheitliche deutsche Begrifflichkeit über alle Ansichten; Zitate lassen sich im Frontend bearbeiten; bereits verliehene physische Bücher verhindern bzw. kennzeichnen parallele Leihanfragen.
+
+#### T56: Einheitliche Dienst-Icons in alle Homelab-Dienste integrieren
+Priorität: P3 (Homelab / Branding)
+
+Die hochgeladenen neuen Icons sind außerhalb von `web/` unter `design/icons/services/` archiviert (werden nicht ins Rust-Binary eingebettet).
+
+**Vorhandene neue Icons integrieren:**
+- [ ] **Dashboard (Homepage):** `dashboard-icon-light.svg`, `dashboard-icon-dark.svg` einbinden (inkl. Favicon/Logo und bei Bedarf PNG-Export für PWA/Apple-Touch-Icon).
+- [ ] **Documents (Paperless-ngx):** `documents-dark-icon.svg`, `documents-white-icon.svg`, `documents-dark-icon.png`, `documents-light-icon.png` im Dienst sowie im Homepage-Dashboard hinterlegen.
+- [ ] **Library (Bibliothek):** Mit aktuellem Icon-Stand aus T30 abgleichen (`library-dark-icon.svg`, `library-dark-icon.png`, `library-light-icon.png`; `homepage.icon`-Label in `docker-compose.yml` von `mdi-bookshelf` auf das eigene Icon umstellen; fehlendes `library-light-icon.svg` bei Bedarf ergänzen).
+- [ ] **Authelia:** `authelia-light-icon.png`, `authelia-dark-icon.png` (sowie vorhandene SVGs/Favicons aus `authelia-assets.zip`) im Authelia-Portal (`/config/assets/`) und im Homepage-Dashboard einbinden.
+- [ ] **Home Assistant:** `homeassistant-light-icon.png`, `homeassistant-dark-icon.png` im Homepage-Dashboard (und optional als Custom-Icon/Favicon) einbinden; SVG-Varianten bei Bedarf ergänzen.
+- [ ] **Immich:** `immich-dark-icon.png`, `immich-light-icon.png` im Homepage-Dashboard (und optional als Custom-Branding/Favicon) einbinden; SVG-Varianten bei Bedarf ergänzen.
+
+**Fehlende Dienste (Icons noch erstellen und hinzufügen):**
+- [ ] **Portainer:** Neues passendes Icon (Light + Dark, SVG/PNG) erstellen und im Homepage-Dashboard hinterlegen.
+- [ ] **Proxmox VE:** Neues passendes Icon (Light + Dark, SVG/PNG) erstellen und im Homepage-Dashboard hinterlegen.
+- [ ] **Nginx Proxy Manager (NPM):** Neues passendes Icon (Light + Dark, SVG/PNG) erstellen und im Homepage-Dashboard hinterlegen.
+- [ ] **Info-Webseite (`MoritzHammer/info`):** Passendes Icon im einheitlichen Stil erstellen und mit dem Portfolio-Favicon abgleichen.
+- [ ] **WUD (What's Up Docker) / weitere Homelab-Dienste:** Fehlende Dienste prüfen und passende Icons im einheitlichen Design ergänzen.
+
+- **Bereiche:** `design/icons/services/`, `docker-compose.yml` (`homepage.icon`), externe Dienst-Konfigurationen (Homepage, Authelia, Paperless, Home Assistant, Immich).
+- **Abnahme:** Alle aktiven Homelab-Dienste nutzen ein einheitliches Tag-/Nacht-Icon-Set im Homepage-Dashboard und (wo unterstützt) als eigenes Web-Favicon/Logo; fehlende Dienste sind nachgezogen.
+
