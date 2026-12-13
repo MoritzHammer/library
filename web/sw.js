@@ -1,7 +1,7 @@
 // Service Worker for Offline-PWA support (App Shell + Covers + Read-Only API Cache).
-const SHELL_CACHE = 'bibliothek-shell-v35';
-const DATA_CACHE = 'bibliothek-data-v35';
-const COVER_CACHE = 'bibliothek-covers-v35';
+const SHELL_CACHE = 'bibliothek-shell-v36';
+const DATA_CACHE = 'bibliothek-data-v36';
+const COVER_CACHE = 'bibliothek-covers-v36';
 
 const SHELL_URLS = [
   '/app',
@@ -33,6 +33,17 @@ const SHELL_URLS = [
   '/icons/icon-512.png',
 ];
 
+async function clearAuthCaches() {
+  await Promise.all([
+    caches.delete(DATA_CACHE),
+    caches.delete(COVER_CACHE),
+  ]);
+}
+
+function isAuthErrorStatus(status) {
+  return status === 401 || status === 403;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE)
@@ -50,6 +61,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'CLEAR_AUTH_CACHE') {
+    event.waitUntil(clearAuthCaches());
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -63,6 +80,7 @@ self.addEventListener('fetch', (event) => {
     || url.pathname.startsWith('/icons/')
     || /^\/api\/(public\/)?(books\/[^/]+\/cover|covers\/[^/]+)/.test(url.pathname)
   ) {
+    const isPrivateApi = url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/public/');
     const targetCache = url.pathname.startsWith('/api/') ? COVER_CACHE : SHELL_CACHE;
     event.respondWith(
       caches.open(targetCache).then(async (cache) => {
@@ -70,6 +88,10 @@ self.addEventListener('fetch', (event) => {
         if (hit) return hit;
         try {
           const resp = await fetch(req);
+          if (isPrivateApi && isAuthErrorStatus(resp.status)) {
+            await clearAuthCaches();
+            return resp;
+          }
           if (resp.ok) cache.put(req, resp.clone());
           return resp;
         } catch {
@@ -82,20 +104,43 @@ self.addEventListener('fetch', (event) => {
 
   // 2. Read-only API JSON: Network-First with Offline Cache Fallback.
   if (url.pathname.startsWith('/api/')) {
-    const cacheable = [
+    const isPublicApi = url.pathname.startsWith('/api/public/');
+    const excluded = /^\/api\/books\/.*\/files\/.*\/(download|asset(\/|$))/.test(url.pathname)
+      || url.pathname === '/api/admin/drops'
+      || url.pathname.startsWith('/api/admin/drops/')
+      || url.pathname === '/api/public/drops'
+      || url.pathname.startsWith('/api/public/drops/');
+    const cacheable = !excluded && [
       '/api/me',
       '/api/books',
       '/api/shelves',
       '/api/quotes',
       '/api/stats',
+      '/api/activity',
       '/api/public/',
     ].some((prefix) => url.pathname === prefix || url.pathname.startsWith(prefix));
-    if (!cacheable) return;
+
+    if (!cacheable) {
+      if (excluded || url.pathname === '/api/circle/stream') return;
+      event.respondWith(
+        fetch(req).then(async (resp) => {
+          if (!isPublicApi && isAuthErrorStatus(resp.status)) {
+            await clearAuthCaches();
+          }
+          return resp;
+        }),
+      );
+      return;
+    }
 
     event.respondWith(
       caches.open(DATA_CACHE).then(async (cache) => {
         try {
           const resp = await fetch(req);
+          if (!isPublicApi && isAuthErrorStatus(resp.status)) {
+            await clearAuthCaches();
+            return resp;
+          }
           if (resp.ok) cache.put(req, resp.clone());
           return resp;
         } catch {
@@ -111,7 +156,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. App Shell & Navigation: Network-First with Cache Fallback so fresh deploys load immediately.
+  // 3. Dynamic SSR public pages (/u/*): Network-First without storing in SHELL_CACHE.
+  if (url.pathname === '/u' || url.pathname.startsWith('/u/')) {
+    event.respondWith(
+      fetch(req).catch(async () => {
+        if (req.mode === 'navigate') {
+          const cache = await caches.open(SHELL_CACHE);
+          const fallback = await cache.match('/');
+          if (fallback) return fallback;
+        }
+        return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      }),
+    );
+    return;
+  }
+
+  // 4. App Shell & Navigation: Network-First with Cache Fallback so fresh deploys load immediately.
   event.respondWith(
     caches.open(SHELL_CACHE).then(async (cache) => {
       try {

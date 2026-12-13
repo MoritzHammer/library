@@ -23,6 +23,11 @@ async function request(url, opts = {}) {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('bibliothek:unauthorized', { detail: { url } }));
       }
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
+        try {
+          navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_AUTH_CACHE' });
+        } catch { /* ignore */ }
+      }
       if (!msg) msg = 'Sitzung abgelaufen. Bitte neu anmelden.';
     }
     if (!msg) {

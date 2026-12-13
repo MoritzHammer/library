@@ -98,9 +98,9 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
 
   async function loadInitial() {
     const [feedRes, membersRes, reqRes] = await Promise.all([
-      api.circleFeed().catch(() => ({ items: [], next_cursor: null })),
-      api.circleMembers().catch(() => []),
-      api.circleRequests().catch(() => ({ incoming: [], outgoing: [], unread_count: 0 })),
+      api.circleFeed(),
+      api.circleMembers(),
+      api.circleRequests(),
     ]);
     circleState.feed = feedRes.items || [];
     circleState.nextCursor = feedRes.next_cursor ?? null;
@@ -114,7 +114,25 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
   try {
     await loadInitial();
   } catch (err) {
-    viewRoot.innerHTML = `<div class="alert-box"><strong>Kreis konnte nicht geladen werden</strong><span>${esc(err.message)}</span></div>`;
+    if (disposed) return () => {};
+    const offline = (typeof navigator !== 'undefined' && navigator.onLine === false)
+      || !err?.status
+      || err?.status === 503;
+    const msg = offline
+      ? 'Kreis ist offline nicht verfügbar. Bitte Verbindung prüfen.'
+      : (err?.message || 'Unbekannter Fehler.');
+    viewRoot.innerHTML = `
+      <div class="page-head">
+        <div>
+          <span class="meta-label">Internes Sharing</span>
+          <h1 class="section-title">Bibliotheks-Kreis</h1>
+        </div>
+      </div>
+      <div class="alert-box" role="alert">
+        <strong>${offline ? 'Offline' : 'Kreis konnte nicht geladen werden'}</strong>
+        <span>${esc(msg)}</span>
+      </div>
+    `;
     return () => {};
   }
 
@@ -146,6 +164,13 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
           else updateSubtabBadges();
         } catch { /* ignore */ }
       });
+      sse.onerror = () => {
+        if (!sse) return;
+        if (disposed || sse.readyState === EventSource.CLOSED) {
+          try { sse.close(); } catch { /* ignore */ }
+          sse = null;
+        }
+      };
     } catch { /* EventSource optional */ }
   }
 
