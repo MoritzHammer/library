@@ -28,9 +28,9 @@ export function createToolsModule({
       body.innerHTML = `
         <div class="tools-accordion">
           ${state.me?.is_admin ? `
-            <details class="tools-section" id="tools-sec-drops" ${!focusCircle && hasOpenReqs ? 'open' : ''}>
+            <details class="tools-section" id="tools-sec-drops">
               <summary class="tools-section-head">
-                <span class="tools-section-title">Öffentliche E-Book-Ablage &amp; Anfragen</span>
+                <span class="tools-section-title"><span class="tools-section-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span>Öffentliche E-Book-Ablage &amp; Anfragen</span>
                 <span class="tools-section-meta">
                   ${hasOpenReqs ? `<span class="badge badge--abandoned">${state.me.open_public_requests} offen</span>` : 'Admin · .mobi &amp; ZIP'}
                 </span>
@@ -39,9 +39,9 @@ export function createToolsModule({
             </details>
           ` : ''}
 
-          <details class="tools-section" id="tools-sec-jobs" ${focusCircle ? '' : 'open'}>
+          <details class="tools-section" id="tools-sec-jobs">
             <summary class="tools-section-head">
-              <span class="tools-section-title">Nacht-Jobs, EPUB-&gt;MOBI &amp; SQLite-Backups</span>
+              <span class="tools-section-title"><span class="tools-section-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg></span>Nacht-Jobs, EPUB-&gt;MOBI &amp; SQLite-Backups</span>
               <span class="tools-section-meta">Zeitplan · Konverter · Queue · Backups</span>
             </summary>
             <div class="tools-section-body" id="tools-jobs-body"></div>
@@ -50,7 +50,7 @@ export function createToolsModule({
           ${(state.me?.features?.annas_search || state.me?.features?.annas_legacy_config) ? `
             <details class="tools-section" id="tools-sec-annas">
               <summary class="tools-section-head">
-                <span class="tools-section-title">Anna's Archive API &amp; Mirrors</span>
+                <span class="tools-section-title"><span class="tools-section-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg></span>Anna's Archive API &amp; Mirrors</span>
                 <span class="tools-section-meta">${!state.me?.features?.annas_search ? 'Deaktiviert (Hinweis)' : (state.me?.features?.annas_download ? 'Member-Key aktiv' : 'Live-Mirrors')}</span>
               </summary>
               <div class="tools-section-body" id="tools-annas-body"></div>
@@ -59,15 +59,15 @@ export function createToolsModule({
 
           <details class="tools-section" id="tools-sec-profile" ${focusCircle ? 'open' : ''}>
             <summary class="tools-section-head">
-              <span class="tools-section-title">Profil &amp; Öffentliche Ansicht</span>
+              <span class="tools-section-title"><span class="tools-section-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>Profil &amp; Öffentliche Ansicht</span>
               <span class="tools-section-meta">${state.me?.active_users || 1} User · Freigaben</span>
             </summary>
             <div class="tools-section-body">
               <div class="file-row" style="margin-bottom:12px;">
                 <code class="file-row-name">${esc(pubUrl)}</code>
                 <div class="file-row-actions">
-                  <button type="button" class="btn btn--outline btn--sm" id="btn-copy-pub">Kopieren</button>
-                  <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm">↗</a>
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-copy-pub" title="Öffentliche Bibliotheks-Adresse kopieren">Kopieren</button>
+                  <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm" title="Öffentliche Ansicht öffnen">↗</a>
                 </div>
               </div>
               <form id="profile-settings-form" style="display:flex;flex-direction:column;gap:10px;">
@@ -91,8 +91,8 @@ export function createToolsModule({
                 </div>
                 <p class="meta-label" id="prof-visibility-summary" style="margin-top:-2px;"></p>
                 <div class="form-actions" style="justify-content:flex-start;">
-                  <button type="submit" class="btn btn--primary btn--sm">Speichern</button>
-                  <button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res">Reservierungen leeren</button>
+                  <button type="submit" class="btn btn--primary btn--sm" title="Profileinstellungen speichern">Speichern</button>
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res" title="Alle anonymen Wunschlisten-Reservierungen zurücksetzen">Reservierungen leeren</button>
                 </div>
               </form>
               ${state.me?.auth_mode && state.me.auth_mode !== 'none' ? `
@@ -126,7 +126,7 @@ export function createToolsModule({
                     </label>
                   </div>
                   <div class="form-actions" style="justify-content:flex-start;">
-                    <button type="submit" class="btn btn--primary btn--sm">Kreis-Einstellungen speichern</button>
+                    <button type="submit" class="btn btn--primary btn--sm" title="Kreis-Freigaben speichern">Kreis-Einstellungen speichern</button>
                   </div>
                 </form>
               ` : ''}
@@ -135,7 +135,7 @@ export function createToolsModule({
 
           <details class="tools-section" id="tools-sec-sync">
             <summary class="tools-section-head">
-              <span class="tools-section-title">E-Reader Sync (OPDS &amp; KOReader KOSync)</span>
+              <span class="tools-section-title"><span class="tools-section-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/></svg></span>E-Reader Sync (OPDS &amp; KOReader KOSync)</span>
               <span class="tools-section-meta">OPDS 1.2 · Fortschritt</span>
             </summary>
             <div class="tools-section-body tools-two-col">
@@ -150,11 +150,11 @@ export function createToolsModule({
                 <div class="file-row" style="margin-bottom:10px;">
                   <code class="file-row-name" id="tools-opds-url">${esc(opdsUrl)}</code>
                   <div class="file-row-actions">
-                    <button type="button" class="btn btn--outline btn--sm" id="btn-copy-opds">Kopieren</button>
-                    <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds">↗</a>
+                    <button type="button" class="btn btn--outline btn--sm" id="btn-copy-opds" title="OPDS-Katalog-Adresse kopieren">Kopieren</button>
+                    <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds" title="OPDS-Katalog im neuen Tab öffnen">↗</a>
                   </div>
                 </div>
-                <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token">Token erneuern</button>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token" title="Neuen Sync-Token für OPDS und KOReader erzeugen">Token erneuern</button>
               </div>
 
               <div class="tools-subcard">
@@ -165,18 +165,18 @@ export function createToolsModule({
                 <div class="file-row" style="margin-bottom:8px;">
                   <span class="meta-label">Server</span>
                   <code class="file-row-name">${esc(koUrl)}</code>
-                  <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko">Kopieren</button>
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko" title="KOReader-Sync-URL kopieren">Kopieren</button>
                 </div>
                 <div class="file-row">
                   <span class="meta-label">Key</span>
                   <code class="file-row-name" id="tools-ko-key">${esc(state.me?.username || '')} · ${esc(syncToken || '–')}</code>
-                  <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key">Kopieren</button>
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key" title="Persönlichen Sync-Key kopieren">Kopieren</button>
                 </div>
                 <div class="continent-chips" id="tools-ko-devices" style="margin-top:10px;" hidden></div>
                 <div class="ko-plugin-box" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
                   <div class="panel-head" style="margin-bottom:6px;">
                     <strong style="font-size:13px;">KOReader Markierungen automatisch syncen</strong>
-                    <a href="${esc(api.koreaderPluginZipUrl())}" download="library-highlights.koplugin.zip" class="btn btn--primary btn--sm">Plugin (.zip)</a>
+                    <a href="${esc(api.koreaderPluginZipUrl())}" download="library-highlights.koplugin.zip" class="btn btn--primary btn--sm" title="KOReader-Plugin als ZIP herunterladen">Plugin (.zip)</a>
                   </div>
                   <p class="meta-label" style="margin:0;line-height:1.45;">
                     ZIP entpacken, Ordner <code>library-highlights.koplugin</code> nach <code>koreader/plugins/</code> kopieren und KOReader neu starten. Nutzt automatisch deine KOSync-Verbindung.
@@ -188,7 +188,7 @@ export function createToolsModule({
 
           <details class="tools-section" id="tools-sec-maint">
             <summary class="tools-section-head">
-              <span class="tools-section-title">Bibliothek &amp; Wartung</span>
+              <span class="tools-section-title"><span class="tools-section-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span>Bibliothek &amp; Wartung</span>
               <span class="tools-section-meta">Duplikate · ${missingCovers} ohne Cover · Inbox</span>
             </summary>
             <div class="tools-section-body tools-three-col">
@@ -197,7 +197,7 @@ export function createToolsModule({
                   <h4 class="shelf-title" style="font-size:15px;">Duplikate erkennen</h4>
                 </div>
                 <p class="meta-label" style="margin:0 0 10px;">Lockerer Titel-Vergleich mit „Kein Duplikat“ &amp; Zusammenführen.</p>
-                <button type="button" class="btn btn--primary btn--sm" id="btn-tools-duplicates">Duplikate erkennen</button>
+                <button type="button" class="btn btn--primary btn--sm" id="btn-tools-duplicates" title="Mögliche doppelte Bücher suchen und zusammenführen">Duplikate erkennen</button>
               </div>
 
               <div class="tools-subcard">
@@ -205,7 +205,7 @@ export function createToolsModule({
                   <h4 class="shelf-title" style="font-size:15px;">Cover nachladen</h4>
                   <span class="meta-label">${missingCovers} offen</span>
                 </div>
-                <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers">Prüfen &amp; nachladen</button>
+                <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers" title="Fehlende oder defekte Buchcover prüfen und nachladen">Prüfen &amp; nachladen</button>
                 <div id="backfill-result" style="margin-top:10px;"></div>
               </div>
 
@@ -214,7 +214,7 @@ export function createToolsModule({
                   <h4 class="shelf-title" style="font-size:15px;">BookDrop / Inbox</h4>
                   <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto' : 'Manuell'}</span>
                 </div>
-                <button type="button" class="btn btn--primary btn--sm" id="btn-scan-inbox">Inbox scannen</button>
+                <button type="button" class="btn btn--primary btn--sm" id="btn-scan-inbox" title="BookDrop-/Inbox-Ordner nach neuen E-Books durchsuchen">Inbox scannen</button>
                 <div id="inbox-result" style="margin-top:10px;"></div>
               </div>
             </div>
@@ -222,7 +222,7 @@ export function createToolsModule({
 
           <details class="tools-section" id="tools-sec-transfer">
             <summary class="tools-section-head">
-              <span class="tools-section-title">Import &amp; Export</span>
+              <span class="tools-section-title"><span class="tools-section-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 8 18 12 14"/><line x1="8" y1="6" x2="8" y2="18"/><polyline points="12 10 16 6 20 10"/><line x1="16" y1="6" x2="16" y2="18"/></svg></span>Import &amp; Export</span>
               <span class="tools-section-meta">BookBuddy+ · Goodreads · CSV · JSON</span>
             </summary>
             <div class="tools-section-body tools-two-col">
@@ -235,7 +235,7 @@ export function createToolsModule({
                   <div class="field" style="flex:1 1 200px;">
                     <input type="file" id="gr-file" accept=".csv,text/csv" class="input" required />
                   </div>
-                  <button type="submit" class="btn btn--primary btn--sm">Importieren</button>
+                  <button type="submit" class="btn btn--primary btn--sm" title="Ausgewählte CSV-Datei importieren">Importieren</button>
                   <div class="csv-phys-rule">
                     <label class="checkbox-row" style="margin:0;">
                       <input type="checkbox" id="gr-phys-unless" />
@@ -257,9 +257,9 @@ export function createToolsModule({
                 </div>
                 <p class="meta-label" style="margin:0 0 10px;">Vollständiger Datenexport deiner Bibliothek.</p>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                  <a href="/api/export/bookbuddy.csv" class="btn btn--primary btn--sm">BookBuddy+ CSV</a>
-                  <a href="/api/export/csv" class="btn btn--outline btn--sm">CSV</a>
-                  <a href="/api/export/json" download="bibliothek-export.json" class="btn btn--outline btn--sm">JSON</a>
+                  <a href="/api/export/bookbuddy.csv" class="btn btn--primary btn--sm" title="Bibliothek als BookBuddy+ CSV exportieren">BookBuddy+ CSV</a>
+                  <a href="/api/export/csv" class="btn btn--outline btn--sm" title="Bibliothek als Standard-CSV exportieren">CSV</a>
+                  <a href="/api/export/json" download="bibliothek-export.json" class="btn btn--outline btn--sm" title="Bibliothek als JSON-Datei herunterladen">JSON</a>
                 </div>
               </div>
             </div>
@@ -558,7 +558,7 @@ export function createToolsModule({
           const inboxEl = $('#inbox-result', body);
           inboxEl.innerHTML = `
             <p class="meta-label">Geprüft: ${rep.scanned} · Importiert: ${rep.imported} · Duplikate: ${rep.duplicates}${failedList.length ? ` · Fehler: ${failedList.length}` : ''}</p>
-            ${failedList.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-inbox-manual" style="margin-top:8px;">Nicht erkannte manuell hinzufügen (${failedList.length})</button>` : ''}
+            ${failedList.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-inbox-manual" title="Nicht erkannte Inbox-Dateien manuell anlegen" style="margin-top:8px;">Nicht erkannte manuell hinzufügen (${failedList.length})</button>` : ''}
           `;
           if (failedList.length) {
             const fallbackItems = failedList.map((entry) => {
@@ -613,7 +613,7 @@ export function createToolsModule({
           const unresolved = rep.unresolved || [];
           out.innerHTML = `
             <p class="meta-label">Format: ${esc(fmt)} · Neu: ${rep.imported} · Aktualisiert: ${rep.updated} · Übersprungen: ${rep.skipped}${extras.length ? ` · ${extras.join(' · ')}` : ''}</p>
-            ${unresolved.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-csv-manual-add" style="margin-top:8px;">Nicht gefundene Bücher manuell hinzufügen (${unresolved.length})</button>` : ''}
+            ${unresolved.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-csv-manual-add" title="Nicht gefundene CSV-Einträge manuell hinzufügen" style="margin-top:8px;">Nicht gefundene Bücher manuell hinzufügen (${unresolved.length})</button>` : ''}
           `;
           await refreshLibrary();
           if (!location.hash || location.hash === '#/') renderOverview();

@@ -3,7 +3,6 @@
 
 import { api } from './api.js';
 import { goalProgress } from './goals.js';
-import { brandMarkSvg } from './brand.js';
 import { formatDate, todayIso } from './dates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -91,9 +90,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
 
   viewRoot.innerHTML = `
     <div class="page-head">
-      <div class="page-head-brand">
-        ${brandMarkSvg({ animated: true })}
-        <div class="page-head-titles">
+      <div class="page-head-titles">
         <span class="meta-label">${esc(fmtDateDe(todayStr))}${me?.display_name ? ` · ${esc(me.display_name)}` : ''}</span>
         <h1 class="section-title">HEUTE</h1>
         <div class="continent-chips" style="margin-top:6px;">
@@ -104,13 +101,12 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
             <span class="conn-dot"></span>KOSync${sync.kosync_connected ? ` · ${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? ` (${esc(koAgo)})` : ''}` : ': offen'}
           </span>
         </div>
-        </div>
       </div>
       <div class="page-head-meta">
-        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log" aria-controls="dash-log-panel" aria-expanded="${todayDone ? 'false' : 'true'}">
+        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log" aria-controls="dash-log-panel" aria-expanded="${todayDone ? 'false' : 'true'}" title="${todayDone ? 'Weiteres Lesen für heute eintragen' : 'Lesefortschritt für heute eintragen'}">
           ${todayDone ? '+ Weiteres Lesen loggen' : '+ Heute gelesen'}
         </button>
-        <button type="button" class="btn btn--outline btn--sm" id="dash-add-book">+ Buch</button>
+        <button type="button" class="btn btn--outline btn--sm" id="dash-add-book" title="Neues Buch hinzufügen">+ Buch</button>
       </div>
     </div>
 
@@ -120,7 +116,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
           <h2 class="shelf-title">Heute gelesen</h2>
           <span class="meta-label">Digital &amp; analog · auch rückwirkend</span>
         </div>
-        <button type="button" class="icon-btn" id="dash-close-log" aria-label="Panel schließen">✕</button>
+        <button type="button" class="icon-btn" id="dash-close-log" aria-label="Panel schließen" title="Panel schließen">✕</button>
       </div>
       <form id="dash-log-form" style="display:flex;flex-direction:column;gap:12px;">
         <div class="form-grid">
@@ -147,11 +143,11 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <button type="button" class="btn btn--outline btn--sm" data-quick-preset="15,15">+15 S. / 15m</button>
-            <button type="button" class="btn btn--outline btn--sm" data-quick-preset="30,30">+30 S. / 30m</button>
-            <button type="button" class="btn btn--outline btn--sm" data-quick-preset="50,45">+50 S. / 45m</button>
+            <button type="button" class="btn btn--outline btn--sm" data-quick-preset="15,15" title="15 Seiten und 15 Minuten übernehmen">+15 S. / 15m</button>
+            <button type="button" class="btn btn--outline btn--sm" data-quick-preset="30,30" title="30 Seiten und 30 Minuten übernehmen">+30 S. / 30m</button>
+            <button type="button" class="btn btn--outline btn--sm" data-quick-preset="50,45" title="50 Seiten und 45 Minuten übernehmen">+50 S. / 45m</button>
           </div>
-          <button type="submit" class="btn btn--primary btn--sm" id="dl-submit">Speichern</button>
+          <button type="submit" class="btn btn--primary btn--sm" id="dl-submit" title="Lese-Eintrag speichern">Speichern</button>
         </div>
       </form>
     </section>
@@ -201,8 +197,8 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
                     <span class="meta-label">${pct}% · ${b.current_page}/${b.page_count} S.</span>
                   ` : '<span class="meta-label" style="margin-top:6px;">Seiten optional nachtragen</span>'}
                   <div class="dash-reading-actions">
-                    <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="15">+15 S.</button>
-                    <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="30">+30 S.</button>
+                    <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="15" title="15 gelesene Seiten für dieses Buch loggen">+15 S.</button>
+                    <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="30" title="30 gelesene Seiten für dieses Buch loggen">+30 S.</button>
                     <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm">Details</a>
                   </div>
                 </div>
@@ -250,7 +246,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
                   ${item.source === 'koreader' ? ' · KOReader' : ''}
                 </span>
               </div>
-              <button type="button" class="icon-btn" data-del-log="${esc(item.id)}" aria-label="Eintrag löschen">✕</button>
+              <button type="button" class="icon-btn" data-del-log="${esc(item.id)}" aria-label="Eintrag löschen" title="Eintrag löschen">✕</button>
             </div>
           `).join('')}
         </div>

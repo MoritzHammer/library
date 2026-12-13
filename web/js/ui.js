@@ -377,9 +377,9 @@ export function renderMetaResultCard(c, idx, actionLabel, showOwned = true, show
       </div>
       <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
         ${showOwned && c.existing_book_id ? `<a href="#/book/${esc(c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
-        ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mwish="${idx}">+ Wunschliste</button>` : ''}
-        ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mread="${idx}">✓ Gelesen</button>` : ''}
-        <button type="button" class="btn btn--primary btn--sm" data-midx="${idx}">${esc(actionLabel)}</button>
+        ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mwish="${idx}" title="Buch direkt auf die Wunschliste setzen">+ Wunschliste</button>` : ''}
+        ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mread="${idx}" title="Buch direkt als gelesen eintragen">✓ Gelesen</button>` : ''}
+        <button type="button" class="btn btn--outline btn--sm" data-midx="${idx}" title="${esc(actionLabel === 'Übernehmen' ? 'Metadaten dieses Treffers übernehmen' : 'Buch zur Bibliothek hinzufügen')}">${esc(actionLabel)}</button>
       </div>
     </div>`;
 }
@@ -425,7 +425,7 @@ export function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew =
         <textarea id="bf-desc" name="description" class="textarea">${esc(b.description || '')}</textarea>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn--primary">${esc(submitLabel)}</button>
+        <button type="submit" class="btn btn--primary" title="${esc(submitLabel)}">${esc(submitLabel)}</button>
       </div>
     </form>`;
 }

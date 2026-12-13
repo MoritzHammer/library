@@ -110,9 +110,9 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
   if (mode === 'wishlist') {
     const reserveBtn = book.wishlist_reserved
       ? (ownToken
-          ? `<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-unreserve-wl="${esc(book.id)}" aria-label="Reservierung aufheben">Freigeben</button>`
+          ? `<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-unreserve-wl="${esc(book.id)}" aria-label="Reservierung aufheben" title="Geschenk-Reservierung wieder aufheben">Freigeben</button>`
           : `<span class="wishlist-reserved-note">✓ Bereits besorgt</span>`)
-      : `<button type="button" class="btn btn--primary btn--sm wishlist-buy-btn" data-reserve-wl="${esc(book.id)}" data-reserve-title="${esc(book.title)}" aria-label="Als Geschenk reservieren">Reservieren</button>`;
+      : `<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-reserve-wl="${esc(book.id)}" data-reserve-title="${esc(book.title)}" aria-label="Als Geschenk reservieren" title="Dieses Buch spoilerfrei als Geschenk reservieren">Reservieren</button>`;
     wishlistActions = `
       <div class="wishlist-card-actions">
         <a href="${esc(thaliaUrlFor(book))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm wishlist-buy-btn" aria-label="Bei Thalia ansehen">Thalia <span aria-hidden="true">↗</span></a>
@@ -380,7 +380,7 @@ export async function bootPublicView({ viewRoot, toast }) {
       viewRoot.innerHTML = `
         <div class="state-box">
           <div class="alert-box">${esc(err.message)}</div>
-          <div class="form-actions"><button type="button" class="btn btn--primary" id="pub-retry">Erneut versuchen</button></div>
+          <div class="form-actions"><button type="button" class="btn btn--primary" id="pub-retry" title="Öffentliche Ansicht erneut laden">Erneut versuchen</button></div>
         </div>`;
       $('#pub-retry', viewRoot)?.addEventListener('click', loadUsersAndInitial);
     }
@@ -501,7 +501,7 @@ export async function bootPublicView({ viewRoot, toast }) {
   function moreButtonHtml(id, shown, total, step) {
     if (shown >= total) return '';
     const next = Math.min(step, total - shown);
-    return `<div class="pub-more"><button type="button" class="btn btn--outline btn--sm" id="${id}">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
+    return `<div class="pub-more"><button type="button" class="btn btn--outline btn--sm" id="${id}" title="Weitere Bücher in dieser Ansicht laden">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
   }
 
   function libraryGridHtml(list, username) {
@@ -658,8 +658,8 @@ export async function bootPublicView({ viewRoot, toast }) {
             </div>
           </div>
           <div class="page-head-meta">
-            ${(dropsEnabled && !dropsLocked) ? `
-              <button type="button" class="btn btn--primary btn--sm" id="btn-pub-toggle-req" aria-expanded="${pubState.requestFormOpen}">
+            ${dropsEnabled && !dropsLocked ? `
+              <button type="button" class="btn btn--outline btn--sm" id="btn-pub-toggle-req" aria-expanded="${pubState.requestFormOpen}" title="${pubState.requestFormOpen ? 'Anfrageformular schließen' : 'Formular für Buchanfragen öffnen'}">
                 ${pubState.requestFormOpen ? 'Anfrage schließen' : 'Bücher anfragen'}
               </button>
             ` : ''}
@@ -682,13 +682,13 @@ export async function bootPublicView({ viewRoot, toast }) {
                     <input type="text" class="input" data-req-title value="${esc(r.title)}" placeholder="Buchtitel ${idx + 1} *" aria-label="Buchtitel ${idx + 1}" />
                     <input type="text" class="input" data-req-author value="${esc(r.author)}" placeholder="Autor" aria-label="Autor ${idx + 1}" />
                     ${pubState.requestRows.length > 1
-                      ? `<button type="button" class="btn btn--outline btn--sm pub-req-rm" data-req-remove="${idx}" aria-label="Buchtitel ${idx + 1} entfernen"><span aria-hidden="true">✕</span><span class="pub-req-rm-lbl" aria-hidden="true">Entfernen</span></button>`
+                      ? `<button type="button" class="btn btn--outline btn--sm pub-req-rm" data-req-remove="${idx}" aria-label="Buchtitel ${idx + 1} entfernen" title="Diese Buchzeile entfernen"><span aria-hidden="true">✕</span><span class="pub-req-rm-lbl" aria-hidden="true">Entfernen</span></button>`
                       : ''}
                   </div>
                 `).join('')}
               </div>
               <div style="margin:10px 0 14px;">
-                <button type="button" class="btn btn--outline btn--sm" id="btn-pub-req-add">+ Weiteres Buch</button>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-pub-req-add" title="Weiteres Buch zur Anfrage hinzufügen">+ Weiteres Buch</button>
               </div>
               <div class="form-grid" style="margin-bottom:12px;">
                 <div class="field">
@@ -701,7 +701,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                 </div>
               </div>
               <div id="pub-req-error" class="alert-box" hidden style="margin-bottom:10px;"></div>
-              <button type="submit" class="btn btn--primary btn--sm" id="btn-pub-req-submit">Anfrage absenden</button>
+              <button type="submit" class="btn btn--primary btn--sm" id="btn-pub-req-submit" title="Buchanfrage absenden">Anfrage absenden</button>
             </form>
           </section>
         ` : ''}
@@ -718,13 +718,13 @@ export async function bootPublicView({ viewRoot, toast }) {
                 </span>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--primary btn--sm">Alle als ZIP herunterladen</a>` : ''}
+                ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm" title="Alle bereitgestellten E-Books als ZIP herunterladen">Alle als ZIP herunterladen</a>` : ''}
               </div>
             </div>
             ${dropsLocked ? `
               <form id="pub-drops-pin-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
                 <input type="password" id="pub-drops-pin-input" class="input" style="flex:0 1 220px;" placeholder="PIN eingeben …" autocomplete="off" required />
-                <button type="submit" class="btn btn--primary btn--sm">Freischalten</button>
+                <button type="submit" class="btn btn--primary btn--sm" title="Öffentliche Ablage mit PIN freischalten">Freischalten</button>
                 ${pubState.dropsPinError ? `<span class="meta-label" style="color:var(--red);">${esc(pubState.dropsPinError)}</span>` : ''}
               </form>
             ` : drops.length ? `
@@ -759,7 +759,7 @@ export async function bootPublicView({ viewRoot, toast }) {
 
             <form id="pub-user-lookup-form" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
               <input type="search" id="pub-user-search" class="input" style="flex:1 1 220px;" value="${esc(pubState.userSearch)}" placeholder="Nach Name oder Benutzername filtern …" aria-label="Benutzer suchen" />
-              <button type="submit" class="btn btn--primary btn--sm">Öffnen</button>
+              <button type="submit" class="btn btn--outline btn--sm" title="Ausgewählte oder gesuchte Bibliothek öffnen">Öffnen</button>
             </form>
 
             <div class="pub-user-list">
@@ -769,7 +769,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                 if (u.public_wishlist) parts.push(`${u.wishlist_count} Wunschliste`);
                 if (u.accept_suggestions) parts.push('Vorschläge aktiv');
                 return `
-                  <button type="button" class="pub-user-card" data-pick-user="${esc(u.username)}">
+                  <button type="button" class="pub-user-card" data-pick-user="${esc(u.username)}" title="Bibliothek von ${esc(u.display_name)} öffnen">
                     <span class="pub-user-card-main">
                       <strong>${esc(u.display_name)}</strong>
                       <span class="meta-label">@${esc(u.username)}</span>
@@ -942,9 +942,9 @@ export async function bootPublicView({ viewRoot, toast }) {
     if (book.on_wishlist) {
       const reserveControl = book.wishlist_reserved
         ? (ownToken
-            ? `<button type="button" class="btn btn--outline btn--sm" id="pub-detail-unreserve">Reservierung aufheben</button>`
+            ? `<button type="button" class="btn btn--outline btn--sm" id="pub-detail-unreserve" title="Geschenk-Reservierung aufheben">Reservierung aufheben</button>`
             : `<span class="badge badge--read">Bereits als Geschenk besorgt</span>`)
-        : `<button type="button" class="btn btn--primary btn--sm" id="pub-detail-reserve">Als Geschenk reservieren</button>`;
+        : `<button type="button" class="btn btn--primary btn--sm" id="pub-detail-reserve" title="Dieses Buch spoilerfrei als Geschenk reservieren">Als Geschenk reservieren</button>`;
       wishlistPanelHtml = `
         <section class="panel" aria-label="Wunschliste und Geschenkoption">
           <div class="panel-head">
@@ -1156,8 +1156,8 @@ export async function bootPublicView({ viewRoot, toast }) {
           </div>
           <div class="page-head-meta">
             ${userSelectHtml}
-            <button type="button" class="btn btn--outline btn--sm" id="pub-change-user">Nutzer wechseln</button>
-            ${d.user.accept_suggestions ? '<a href="#suggest-section" id="btn-pub-suggest" class="btn btn--primary btn--sm">Buch vorschlagen</a>' : ''}
+            <button type="button" class="btn btn--outline btn--sm" id="pub-change-user" title="Zur Benutzerauswahl zurückkehren">Nutzer wechseln</button>
+            ${d.user.accept_suggestions ? '<a href="#suggest-section" id="btn-pub-suggest" class="btn btn--outline btn--sm" title="Zum Vorschlagsformular springen">Buch vorschlagen</a>' : ''}
           </div>
         </div>
 
@@ -1200,10 +1200,10 @@ export async function bootPublicView({ viewRoot, toast }) {
                 <input type="search" id="pub-filter-q" class="input" placeholder="Bibliothek durchsuchen …" value="${esc(pubState.query)}" aria-label="Öffentliche Bibliothek durchsuchen" />
               </div>
               <div class="seg-group" role="group" aria-label="Besitzart filtern">
-                <button type="button" data-pub-own="all" aria-pressed="${pubState.ownershipFilter === 'all'}">Alle</button>
-                <button type="button" data-pub-own="physical" aria-pressed="${pubState.ownershipFilter === 'physical'}">Physisch</button>
-                <button type="button" data-pub-own="digital" aria-pressed="${pubState.ownershipFilter === 'digital'}">Digital</button>
-                <button type="button" data-pub-own="library" aria-pressed="${pubState.ownershipFilter === 'library'}">Bücherei</button>
+                <button type="button" data-pub-own="all" aria-pressed="${pubState.ownershipFilter === 'all'}" title="Alle Bücher anzeigen">Alle</button>
+                <button type="button" data-pub-own="physical" aria-pressed="${pubState.ownershipFilter === 'physical'}" title="Nur physische Bücher anzeigen">Physisch</button>
+                <button type="button" data-pub-own="digital" aria-pressed="${pubState.ownershipFilter === 'digital'}" title="Nur digitale E-Books anzeigen">Digital</button>
+                <button type="button" data-pub-own="library" aria-pressed="${pubState.ownershipFilter === 'library'}" title="Nur Bücher aus der Bücherei anzeigen">Bücherei</button>
               </div>
               <select id="pub-sort" class="select" aria-label="Sortierung">
                 <option value="added_desc" ${pubState.sort === 'added_desc' ? 'selected' : ''}>Hinzugefügt (Neueste)</option>
@@ -1229,7 +1229,7 @@ export async function bootPublicView({ viewRoot, toast }) {
 
           <form id="pub-search-form" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
             <input type="search" id="pub-search-q" class="input" style="flex:1 1 240px;" placeholder="Optional: Buch online suchen (Titel, Autor oder ISBN) …" aria-label="Buch für Vorschlag suchen" />
-            <button type="submit" class="btn btn--outline btn--sm">Suchen</button>
+            <button type="submit" class="btn btn--outline btn--sm" title="Buch online suchen, um Felder auszufüllen">Suchen</button>
           </form>
           <div id="pub-search-results" style="margin-bottom:16px;"></div>
 
@@ -1267,7 +1267,7 @@ export async function bootPublicView({ viewRoot, toast }) {
               <textarea id="pub-sug-msg" class="textarea" maxlength="600" placeholder="Kurze Nachricht oder Begründung …"></textarea>
             </div>
             <div class="form-actions">
-              <button type="submit" class="btn btn--primary" id="pub-sug-submit">Vorschlag einreichen</button>
+              <button type="submit" class="btn btn--primary" id="pub-sug-submit" title="Buchvorschlag absenden">Vorschlag einreichen</button>
             </div>
             <div id="pub-sug-status" style="margin-top:12px;"></div>
           </form>
@@ -1344,7 +1344,7 @@ export async function bootPublicView({ viewRoot, toast }) {
               <div class="result-meta">${esc((it.authors || []).join(', ') || 'Unbekannter Autor')}${it.page_count ? ` · ${it.page_count} S.` : ''}</div>
             </div>
             <div class="result-actions">
-              <button type="button" class="btn btn--outline btn--sm" data-pick-sug="${idx}">Übernehmen</button>
+              <button type="button" class="btn btn--outline btn--sm" data-pick-sug="${idx}" title="Buchdaten in das Vorschlagsformular übernehmen">Übernehmen</button>
             </div>
           </div>`).join('')}</div>`;
         box.querySelectorAll('[data-pick-sug]').forEach((btn) => {

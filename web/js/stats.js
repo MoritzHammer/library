@@ -180,7 +180,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
           <span class="hm-pill ${curStreak > 0 ? 'hm-pill--hot' : ''}">Serie <strong>${fmtInt(curStreak)} T.</strong></span>
           <span class="hm-pill">Rekord <strong>${fmtInt(maxStreak)} T.</strong></span>
           <span class="hm-pill">Aktiv <strong>${fmtInt(totalDays)} T.</strong></span>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-backdate">+ Lesetag nachtragen</button>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-backdate" title="Lesetag manuell oder rückwirkend eintragen">+ Lesetag nachtragen</button>
         </div>
       </div>
 
@@ -204,7 +204,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
           <label for="hm-minutes">Minuten</label>
           <input type="number" id="hm-minutes" class="input" min="0" max="1440" placeholder="45" />
         </div>
-        <button type="submit" class="btn btn--primary btn--sm">Speichern</button>
+        <button type="submit" class="btn btn--primary btn--sm" title="Lesetag speichern">Speichern</button>
       </form>
 
       <div class="heatmap-scroll">
@@ -349,7 +349,7 @@ function renderGoalSection(data, selectedYear) {
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${uncached > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-enrich-continents" title="Fragt Herkunft von bis zu 15 Autoren per Wikidata ab">Kontinente prüfen (${uncached})</button>` : ''}
-          <button type="button" class="btn btn--outline btn--sm" id="btn-edit-goal">Ziele bearbeiten</button>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-edit-goal" title="Jährliche Leseziele bearbeiten">Ziele bearbeiten</button>
         </div>
       </div>
 
@@ -550,7 +550,7 @@ function renderWrappedSection(wrapped) {
           <span class="badge badge--reading">Rückblick</span>
           <h2 class="shelf-title" style="margin-top:6px;">${esc(wrapped.label)}</h2>
         </div>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-copy-wrapped">Als Text kopieren</button>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-copy-wrapped" title="Zusammenfassung als Text in die Zwischenablage kopieren">Als Text kopieren</button>
       </div>
       <div class="wrapped-grid">
         <div class="wrapped-stat">
@@ -612,8 +612,8 @@ export function renderStatsView(
         <label class="meta-label" for="stats-year">Jahr</label>
         <select id="stats-year" class="select">${yearsOptions}</select>
         <div class="seg-group" role="group" aria-label="Seiten-Zuordnung">
-          <button type="button" data-mode="finished" aria-pressed="${mode === 'finished'}">Abschlussmonat</button>
-          <button type="button" data-mode="spread" aria-pressed="${mode === 'spread'}">Anteilig / Tag</button>
+          <button type="button" data-mode="finished" aria-pressed="${mode === 'finished'}" title="Seiten vollständig dem Abschlussmonat zurechnen">Abschlussmonat</button>
+          <button type="button" data-mode="spread" aria-pressed="${mode === 'spread'}" title="Seiten anteilig auf die Lesetage verteilen">Anteilig / Tag</button>
         </div>
       </div>
     </div>

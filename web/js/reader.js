@@ -27,7 +27,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
         <h1 class="serif-heading">EPUB konnte nicht geöffnet werden.</h1>
         <p class="body-copy">${esc(err.message)}</p>
         <div class="form-actions">
-          <button type="button" class="btn btn--outline" id="reader-retry">Erneut versuchen</button>
+          <button type="button" class="btn btn--outline" id="reader-retry" title="EPUB erneut laden">Erneut versuchen</button>
           <a href="#/book/${esc(bookId)}" class="btn btn--primary">Zurück zum Buch</a>
         </div>
       </div>`;
@@ -53,8 +53,8 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
         </div>
         <div class="reader-bar-right">
           <span class="meta-label reader-sync" id="reader-sync" role="status" aria-live="polite"></span>
-          <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern">A−</button>
-          <button type="button" class="icon-btn" id="reader-fs-inc" aria-label="Schrift vergrößern">A+</button>
+          <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern" title="Schriftgröße verkleinern">A−</button>
+          <button type="button" class="icon-btn" id="reader-fs-inc" aria-label="Schrift vergrößern" title="Schriftgröße vergrößern">A+</button>
         </div>
       </div>
 
@@ -64,9 +64,9 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
       </article>
 
       <div class="reader-foot">
-        <button type="button" class="btn btn--outline" id="reader-prev"><span aria-hidden="true">←</span> Vorheriges Kapitel</button>
+        <button type="button" class="btn btn--outline" id="reader-prev" title="Zum vorherigen Kapitel blättern"><span aria-hidden="true">←</span> Vorheriges Kapitel</button>
         <span class="meta-label" id="reader-pos"></span>
-        <button type="button" class="btn btn--primary" id="reader-next">Nächstes Kapitel <span aria-hidden="true">→</span></button>
+        <button type="button" class="btn btn--primary" id="reader-next" title="Zum nächsten Kapitel blättern">Nächstes Kapitel <span aria-hidden="true">→</span></button>
       </div>
     </div>
   `;
@@ -93,8 +93,8 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
         <strong>Neuerer Lesestand auf einem anderen Gerät</strong>
         <span>Dort: ${serverCh !== null ? `Kapitel ${serverCh + 1}` : 'unbekannt'}${when}. Hier: Kapitel ${currentIdx + 1}.</span>
         <div class="form-actions" style="margin-top:6px;">
-          <button type="button" class="btn btn--primary btn--sm" id="reader-keep-local">Hier weiterlesen</button>
-          ${serverCh !== null ? `<button type="button" class="btn btn--outline btn--sm" id="reader-use-server">Zu Kapitel ${serverCh + 1} springen</button>` : ''}
+          <button type="button" class="btn btn--primary btn--sm" id="reader-keep-local" title="Aktuellen Lesestand dieses Geräts behalten">Hier weiterlesen</button>
+          ${serverCh !== null ? `<button type="button" class="btn btn--outline btn--sm" id="reader-use-server" title="Zum neueren Lesestand des anderen Geräts springen">Zu Kapitel ${serverCh + 1} springen</button>` : ''}
         </div>
       </div>`;
     conflictEl.querySelector('#reader-keep-local')?.addEventListener('click', async () => {
@@ -149,7 +149,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
       contentEl.innerHTML = `
         <div class="alert-box">
           <span>${esc(err.message)}</span>
-          <button type="button" class="btn btn--outline btn--sm" id="reader-ch-retry" style="align-self:flex-start;">Erneut versuchen</button>
+          <button type="button" class="btn btn--outline btn--sm" id="reader-ch-retry" style="align-self:flex-start;" title="Kapitel erneut laden">Erneut versuchen</button>
         </div>`;
       contentEl.querySelector('#reader-ch-retry')?.addEventListener('click', () => loadChapter(idx));
     }

@@ -31,8 +31,8 @@ export function createAddBookModule({
           ? '.epub, .mobi, .azw3 (wird direkt an dieses Buch angehängt).'
           : '.epub, .mobi, .azw3, ganze Ordner oder .zip (ZIPs werden direkt im Browser Buch für Buch entpackt & im Regal „Kindle“ abgelegt).'}</p>
         <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
-          <label class="btn btn--primary" for="modal-file-input">${targetBookId ? 'Datei auswählen' : 'Dateien / .zip'}</label>
-          ${targetBookId ? '' : '<label class="btn btn--outline" for="modal-folder-input">Ordner auswählen</label>'}
+          <label class="btn btn--primary" for="modal-file-input" title="${targetBookId ? 'E-Book-Datei auswählen' : 'E-Book-Dateien oder Kindle-ZIP auswählen'}">${targetBookId ? 'Datei auswählen' : 'Dateien / .zip'}</label>
+          ${targetBookId ? '' : '<label class="btn btn--outline" for="modal-folder-input" title="Ganzen Ordner zum Import auswählen">Ordner auswählen</label>'}
         </div>
         <input type="file" id="modal-file-input" multiple hidden />
         ${targetBookId ? '' : '<input type="file" id="modal-folder-input" webkitdirectory directory multiple hidden />'}
@@ -69,7 +69,7 @@ export function createAddBookModule({
           ? `
             <div class="panel" style="padding:12px 14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
               <p class="meta-label" style="margin:0;">Import abgeschlossen: ${okCount} importiert${errCount ? ` · ${errCount} übersprungen/Fehler (Rest fortgeführt)` : ''}</p>
-              ${manualCandidates.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-upload-manual-all">Nicht erkannte manuell hinzufügen (${manualCandidates.length})</button>` : ''}
+              ${manualCandidates.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-upload-manual-all" title="Nicht erkannte Dateien manuell zur Bibliothek hinzufügen">Nicht erkannte manuell hinzufügen (${manualCandidates.length})</button>` : ''}
             </div>`
           : '';
         out.innerHTML = summaryHtml + results.map((r) => {
@@ -222,9 +222,9 @@ export function createAddBookModule({
       </div>
       <p class="body-copy" id="scan-status" style="text-align:center;">Starte Kamera …</p>
       <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;align-items:center;">
-        <button type="button" class="btn btn--primary btn--sm" id="btn-scan-mode" aria-pressed="true">✓ Serien-Scan</button>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-restart-cam">Kamera neu</button>
-        <label class="btn btn--outline btn--sm" for="scan-photo-input">Foto</label>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-scan-mode" aria-pressed="true" title="Zwischen Serien-Scan (mehrere ISBNs) und Einzel-Scan wechseln">✓ Serien-Scan</button>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-restart-cam" title="Kamera neu starten">Kamera neu</button>
+        <label class="btn btn--outline btn--sm" for="scan-photo-input" title="Foto mit ISBN-Barcode auswählen">Foto</label>
         <input type="file" id="scan-photo-input" accept="image/*" capture="environment" hidden />
       </div>
       <form id="manual-isbn-form" class="form-grid" style="margin-top:8px;">
@@ -233,7 +233,7 @@ export function createAddBookModule({
           <input id="scan-isbn-input" class="input" placeholder="978-3-…" inputmode="numeric" />
         </div>
         <div class="field" style="justify-content:flex-end;">
-          <button type="submit" class="btn btn--primary" id="btn-isbn-submit">+ Zur Liste</button>
+          <button type="submit" class="btn btn--primary" id="btn-isbn-submit" title="ISBN zur Scan-Liste hinzufügen oder direkt nachschlagen">+ Zur Liste</button>
         </div>
       </form>
       <div id="scan-results" class="result-list"></div>
@@ -282,10 +282,10 @@ export function createAddBookModule({
         <div class="scan-batch-bar">
           <span class="meta-label"><strong>${queue.length}</strong> gescannt${loadingCount ? ` · ${loadingCount} lädt …` : ''}</span>
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <button type="button" class="btn btn--primary btn--sm" id="btn-batch-add" ${readyNew.length ? '' : 'disabled'}>Alle hinzufügen (${readyNew.length})</button>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-batch-wish" ${readyNew.length ? '' : 'disabled'}>+ Wunschliste</button>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-batch-read" ${readyNew.length ? '' : 'disabled'}>✓ Gelesen</button>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-batch-clear">Leeren</button>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-batch-add" title="Alle gefundenen Bücher zur Bibliothek hinzufügen" ${readyNew.length ? '' : 'disabled'}>Alle hinzufügen (${readyNew.length})</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-batch-wish" title="Alle gefundenen Bücher auf die Wunschliste setzen" ${readyNew.length ? '' : 'disabled'}>+ Wunschliste</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-batch-read" title="Alle gefundenen Bücher als gelesen markieren" ${readyNew.length ? '' : 'disabled'}>✓ Gelesen</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-batch-clear" title="Scan-Liste leeren">Leeren</button>
           </div>
         </div>
         ${queue.map((it, idx) => {
@@ -298,7 +298,7 @@ export function createAddBookModule({
                   <div class="result-title">ISBN ${esc(it.code)}</div>
                   <div class="result-meta">Suche Metadaten …</div>
                 </div>
-                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen">✕</button>
+                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen">✕</button>
               </div>`;
           }
           if (it.status === 'not_found' || it.status === 'error') {
@@ -309,7 +309,7 @@ export function createAddBookModule({
                   <div class="result-title">ISBN ${esc(it.code)}</div>
                   <div class="result-meta">${esc(it.error || 'Kein Treffer gefunden')}</div>
                 </div>
-                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen">✕</button>
+                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen">✕</button>
               </div>`;
           }
           const thumb = c?.cover_url
@@ -331,9 +331,9 @@ export function createAddBookModule({
                 <div class="result-meta">${esc(bits)}</div>
               </div>
               <div class="result-actions" style="display:flex;gap:6px;align-items:center;">
-                ${it.status === 'found' && !c?.existing_book_id ? `<button type="button" class="btn btn--primary btn--sm" data-q-add="${idx}">+</button>` : ''}
+                ${it.status === 'found' && !c?.existing_book_id ? `<button type="button" class="btn btn--outline btn--sm" data-q-add="${idx}" aria-label="Buch hinzufügen" title="Dieses Buch direkt zur Bibliothek hinzufügen">+</button>` : ''}
                 ${it.bookId || c?.existing_book_id ? `<a href="#/book/${esc(it.bookId || c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
-                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen">✕</button>
+                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen">✕</button>
               </div>
             </div>`;
         }).join('')}
@@ -455,7 +455,7 @@ export function createAddBookModule({
     modeBtn.addEventListener('click', () => {
       batchMode = !batchMode;
       modeBtn.setAttribute('aria-pressed', String(batchMode));
-      modeBtn.className = batchMode ? 'btn btn--primary btn--sm' : 'btn btn--outline btn--sm';
+      modeBtn.className = 'btn btn--outline btn--sm';
       modeBtn.textContent = batchMode ? '✓ Serien-Scan' : 'Einzel-Scan';
       submitBtn.textContent = batchMode ? '+ Zur Liste' : 'Nachschlagen';
       state.activeScanner?.setContinuous(batchMode);
@@ -496,7 +496,7 @@ export function createAddBookModule({
           </select>
         </div>
         <div class="field" style="justify-content:flex-end;">
-          <button type="submit" class="btn btn--primary">Suchen</button>
+          <button type="submit" class="btn btn--primary" title="Metadaten bei Google Books, DNB, Hardcover und OpenLibrary suchen">Suchen</button>
         </div>
       </form>
       <div id="meta-search-results" class="result-list"></div>
@@ -537,7 +537,7 @@ export function createAddBookModule({
           </select>
         </div>
         <div class="field" style="justify-content:flex-end;">
-          <button type="submit" class="btn btn--primary">Suchen</button>
+          <button type="submit" class="btn btn--primary" title="Project Gutenberg durchsuchen">Suchen</button>
         </div>
       </form>
       <div id="gt-results" class="result-list"></div>
@@ -568,7 +568,7 @@ export function createAddBookModule({
             </div>
             <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
               ${b.existing_book_id ? `<a href="#/book/${esc(b.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Zum Buch</a>` : ''}
-              ${b.epub_url ? `<button type="button" class="btn btn--primary btn--sm" data-gt-imp="${idx}">EPUB importieren</button>` : '<span class="meta-label">Kein EPUB</span>'}
+              ${b.epub_url ? `<button type="button" class="btn btn--outline btn--sm" data-gt-imp="${idx}" title="EPUB direkt von Project Gutenberg importieren">EPUB importieren</button>` : '<span class="meta-label">Kein EPUB</span>'}
             </div>
           </div>
         `).join('');
@@ -626,7 +626,7 @@ export function createAddBookModule({
           </select>
         </div>
         <div class="field" style="justify-content:flex-end;">
-          <button type="submit" class="btn btn--primary">Suchen</button>
+          <button type="submit" class="btn btn--primary" title="Auf Anna's Archive suchen">Suchen</button>
         </div>
       </form>
       <div id="annas-results" class="result-list"></div>
@@ -668,7 +668,7 @@ export function createAddBookModule({
             </div>
             <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
               ${r.existing_book_id ? `<a href="#/book/${esc(r.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Zum Buch</a>` : ''}
-              ${data.fast_download_enabled ? `<button type="button" class="btn btn--primary btn--sm" data-aa-import="${idx}">Importieren</button>` : ''}
+              ${data.fast_download_enabled ? `<button type="button" class="btn btn--outline btn--sm" data-aa-import="${idx}" title="Datei direkt in die Bibliothek importieren">Importieren</button>` : ''}
               <a href="${esc(r.detail_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Öffnen <span aria-hidden="true">↗</span></a>
             </div>
           </div>
@@ -729,6 +729,14 @@ export function createAddBookModule({
   function openAddModal(initialTab = 'upload', opts = {}) {
     openModal(opts.targetBookId ? 'Datei für Buch suchen' : 'Buch hinzufügen', (body) => {
       const annasEnabled = Boolean(state.me?.features?.annas_search);
+      const tabTitles = {
+        upload: 'E-Book-Dateien, Ordner oder ZIP hochladen',
+        scan: 'ISBN-Barcode per Kamera scannen oder eingeben',
+        search: 'Metadaten bei Google Books, DNB und Hardcover suchen',
+        gutenberg: 'Gemeinfreie E-Books von Project Gutenberg suchen',
+        annas: "E-Books auf Anna's Archive suchen",
+        manual: 'Buch manuell mit eigenen Angaben anlegen',
+      };
       const tabs = opts.targetBookId
         ? [
             ...(annasEnabled ? [['annas', "Anna's Archive"]] : []),
@@ -746,7 +754,7 @@ export function createAddBookModule({
 
       body.innerHTML = `
         <div class="modal-tabs" role="tablist" aria-label="Hinzufügen-Modus">
-          ${tabs.map(([id, lbl]) => `<button type="button" role="tab" class="modal-tab" data-atab="${id}" aria-selected="${id === startTab}">${lbl}</button>`).join('')}
+          ${tabs.map(([id, lbl]) => `<button type="button" role="tab" class="modal-tab" data-atab="${id}" aria-selected="${id === startTab}" title="${esc(tabTitles[id] || lbl)}">${lbl}</button>`).join('')}
         </div>
         <div id="add-tab-panel" role="tabpanel"></div>
       `;

@@ -59,8 +59,8 @@ export function createFeatureModals({
             <span>Nur verfügbare Bücher</span>
           </label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn--primary btn--sm" id="btn-surp-one">🎲 1 ziehen</button>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-surp-five">5 zur Auswahl</button>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-surp-one" title="Ein zufälliges passendes Buch ziehen">🎲 1 ziehen</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-surp-five" title="Bis zu fünf zufällige passende Bücher anzeigen">5 zur Auswahl</button>
             <span class="meta-label" id="surp-pool-count" style="align-self:center;"></span>
           </div>
         </form>
@@ -111,7 +111,7 @@ export function createFeatureModals({
                     <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannt')}${b.page_count ? ` · ${b.page_count} S.` : ''}</span>
                     ${age ? `<span class="meta-label">${esc(age)}</span>` : ''}
                     <div class="dash-reading-actions">
-                      <button type="button" class="btn btn--primary btn--sm" data-surp-start="${esc(b.id)}">Jetzt lesen</button>
+                      <button type="button" class="btn btn--outline btn--sm" data-surp-start="${esc(b.id)}" title="Lesestatus dieses Buchs auf Wird gelesen setzen">Jetzt lesen</button>
                       <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-surp>Öffnen</a>
                     </div>
                   </div>
@@ -280,14 +280,14 @@ export function createFeatureModals({
 
           ${lastError ? `<div class="alert-box">${esc(lastError)}</div>` : ''}
 
-          <div class="dropzone pub-drop-zone" id="admin-drop-zone" tabindex="0" role="button" aria-label="Dateien oder Ordner ablegen">
+          <div class="dropzone pub-drop-zone" id="admin-drop-zone" tabindex="0" role="button" aria-label="Dateien oder Ordner ablegen" title="Dateien oder Ordner hier ablegen oder zum Auswählen klicken">
             <input type="file" id="admin-drop-files" multiple hidden />
             <input type="file" id="admin-drop-folder" webkitdirectory directory multiple hidden />
             <strong>.mobi-Dateien hier ablegen</strong>
             <span class="meta-label">Per Drag &amp; Drop hineinziehen, Dateien wählen oder ganzen Ordner auswählen</span>
             <div class="pub-drop-zone-actions">
-              <button type="button" class="btn btn--primary btn--sm" id="btn-admin-pick-files">Dateien auswählen</button>
-              <button type="button" class="btn btn--outline btn--sm" id="btn-admin-pick-folder">Ordner auswählen</button>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-admin-pick-files" title="E-Book-Dateien für die öffentliche Ablage auswählen">Dateien auswählen</button>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-admin-pick-folder" title="Ganzen Ordner für die öffentliche Ablage auswählen">Ordner auswählen</button>
             </div>
             <div class="meta-label" id="admin-drop-progress" hidden></div>
           </div>
@@ -306,8 +306,8 @@ export function createFeatureModals({
                   `).join('') || '<option value="">Kein Treffer</option>'}
                 </select>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn--primary btn--sm" id="btn-drop-lib-now">Sofort (.mobi)</button>
-                  <button type="button" class="btn btn--outline btn--sm" id="btn-drop-lib-queue">In Nacht-Queue</button>
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-drop-lib-now" title="Ausgewähltes Buch sofort als .mobi in der Ablage bereitstellen">Sofort (.mobi)</button>
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-drop-lib-queue" title="Ausgewähltes Buch in die Nacht-Queue zur .mobi-Konvertierung einreihen">In Nacht-Queue</button>
                 </div>
               </div>
             </div>
@@ -339,15 +339,15 @@ export function createFeatureModals({
                       <div class="pub-req-admin-actions">
                         ${r.status === 'open' ? `
                           ${libMatch ? `
-                            <button type="button" class="btn btn--primary btn--sm" data-req-lib-now="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Sofort aus Bibliothek nach .mobi kopieren/konvertieren">Sofort (.mobi)</button>
+                            <button type="button" class="btn btn--outline btn--sm" data-req-lib-now="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Sofort aus Bibliothek nach .mobi kopieren/konvertieren">Sofort (.mobi)</button>
                             <button type="button" class="btn btn--outline btn--sm" data-req-lib-queue="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Über Nacht nach .mobi konvertieren">Nacht-Queue</button>
                           ` : ''}
                           ${annasEnabled ? `<button type="button" class="btn btn--outline btn--sm" data-req-annas-queue="${esc(r.id)}" data-req-title="${esc(r.title)}" data-req-author="${esc(r.author || '')}" title="Über Nacht via Anna's Archive laden und als .mobi ablegen">Anna's Queue</button>` : ''}
-                          <button type="button" class="btn btn--outline btn--sm" data-req-done="${esc(r.id)}">Erledigt</button>
+                          <button type="button" class="btn btn--outline btn--sm" data-req-done="${esc(r.id)}" title="Anfrage als erledigt markieren">Erledigt</button>
                         ` : `
-                          <button type="button" class="btn btn--outline btn--sm" data-req-reopen="${esc(r.id)}">Wieder öffnen</button>
+                          <button type="button" class="btn btn--outline btn--sm" data-req-reopen="${esc(r.id)}" title="Anfrage wieder öffnen">Wieder öffnen</button>
                         `}
-                        <button type="button" class="btn btn--outline btn--sm" data-req-del="${esc(r.id)}" aria-label="Anfrage löschen">✕</button>
+                        <button type="button" class="btn btn--outline btn--sm" data-req-del="${esc(r.id)}" aria-label="Anfrage löschen" title="Anfrage löschen">✕</button>
                       </div>
                     </div>`;
                 }).join('')}
@@ -360,7 +360,7 @@ export function createFeatureModals({
               <h4 class="shelf-title" style="font-size:14px;">Öffentlich bereitgestellte Dateien (${files.length})</h4>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                 ${files.length ? `<a href="${api.adminDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm">ZIP testen</a>` : ''}
-                ${files.length ? `<button type="button" class="btn btn--danger btn--sm" id="btn-admin-clear-drops">Alle leeren</button>` : ''}
+                ${files.length ? `<button type="button" class="btn btn--danger btn--sm" id="btn-admin-clear-drops" title="Alle öffentlich bereitgestellten Dateien entfernen">Alle leeren</button>` : ''}
               </div>
             </div>
             ${nonMobiStored.length ? `
@@ -378,7 +378,7 @@ export function createFeatureModals({
                     </div>
                     <div class="file-row-actions">
                       <span class="badge ${f.is_mobi ? '' : 'badge--abandoned'}">${esc((f.format || '?').toUpperCase())}${f.is_mobi ? '' : ' (kein .mobi)'}</span>
-                      <button type="button" class="btn btn--outline btn--sm" data-drop-del="${esc(f.id)}" aria-label="Datei entfernen">Entfernen</button>
+                      <button type="button" class="btn btn--outline btn--sm" data-drop-del="${esc(f.id)}" aria-label="Datei entfernen" title="Diese Datei aus der öffentlichen Ablage entfernen">Entfernen</button>
                     </div>
                   </div>
                 `).join('')}
@@ -660,7 +660,7 @@ export function createFeatureModals({
               ${shelfLine}
             </div>
           </div>
-          <button type="button" class="btn btn--primary btn--sm dup-keep-btn" data-dup-keep="${esc(book.id)}" data-dup-drop="${esc(otherBook.id)}">
+          <button type="button" class="btn btn--outline btn--sm dup-keep-btn" data-dup-keep="${esc(book.id)}" data-dup-drop="${esc(otherBook.id)}" title="Dieses Buch behalten und das andere damit zusammenführen">
             Dieses behalten
           </button>
         </div>
@@ -695,7 +695,7 @@ export function createFeatureModals({
             <div class="empty-state">
               <strong>Keine möglichen Duplikate gefunden.</strong>
               <p class="meta-label" style="margin-top:6px;">Alle bekannten Paare wurden bereits geprüft oder zusammengeführt.</p>
-              <button type="button" class="btn btn--outline btn--sm" id="btn-dup-rescan" style="margin-top:10px;">Erneut prüfen</button>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-dup-rescan" style="margin-top:10px;" title="Bibliothek erneut auf Duplikate prüfen">Erneut prüfen</button>
             </div>
           `;
           $('#btn-dup-rescan', body)?.addEventListener('click', loadAndRender);
@@ -705,7 +705,7 @@ export function createFeatureModals({
         body.innerHTML = `
           <div class="dup-toolbar">
             <span class="meta-label">${esc(countLabel)}</span>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-dup-rescan">Neu prüfen</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-dup-rescan" title="Bibliothek erneut auf Duplikate prüfen">Neu prüfen</button>
           </div>
           <div class="dup-pair-list">
             ${pairs.map((p, idx) => `
@@ -720,7 +720,7 @@ export function createFeatureModals({
                 </div>
                 <div class="dup-pair-foot">
                   <span class="meta-label">Dateien, Regale, Zitate &amp; Lesestatus werden beim Zusammenführen übernommen.</span>
-                  <button type="button" class="btn btn--outline btn--sm" data-dup-dismiss-a="${esc(p.book_a.id)}" data-dup-dismiss-b="${esc(p.book_b.id)}">
+                  <button type="button" class="btn btn--outline btn--sm" data-dup-dismiss-a="${esc(p.book_a.id)}" data-dup-dismiss-b="${esc(p.book_b.id)}" title="Paar dauerhaft als kein Duplikat markieren">
                     Kein Duplikat
                   </button>
                 </div>
@@ -829,7 +829,7 @@ export function createFeatureModals({
         body.innerHTML = `
           <div class="dup-toolbar">
             <span class="meta-label">${remaining} offen${addedCount ? ` · ${addedCount} hinzugefügt` : ''}</span>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-imp-close-all">Fertig</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-imp-close-all" title="Nachbearbeitung schließen">Fertig</button>
           </div>
           <div class="imp-manual-list">
             ${active.map((it) => {
@@ -876,11 +876,11 @@ export function createFeatureModals({
                     </div>
                   </div>
                   <div class="imp-manual-actions">
-                    <button type="button" class="btn btn--outline btn--sm" data-imp-search="${esc(it.uid)}" ${it.searching ? 'disabled' : ''}>
+                    <button type="button" class="btn btn--outline btn--sm" data-imp-search="${esc(it.uid)}" title="Passende Metadaten online suchen" ${it.searching ? 'disabled' : ''}>
                       ${it.searching ? 'Suche …' : 'Online suchen'}
                     </button>
-                    <button type="button" class="btn btn--primary btn--sm" data-imp-create="${esc(it.uid)}">Manuell anlegen</button>
-                    <button type="button" class="btn btn--outline btn--sm" data-imp-skip="${esc(it.uid)}">Überspringen</button>
+                    <button type="button" class="btn btn--outline btn--sm" data-imp-create="${esc(it.uid)}" title="Buch mit den eingetragenen Angaben manuell anlegen">Manuell anlegen</button>
+                    <button type="button" class="btn btn--outline btn--sm" data-imp-skip="${esc(it.uid)}" title="Diesen Eintrag überspringen">Überspringen</button>
                   </div>
                   ${Array.isArray(it.searchHits) ? `
                     <div class="imp-manual-search-hits">
@@ -890,7 +890,7 @@ export function createFeatureModals({
                             <strong>${esc(h.title)}</strong>
                             <span class="meta-label">${esc((h.authors || []).join(', ') || 'Unbekannter Autor')}${h.published_date ? ` · ${esc(h.published_date)}` : ''}${h.page_count ? ` · ${h.page_count} S.` : ''}</span>
                           </div>
-                          <button type="button" class="btn btn--primary btn--sm" data-imp-pick="${esc(it.uid)}" data-imp-pick-idx="${hIdx}">Übernehmen</button>
+                          <button type="button" class="btn btn--outline btn--sm" data-imp-pick="${esc(it.uid)}" data-imp-pick-idx="${hIdx}" title="Diesen Treffer übernehmen und Buch anlegen">Übernehmen</button>
                         </div>
                       `).join('') : '<p class="meta-label">Keine Online-Treffer gefunden. Du kannst das Buch direkt über „Manuell anlegen“ speichern.</p>'}
                     </div>
@@ -1081,7 +1081,7 @@ export function createFeatureModals({
                 <input type="number" id="job-backup-keep" class="input input--sm" min="0" max="90" value="${Number(s.backup_keep_days ?? 7)}" />
               </div>
               <div class="field" style="justify-content:flex-end;">
-                <button type="submit" class="btn btn--primary btn--sm">Zeitplan speichern</button>
+                <button type="submit" class="btn btn--outline btn--sm" title="Zeitplan und Aufbewahrungsfristen speichern">Zeitplan speichern</button>
               </div>
             </form>
             ${s.last_run_date || s.last_run_summary || s.last_attempt_at ? `
@@ -1093,16 +1093,16 @@ export function createFeatureModals({
 
           <div class="jobs-action-bar">
             ${annasEnabled ? `
-              <button type="button" class="btn btn--outline btn--sm" id="btn-enqueue-missing-phys" ${missingPhys === 0 ? 'disabled' : ''}>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-enqueue-missing-phys" title="Physische Bücher ohne Datei für die Nacht-Queue vormerken" ${missingPhys === 0 ? 'disabled' : ''}>
                 Physische Bücher ohne Datei einreihen (${missingPhys})
               </button>
             ` : ''}
             ${isAdmin ? `
-              <button type="button" class="btn btn--primary btn--sm" id="btn-jobs-run-now" ${data.running || queuedCount === 0 ? 'disabled' : ''}>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-jobs-run-now" title="Wartende Nacht-Jobs jetzt sofort ausführen" ${data.running || queuedCount === 0 ? 'disabled' : ''}>
                 ${data.running ? 'Läuft …' : `Queue jetzt ausführen (${queuedCount})`}
               </button>
             ` : ''}
-            ${finishedCount > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-jobs-clear-done">Erledigte leeren (${finishedCount})</button>` : ''}
+            ${finishedCount > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-jobs-clear-done" title="Abgeschlossene und fehlgeschlagene Jobs aus der Liste entfernen">Erledigte leeren (${finishedCount})</button>` : ''}
             <button type="button" class="btn btn--outline btn--sm" id="btn-jobs-refresh" title="Status aktualisieren">↻</button>
           </div>
 
@@ -1144,7 +1144,7 @@ export function createFeatureModals({
                       </div>
                       <div class="jobs-row-actions">
                         <span class="badge ${statusClass}">${esc(STATUS_LABELS[j.status] || j.status)}</span>
-                        ${j.status !== 'running' ? `<button type="button" class="btn btn--outline btn--sm" data-job-del="${esc(j.id)}" aria-label="Job entfernen">✕</button>` : ''}
+                        ${j.status !== 'running' ? `<button type="button" class="btn btn--outline btn--sm" data-job-del="${esc(j.id)}" aria-label="Job entfernen" title="Job aus der Warteschlange entfernen">✕</button>` : ''}
                       </div>
                     </div>`;
                 }).join('')}
@@ -1156,7 +1156,7 @@ export function createFeatureModals({
             <div class="pub-drop-subblock">
               <div class="panel-head" style="margin-bottom:8px;">
                 <h4 class="shelf-title" style="font-size:14px;">SQLite-Datenbank-Backups (${backups.length})</h4>
-                <button type="button" class="btn btn--outline btn--sm" id="btn-backup-now">Jetzt sichern</button>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-backup-now" title="Datenbank-Backup jetzt sofort erstellen">Jetzt sichern</button>
               </div>
               ${backups.length ? `
                 <div class="pub-drop-file-list">
@@ -1329,7 +1329,7 @@ export function createFeatureModals({
             </div>
           ` : ''}
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-            <button type="button" class="btn btn--outline btn--sm" id="btn-annas-refresh-mirrors">Mirrors neu von Wikipedia prüfen</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-annas-refresh-mirrors" title="Mirror-Liste von Wikipedia neu abrufen">Mirrors neu von Wikipedia prüfen</button>
           </div>
         </div>
       `;

@@ -141,10 +141,10 @@ function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
         <div class="field">
           <span class="meta-label" id="qe-rating-lbl">Bewertung (1 bis 10)</span>
           <div class="quote-rating-picker" role="group" aria-labelledby="qe-rating-lbl">
-            <button type="button" class="btn btn--outline btn--sm" data-qe-rate="" aria-pressed="${selectedRating == null ? 'true' : 'false'}">Keine</button>
+            <button type="button" class="btn btn--outline btn--sm" data-qe-rate="" aria-pressed="${selectedRating == null ? 'true' : 'false'}" title="Bewertung entfernen">Keine</button>
             ${Array.from({ length: 10 }, (_, idx) => {
               const v = idx + 1;
-              return `<button type="button" class="btn btn--outline btn--sm" data-qe-rate="${v}" aria-pressed="${selectedRating === v ? 'true' : 'false'}">${v}</button>`;
+              return `<button type="button" class="btn btn--outline btn--sm" data-qe-rate="${v}" aria-pressed="${selectedRating === v ? 'true' : 'false'}" title="Bewertung ${v} von 10 wählen">${v}</button>`;
             }).join('')}
           </div>
         </div>
@@ -161,8 +161,8 @@ function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
           ` : ''}
         </div>
         <div class="form-actions">
-          <button type="button" class="btn btn--outline btn--sm" id="qe-cancel">Abbrechen</button>
-          <button type="submit" class="btn btn--primary btn--sm">Speichern</button>
+          <button type="button" class="btn btn--outline btn--sm" id="qe-cancel" title="Bearbeitung abbrechen">Abbrechen</button>
+          <button type="submit" class="btn btn--primary btn--sm" title="Änderungen am Zitat speichern">Speichern</button>
         </div>
       </form>
     `;
@@ -332,7 +332,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
             ` : ''}
           </div>
           <div class="form-actions">
-            <button type="submit" class="btn btn--primary btn--sm">Zitat speichern</button>
+            <button type="submit" class="btn btn--primary btn--sm" title="Neues Zitat in der Bibliothek speichern">Zitat speichern</button>
           </div>
         </form>
       ` : '<p class="body-copy">Lege zuerst mindestens ein Buch in deiner Bibliothek an, um Zitate zuzuordnen.</p>'}
@@ -343,19 +343,19 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
         <input type="search" id="quotes-search" class="input" value="${esc(quotesState.q)}" placeholder="Zitate, Bücher, Autoren, Kategorien oder Notizen …" aria-label="Zitate durchsuchen" />
       </div>
       <div class="seg-group" role="group" aria-label="Zitate filtern">
-        <button type="button" data-qfilter="all" aria-pressed="${!quotesState.favoritesOnly}">Alle (${quotesState.items.length})</button>
-        <button type="button" data-qfilter="fav" aria-pressed="${quotesState.favoritesOnly}">★ Favoriten (${favCount})</button>
+        <button type="button" data-qfilter="all" aria-pressed="${!quotesState.favoritesOnly}" title="Alle Zitate anzeigen">Alle (${quotesState.items.length})</button>
+        <button type="button" data-qfilter="fav" aria-pressed="${quotesState.favoritesOnly}" title="Nur Lieblingszitate anzeigen">★ Favoriten (${favCount})</button>
       </div>
     </div>
 
     <div class="quotes-filter-row" style="margin-bottom:18px;">
       <div class="quote-cat-bar" role="group" aria-label="Nach Kategorie filtern">
-        <button type="button" class="quote-cat-chip${quotesState.category === '' ? ' is-active' : ''}" data-qcat="" aria-pressed="${quotesState.category === '' ? 'true' : 'false'}">Alle Kategorien</button>
+        <button type="button" class="quote-cat-chip${quotesState.category === '' ? ' is-active' : ''}" data-qcat="" aria-pressed="${quotesState.category === '' ? 'true' : 'false'}" title="Filter nach Kategorie zurücksetzen">Alle Kategorien</button>
         ${quotesState.categories.map((cat) => `
-          <button type="button" class="quote-cat-chip${quotesState.category.toLowerCase() === cat.toLowerCase() ? ' is-active' : ''}" data-qcat="${esc(cat)}" aria-pressed="${quotesState.category.toLowerCase() === cat.toLowerCase() ? 'true' : 'false'}">${esc(cat)}</button>
+          <button type="button" class="quote-cat-chip${quotesState.category.toLowerCase() === cat.toLowerCase() ? ' is-active' : ''}" data-qcat="${esc(cat)}" aria-pressed="${quotesState.category.toLowerCase() === cat.toLowerCase() ? 'true' : 'false'}" title="Nach Kategorie „${esc(cat)}“ filtern">${esc(cat)}</button>
         `).join('')}
         ${uncatCount > 0 ? `
-          <button type="button" class="quote-cat-chip${quotesState.category === '__none__' ? ' is-active' : ''}" data-qcat="__none__" aria-pressed="${quotesState.category === '__none__' ? 'true' : 'false'}">Ohne Kategorie (${uncatCount})</button>
+          <button type="button" class="quote-cat-chip${quotesState.category === '__none__' ? ' is-active' : ''}" data-qcat="__none__" aria-pressed="${quotesState.category === '__none__' ? 'true' : 'false'}" title="Zitate ohne Kategorie anzeigen">Ohne Kategorie (${uncatCount})</button>
         ` : ''}
       </div>
       <div class="quotes-filter-controls">
@@ -367,7 +367,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
             { v: 9, lbl: '≥ 9' },
             { v: 10, lbl: '10' },
           ].map((opt) => `
-            <button type="button" data-qminrate="${opt.v}" aria-pressed="${quotesState.minRating === opt.v ? 'true' : 'false'}">${opt.lbl}</button>
+            <button type="button" data-qminrate="${opt.v}" aria-pressed="${quotesState.minRating === opt.v ? 'true' : 'false'}" title="${opt.v === 0 ? 'Alle Bewertungen anzeigen' : `Zitate mit mindestens ${opt.v} von 10 Punkten anzeigen`}">${opt.lbl}</button>
           `).join('')}
         </div>
         <select id="quotes-sort" class="select" aria-label="Zitate sortieren">
@@ -392,7 +392,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
                 ${q.rating != null ? `<span class="quote-rating-badge" title="Bewertung ${q.rating} von 10">${q.rating}/10</span>` : ''}
                 ${q.category ? `<button type="button" class="quote-cat-chip" data-qcat="${esc(q.category)}" title="Nach Kategorie ${esc(q.category)} filtern">${esc(q.category)}</button>` : ''}
                 ${circleEnabled ? `
-                  <button type="button" class="btn ${q.is_shared ? 'btn--primary' : 'btn--outline'} btn--sm" data-share-quote="${esc(q.id)}" aria-pressed="${q.is_shared ? 'true' : 'false'}" title="${q.is_shared ? 'Im Kreis geteilt (klicken zum Zurückziehen)' : 'Im Kreis teilen'}">
+                  <button type="button" class="btn btn--outline btn--sm" data-share-quote="${esc(q.id)}" aria-pressed="${q.is_shared ? 'true' : 'false'}" title="${q.is_shared ? 'Im Kreis geteilt (klicken zum Zurückziehen)' : 'Im Kreis teilen'}">
                     ${q.is_shared ? 'Im Kreis ✓' : 'Im Kreis teilen'}
                   </button>
                 ` : ''}
@@ -408,8 +408,8 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
                 ${[q.page_ref, sourceLabel(q.source), fmtDate(q.created_at)].filter(Boolean).join(' · ')}
               </span>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn--outline btn--sm" data-edit-quote="${esc(q.id)}">Bearbeiten</button>
-                <button type="button" class="btn btn--danger btn--sm" data-del-quote="${esc(q.id)}">Löschen</button>
+                <button type="button" class="btn btn--outline btn--sm" data-edit-quote="${esc(q.id)}" title="Zitat bearbeiten">Bearbeiten</button>
+                <button type="button" class="btn btn--danger btn--sm" data-del-quote="${esc(q.id)}" title="Zitat dauerhaft löschen">Löschen</button>
               </div>
             </div>
           </article>

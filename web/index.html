@@ -15,9 +15,9 @@
   <meta name="apple-mobile-web-app-title" content="Bibliothek" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=3" id="favicon-svg" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=3" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=3" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=4" id="favicon-svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=4" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=4" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -25,29 +25,38 @@
 
   <header class="site-header" id="site-header">
     <div class="wrap nav-inner">
-      <a class="logo" href="#/" aria-label="Bibliothek, Übersicht">
+      <a class="logo" href="#/" aria-label="Bibliothek, Übersicht" title="Zur Bibliotheks-Übersicht">
         <span class="mark" aria-hidden="true">
-          <svg class="brand-mark" viewBox="52 52 408 408" focusable="false" xmlns="http://www.w3.org/2000/svg">
-            <rect class="bm-spine" x="52" y="52" width="88" height="408" fill="currentColor"/>
-            <path class="bm-yellow" d="M168 52H251A95 95 0 0 1 251 242H168Z" fill="#FBBF00"/>
-            <path class="bm-blue" d="M168 276A184 184 0 0 1 352 460H168Z" fill="#0A58EA"/>
-            <path class="bm-red" d="M374 52H460V242L417 198L374 242Z" fill="#E6231C"/>
+          <svg class="brand-mark" viewBox="0 0 512 512" focusable="false" xmlns="http://www.w3.org/2000/svg">
+            <rect x="40" y="40" width="136" height="136" fill="#0A58EA"/>
+            <circle cx="256" cy="108" r="50" fill="none" stroke="#FBBF00" stroke-width="36"/>
+            <rect x="336" y="40" width="68" height="136" fill="#E6231C"/>
+            <polygon points="40,202 108,222 108,324 40,304" fill="currentColor" fill-opacity="0.14"/>
+            <polygon points="108,222 176,202 176,304 108,324" fill="currentColor" fill-opacity="0.24"/>
+            <polygon points="40,304 108,324 40,324" fill="currentColor"/>
+            <polygon points="176,304 176,324 108,324" fill="currentColor"/>
+            <circle cx="256" cy="256" r="50" fill="none" stroke="#0A58EA" stroke-width="36"/>
+            <path d="M336 188A136 136 0 0 1 472 324H336Z" fill="#E6231C"/>
+            <rect x="40" y="392" width="136" height="68" fill="#FBBF00"/>
+            <path class="bm-red" d="M188 336H324V456L256 422L188 456Z" fill="#E6231C"/>
+            <rect x="338" y="338" width="132" height="132" fill="none" stroke="currentColor" stroke-width="3" stroke-opacity="0.35"/>
+            <path d="M404 336H472V472H336V404H404Z" fill="currentColor"/>
           </svg>
         </span>
         <span class="wordmark">BIBLIOTHEK</span>
       </a>
 
       <nav class="nav-tabs" aria-label="Hauptnavigation">
-        <a href="#/dashboard" class="nav-tab" data-tab="dashboard">Heute</a>
-        <a href="#/" class="nav-tab" data-tab="overview">Bücher</a>
-        <a href="#/discover" class="nav-tab" data-tab="discover">Entdecken</a>
-        <a href="#/quotes" class="nav-tab" data-tab="quotes">Zitate</a>
-        <a href="#/circle" class="nav-tab" data-tab="circle" data-circle-nav hidden>Kreis<span class="nav-badge" id="circle-badge-desk" hidden></span></a>
-        <a href="#/stats" class="nav-tab" data-tab="stats">Statistik</a>
+        <a href="#/dashboard" class="nav-tab" data-tab="dashboard" title="Heute-Übersicht">Heute</a>
+        <a href="#/" class="nav-tab" data-tab="overview" title="Bücher-Übersicht">Bücher</a>
+        <a href="#/discover" class="nav-tab" data-tab="discover" title="Bücher entdecken">Entdecken</a>
+        <a href="#/quotes" class="nav-tab" data-tab="quotes" title="Zitate &amp; Notizen">Zitate</a>
+        <a href="#/circle" class="nav-tab" data-tab="circle" data-circle-nav hidden title="Lesekreis">Kreis<span class="nav-badge" id="circle-badge-desk" hidden></span></a>
+        <a href="#/stats" class="nav-tab" data-tab="stats" title="Lesestatistik">Statistik</a>
       </nav>
 
       <div class="nav-actions">
-        <button type="button" class="btn btn--primary btn--sm btn-icon-mob" id="btn-open-add" aria-label="Buch hinzufügen" title="Buch hinzufügen">
+        <button type="button" class="btn btn--accent btn--sm btn-icon-mob" id="btn-open-add" aria-label="Buch hinzufügen" title="Buch hinzufügen">
           <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span class="btn-lbl">Buch</span>
         </button>
@@ -56,7 +65,10 @@
           <button type="button" id="btn-night" aria-pressed="false" aria-label="Nacht-Modus" title="Nacht-Modus"><span class="mode-ico" aria-hidden="true">☾</span><span class="btn-lbl">Nacht</span></button>
         </div>
         <button type="button" class="user-pill" id="user-pill" hidden title="Profil &amp; Einstellungen öffnen"></button>
-        <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="mobile-menu" aria-label="Menü öffnen">
+        <a href="/u/" class="btn btn--outline btn--sm btn-icon-only" id="btn-open-public-view" hidden aria-label="Öffentliche Bibliothek" title="Öffentliche Bibliothek öffnen">
+          <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        </a>
+        <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="mobile-menu" aria-label="Menü öffnen" title="Menü öffnen">
           <span class="btn-lbl">Menü</span>
           <span class="bars" aria-hidden="true"></span>
         </button>
@@ -67,25 +79,25 @@
       <div class="wrap mobile-menu-inner">
         <div class="mobile-menu-row" id="mobile-user-row" hidden>
           <span class="meta-label">Profil</span>
-          <button type="button" class="btn btn--outline btn--sm" id="user-pill-mob"></button>
+          <button type="button" class="btn btn--outline btn--sm" id="user-pill-mob" title="Profil &amp; Einstellungen öffnen"></button>
         </div>
         <nav class="mobile-links" aria-label="Mobile Navigation">
-          <a href="#/dashboard" data-tab="dashboard">Heute</a>
-          <a href="#/" data-tab="overview">Bücher</a>
-          <a href="#/discover" data-tab="discover">Entdecken</a>
-          <a href="#/quotes" data-tab="quotes">Zitate</a>
-          <a href="#/circle" data-tab="circle" data-circle-nav hidden>Kreis<span class="nav-badge" id="circle-badge-mob" hidden></span></a>
-          <a href="#/stats" data-tab="stats">Statistik</a>
+          <a href="#/dashboard" data-tab="dashboard" title="Heute-Übersicht">Heute</a>
+          <a href="#/" data-tab="overview" title="Bücher-Übersicht">Bücher</a>
+          <a href="#/discover" data-tab="discover" title="Bücher entdecken">Entdecken</a>
+          <a href="#/quotes" data-tab="quotes" title="Zitate &amp; Notizen">Zitate</a>
+          <a href="#/circle" data-tab="circle" data-circle-nav hidden title="Lesekreis">Kreis<span class="nav-badge" id="circle-badge-mob" hidden></span></a>
+          <a href="#/stats" data-tab="stats" title="Lesestatistik">Statistik</a>
         </nav>
         <div class="mobile-menu-actions">
-          <button type="button" class="btn btn--primary" id="btn-open-add-mob">+ Buch / Upload</button>
-          <button type="button" class="btn btn--outline" id="btn-open-scan-mob">ISBN scannen</button>
+          <button type="button" class="btn btn--accent" id="btn-open-add-mob" title="Buch hinzufügen oder hochladen">+ Buch / Upload</button>
+          <button type="button" class="btn btn--outline" id="btn-open-scan-mob" title="ISBN mit Kamera scannen">ISBN scannen</button>
         </div>
         <div class="mobile-menu-row">
           <span class="meta-label">Modus</span>
           <div class="mode-switch" role="group" aria-label="Darstellung mobil">
-            <button type="button" id="btn-day-mob" aria-pressed="true">☀ Tag</button>
-            <button type="button" id="btn-night-mob" aria-pressed="false">☾ Nacht</button>
+            <button type="button" id="btn-day-mob" aria-pressed="true" title="Tag-Modus">☀ Tag</button>
+            <button type="button" id="btn-night-mob" aria-pressed="false" title="Nacht-Modus">☾ Nacht</button>
           </div>
         </div>
       </div>
@@ -99,7 +111,7 @@
   <div class="session-banner" id="session-banner" role="alert" hidden>
     <div class="wrap session-banner-inner">
       <span>Sitzung abgelaufen. Bitte neu anmelden.</span>
-      <button type="button" class="btn btn--sm session-banner-btn" id="session-relogin-btn">Neu anmelden</button>
+      <button type="button" class="btn btn--sm session-banner-btn" id="session-relogin-btn" title="Neu anmelden">Neu anmelden</button>
     </div>
   </div>
 
@@ -120,7 +132,7 @@
 
   <!-- Mobile bottom navigation bar (authenticated app only) -->
   <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Hauptnavigation" hidden>
-    <a href="#/dashboard" class="mbn-item" data-tab="dashboard" aria-label="Heute">
+    <a href="#/dashboard" class="mbn-item" data-tab="dashboard" aria-label="Heute" title="Heute-Übersicht">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <rect x="3" y="3" width="7" height="9" rx="1"/>
         <rect x="14" y="3" width="7" height="5" rx="1"/>
@@ -129,28 +141,28 @@
       </svg>
       <span>Heute</span>
     </a>
-    <a href="#/" class="mbn-item" data-tab="overview" aria-label="Bücher">
+    <a href="#/" class="mbn-item" data-tab="overview" aria-label="Bücher" title="Bücher-Übersicht">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
         <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
       </svg>
       <span>Bücher</span>
     </a>
-    <a href="#/discover" class="mbn-item" data-tab="discover" aria-label="Entdecken">
+    <a href="#/discover" class="mbn-item" data-tab="discover" aria-label="Entdecken" title="Bücher entdecken">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <circle cx="12" cy="12" r="9"/>
         <polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/>
       </svg>
       <span>Tipps</span>
     </a>
-    <a href="#/quotes" class="mbn-item" data-tab="quotes" aria-label="Zitate">
+    <a href="#/quotes" class="mbn-item" data-tab="quotes" aria-label="Zitate" title="Zitate &amp; Notizen">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/>
         <path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/>
       </svg>
       <span>Zitate</span>
     </a>
-    <a href="#/circle" class="mbn-item" data-tab="circle" data-circle-nav aria-label="Kreis" hidden>
+    <a href="#/circle" class="mbn-item" data-tab="circle" data-circle-nav aria-label="Kreis" hidden title="Lesekreis">
       <span class="mbn-badge" id="circle-badge" hidden></span>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <circle cx="9" cy="8" r="3.5"/>
@@ -160,7 +172,7 @@
       </svg>
       <span>Kreis</span>
     </a>
-    <a href="#/stats" class="mbn-item" data-tab="stats" aria-label="Statistik">
+    <a href="#/stats" class="mbn-item" data-tab="stats" aria-label="Statistik" title="Lesestatistik">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <line x1="18" y1="20" x2="18" y2="10"/>
         <line x1="12" y1="20" x2="12" y2="4"/>
@@ -183,7 +195,7 @@
     <div class="modal-dialog" id="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-head">
         <h2 class="modal-title" id="modal-title"></h2>
-        <button type="button" class="icon-btn" id="modal-close" aria-label="Dialog schließen">✕</button>
+        <button type="button" class="icon-btn" id="modal-close" aria-label="Dialog schließen" title="Dialog schließen">✕</button>
       </div>
       <div class="modal-body" id="modal-body"></div>
     </div>

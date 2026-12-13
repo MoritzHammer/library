@@ -193,8 +193,29 @@ button:disabled, input:disabled, select:disabled, [aria-disabled="true"] { curso
 .btn:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
 .btn--sm { height: 44px; min-height: 44px; padding: 0 14px; font-size: 13px; }
 .btn--primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn--accent { background: var(--yellow); color: #111111; border-color: rgba(17, 17, 17, 0.22); }
 .btn--outline { background: transparent; color: var(--ink); border-color: var(--line-strong); }
 .btn--danger { background: transparent; color: var(--red); border-color: var(--red); }
+.btn-icon-only,
+#btn-toggle-bulk {
+  min-width: 44px;
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+  flex: 0 0 44px;
+}
+#btn-toggle-bulk {
+  order: -1;
+}
+#btn-toggle-bulk .btn-lbl {
+  display: none;
+}
+#btn-toggle-bulk[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--yellow);
+}
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .btn:hover:not(:disabled) { transform: translateY(-1px); }
@@ -202,6 +223,8 @@ button:disabled, input:disabled, select:disabled, [aria-disabled="true"] { curso
 @media (hover: hover) {
   .btn--primary:hover:not(:disabled) { background: var(--red); border-color: var(--red); color: #FFFFFF; }
   body.is-night .btn--primary:hover:not(:disabled) { color: #101113; }
+  .btn--accent:hover:not(:disabled) { background: color-mix(in srgb, var(--yellow) 85%, #111111); border-color: rgba(17, 17, 17, 0.45); color: #111111; }
+  body.is-night .btn--accent:hover:not(:disabled) { background: color-mix(in srgb, var(--yellow) 88%, #FFFFFF); border-color: var(--yellow); color: #101113; }
   .btn--outline:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); color: var(--paper); }
   .btn--danger:hover:not(:disabled) { background: var(--red); color: #FFFFFF; }
   body.is-night .btn--danger:hover:not(:disabled) { color: #101113; }
@@ -238,25 +261,19 @@ button:disabled, input:disabled, select:disabled, [aria-disabled="true"] { curso
 .mark { width: 26px; height: 26px; display: inline-block; flex-shrink: 0; color: var(--ink); }
 .mark svg { width: 100%; height: 100%; display: block; overflow: visible; }
 
-/* Logo (design/icons/logo-static.svg). Buchrücken folgt dem Thema. */
-.brand-mark { display: block; color: var(--ink); overflow: visible; }
-.brand-mark .bm-red { transform-box: view-box; transition: transform 0.28s var(--ease-out); }
+/* 3x3-Bauhaus-Logo. Buch- und L-Elemente folgen dem Thema. */
+.brand-mark { display: block; color: var(--ink); overflow: visible; transition: transform 0.22s var(--ease-out); }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .logo:hover .bm-red { transform: translateY(14px); }
+  .logo:hover .brand-mark { transform: scale(1.04); }
 }
-.brand-mark--animated .bm-spine { transform-box: view-box; transform-origin: 96px 52px; animation: bm-spine-in 0.45s var(--ease-out) 0.05s both; }
-.brand-mark--animated .bm-yellow { animation: bm-slide-right 0.45s var(--ease-out) 0.22s both; }
-.brand-mark--animated .bm-blue { transform-box: view-box; transform-origin: 168px 460px; animation: bm-pop-up 0.45s var(--ease-out) 0.36s both; }
-.brand-mark--animated .bm-red { animation: bm-drop-in 0.5s var(--ease-out) 0.52s both; }
-@keyframes bm-spine-in { from { opacity: 0; transform: scaleY(0.15); } to { opacity: 1; transform: scaleY(1); } }
-@keyframes bm-slide-right { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: translateX(0); } }
-@keyframes bm-pop-up { from { opacity: 0; transform: scale(0.75) translateY(18px); } to { opacity: 1; transform: scale(1) translateY(0); } }
-@keyframes bm-drop-in { from { opacity: 0; transform: translateY(-64px); } to { opacity: 1; transform: translateY(0); } }
+.brand-mark--animated .bm-tile { transform-box: fill-box; transform-origin: center; animation: bm-tile-in 0.36s var(--ease-out) both; }
+.brand-mark--animated .bm-yellow { animation-delay: 0.08s; }
+.brand-mark--animated .bm-red { animation-delay: 0.16s; }
+.brand-mark--animated .bm-book,
+.brand-mark--animated .bm-l { animation-delay: 0.24s; }
+@keyframes bm-tile-in { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .brand-mark--animated .bm-spine,
-  .brand-mark--animated .bm-yellow,
-  .brand-mark--animated .bm-blue,
-  .brand-mark--animated .bm-red { animation: none; }
+  .brand-mark--animated .bm-tile { animation: none; }
 }
 
 /* Öffentliche Startseite: großes Logo als Einstieg */
@@ -299,7 +316,11 @@ button:disabled, input:disabled, select:disabled, [aria-disabled="true"] { curso
 }
 .mode-switch button:active:not(:disabled) { opacity: 0.8; }
 .mode-switch button + button { border-left: 1px solid var(--line-strong); }
-.mode-switch button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.mode-switch button[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--yellow);
+}
 
 .user-pill {
   display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px;
@@ -1963,8 +1984,11 @@ html, body {
   line-height: 1;
 }
 .btn--primary .btn-badge {
-  background: rgba(255, 255, 255, 0.22);
-  color: #fff;
+  background: var(--red);
+  color: #FFFFFF;
+}
+body.is-night .btn-badge {
+  color: #101113;
 }
 .mode-ico {
   display: none;
@@ -1979,6 +2003,14 @@ html, body {
     padding: 0 10px !important;
     gap: 4px;
     flex: 0 0 auto !important;
+    justify-content: center;
+  }
+  .btn-icon-only,
+  #btn-toggle-bulk {
+    min-width: 44px;
+    width: 44px;
+    padding: 0 !important;
+    flex: 0 0 44px !important;
     justify-content: center;
   }
   .btn-icon-mob .btn-lbl {
@@ -2470,6 +2502,19 @@ html, body {
 }
 .tools-section[open] .tools-section-title::before {
   transform: rotate(90deg);
+}
+.tools-section-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.tools-section[open] .tools-section-ico {
+  color: var(--ink);
+}
+.tools-section-ico svg {
+  display: block;
 }
 .tools-section-meta {
   font-size: 12px;

@@ -42,12 +42,12 @@ export function createBookDetailModule({
     openModal('Cover ändern', (body) => {
       body.innerHTML = `
         <div class="modal-tabs" role="tablist" aria-label="Cover-Quelle">
-          <button type="button" role="tab" class="modal-tab" data-ctab="web" aria-selected="true">Web-Suche</button>
-          <button type="button" role="tab" class="modal-tab" data-ctab="upload" aria-selected="false">Bild hochladen</button>
-          <button type="button" role="tab" class="modal-tab" data-ctab="url" aria-selected="false">Bild-URL</button>
+          <button type="button" role="tab" class="modal-tab" data-ctab="web" aria-selected="true" title="Cover im Internet suchen">Web-Suche</button>
+          <button type="button" role="tab" class="modal-tab" data-ctab="upload" aria-selected="false" title="Eigenes Bild als Cover hochladen">Bild hochladen</button>
+          <button type="button" role="tab" class="modal-tab" data-ctab="url" aria-selected="false" title="Cover über direkte Bild-URL laden">Bild-URL</button>
         </div>
         <div id="cover-tab-panel" role="tabpanel"></div>
-        ${book.has_cover ? '<div class="form-actions"><button type="button" class="btn btn--danger btn--sm" id="btn-rm-cover">Aktuelles Cover entfernen</button></div>' : ''}
+        ${book.has_cover ? '<div class="form-actions"><button type="button" class="btn btn--danger btn--sm" id="btn-rm-cover" title="Aktuelles Cover entfernen">Aktuelles Cover entfernen</button></div>' : ''}
       `;
 
       const panel = $('#cover-tab-panel', body);
@@ -66,7 +66,7 @@ export function createBookDetailModule({
                 <input id="cs-author" class="input" value="${esc((book.authors || [])[0] || '')}" />
               </div>
               <div class="field" style="justify-content:flex-end;">
-                <button type="submit" class="btn btn--primary">Cover suchen</button>
+                <button type="submit" class="btn btn--primary" title="Cover-Suche starten">Cover suchen</button>
               </div>
             </form>
             <div id="cover-results"><p class="meta-label">Suche nach Covern …</p></div>
@@ -87,7 +87,7 @@ export function createBookDetailModule({
               resBox.innerHTML = `
                 <div class="cover-picker-grid">
                   ${list.map((c, idx) => `
-                    <button type="button" class="cover-option" data-cidx="${idx}">
+                    <button type="button" class="cover-option" data-cidx="${idx}" title="${esc(c.source)}: Dieses Cover übernehmen">
                       <img src="${api.proxyCoverUrl(c.thumb_url)}" alt="${esc(c.title)}" loading="lazy" width="240" height="360" />
                       <span>${esc(c.source)}</span>
                     </button>
@@ -120,7 +120,7 @@ export function createBookDetailModule({
             <form id="cover-upload-form" class="field">
               <label for="cu-file">Bilddatei (JPEG, PNG, WebP)</label>
               <input type="file" id="cu-file" accept="image/*" class="input" required />
-              <div class="form-actions"><button type="submit" class="btn btn--primary">Cover hochladen</button></div>
+              <div class="form-actions"><button type="submit" class="btn btn--primary" title="Ausgewählte Bilddatei als Cover hochladen">Cover hochladen</button></div>
             </form>`;
           $('#cover-upload-form', panel).addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -141,7 +141,7 @@ export function createBookDetailModule({
             <form id="cover-url-form" class="field">
               <label for="curl-input">Direkte Bild-URL</label>
               <input type="url" id="curl-input" class="input" placeholder="https://…" required />
-              <div class="form-actions"><button type="submit" class="btn btn--primary">Cover laden</button></div>
+              <div class="form-actions"><button type="submit" class="btn btn--primary" title="Cover von dieser URL herunterladen">Cover laden</button></div>
             </form>`;
           $('#cover-url-form', panel).addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -203,7 +203,7 @@ export function createBookDetailModule({
           <div class="field"><label for="en-title">Titel</label><input id="en-title" class="input" value="${esc(book.title)}" /></div>
           <div class="field"><label for="en-author">Autor</label><input id="en-author" class="input" value="${esc((book.authors || [])[0] || '')}" /></div>
           <div class="field"><label for="en-isbn">ISBN</label><input id="en-isbn" class="input" value="${esc(book.isbn13 || '')}" /></div>
-          <div class="field" style="justify-content:flex-end;"><button type="submit" class="btn btn--primary">Suchen</button></div>
+          <div class="field" style="justify-content:flex-end;"><button type="submit" class="btn btn--primary" title="Metadaten erneut suchen">Suchen</button></div>
         </form>
         <div id="enrich-results" class="result-list"><p class="meta-label">Suche läuft …</p></div>
       `;
@@ -274,7 +274,7 @@ export function createBookDetailModule({
           <h1 class="serif-heading">Buch nicht gefunden.</h1>
           <p class="body-copy">${esc(err.message)}</p>
           <div class="form-actions">
-            <button type="button" class="btn btn--outline" id="detail-retry">Erneut versuchen</button>
+            <button type="button" class="btn btn--outline" id="detail-retry" title="Buchdetails erneut laden">Erneut versuchen</button>
             <a href="#/" class="btn btn--primary">Zurück zur Übersicht</a>
           </div>
         </div>`;
@@ -302,7 +302,7 @@ export function createBookDetailModule({
             ${book.subtitle ? `<p class="detail-subtitle">${esc(book.subtitle)}</p>` : ''}
             <p class="detail-authors">
               ${(book.authors && book.authors.length)
-                ? book.authors.map((a) => `<button type="button" class="author-link" data-author="${esc(a)}">${esc(a)}</button>`).join(', ')
+                ? book.authors.map((a) => `<button type="button" class="author-link" data-author="${esc(a)}" title="Alle Bücher von ${esc(a)} anzeigen">${esc(a)}</button>`).join(', ')
                 : 'Unbekannter Autor'}
             </p>
 
@@ -363,21 +363,21 @@ export function createBookDetailModule({
                 <fieldset class="field-group">
                   <legend class="field-legend">Status</legend>
                   <div class="seg-group" id="status-seg" role="group" aria-label="Lesestatus">
-                    <button type="button" data-st="unread" aria-pressed="${draftStatus === 'unread'}">Ungelesen</button>
-                    <button type="button" data-st="reading" aria-pressed="${draftStatus === 'reading'}">Wird gelesen</button>
-                    <button type="button" data-st="read" aria-pressed="${draftStatus === 'read'}">Gelesen</button>
-                    <button type="button" data-st="abandoned" aria-pressed="${draftStatus === 'abandoned'}">Abgebrochen</button>
+                    <button type="button" data-st="unread" aria-pressed="${draftStatus === 'unread'}" title="Status auf Ungelesen setzen">Ungelesen</button>
+                    <button type="button" data-st="reading" aria-pressed="${draftStatus === 'reading'}" title="Status auf Wird gelesen setzen">Wird gelesen</button>
+                    <button type="button" data-st="read" aria-pressed="${draftStatus === 'read'}" title="Status auf Gelesen setzen">Gelesen</button>
+                    <button type="button" data-st="abandoned" aria-pressed="${draftStatus === 'abandoned'}" title="Status auf Abgebrochen setzen">Abgebrochen</button>
                   </div>
                 </fieldset>
 
                 <fieldset class="field-group">
                   <legend class="field-legend">Besitzart</legend>
                   <div class="seg-group" id="ownership-seg" role="group" aria-label="Besitzart">
-                    <button type="button" data-own="none" aria-pressed="${draftOwnership === 'none'}">Ohne</button>
-                    <button type="button" data-own="physical" aria-pressed="${draftOwnership === 'physical'}">Physisch</button>
-                    <button type="button" data-own="digital" aria-pressed="${draftOwnership === 'digital'}">Digital</button>
-                    <button type="button" data-own="both" aria-pressed="${draftOwnership === 'both'}">Beides</button>
-                    <button type="button" data-own="library" aria-pressed="${draftOwnership === 'library'}">Bücherei</button>
+                    <button type="button" data-own="none" aria-pressed="${draftOwnership === 'none'}" title="Nicht im eigenen Besitz (z. B. Wunschliste)">Ohne</button>
+                    <button type="button" data-own="physical" aria-pressed="${draftOwnership === 'physical'}" title="Gedrucktes Buch im eigenen Regal">Physisch</button>
+                    <button type="button" data-own="digital" aria-pressed="${draftOwnership === 'digital'}" title="Als E-Book vorhanden">Digital</button>
+                    <button type="button" data-own="both" aria-pressed="${draftOwnership === 'both'}" title="Physisch und als E-Book vorhanden">Beides</button>
+                    <button type="button" data-own="library" aria-pressed="${draftOwnership === 'library'}" title="Aus der Bücherei ausgeliehen">Bücherei</button>
                   </div>
                 </fieldset>
               </div>
@@ -388,11 +388,11 @@ export function createBookDetailModule({
                   <div class="rating-control">
                     <div class="star-picker" id="star-picker">${renderHalfStars(draftRating || 0)}</div>
                     <div class="star-stepper">
-                      <button type="button" class="star-step-btn" id="btn-rate-minus" aria-label="Halben Stern weniger">−0,5</button>
-                      <button type="button" class="star-step-btn" id="btn-rate-plus" aria-label="Halben Stern mehr">+0,5</button>
+                      <button type="button" class="star-step-btn" id="btn-rate-minus" aria-label="Halben Stern weniger" title="Bewertung um einen halben Stern verringern">−0,5</button>
+                      <button type="button" class="star-step-btn" id="btn-rate-plus" aria-label="Halben Stern mehr" title="Bewertung um einen halben Stern erhöhen">+0,5</button>
                     </div>
                     <span class="rating-value" id="rating-readout">${draftRating ? fmtStars(draftRating) : '–'}</span>
-                    <button type="button" class="btn btn--outline btn--sm" id="btn-clear-rating" ${draftRating ? '' : 'hidden'}>Leeren</button>
+                    <button type="button" class="btn btn--outline btn--sm" id="btn-clear-rating" title="Bewertung entfernen" ${draftRating ? '' : 'hidden'}>Leeren</button>
                   </div>
                 </fieldset>
               </div>
@@ -462,7 +462,7 @@ export function createBookDetailModule({
                   <input type="date" id="input-lent-at" class="input" value="${esc(book.lent_at || '')}" />
                 </div>
                 <div>
-                  <button type="button" class="btn btn--outline btn--sm" id="btn-return-lent" ${book.lent_to ? '' : 'hidden'}>Zurückerhalten</button>
+                  <button type="button" class="btn btn--outline btn--sm" id="btn-return-lent" title="Buch als zurückerhalten markieren" ${book.lent_to ? '' : 'hidden'}>Zurückerhalten</button>
                 </div>
               </div>
 
@@ -472,7 +472,7 @@ export function createBookDetailModule({
               </div>
 
               <div class="form-actions">
-                <button type="submit" class="btn btn--outline btn--sm">Notizen sichern</button>
+                <button type="submit" class="btn btn--outline btn--sm" title="Lesestatus und Notizen jetzt speichern">Notizen sichern</button>
               </div>
             </form>
 
@@ -486,8 +486,8 @@ export function createBookDetailModule({
             <div class="panel-head">
               <h2 class="shelf-title">Lesedurchgänge (Re-Reads)</h2>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="btn btn--primary btn--sm" id="btn-start-reread" ${draftStatus === 'read' ? '' : 'hidden'}>Erneut lesen (Re-Read)</button>
-                <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-add-session">+ Durchgang</button>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-start-reread" title="Neuen Lesedurchgang für dieses Buch starten" ${draftStatus === 'read' ? '' : 'hidden'}>Erneut lesen (Re-Read)</button>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-add-session" title="Abgeschlossenen Lesedurchgang manuell eintragen">+ Durchgang</button>
               </div>
             </div>
             <form id="session-add-form" hidden style="margin-bottom:14px;padding:12px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-sm);">
@@ -513,7 +513,7 @@ export function createBookDetailModule({
                 <input type="text" id="ses-notes" class="input" placeholder="z. B. Erstlektüre, Re-Read im Urlaub …" />
               </div>
               <div class="form-actions">
-                <button type="submit" class="btn btn--primary btn--sm">Durchgang speichern</button>
+                <button type="submit" class="btn btn--outline btn--sm" title="Lesedurchgang speichern">Durchgang speichern</button>
               </div>
             </form>
             <div id="sessions-list-box">
@@ -595,7 +595,7 @@ export function createBookDetailModule({
                 </label>
               </div>
               <div class="form-actions">
-                <button type="submit" class="btn btn--primary btn--sm">Zitat speichern</button>
+                <button type="submit" class="btn btn--primary btn--sm" title="Neues Zitat für dieses Buch speichern">Zitat speichern</button>
               </div>
             </form>
             ${(book.quotes && book.quotes.length) ? `
@@ -613,10 +613,10 @@ export function createBookDetailModule({
                     <div class="quote-card-foot">
                       <span class="meta-label">${[q.page_ref, q.source === 'koreader' ? 'KOReader' : (q.source === 'kindle' ? 'Kindle' : ''), fmtDateDe(q.created_at)].filter(Boolean).join(' · ')}</span>
                       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                        <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-detail-fav-quote="${esc(q.id)}" data-cur-fav="${q.is_favorite ? '1' : '0'}" aria-pressed="${q.is_favorite ? 'true' : 'false'}">
+                        <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-detail-fav-quote="${esc(q.id)}" data-cur-fav="${q.is_favorite ? '1' : '0'}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
                           ${q.is_favorite ? '★ Lieblingszitat' : '☆ Favorit'}
                         </button>
-                        <button type="button" class="btn btn--danger btn--sm" data-detail-del-quote="${esc(q.id)}">Löschen</button>
+                        <button type="button" class="btn btn--danger btn--sm" data-detail-del-quote="${esc(q.id)}" title="Zitat dauerhaft löschen">Löschen</button>
                       </div>
                     </div>
                   </article>
@@ -687,19 +687,21 @@ export function createBookDetailModule({
             </div>
             ${book.files.length ? `
               <div class="file-list">
-                ${book.files.map((f) => `
+                ${book.files.map((f, fIdx) => {
+                  const isFirstEpub = f.format === 'epub' && !book.files.slice(0, fIdx).some((x) => x.format === 'epub');
+                  return `
                   <div class="file-row">
                     <div class="file-row-info">
                       <span class="file-row-name">${esc(f.original_name)}</span>
                       <span class="meta-label">${esc(f.format)} · ${fmtSize(f.file_size)}</span>
                     </div>
                     <div class="file-row-actions">
-                      ${f.format === 'epub' ? `<a class="btn btn--primary btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}">Lesen</a>` : ''}
+                      ${f.format === 'epub' ? `<a class="btn ${isFirstEpub ? 'btn--primary' : 'btn--outline'} btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}" title="EPUB im integrierten Browser-Reader öffnen">Lesen</a>` : ''}
                       <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}">DL</a>
-                      ${book.is_mine === false ? '' : `<button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen">✕</button>`}
+                      ${book.is_mine === false ? '' : `<button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen" title="Datei aus diesem Buch entfernen">✕</button>`}
                     </div>
-                  </div>
-                `).join('')}
+                  </div>`;
+                }).join('')}
               </div>
             ` : `
               <p class="meta-label" style="margin-bottom:10px;">Keine Datei hinterlegt.</p>
@@ -727,7 +729,7 @@ export function createBookDetailModule({
             ${state.shelves.length ? `
               <div class="shelf-chip-group" id="book-shelf-chips">
                 ${state.shelves.map((sh) => `
-                  <button type="button" class="shelf-toggle" data-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}">
+                  <button type="button" class="shelf-toggle" data-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}" title="Regal „${esc(sh.name)}“ zuordnen oder entfernen">
                     ${esc(sh.name)}
                   </button>
                 `).join('')}

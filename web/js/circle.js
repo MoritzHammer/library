@@ -255,7 +255,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         <div class="state-box">
           <h2 class="serif-heading">Noch keine Aktivitäten im Feed</h2>
           <p class="meta-label">Folge anderen Nutzern im Tab „Kreis“, um ihre Lektüre, Bewertungen und Zitate hier live zu sehen.</p>
-          <button type="button" class="btn btn--outline btn--sm" id="circle-goto-members" style="margin-top:12px;">Nutzer entdecken</button>
+          <button type="button" class="btn btn--outline btn--sm" id="circle-goto-members" style="margin-top:12px;" title="Zur Mitgliederliste im Kreis wechseln">Nutzer entdecken</button>
         </div>
       `;
     }
@@ -290,10 +290,10 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
               </div>
               ${ev.book_id ? `
                 <div class="circle-card-actions">
-                  ${ev.can_direct_clone ? `<button type="button" class="btn btn--primary btn--sm circle-touch-btn" data-clone-book="${esc(ev.book_id)}" data-book-title="${esc(title)}">Übernehmen</button>` : ''}
-                  ${ev.can_request_ebook ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(ev.book_id)}" data-book-title="${esc(title)}">Kopie anfragen</button>` : ''}
-                  ${ev.can_request_loan ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(ev.book_id)}" data-book-title="${esc(title)}">Ausleihe anfragen</button>` : ''}
-                  ${!ev.already_owned ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(title)}" data-wl-authors="${esc(JSON.stringify(authors))}">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
+                  ${ev.can_direct_clone ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-clone-book="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="Buch inklusive Datei direkt in eigene Bibliothek übernehmen">Übernehmen</button>` : ''}
+                  ${ev.can_request_ebook ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="E-Book-Kopie beim Besitzer anfragen">Kopie anfragen</button>` : ''}
+                  ${ev.can_request_loan ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>` : ''}
+                  ${!ev.already_owned ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(title)}" data-wl-authors="${esc(JSON.stringify(authors))}" title="Buch auf deine Wunschliste setzen">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
                 </div>
               ` : ''}
             </article>
@@ -302,7 +302,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       </div>
       ${circleState.nextCursor ? `
         <div class="circle-load-more">
-          <button type="button" class="btn btn--outline" id="circle-feed-more">Ältere Aktivitäten laden</button>
+          <button type="button" class="btn btn--outline" id="circle-feed-more" title="Weitere Aktivitäten aus dem Kreis laden">Ältere Aktivitäten laden</button>
         </div>
       ` : ''}
     `;
@@ -317,12 +317,12 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       const name = userLabel(c.display_name, c.username);
       return `
         <div class="circle-catalog-head">
-          <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-back-members">← Zurück zum Kreis</button>
+          <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-back-members" title="Zurück zur Mitgliederübersicht">← Zurück zum Kreis</button>
           <div>
             <h2 class="shelf-title">${esc(name)}</h2>
             <span class="meta-label">${c.books.length} freigegebene Bücher · ${esc(catalogModeBadge(c.catalog_mode))}</span>
           </div>
-          <button type="button" class="btn ${c.is_following ? 'btn--outline' : 'btn--primary'} btn--sm circle-touch-btn" data-toggle-follow="${c.user_id}" data-following="${c.is_following ? '1' : '0'}">
+          <button type="button" class="btn ${c.is_following ? 'btn--outline' : 'btn--primary'} btn--sm circle-touch-btn" data-toggle-follow="${c.user_id}" data-following="${c.is_following ? '1' : '0'}" title="${c.is_following ? 'Diesem Nutzer nicht mehr folgen' : 'Diesem Nutzer folgen'}">
             ${c.is_following ? 'Entfolgen' : 'Folgen'}
           </button>
         </div>
@@ -355,12 +355,12 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                     </div>
                   </div>
                   <div class="circle-card-actions">
-                    ${b.can_direct_clone ? `<button type="button" class="btn btn--primary btn--sm circle-touch-btn" data-clone-book="${esc(b.id)}" data-book-title="${esc(b.title)}">Übernehmen</button>` : ''}
-                    ${b.can_request_ebook ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(b.id)}" data-book-title="${esc(b.title)}">E-Book anfragen</button>` : ''}
+                    ${b.can_direct_clone ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-clone-book="${esc(b.id)}" data-book-title="${esc(b.title)}" title="Buch inklusive Datei direkt in eigene Bibliothek übernehmen">Übernehmen</button>` : ''}
+                    ${b.can_request_ebook ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(b.id)}" data-book-title="${esc(b.title)}" title="E-Book-Kopie beim Besitzer anfragen">E-Book anfragen</button>` : ''}
                     ${b.can_request_loan ? (b.is_lent
                       ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Dieses Buch ist aktuell verliehen">Aktuell verliehen</button>'
-                      : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(b.id)}" data-book-title="${esc(b.title)}">Ausleihe anfragen</button>`) : ''}
-                    ${!b.already_owned ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(b.title)}" data-wl-authors="${esc(JSON.stringify(b.authors || []))}" data-wl-isbn="${esc(b.isbn13 || '')}">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
+                      : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(b.id)}" data-book-title="${esc(b.title)}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>`) : ''}
+                    ${!b.already_owned ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(b.title)}" data-wl-authors="${esc(JSON.stringify(b.authors || []))}" data-wl-isbn="${esc(b.isbn13 || '')}" title="Buch auf deine Wunschliste setzen">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
                   </div>
                 </article>
               `;
@@ -392,7 +392,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                   <h3 class="shelf-title">${esc(name)}</h3>
                   <span class="meta-label">@${esc(m.username)} · ${esc(catalogModeBadge(m.catalog_mode))}${canOpenCatalog ? ` · ${m.book_count} Bücher` : ''}</span>
                 </div>
-                <button type="button" class="btn ${m.is_following ? 'btn--outline' : 'btn--primary'} btn--sm circle-touch-btn" data-toggle-follow="${m.user_id}" data-following="${m.is_following ? '1' : '0'}">
+                <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-toggle-follow="${m.user_id}" data-following="${m.is_following ? '1' : '0'}" title="${m.is_following ? 'Diesem Nutzer nicht mehr folgen' : 'Diesem Nutzer folgen'}">
                   ${m.is_following ? 'Entfolgen' : 'Folgen'}
                 </button>
               </div>
@@ -403,7 +403,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                 </div>
               ` : ''}
               <div class="circle-member-foot">
-                ${canOpenCatalog ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-open-catalog="${m.user_id}">Katalog ansehen</button>` : '<span class="meta-label">Katalog privat</span>'}
+                ${canOpenCatalog ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-open-catalog="${m.user_id}" title="Freigegebenen Katalog von ${esc(name)} öffnen">Katalog ansehen</button>` : '<span class="meta-label">Katalog privat</span>'}
               </div>
             </article>
           `;
@@ -436,11 +436,11 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                   </div>
                   <div class="circle-req-actions">
                     ${r.status === 'pending' ? `
-                      <button type="button" class="btn btn--primary btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="approve">Annehmen</button>
-                      <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="decline">Ablehnen</button>
+                      <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="approve" title="Anfrage annehmen">Annehmen</button>
+                      <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="decline" title="Anfrage ablehnen">Ablehnen</button>
                     ` : ''}
                     ${r.status === 'approved' && r.request_type === 'physical_loan' ? `
-                      <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="return">Zurückgegeben</button>
+                      <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="return" title="Physische Ausleihe als zurückgegeben markieren">Zurückgegeben</button>
                     ` : ''}
                   </div>
                 </div>
@@ -487,20 +487,20 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <div class="seg-group" role="tablist" aria-label="Kreis-Ansichten">
-            <button type="button" role="tab" data-circle-tab="feed" aria-selected="${circleState.tab === 'feed'}" aria-pressed="${circleState.tab === 'feed'}">Feed</button>
-            <button type="button" role="tab" data-circle-tab="members" aria-selected="${circleState.tab === 'members'}" aria-pressed="${circleState.tab === 'members'}">Kreis (${circleState.members.length})</button>
-            <button type="button" role="tab" data-circle-tab="requests" aria-selected="${circleState.tab === 'requests'}" aria-pressed="${circleState.tab === 'requests'}">
+            <button type="button" role="tab" data-circle-tab="feed" aria-selected="${circleState.tab === 'feed'}" aria-pressed="${circleState.tab === 'feed'}" title="Aktivitäten der gefolgten Nutzer anzeigen">Feed</button>
+            <button type="button" role="tab" data-circle-tab="members" aria-selected="${circleState.tab === 'members'}" aria-pressed="${circleState.tab === 'members'}" title="Mitglieder und freigegebene Kataloge ansehen">Kreis (${circleState.members.length})</button>
+            <button type="button" role="tab" data-circle-tab="requests" aria-selected="${circleState.tab === 'requests'}" aria-pressed="${circleState.tab === 'requests'}" title="Eingehende und ausgehende Leih- und Kopieranfragen">
               Anfragen <span class="nav-badge" id="circle-subtab-req-badge" ${pendingIn > 0 ? '' : 'hidden'}>${pendingIn > 0 ? pendingIn : ''}</span>
             </button>
           </div>
-          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-open-settings" data-circle-open-settings>Einstellungen</button>' : ''}
+          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-open-settings" data-circle-open-settings title="Kreis-Freigaben und Sichtbarkeit einstellen">Einstellungen</button>' : ''}
         </div>
       </div>
 
       ${isPrivateCatalog ? `
         <div class="circle-privacy-hint" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:16px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);">
           <span class="meta-label">Dein eigener Katalog ist im Kreis auf <strong>Privat</strong> gestellt. Andere sehen deine Bücher erst nach Freigabe.</span>
-          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm" data-circle-open-settings>Freigabe anpassen</button>' : ''}
+          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm" data-circle-open-settings title="Kreis-Freigaben und Sichtbarkeit einstellen">Freigabe anpassen</button>' : ''}
         </div>
       ` : ''}
 

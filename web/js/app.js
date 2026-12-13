@@ -306,7 +306,7 @@ function resetGridLimit() {
 function gridMoreButtonHtml(shown, total, step) {
   if (shown >= total) return '';
   const next = Math.min(step, total - shown);
-  return `<div class="pub-more" id="overview-grid-more-wrap"><button type="button" class="btn btn--outline btn--sm" id="overview-grid-more">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
+  return `<div class="pub-more" id="overview-grid-more-wrap"><button type="button" class="btn btn--outline btn--sm" id="overview-grid-more" title="Weitere Bücher im Raster laden">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
 }
 
 function overviewGridHtml(list) {
@@ -319,7 +319,7 @@ function renderShelf(title, subtitle, books, opts = {}) {
   if (!books.length) return '';
   const shown = opts.limit && books.length > opts.limit ? books.slice(0, opts.limit) : books;
   const allBtn = opts.openAll && books.length > shown.length
-    ? `<button type="button" class="btn btn--outline btn--sm" data-shelf-open="${esc(opts.openAll.type)}" data-shelf-val="${esc(opts.openAll.value)}">Alle ${books.length}</button>`
+    ? `<button type="button" class="btn btn--outline btn--sm" data-shelf-open="${esc(opts.openAll.type)}" data-shelf-val="${esc(opts.openAll.value)}" title="Alle ${books.length} Bücher in diesem Bereich anzeigen">Alle ${books.length}</button>`
     : '';
   const pinBtn = opts.shelfId
     ? `<button type="button" class="btn btn--outline btn--sm shelf-pin-btn" data-toggle-pin="${esc(opts.shelfId)}" data-pinned="${opts.isPinned ? '1' : '0'}" aria-pressed="${opts.isPinned ? 'true' : 'false'}" title="${opts.isPinned ? 'Regal lösen' : 'Regal anpinnen'}">${opts.isPinned ? 'Angepinnt' : 'Anpinnen'}</button>`
@@ -334,8 +334,8 @@ function renderShelf(title, subtitle, books, opts = {}) {
         <div class="shelf-nav">
           ${allBtn}
           ${pinBtn}
-          <button type="button" class="icon-btn" data-scroll="-1" aria-label="Nach links scrollen"><span aria-hidden="true">←</span></button>
-          <button type="button" class="icon-btn" data-scroll="1" aria-label="Nach rechts scrollen"><span aria-hidden="true">→</span></button>
+          <button type="button" class="icon-btn" data-scroll="-1" aria-label="Nach links scrollen" title="Nach links scrollen"><span aria-hidden="true">←</span></button>
+          <button type="button" class="icon-btn" data-scroll="1" aria-label="Nach rechts scrollen" title="Nach rechts scrollen"><span aria-hidden="true">→</span></button>
         </div>
       </div>
       <div class="shelf-row">
@@ -362,7 +362,7 @@ function renderSeriesTrackerHtml(list) {
         <span class="meta-label">${seriesList.length} ${seriesList.length === 1 ? 'Serie' : 'Serien'} · fehlende Bände per API prüfen oder Bücher manuell zuordnen</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
-        <button type="button" class="btn btn--primary btn--sm" id="btn-new-series-manual">+ Bücher zu Serie zuordnen</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-new-series-manual" title="Bücher manuell einer Serie zuordnen">+ Bücher zu Serie zuordnen</button>
       </div>
     </div>`;
 
@@ -412,13 +412,13 @@ function renderSeriesTrackerHtml(list) {
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
                 ${nextUnread ? `<a href="#/book/${esc(nextUnread.id)}" class="btn btn--primary btn--sm" title="${esc(nextUnread.title)}">${nextUnread.status === 'reading' ? 'Weiterlesen' : 'Nächster Band'}${nextUnread.series_index != null ? ` #${esc(String(nextUnread.series_index).replace(/\.0$/, ''))}` : ''}</a>` : ''}
                 ${missing.length ? `<span class="badge badge--abandoned">Fehlt: Band ${missing.join(', ')}</span>` : ''}
-                <button type="button" class="btn btn--outline btn--sm" data-discover-series="${esc(grp.name)}" data-discover-book="${esc(seedBookId)}" data-discover-author="${esc(primaryAuthor)}" data-discover-idx="${idx}">
+                <button type="button" class="btn btn--outline btn--sm" data-discover-series="${esc(grp.name)}" data-discover-book="${esc(seedBookId)}" data-discover-author="${esc(primaryAuthor)}" data-discover-idx="${idx}" title="Weitere Bände dieser Serie über API suchen">
                   Weitere Bände (API)
                 </button>
-                <button type="button" class="btn btn--outline btn--sm" data-edit-series="${esc(grp.name)}">
+                <button type="button" class="btn btn--outline btn--sm" data-edit-series="${esc(grp.name)}" title="Bücher dieser Serie bearbeiten">
                   Bücher auswählen
                 </button>
-                <button type="button" class="btn btn--outline btn--sm" data-search-series="${esc(`${grp.name} ${missing.length ? missing[0] : nextVol}`)}">
+                <button type="button" class="btn btn--outline btn--sm" data-search-series="${esc(`${grp.name} ${missing.length ? missing[0] : nextVol}`)}" title="Fehlenden Band online suchen">
                   Band ${missing.length ? missing[0] : nextVol} suchen
                 </button>
               </div>
@@ -449,9 +449,9 @@ function buildOverviewContentHtml(list) {
         <h2 class="serif-heading">Deine Bibliothek ist noch leer.</h2>
         <p class="body-copy">EPUB/MOBI hochladen, ISBN scannen oder CSV importieren.</p>
         <div class="form-actions">
-          <button type="button" class="btn btn--primary" id="empty-upload">Dateien hochladen</button>
-          <button type="button" class="btn btn--outline" id="empty-search">Buch suchen / ISBN scannen</button>
-          <button type="button" class="btn btn--outline" id="empty-tools">BookBuddy+ / CSV-Import</button>
+          <button type="button" class="btn btn--primary" id="empty-upload" title="E-Book-Dateien oder ZIP hochladen">Dateien hochladen</button>
+          <button type="button" class="btn btn--outline" id="empty-search" title="Buch online suchen oder ISBN scannen">Buch suchen / ISBN scannen</button>
+          <button type="button" class="btn btn--outline" id="empty-tools" title="BookBuddy+ oder CSV importieren">BookBuddy+ / CSV-Import</button>
         </div>
       </div>`;
   }
@@ -459,7 +459,7 @@ function buildOverviewContentHtml(list) {
     return `
       <div class="state-box">
         <p class="serif-heading">Keine Treffer für diesen Filter.</p>
-        <button type="button" class="btn btn--outline" id="reset-filters">Filter zurücksetzen</button>
+        <button type="button" class="btn btn--outline" id="reset-filters" title="Alle Filter zurücksetzen">Filter zurücksetzen</button>
       </div>`;
   }
   if (f.view === 'series') {
@@ -503,11 +503,11 @@ function buildOverviewContentHtml(list) {
             <h2 class="shelf-title">Weitere Regale</h2>
             <span class="meta-label">Anpinnen unter „Regale“</span>
           </div>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-strip-manage-shelves">Verwalten</button>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-strip-manage-shelves" title="Eigene Regale verwalten">Verwalten</button>
         </div>
         <div class="shelf-chip-group">
           ${unpinnedShelves.map((sh) => `
-            <button type="button" class="shelf-toggle" data-quick-shelf="${esc(sh.id)}">${esc(sh.name)} (${sh.book_count})</button>
+            <button type="button" class="shelf-toggle" data-quick-shelf="${esc(sh.id)}" title="Regal ${esc(sh.name)} filtern">${esc(sh.name)} (${sh.book_count})</button>
           `).join('')}
         </div>
       </section>` : '';
@@ -566,7 +566,7 @@ function buildOverviewContentHtml(list) {
         <span class="meta-label">${list.length} von ${total}</span>
       </div>
       ${activeShelf ? `
-        <button type="button" class="btn btn--outline btn--sm" data-toggle-pin="${esc(activeShelf.id)}" data-pinned="${activeShelf.is_pinned ? '1' : '0'}" aria-pressed="${activeShelf.is_pinned ? 'true' : 'false'}">
+        <button type="button" class="btn btn--outline btn--sm" data-toggle-pin="${esc(activeShelf.id)}" data-pinned="${activeShelf.is_pinned ? '1' : '0'}" aria-pressed="${activeShelf.is_pinned ? 'true' : 'false'}" title="${activeShelf.is_pinned ? 'Regal lösen' : 'Regal anpinnen'}">
           ${activeShelf.is_pinned ? 'Angepinnt' : 'Anpinnen'}
         </button>
       ` : ''}
@@ -616,43 +616,40 @@ function renderOverview() {
         <h1 class="section-title">ÜBERSICHT</h1>
       </div>
       <div class="page-head-meta">
+        <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="btn-toggle-bulk" aria-pressed="${state.bulkMode}" aria-label="${state.bulkMode ? 'Auswahl beenden' : 'Bücher auswählen'}" title="${state.bulkMode ? 'Auswahl beenden' : 'Bücher auswählen'}">
+          ${ICO.check}
+        </button>
         <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-surprise" aria-label="Überrasch mich" title="Zufallsauswahl">
           ${ICO.dice}<span class="btn-lbl">Zufall</span>
         </button>
-        <button type="button" class="btn ${(state.me?.pending_suggestions || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm btn-icon-mob" id="btn-open-suggestions" aria-label="Buchvorschläge" title="Buchvorschläge">
+        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-suggestions" aria-label="Buchvorschläge" title="Buchvorschläge">
           ${ICO.inbox}<span class="btn-lbl">Vorschläge</span>${(state.me?.pending_suggestions || 0) > 0 ? `<span class="btn-badge">${state.me.pending_suggestions}</span>` : ''}
-        </button>
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-toggle-bulk" aria-pressed="${state.bulkMode}" aria-label="Mehrfachauswahl" title="Auswählen">
-          ${ICO.check}<span class="btn-lbl">${state.bulkMode ? 'Fertig' : 'Auswählen'}</span>
         </button>
         <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-manage-shelves" aria-label="Regale" title="Regale">
           ${ICO.layers}<span class="btn-lbl">Regale (${state.shelves.length})</span>
         </button>
         ${state.me?.is_admin ? `
-          <button type="button" class="btn ${(state.me?.open_public_requests || 0) > 0 ? 'btn--primary' : 'btn--outline'} btn--sm btn-icon-mob" id="btn-open-public-requests" aria-label="Buchanfragen" title="Öffentliche Buchanfragen &amp; Ablage">
+          <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-public-requests" aria-label="Buchanfragen" title="Öffentliche Buchanfragen &amp; Ablage">
             ${ICO.upload}<span class="btn-lbl">Anfragen</span>${(state.me?.open_public_requests || 0) > 0 ? `<span class="btn-badge">${state.me.open_public_requests}</span>` : ''}
           </button>
         ` : ''}
         <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-tools" aria-label="Tools und OPDS" title="Profil, OPDS &amp; Import">
           ${ICO.sliders}<span class="btn-lbl">Tools</span>
         </button>
-        <a href="/u/${encodeURIComponent(state.me?.username || '')}" class="btn btn--outline btn--sm btn-icon-mob" aria-label="Öffentliche Ansicht" title="Öffentliche Ansicht">
-          ${ICO.ext}<span class="btn-lbl">Öffentlich</span>
-        </a>
       </div>
     </div>
 
     ${(state.me?.pending_suggestions || 0) > 0 ? `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--red);padding:12px 14px;">
         <strong style="font-size:14px;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-banner-suggestions">Ansehen</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-banner-suggestions" title="Offene Buchvorschläge ansehen">Ansehen</button>
       </div>
     ` : ''}
 
     ${(state.me?.is_admin && (state.me?.open_public_requests || 0) > 0) ? `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--blue, #1E4D8C);padding:12px 14px;">
         <strong style="font-size:14px;">${state.me.open_public_requests} ${state.me.open_public_requests === 1 ? 'offene Buchanfrage zum Herunterladen' : 'offene Buchanfragen zum Herunterladen'}</strong>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-banner-public-requests">Ansehen &amp; ablegen</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-banner-public-requests" title="Offene Buchanfragen ansehen und ablegen">Ansehen &amp; ablegen</button>
       </div>
     ` : ''}
 
@@ -687,7 +684,7 @@ function renderOverview() {
             `).join('')}
           </div>
         </div>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-filter-lent-banner">Alle verliehenen</button>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-filter-lent-banner" title="Alle verliehenen Bücher filtern">Alle verliehenen</button>
       </div>
     ` : ''}
 
@@ -697,7 +694,7 @@ function renderOverview() {
           <span class="meta-label">${featuredQuote.is_favorite ? '★ Lieblingszitat' : 'Zitat'}</span>
           <div style="display:flex;gap:6px;align-items:center;">
             ${quotePool.length > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
-            <a href="#/quotes" class="btn btn--outline btn--sm">Alle</a>
+            <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
           </div>
         </div>
         <blockquote class="quote-spotlight-text">„${esc(featuredQuote.quote_text)}“</blockquote>
@@ -712,7 +709,7 @@ function renderOverview() {
     <div class="quick-add-bar" id="quick-add-bar" role="region" aria-label="Schnell hinzufügen"${isQuickAddHidden() ? ' hidden' : ''}>
       <form class="quick-add-form" id="quick-add-form">
         <input type="search" id="quick-add-input" class="input" placeholder="Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" value="${esc(state.quickAddDraft)}" />
-        <button type="submit" class="btn btn--primary btn--sm btn-icon-mob" aria-label="Suchen" title="Suchen">${ICO.search}<span class="btn-lbl">Suchen</span></button>
+        <button type="submit" class="btn btn--outline btn--sm btn-icon-mob" aria-label="Suchen" title="Suchen">${ICO.search}<span class="btn-lbl">Suchen</span></button>
       </form>
       <div class="quick-add-btns">
         <label class="btn btn--outline btn--sm btn-icon-mob" for="direct-upload-input" aria-label="Datei oder ZIP hochladen" title="Datei / ZIP hochladen">${ICO.upload}<span class="btn-lbl">Upload</span></label>
@@ -727,7 +724,7 @@ function renderOverview() {
         <div class="search-field">
           <input type="search" id="filter-q" class="input" placeholder="Bibliothek filtern (/) …" value="${esc(f.q)}" aria-label="Bibliothek durchsuchen" />
         </div>
-        <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}">
+        <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}" title="Filter ein- oder ausblenden">
           Filter${filterCnt ? ` (${filterCnt})` : ''}
         </button>
         <button type="button" class="btn btn--outline btn--sm btn-icon-mob quick-add-toggle" id="btn-quick-add-toggle"
@@ -747,12 +744,12 @@ function renderOverview() {
         ${f.scope !== 'mine' ? ownerFilterHtml(f) : ''}
         <div class="seg-group" role="group" aria-label="Statusfilter">
           ${[
-            ['all', 'Alle'],
-            ['reading', 'Liest'],
-            ['unread', 'Ungelesen'],
-            ['read', 'Gelesen'],
-            ['abandoned', 'Abgebrochen'],
-          ].map(([val, lbl]) => `<button type="button" data-status="${val}" aria-pressed="${f.status === val}">${lbl}</button>`).join('')}
+            ['all', 'Alle', 'Alle Lesestatus anzeigen'],
+            ['reading', 'Liest', 'Nur aktuell gelesene Bücher'],
+            ['unread', 'Ungelesen', 'Nur ungelesene Bücher'],
+            ['read', 'Gelesen', 'Nur gelesene Bücher'],
+            ['abandoned', 'Abgebrochen', 'Nur abgebrochene Bücher'],
+          ].map(([val, lbl, tip]) => `<button type="button" data-status="${val}" aria-pressed="${f.status === val}" title="${tip}">${lbl}</button>`).join('')}
         </div>
         ${state.shelves.length ? `
           <select id="filter-shelf" class="select" aria-label="Regal filtern">
@@ -789,9 +786,9 @@ function renderOverview() {
           <option value="wishlist_rank" ${f.sort === 'wishlist_rank' ? 'selected' : ''}>Priorität (10 → 1)</option>
         </select>
         <div class="seg-group view-toggle" role="group" aria-label="Ansicht">
-          <button type="button" data-view="shelves" aria-pressed="${f.view === 'shelves'}">Regale</button>
-          <button type="button" data-view="grid" aria-pressed="${f.view === 'grid'}">Raster</button>
-          <button type="button" data-view="series" aria-pressed="${f.view === 'series'}">Serien</button>
+          <button type="button" data-view="shelves" aria-pressed="${f.view === 'shelves'}" title="Als horizontale Regale anzeigen">Regale</button>
+          <button type="button" data-view="grid" aria-pressed="${f.view === 'grid'}" title="Als Cover-Raster anzeigen">Raster</button>
+          <button type="button" data-view="series" aria-pressed="${f.view === 'series'}" title="Nach Buchserien gruppiert anzeigen">Serien</button>
         </div>
       </div>
     </div>
@@ -802,26 +799,26 @@ function renderOverview() {
       <div class="bulk-bar" role="region" aria-label="Mehrfachbearbeitung">
         <div class="bulk-bar-group">
           <strong>${selCount} ausgewählt</strong>
-          <button type="button" class="btn btn--outline btn--sm" id="bulk-select-all">Alle sichtbaren (${list.length})</button>
-          ${selCount ? '<button type="button" class="btn btn--outline btn--sm" id="bulk-clear">Leeren</button>' : ''}
+          <button type="button" class="btn btn--outline btn--sm" id="bulk-select-all" title="Alle aktuell gefilterten Bücher auswählen">Alle sichtbaren (${list.length})</button>
+          ${selCount ? '<button type="button" class="btn btn--outline btn--sm" id="bulk-clear" title="Auswahl aufheben">Leeren</button>' : ''}
         </div>
         <div class="bulk-bar-group">
-          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="read" ${selCount ? '' : 'disabled'}>Gelesen</button>
-          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="reading" ${selCount ? '' : 'disabled'}>Liest</button>
-          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="unread" ${selCount ? '' : 'disabled'}>Ungelesen</button>
-          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="abandoned" ${selCount ? '' : 'disabled'}>Abgebrochen</button>
-          <button type="button" class="btn btn--outline btn--sm" data-bulk-own="physical" ${selCount ? '' : 'disabled'}>Physisch</button>
-          <button type="button" class="btn btn--outline btn--sm" data-bulk-own="digital" ${selCount ? '' : 'disabled'}>Digital</button>
-          <button type="button" class="btn btn--outline btn--sm" data-bulk-own="library" ${selCount ? '' : 'disabled'}>Bücherei</button>
-          <button type="button" class="btn btn--outline btn--sm" data-bulk-private="1" ${selCount ? '' : 'disabled'}>Privat</button>
-          <button type="button" class="btn btn--outline btn--sm" data-bulk-private="0" ${selCount ? '' : 'disabled'}>Öffentlich</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="read" title="Ausgewählte Bücher als gelesen markieren" ${selCount ? '' : 'disabled'}>Gelesen</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="reading" title="Ausgewählte Bücher als wird gelesen markieren" ${selCount ? '' : 'disabled'}>Liest</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="unread" title="Ausgewählte Bücher als ungelesen markieren" ${selCount ? '' : 'disabled'}>Ungelesen</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-status="abandoned" title="Ausgewählte Bücher als abgebrochen markieren" ${selCount ? '' : 'disabled'}>Abgebrochen</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-own="physical" title="Besitzart auf Physisch setzen" ${selCount ? '' : 'disabled'}>Physisch</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-own="digital" title="Besitzart auf Digital setzen" ${selCount ? '' : 'disabled'}>Digital</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-own="library" title="Besitzart auf Bücherei setzen" ${selCount ? '' : 'disabled'}>Bücherei</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-private="1" title="Ausgewählte Bücher als privat markieren" ${selCount ? '' : 'disabled'}>Privat</button>
+          <button type="button" class="btn btn--outline btn--sm" data-bulk-private="0" title="Ausgewählte Bücher öffentlich sichtbar machen" ${selCount ? '' : 'disabled'}>Öffentlich</button>
           ${state.shelves.length ? `
             <select id="bulk-shelf-sel" class="select" aria-label="Zu Regal hinzufügen" ${selCount ? '' : 'disabled'}>
               <option value="">In Regal …</option>
               ${state.shelves.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
             </select>
           ` : ''}
-          <button type="button" class="btn btn--danger btn--sm" id="bulk-delete" ${selCount ? '' : 'disabled'}>Löschen</button>
+          <button type="button" class="btn btn--danger btn--sm" id="bulk-delete" title="Ausgewählte Bücher endgültig löschen" ${selCount ? '' : 'disabled'}>Löschen</button>
         </div>
       </div>
     ` : ''}
@@ -1216,8 +1213,8 @@ function renderSeriesDiscoverContent(container, res, fallbackSeriesName, onUpdat
         <span class="meta-label" style="margin-left:8px;">Quelle: ${esc(res.source || 'API')} · ${vols.length} ${vols.length === 1 ? 'Band' : 'Bände'} gefunden</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
-        ${unlinkedMatched.length ? `<button type="button" class="btn btn--primary btn--sm" data-link-all-vols>Alle ${unlinkedMatched.length} gefundenen Bibliotheksbücher zuordnen</button>` : ''}
-        <button type="button" class="btn btn--outline btn--sm" data-open-manual-picker>Manuell aus Bibliothek wählen</button>
+        ${unlinkedMatched.length ? `<button type="button" class="btn btn--primary btn--sm" data-link-all-vols title="Alle passenden Bibliotheksbücher dieser Serie zuordnen">Alle ${unlinkedMatched.length} gefundenen Bibliotheksbücher zuordnen</button>` : ''}
+        <button type="button" class="btn btn--outline btn--sm" data-open-manual-picker title="Bücher manuell aus der Bibliothek zur Serie hinzufügen">Manuell aus Bibliothek wählen</button>
       </div>
     </div>
 
@@ -1234,14 +1231,14 @@ function renderSeriesDiscoverContent(container, res, fallbackSeriesName, onUpdat
           let actionHtml = '';
           if (v.owned_book_id && v.in_series_already) {
             statusHtml = '<span class="badge badge--read">In Serie</span>';
-            actionHtml = `<a href="#/book/${esc(v.owned_book_id)}" class="btn btn--outline btn--sm">Öffnen</a>`;
+            actionHtml = `<a href="#/book/${esc(v.owned_book_id)}" class="btn btn--outline btn--sm" title="Buchdetails öffnen">Öffnen</a>`;
           } else if (v.owned_book_id) {
             statusHtml = '<span class="badge badge--reading">In deiner Bibliothek</span>';
-            actionHtml = `<button type="button" class="btn btn--primary btn--sm" data-link-vol="${idx}">+ Zuordnen</button>`;
+            actionHtml = `<button type="button" class="btn btn--primary btn--sm" data-link-vol="${idx}" title="Dieses Buch der Serie zuordnen">+ Zuordnen</button>`;
           } else {
             statusHtml = '<span class="badge badge--abandoned">Fehlt</span>';
             const searchQ = [v.title, (v.authors || [])[0] || ''].filter(Boolean).join(' ');
-            actionHtml = `<button type="button" class="btn btn--outline btn--sm" data-search-missing="${esc(searchQ)}">Suchen / Wunschliste</button>`;
+            actionHtml = `<button type="button" class="btn btn--outline btn--sm" data-search-missing="${esc(searchQ)}" title="Fehlenden Band suchen oder auf die Wunschliste setzen">Suchen / Wunschliste</button>`;
           }
           return `
             <div class="file-row">
@@ -1270,7 +1267,7 @@ function renderSeriesDiscoverContent(container, res, fallbackSeriesName, onUpdat
                 <span class="file-row-name">${esc(sb.title)}</span>
                 <span class="meta-label">${esc((sb.authors || []).join(', '))}${sb.series ? ` · aktuell in „${esc(sb.series)}“` : ''}</span>
               </div>
-              <button type="button" class="btn btn--outline btn--sm" data-link-suggested="${esc(sb.id)}">+ Zur Serie</button>
+              <button type="button" class="btn btn--outline btn--sm" data-link-suggested="${esc(sb.id)}" title="Dieses Buch zur Serie hinzufügen">+ Zur Serie</button>
             </div>
           `).join('')}
         </div>
@@ -1428,8 +1425,8 @@ function openSeriesAssignModal(initialSeriesName = '') {
           <div class="form-actions" style="justify-content:space-between;align-items:center;">
             <span class="meta-label">${selectedCount} ${selectedCount === 1 ? 'Buch' : 'Bücher'} ausgewählt</span>
             <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn--outline btn--sm" id="sa-cancel">Abbrechen</button>
-              <button type="submit" class="btn btn--primary btn--sm" id="sa-save">Serie speichern</button>
+              <button type="button" class="btn btn--outline btn--sm" id="sa-cancel" title="Ohne Speichern schließen">Abbrechen</button>
+              <button type="submit" class="btn btn--primary btn--sm" id="sa-save" title="Serienzuordnung speichern">Serie speichern</button>
             </div>
           </div>
         </form>
@@ -1562,21 +1559,21 @@ function openQuickRateModal(book) {
       <fieldset class="field-group">
         <legend class="field-legend">Status</legend>
         <div class="seg-group" id="qr-status" role="group" aria-label="Lesestatus">
-          <button type="button" data-st="unread" aria-pressed="${draftStatus === 'unread'}">Ungelesen</button>
-          <button type="button" data-st="reading" aria-pressed="${draftStatus === 'reading'}">Wird gelesen</button>
-          <button type="button" data-st="read" aria-pressed="${draftStatus === 'read'}">Gelesen</button>
-          <button type="button" data-st="abandoned" aria-pressed="${draftStatus === 'abandoned'}">Abgebrochen</button>
+          <button type="button" data-st="unread" aria-pressed="${draftStatus === 'unread'}" title="Status auf Ungelesen setzen">Ungelesen</button>
+          <button type="button" data-st="reading" aria-pressed="${draftStatus === 'reading'}" title="Status auf Wird gelesen setzen">Wird gelesen</button>
+          <button type="button" data-st="read" aria-pressed="${draftStatus === 'read'}" title="Status auf Gelesen setzen">Gelesen</button>
+          <button type="button" data-st="abandoned" aria-pressed="${draftStatus === 'abandoned'}" title="Status auf Abgebrochen setzen">Abgebrochen</button>
         </div>
       </fieldset>
 
       <fieldset class="field-group">
         <legend class="field-legend">Besitzart</legend>
         <div class="seg-group" id="qr-ownership" role="group" aria-label="Besitzart">
-          <button type="button" data-own="none" aria-pressed="${draftOwnership === 'none'}">Ohne</button>
-          <button type="button" data-own="physical" aria-pressed="${draftOwnership === 'physical'}">Physisch</button>
-          <button type="button" data-own="digital" aria-pressed="${draftOwnership === 'digital'}">Digital</button>
-          <button type="button" data-own="both" aria-pressed="${draftOwnership === 'both'}">Beides</button>
-          <button type="button" data-own="library" aria-pressed="${draftOwnership === 'library'}">Bücherei</button>
+          <button type="button" data-own="none" aria-pressed="${draftOwnership === 'none'}" title="Ohne Besitzangabe">Ohne</button>
+          <button type="button" data-own="physical" aria-pressed="${draftOwnership === 'physical'}" title="Physisch im Besitz">Physisch</button>
+          <button type="button" data-own="digital" aria-pressed="${draftOwnership === 'digital'}" title="Digital im Besitz">Digital</button>
+          <button type="button" data-own="both" aria-pressed="${draftOwnership === 'both'}" title="Physisch und digital im Besitz">Beides</button>
+          <button type="button" data-own="library" aria-pressed="${draftOwnership === 'library'}" title="Aus der Bücherei geliehen">Bücherei</button>
         </div>
       </fieldset>
 
@@ -1585,11 +1582,11 @@ function openQuickRateModal(book) {
         <div class="rating-control">
           <div class="star-picker" id="qr-stars">${renderHalfStars(draftRating || 0)}</div>
           <div class="star-stepper">
-            <button type="button" class="star-step-btn" id="qr-minus" aria-label="Halben Stern weniger">−0,5</button>
-            <button type="button" class="star-step-btn" id="qr-plus" aria-label="Halben Stern mehr">+0,5</button>
+            <button type="button" class="star-step-btn" id="qr-minus" aria-label="Halben Stern weniger" title="Halben Stern abziehen">−0,5</button>
+            <button type="button" class="star-step-btn" id="qr-plus" aria-label="Halben Stern mehr" title="Halben Stern hinzufügen">+0,5</button>
           </div>
           <span class="rating-value" id="qr-readout">${draftRating ? fmtStars(draftRating) : '–'}</span>
-          <button type="button" class="btn btn--outline btn--sm" id="qr-clear" ${draftRating ? '' : 'hidden'}>Leeren</button>
+          <button type="button" class="btn btn--outline btn--sm" id="qr-clear" title="Bewertung entfernen" ${draftRating ? '' : 'hidden'}>Leeren</button>
         </div>
       </fieldset>
 
@@ -1626,15 +1623,15 @@ function openQuickRateModal(book) {
           <legend class="field-legend">Regale</legend>
           <div class="shelf-chip-group">
             ${state.shelves.map((sh) => `
-              <button type="button" class="shelf-toggle" data-qr-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}">${esc(sh.name)}</button>
+              <button type="button" class="shelf-toggle" data-qr-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}" title="Regal ${esc(sh.name)} umschalten">${esc(sh.name)}</button>
             `).join('')}
           </div>
         </fieldset>
       ` : ''}
 
       <div class="form-actions" style="justify-content:space-between;">
-        <a href="#/book/${esc(book.id)}" class="btn btn--outline btn--sm" id="qr-open-detail">Alle Details öffnen</a>
-        <button type="button" class="btn btn--primary btn--sm" id="qr-done">Fertig</button>
+        <a href="#/book/${esc(book.id)}" class="btn btn--outline btn--sm" id="qr-open-detail" title="Buchdetailseite öffnen">Alle Details öffnen</a>
+        <button type="button" class="btn btn--primary btn--sm" id="qr-done" title="Dialog schließen">Fertig</button>
       </div>
     `;
 
@@ -1796,7 +1793,7 @@ function openShelvesModal(onDone = null) {
             <input id="sh-name" class="input" placeholder="z. B. Favoriten, Urlaub 2026 …" maxlength="50" required />
           </div>
           <div class="field" style="justify-content:flex-end;">
-            <button type="submit" class="btn btn--primary">Regal anlegen</button>
+            <button type="submit" class="btn btn--primary" title="Neues Regal anlegen">Regal anlegen</button>
           </div>
         </form>
         <p class="body-copy">Angepinnte Regale erscheinen direkt oben auf deiner Startseite. „Favoriten“ und „Kindle“ werden beim Anlegen automatisch gepinnt.</p>
@@ -1808,8 +1805,8 @@ function openShelvesModal(onDone = null) {
                 <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}</span>
               </div>
               <div class="file-row-actions">
-                <button type="button" class="btn btn--outline btn--sm" data-pin-shelf="${esc(s.id)}" data-pinned="${s.is_pinned ? '1' : '0'}" aria-pressed="${s.is_pinned ? 'true' : 'false'}">${s.is_pinned ? 'Lösen' : 'Anpinnen'}</button>
-                ${s.is_default ? '' : `<button type="button" class="btn btn--danger btn--sm" data-del-shelf="${esc(s.id)}">Löschen</button>`}
+                <button type="button" class="btn btn--outline btn--sm" data-pin-shelf="${esc(s.id)}" data-pinned="${s.is_pinned ? '1' : '0'}" aria-pressed="${s.is_pinned ? 'true' : 'false'}" title="${s.is_pinned ? 'Regal von der Startseite lösen' : 'Regal auf der Startseite anpinnen'}">${s.is_pinned ? 'Lösen' : 'Anpinnen'}</button>
+                ${s.is_default ? '' : `<button type="button" class="btn btn--danger btn--sm" data-del-shelf="${esc(s.id)}" title="Regal löschen">Löschen</button>`}
               </div>
             </div>
           `).join('') : '<p class="body-copy">Noch keine eigenen Regale angelegt.</p>'}
@@ -1883,7 +1880,7 @@ function openSuggestionsModal() {
             <p class="body-copy">Noch keine Buchvorschläge eingegangen. Teile deine öffentliche Seite, damit Freunde dir Bücher vorschlagen können:</p>
             <div class="file-row">
               <code class="file-row-name">${esc(pubUrl)}</code>
-              <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm">Öffnen <span aria-hidden="true">↗</span></a>
+              <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm" title="Öffentliche Seite öffnen">Öffnen <span aria-hidden="true">↗</span></a>
             </div>`;
           return;
         }
@@ -1911,13 +1908,13 @@ function openSuggestionsModal() {
                   ${s.message ? `<p class="body-copy" style="margin-bottom:12px;">„${esc(s.message)}“</p>` : ''}
                   <div style="display:flex;flex-wrap:wrap;gap:8px;">
                     ${s.status === 'pending' ? `
-                      <button type="button" class="btn btn--primary btn--sm" data-sug-wish="${esc(s.id)}">+ Auf Wunschliste</button>
-                      <button type="button" class="btn btn--outline btn--sm" data-sug-phys="${esc(s.id)}">+ Physisch</button>
-                      <button type="button" class="btn btn--outline btn--sm" data-sug-dig="${esc(s.id)}">+ Digital</button>
-                      <button type="button" class="btn btn--outline btn--sm" data-sug-dismiss="${esc(s.id)}">Verwerfen</button>
+                      <button type="button" class="btn btn--primary btn--sm" data-sug-wish="${esc(s.id)}" title="Auf die Wunschliste übernehmen">+ Auf Wunschliste</button>
+                      <button type="button" class="btn btn--outline btn--sm" data-sug-phys="${esc(s.id)}" title="Als physisches Buch hinzufügen">+ Physisch</button>
+                      <button type="button" class="btn btn--outline btn--sm" data-sug-dig="${esc(s.id)}" title="Als digitales Buch hinzufügen">+ Digital</button>
+                      <button type="button" class="btn btn--outline btn--sm" data-sug-dismiss="${esc(s.id)}" title="Vorschlag verwerfen">Verwerfen</button>
                     ` : ''}
-                    ${s.accepted_book_id ? `<a href="#/book/${esc(s.accepted_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Zum Buch</a>` : ''}
-                    <button type="button" class="btn btn--danger btn--sm" data-sug-del="${esc(s.id)}">Löschen</button>
+                    ${s.accepted_book_id ? `<a href="#/book/${esc(s.accepted_book_id)}" class="btn btn--outline btn--sm" data-close-modal title="Übernommenes Buch öffnen">Zum Buch</a>` : ''}
+                    <button type="button" class="btn btn--danger btn--sm" data-sug-del="${esc(s.id)}" title="Vorschlag löschen">Löschen</button>
                   </div>
                 </div>`;
             }).join('')}
@@ -2122,7 +2119,7 @@ function openGoalModal(year, existing) {
         </div>
         <p class="body-copy" style="margin-bottom:14px;">Leere Felder bleiben inaktiv. Alle leer = Ziele für ${year} entfernen.</p>
         <div class="form-actions">
-          <button type="submit" class="btn btn--primary">Ziele speichern</button>
+          <button type="submit" class="btn btn--primary" title="Leseziele speichern">Ziele speichern</button>
         </div>
       </form>
     `;
@@ -2204,7 +2201,7 @@ async function renderStatsRoute() {
       <div class="alert-box">
         <strong>Statistik konnte nicht geladen werden</strong>
         <span>${esc(err.message)}</span>
-        <button type="button" class="btn btn--outline btn--sm" id="stats-retry" style="align-self:flex-start;">Erneut versuchen</button>
+        <button type="button" class="btn btn--outline btn--sm" id="stats-retry" style="align-self:flex-start;" title="Statistik erneut laden">Erneut versuchen</button>
       </div>`;
     $('#stats-retry')?.addEventListener('click', renderStatsRoute);
   }
@@ -2277,7 +2274,7 @@ async function renderDiscoverRoute() {
       <div class="alert-box">
         <strong>Entdecken konnte nicht geladen werden</strong>
         <span>${esc(err.message)}</span>
-        <button type="button" class="btn btn--outline btn--sm" id="disc-retry" style="align-self:flex-start;">Erneut versuchen</button>
+        <button type="button" class="btn btn--outline btn--sm" id="disc-retry" style="align-self:flex-start;" title="Entdecken-Ansicht erneut laden">Erneut versuchen</button>
       </div>`;
     $('#disc-retry')?.addEventListener('click', renderDiscoverRoute);
   }
@@ -2481,6 +2478,7 @@ async function boot() {
     const open = !$('#mobile-menu').hidden;
     menuBtn.setAttribute('aria-expanded', String(open));
     menuBtn.setAttribute('aria-label', open ? 'Menü schließen' : 'Menü öffnen');
+    menuBtn.title = open ? 'Menü schließen' : 'Menü öffnen';
   };
   new MutationObserver(syncMenuBtn).observe($('#mobile-menu'), { attributes: true, attributeFilter: ['hidden'] });
 
@@ -2552,6 +2550,11 @@ async function boot() {
     pill.textContent = label;
     pill.hidden = false;
     pill.onclick = () => openToolsModal();
+    const pubBtn = $('#btn-open-public-view');
+    if (pubBtn) {
+      pubBtn.href = `/u/${encodeURIComponent(state.me?.username || '')}`;
+      pubBtn.hidden = !state.me?.username;
+    }
     const pillMob = $('#user-pill-mob');
     const rowMob = $('#mobile-user-row');
     if (pillMob && rowMob) {
@@ -2575,7 +2578,7 @@ async function boot() {
       <div class="alert-box">
         <strong>${isUnauth ? 'Sitzung abgelaufen' : 'Verbindung fehlgeschlagen'}</strong>
         <span>${esc(err.message)}</span>
-        <button type="button" class="btn btn--outline btn--sm" id="${isUnauth ? 'boot-relogin' : 'boot-retry'}" style="align-self:flex-start;">${isUnauth ? 'Neu anmelden' : 'Erneut versuchen'}</button>
+        <button type="button" class="btn btn--outline btn--sm" id="${isUnauth ? 'boot-relogin' : 'boot-retry'}" style="align-self:flex-start;" title="${isUnauth ? 'Neu anmelden' : 'Verbindung erneut versuchen'}">${isUnauth ? 'Neu anmelden' : 'Erneut versuchen'}</button>
       </div>`;
     if (isUnauth) {
       $('#boot-relogin')?.addEventListener('click', () => window.location.assign('/app'));

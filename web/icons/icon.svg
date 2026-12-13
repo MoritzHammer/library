@@ -1,8 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <style>.b{fill:#F4F2EC}.s{fill:#131416}@media (prefers-color-scheme:dark){.b{fill:#131416}.s{fill:#F4F2EC}}</style>
-  <rect width="512" height="512" class="b"/>
-  <rect x="52" y="52" width="88" height="408" class="s"/>
-  <path d="M168 52H251A95 95 0 0 1 251 242H168Z" fill="#FBBF00"/>
-  <path d="M168 276A184 184 0 0 1 352 460H168Z" fill="#0A58EA"/>
-  <path d="M374 52H460V242L417 198L374 242Z" fill="#E6231C"/>
+  <style>
+    .bg{fill:#F5F2EC}
+    .grid{stroke:#131416;stroke-opacity:.06}
+    .ink{fill:#131416}
+    .frame{fill:none;stroke:#131416;stroke-opacity:.38}
+    .book-l{fill:#EAE7DF}
+    .book-r{fill:#E0DDD3}
+    .book-base{fill:#131416}
+    @media (prefers-color-scheme:dark){
+      .bg{fill:#131416}
+      .grid{stroke:#F5F2EC;stroke-opacity:.06}
+      .ink{fill:#F5F2EC}
+      .frame{stroke:#F5F2EC;stroke-opacity:.38}
+      .book-l{fill:#F5F2EC}
+      .book-r{fill:#EAE7DF}
+      .book-base{fill:none}
+    }
+  </style>
+  <rect width="512" height="512" class="bg"/>
+  <g class="grid" stroke-width="2">
+    <line x1="183" y1="42" x2="183" y2="470"/>
+    <line x1="329" y1="42" x2="329" y2="470"/>
+    <line x1="42" y1="183" x2="470" y2="183"/>
+    <line x1="42" y1="329" x2="470" y2="329"/>
+  </g>
+  <rect x="42" y="42" width="136" height="136" fill="#0A58EA"/>
+  <circle cx="256" cy="110" r="51" fill="none" stroke="#FBBF00" stroke-width="34"/>
+  <rect x="334" y="42" width="68" height="136" fill="#E6231C"/>
+  <path class="book-base" d="M42 297L110 318L178 297V324H42Z"/>
+  <path class="book-l" d="M42 198L110 219V318L42 297Z"/>
+  <path class="book-r" d="M110 219L178 198V297L110 318Z"/>
+  <circle cx="256" cy="256" r="51" fill="none" stroke="#0A58EA" stroke-width="34"/>
+  <path d="M334 188A136 136 0 0 1 470 324H334Z" fill="#E6231C"/>
+  <rect x="42" y="388" width="136" height="68" fill="#FBBF00"/>
+  <path d="M188 334H324V456L256 422L188 456Z" fill="#E6231C"/>
+  <rect class="frame" x="335.5" y="335.5" width="133" height="133" stroke-width="3"/>
+  <path class="ink" d="M402 334H470V470H334V388H402Z"/>
 </svg>

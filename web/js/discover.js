@@ -7,12 +7,12 @@ function esc(s) {
 }
 
 const MOODS = [
-  { id: 'all', label: 'Alle' },
-  { id: 'spannend', label: 'Spannend' },
-  { id: 'episch', label: 'Episch' },
-  { id: 'kurz', label: 'Kurz' },
-  { id: 'tief', label: 'Tiefgründig' },
-  { id: 'wissen', label: 'Wissen' },
+  { id: 'all', label: 'Alle', title: 'Empfehlungen für alle Stimmungen anzeigen' },
+  { id: 'spannend', label: 'Spannend', title: 'Spannende und fesselnde Bücher bevorzugen' },
+  { id: 'episch', label: 'Episch', title: 'Umfangreiche und epische Werke bevorzugen' },
+  { id: 'kurz', label: 'Kurz', title: 'Kürzere Bücher für zwischendurch bevorzugen' },
+  { id: 'tief', label: 'Tiefgründig', title: 'Tiefgründige Lektüre bevorzugen' },
+  { id: 'wissen', label: 'Wissen', title: 'Sachbücher und Wissenstitel bevorzugen' },
 ];
 
 const CLUSTER_COLORS = [
@@ -158,7 +158,7 @@ export function renderDiscoverView(
       <div class="page-head-meta">
         <div class="seg-group" role="group" aria-label="Stimmung wählen">
           ${MOODS.map((m) => `
-            <button type="button" data-mood="${esc(m.id)}" aria-pressed="${mood === m.id}">${esc(m.label)}</button>
+            <button type="button" data-mood="${esc(m.id)}" aria-pressed="${mood === m.id}" title="${esc(m.title)}">${esc(m.label)}</button>
           `).join('')}
         </div>
       </div>
@@ -203,7 +203,7 @@ export function renderDiscoverView(
           <h2 class="shelf-title">OpenLibrary Tipps</h2>
           <span class="meta-label">Ähnliche Autoren &amp; Genres</span>
         </div>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-load-external">Laden</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-load-external" title="Passende Buchtipps über OpenLibrary laden">Laden</button>
       </div>
       <div id="discover-external-body">
         <p class="meta-label">Tipps on-demand laden.</p>
@@ -287,7 +287,7 @@ export function renderDiscoverView(
                 <span class="meta-label">${esc((it.authors || []).join(', ') || 'Unbekannt')}${it.published_year ? ` · ${it.published_year}` : ''}${it.score_avg ? ` · ★ ${it.score_avg.toFixed(1)}` : ''}</span>
                 <span class="meta-label" style="margin-top:4px;">${esc(it.reason)}</span>
                 <div class="dash-reading-actions">
-                  <button type="button" class="btn btn--outline btn--sm" data-ext-wl="${idx}">+ Wunschliste</button>
+                  <button type="button" class="btn btn--outline btn--sm" data-ext-wl="${idx}" title="Diesen Vorschlag auf deine Wunschliste setzen">+ Wunschliste</button>
                 </div>
               </div>
             </article>
