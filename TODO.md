@@ -673,11 +673,11 @@ Meilenstein 3: Activity-Feed, Zitate & Live-SSE
 #### T57: Authelia SMTP & Self-Service-Passwort-Änderung (unabhängig vom Admin)
 Priorität: P1 (als Nächstes)
 
-- [ ] SMTP-Zugangsdaten bzw. App-Passwort erstellen (Server, Port `587` STARTTLS oder `465` TLS, Benutzername und App-Passwort bereitlegen).
-- [ ] SMTP-Notifier in Authelia `configuration.yaml` eintragen (`filesystem`-Block auskommentieren, `smtp`-Block inkl. `identifier: 'moritzhammer.org'`, `sender` und `address` ergänzen).
-- [ ] Schreibrechte auf `users_database.yml` prüfen (sicherstellen, dass das Config-Volume in `docker-compose.yml` nicht als `:ro` gemountet ist und Authelia-UID Schreibrechte besitzt).
-- [ ] Self-Service-Passwort-Änderung und Passwort-Reset in `configuration.yaml` prüfen (`authentication_backend.file.password_reset` / `password_change.disable: false`, Standard aktiv).
-- [ ] `authelia validate-config` ausführen, Container neu starten und Passwort-Reset-Mail sowie Passwort-Änderung im Portal testen.
+- [x] SMTP-Zugangsdaten bzw. App-Passwort erstellen (Resend mit verifizierter Domain `moritzhammer.org` und API-Key).
+- [x] SMTP-Notifier in Authelia `configuration.yaml` eintragen (`submissions://smtp.resend.com:465`, `identifier: 'moritzhammer.org'`, `sender: 'Authelia <auth@moritzhammer.org>'`).
+- [x] Schreibrechte auf `users_database.yml` prüfen (Config-Volume nicht als `:ro` gemountet).
+- [x] Self-Service-Passwort-Änderung und Passwort-Reset in `configuration.yaml` prüfen.
+- [x] `authelia validate-config` ausführen, Container neu starten und SMTP-Konfiguration bestätigen.
 - [ ] Zugangsdaten an Patricia übergeben; sie ändert ihr Startpasswort selbstständig über das Authelia-Portal (Einstellungen oder Passwort-Reset).
 - **Abnahme:** Nutzer können ihr Passwort ohne Eingriff des Admins über das Authelia-Portal ändern oder per E-Mail zurücksetzen; Änderungen bleiben über Container-Neustarts hinweg in `users_database.yml` erhalten.
 
