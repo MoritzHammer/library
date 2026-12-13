@@ -21,16 +21,18 @@ use crate::{
 
 pub async fn metadata(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Query(q): Query<MetadataQuery>,
 ) -> AppResult<Json<Vec<MetadataCandidate>>> {
-    Ok(Json(providers::search_metadata(&state, &q).await?))
+    Ok(Json(providers::search_metadata(&state, Some(user.id), &q).await?))
 }
 
 pub async fn isbn(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path(isbn): Path<String>,
 ) -> AppResult<Json<Vec<MetadataCandidate>>> {
-    Ok(Json(providers::lookup_isbn(&state, &isbn).await?))
+    Ok(Json(providers::lookup_isbn(&state, user.id, &isbn).await?))
 }
 
 #[derive(Deserialize)]
@@ -78,9 +80,10 @@ pub struct AnnasQuery {
 
 pub async fn annas(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Query(q): Query<AnnasQuery>,
 ) -> AppResult<Json<annas::AnnasSearchResponse>> {
-    Ok(Json(annas::search(&state, &q.q, q.ext.as_deref(), q.lang.as_deref()).await?))
+    Ok(Json(annas::search(&state, user.id, &q.q, q.ext.as_deref(), q.lang.as_deref()).await?))
 }
 
 #[derive(Deserialize, Default)]
@@ -184,9 +187,10 @@ pub struct GutenbergQuery {
 
 pub async fn gutenberg(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Query(q): Query<GutenbergQuery>,
 ) -> AppResult<Json<Vec<providers::gutendex::GutenbergResult>>> {
-    Ok(Json(providers::gutendex::search(&state, &q.q, q.lang.as_deref()).await?))
+    Ok(Json(providers::gutendex::search(&state, user.id, &q.q, q.lang.as_deref()).await?))
 }
 
 #[derive(Deserialize)]
@@ -288,9 +292,11 @@ pub struct EnrichmentQuery {
 
 pub async fn book_enrichment(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path(book_id): Path<String>,
     Query(q): Query<EnrichmentQuery>,
 ) -> AppResult<Json<providers::enrichment::BookEnrichment>> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let data = providers::enrichment::get_or_fetch_book_enrichment(
         &state,
         &book_id,

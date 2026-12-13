@@ -325,8 +325,10 @@ pub async fn compute_recommendations(
                 be.score_avg, be.awards_json
          FROM books b
          LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
-         LEFT JOIN book_enrichment be ON be.book_id = b.id",
+         LEFT JOIN book_enrichment be ON be.book_id = b.id
+         WHERE b.added_by = ?",
     )
+    .bind(user_id)
     .bind(user_id)
     .fetch_all(db)
     .await?;
@@ -503,8 +505,10 @@ pub async fn compute_recommendations(
     if !loved_book_ids.is_empty() {
         let other_likes: Vec<(i64, String)> = sqlx::query_as(
             "SELECT user_id, book_id FROM reading_states
-             WHERE user_id != ? AND status = 'read' AND COALESCE(rating, 8) >= 8",
+             WHERE user_id != ? AND status = 'read' AND COALESCE(rating, 8) >= 8
+               AND book_id IN (SELECT id FROM books WHERE added_by = ? AND shared = 1)",
         )
+        .bind(user_id)
         .bind(user_id)
         .fetch_all(db)
         .await
@@ -582,7 +586,8 @@ pub async fn discover_external(
     mood_raw: Option<&str>,
 ) -> AppResult<Vec<ExternalDiscovery>> {
     let local = compute_recommendations(&state.db, user_id, mood_raw).await?;
-    let owned_titles: HashSet<String> = sqlx::query_scalar::<_, String>("SELECT title FROM books")
+    let owned_titles: HashSet<String> = sqlx::query_scalar::<_, String>("SELECT title FROM books WHERE added_by = ?")
+        .bind(user_id)
         .fetch_all(&state.db)
         .await?
         .into_iter()
@@ -800,9 +805,11 @@ pub async fn build_universe(db: &SqlitePool, user_id: i64) -> AppResult<Universe
                   WHERE bg.book_id = b.id ORDER BY g.name ASC LIMIT 1) AS primary_genre
          FROM books b
          LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
+         WHERE b.added_by = ?
          ORDER BY b.created_at DESC
          LIMIT 350",
     )
+    .bind(user_id)
     .bind(user_id)
     .fetch_all(db)
     .await?;
@@ -993,6 +1000,11 @@ mod tests {
         .execute(&db)
         .await
         .unwrap();
+        sqlx::query("UPDATE books SET added_by = ?")
+            .bind(uid)
+            .execute(&db)
+            .await
+            .unwrap();
         sqlx::query(
             "INSERT INTO reading_states (user_id, book_id, status, ownership, rating, updated_at)
              VALUES (?, 'd1', 'read', 'physical', 10, '2026-01-10'),
@@ -1065,6 +1077,12 @@ mod tests {
         .await
         .unwrap();
 
+        // Alle Bücher gehören u1 und sind freigegeben: Nur dann zählen die Bewertungen von u2.
+        sqlx::query("UPDATE books SET added_by = ?, shared = 1")
+            .bind(u1)
+            .execute(&db)
+            .await
+            .unwrap();
         // u1 read & loved Dune; u2 loved both Dune and Hyperion
         sqlx::query(
             "INSERT INTO reading_states (user_id, book_id, status, ownership, rating, updated_at)

@@ -37,6 +37,10 @@ export async function renderQuotesView({ viewRoot, books, toast, onQuotesChanged
           Kindle Clippings importieren
         </label>
         <input type="file" id="clippings-file-input" accept=".txt,text/plain" hidden />
+        <label class="checkbox-row" title="Bücher aus der Clippings-Datei, die noch nicht in deiner Bibliothek stehen, mit Titel und Autor anlegen">
+          <input type="checkbox" id="clippings-create-missing" checked />
+          <span>Fehlende Bücher anlegen</span>
+        </label>
       </div>
     </div>
     <div class="state-box"><p class="meta-label">Lade Zitate …</p></div>
@@ -78,6 +82,10 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
           Kindle Clippings (.txt)
         </label>
         <input type="file" id="clippings-file-input" accept=".txt,text/plain" hidden />
+        <label class="checkbox-row" title="Bücher aus der Clippings-Datei, die noch nicht in deiner Bibliothek stehen, mit Titel und Autor anlegen">
+          <input type="checkbox" id="clippings-create-missing" checked />
+          <span>Fehlende Bücher anlegen</span>
+        </label>
       </div>
     </div>
 
@@ -194,8 +202,9 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
     if (!file) return;
     toast('Importiere Kindle My Clippings.txt …');
     try {
-      const rep = await api.importClippings(file);
+      const rep = await api.importClippings(file, Boolean($('#clippings-create-missing', viewRoot)?.checked));
       let msg = `${rep.imported} Zitate importiert (${rep.skipped_duplicates} Duplikate übersprungen).`;
+      if (rep.created_books) msg += ` ${rep.created_books} neue Bücher angelegt.`;
       if (rep.unmatched_books?.length) {
         msg += ` ${rep.unmatched_books.length} Buch/Bücher nicht in der Bibliothek gefunden.`;
       }

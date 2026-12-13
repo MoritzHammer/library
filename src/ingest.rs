@@ -140,9 +140,11 @@ async fn ingest_inner(
 
     // Reject exact file duplicates cleanly with a link to the existing book.
     if let Some(existing_book_id) = sqlx::query_scalar::<_, String>(
-        "SELECT book_id FROM book_files WHERE sha256 = ? LIMIT 1",
+        "SELECT f.book_id FROM book_files f JOIN books b ON b.id = f.book_id
+         WHERE f.sha256 = ? AND b.added_by = ? LIMIT 1",
     )
     .bind(&sha256)
+    .bind(user_id)
     .fetch_optional(&state.db)
     .await?
     {
@@ -185,8 +187,9 @@ async fn ingest_inner(
     let parsed_input = meta_to_input(&meta, original_name).ok();
     // Existierendes Ziel bestimmen; ein neues Buch wird erst in der Transaktion unten angelegt.
     let existing_book_id: Option<String> = if let Some(tid) = target_book_id {
-        let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")
+        let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ? AND added_by = ?")
             .bind(tid)
+            .bind(user_id)
             .fetch_optional(&state.db)
             .await?;
         if exists.is_none() {
@@ -195,7 +198,7 @@ async fn ingest_inner(
         Some(tid.to_string())
     } else {
         let input = meta_to_input(&meta, original_name)?;
-        books::find_duplicate(&state.db, &input.title, &input.authors, effective_isbn).await?
+        books::find_duplicate(&state.db, user_id, &input.title, &input.authors, effective_isbn).await?
     };
     let attached_to_existing = existing_book_id.is_some();
 

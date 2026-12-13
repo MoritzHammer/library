@@ -62,7 +62,7 @@ pub async fn discover_series(
     series_query: Option<&str>,
     author_query: Option<&str>,
 ) -> AppResult<SeriesDiscoveryResponse> {
-    let all_books = books::list(&state.db, user_id).await?;
+    let all_books = books::list_own(&state.db, user_id).await?;
     let target_book = book_id.and_then(|id| all_books.iter().find(|b| b.id == id));
 
     let seed_series = series_query
@@ -934,6 +934,10 @@ mod tests {
             cover_version: 0,
             added_at: "2026-01-01".into(),
             created_at: "2026-01-01T00:00:00Z".into(),
+            owner_id: Some(1),
+            owner_name: None,
+            is_shared: false,
+            is_mine: true,
             status: "unread".into(),
             ownership: "physical".into(),
             rating: None,

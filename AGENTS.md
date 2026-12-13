@@ -74,6 +74,8 @@ docs/ARCHITECTURE.md        # Ausführliche Architektur- & Performance-Dokumenta
 SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
 ```
 
+> **Sichtbarkeit:** Jede neue Abfrage auf `books` muss `visibility::own` oder `visibility::accessible` verwenden (siehe `docs/ARCHITECTURE.md`, Abschnitt „Sichtbarkeit und Teilen“). Handler mit Buch-ID prüfen mit `ensure_accessible` (lesen) bzw. `ensure_owner` (ändern).
+
 ## 3. Entwicklungs- & Verifikations-Workflow
 
 1. **Nach Änderungen unter `web/`:**

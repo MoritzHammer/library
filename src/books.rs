@@ -43,6 +43,13 @@ pub struct BookSummary {
     pub read_count: i64,
     pub added_at: String,
     pub created_at: String,
+    /// Besitzer des Buchs (`books.added_by`); `None` bei Altbestand ohne Besitzer.
+    pub owner_id: Option<i64>,
+    pub owner_name: Option<String>,
+    /// Besitzer hat das Buch für andere Nutzer freigegeben.
+    pub is_shared: bool,
+    /// Das Buch gehört dem anfragenden Nutzer.
+    pub is_mine: bool,
 }
 
 #[derive(FromRow)]
@@ -62,6 +69,9 @@ struct SummaryRow {
     cover_version: i64,
     added_at: String,
     created_at: String,
+    owner_id: Option<i64>,
+    owner_name: Option<String>,
+    shared: bool,
     status: Option<String>,
     ownership: Option<String>,
     rating: Option<i64>,
@@ -131,8 +141,23 @@ impl From<SummaryRow> for BookSummary {
             read_count: r.read_count,
             added_at: r.added_at,
             created_at: r.created_at,
+            owner_id: r.owner_id,
+            owner_name: r.owner_name,
+            is_shared: r.shared,
+            is_mine: false,
         }
     }
+}
+
+/// Wandelt Zeilen um und markiert die Bücher des anfragenden Nutzers.
+fn into_summaries(rows: Vec<SummaryRow>, user_id: i64) -> Vec<BookSummary> {
+    rows.into_iter()
+        .map(|r| {
+            let mut b: BookSummary = r.into();
+            b.is_mine = b.owner_id == Some(user_id);
+            b
+        })
+        .collect()
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -293,6 +318,9 @@ const SUMMARY_SELECT: &str = "
            b.language, b.series, b.series_index, b.has_cover, b.cover_version,
            COALESCE(b.added_at, substr(b.created_at, 1, 10)) AS added_at,
            b.created_at,
+           b.added_by AS owner_id,
+           COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS owner_name,
+           b.shared AS shared,
            rs.status, rs.ownership, rs.rating, rs.current_page, rs.current_chapter,
            rs.started_at, rs.finished_at, rs.is_private, rs.wishlist_rank,
            rs.library_due_at, rs.lent_to, rs.lent_at,
@@ -307,10 +335,19 @@ const SUMMARY_SELECT: &str = "
               JOIN shelves s ON s.id = sb.shelf_id
              WHERE sb.book_id = b.id AND s.user_id = ? AND LOWER(TRIM(s.name)) = 'kindle') AS in_kindle
     FROM books b
+    LEFT JOIN users u ON u.id = b.added_by
     LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?";
 
-pub async fn list(db: &SqlitePool, user_id: i64) -> AppResult<Vec<BookSummary>> {
-    let sql = format!("{SUMMARY_SELECT} ORDER BY COALESCE(b.added_at, substr(b.created_at, 1, 10)) DESC, b.created_at DESC");
+/// Bibliotheksliste nach Filterwahl. Standard (`Scope::Mine`): nur eigene Bücher.
+/// `owner_id` schränkt zusätzlich auf einen Besitzer ein, bleibt aber auf sichtbare Bücher begrenzt.
+pub async fn list(db: &SqlitePool, user_id: i64, scope: crate::visibility::Scope, owner_id: Option<i64>) -> AppResult<Vec<BookSummary>> {
+    let mut cond = crate::visibility::scope_clause(scope, "b", user_id);
+    if let Some(o) = owner_id {
+        cond.push_str(&format!(" AND b.added_by = {o}"));
+    }
+    let sql = format!(
+        "{SUMMARY_SELECT} WHERE {cond} ORDER BY COALESCE(b.added_at, substr(b.created_at, 1, 10)) DESC, b.created_at DESC"
+    );
     let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
         .bind(user_id)
         .bind(user_id)
@@ -318,11 +355,17 @@ pub async fn list(db: &SqlitePool, user_id: i64) -> AppResult<Vec<BookSummary>> 
         .bind(user_id)
         .fetch_all(db)
         .await?;
-    Ok(rows.into_iter().map(Into::into).collect())
+    Ok(into_summaries(rows, user_id))
 }
 
+/// Eigene Bücher des Nutzers (für Statistik, Empfehlungen, Serienabgleich, Exporte).
+pub async fn list_own(db: &SqlitePool, user_id: i64) -> AppResult<Vec<BookSummary>> {
+    list(db, user_id, crate::visibility::Scope::Mine, None).await
+}
+
+/// Einzelnes Buch; 404, wenn es für den Nutzer weder eigen noch freigegeben ist.
 pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookSummary> {
-    let sql = format!("{SUMMARY_SELECT} WHERE b.id = ?");
+    let sql = format!("{SUMMARY_SELECT} WHERE b.id = ? AND {}", crate::visibility::accessible("b", user_id));
     let row: Option<SummaryRow> = sqlx::query_as(&sql)
         .bind(user_id)
         .bind(user_id)
@@ -331,7 +374,7 @@ pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookS
         .bind(id)
         .fetch_optional(db)
         .await?;
-    row.map(Into::into).ok_or(AppError::NotFound)
+    row.map(|r| into_summaries(vec![r], user_id).remove(0)).ok_or(AppError::NotFound)
 }
 
 pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDetail> {
@@ -377,9 +420,12 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
     let quotes = crate::quotes::list_for_book(db, user_id, id).await?;
 
     let series_books = if let Some(series) = &summary.series {
+        // Nur Bücher desselben Besitzers, die der Nutzer auch sehen darf.
         let sql = format!(
             "{SUMMARY_SELECT} WHERE b.series = ? COLLATE NOCASE AND b.id != ?
-             ORDER BY COALESCE(b.series_index, 9999), b.title COLLATE NOCASE"
+               AND b.added_by IS (SELECT added_by FROM books WHERE id = ?) AND {}
+             ORDER BY COALESCE(b.series_index, 9999), b.title COLLATE NOCASE",
+            crate::visibility::accessible("b", user_id)
         );
         let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
             .bind(user_id)
@@ -388,9 +434,10 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
             .bind(user_id)
             .bind(series)
             .bind(id)
+            .bind(id)
             .fetch_all(db)
             .await?;
-        rows.into_iter().map(Into::into).collect()
+        into_summaries(rows, user_id)
     } else {
         Vec::new()
     };
@@ -424,8 +471,10 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
     })
 }
 
-pub async fn find_by_isbn(db: &SqlitePool, isbn13: &str) -> AppResult<Option<String>> {
-    Ok(sqlx::query_scalar("SELECT id FROM books WHERE isbn13 = ? LIMIT 1").bind(isbn13).fetch_optional(db).await?)
+/// ISBN-Suche nur in den eigenen Büchern: Ein Buch eines anderen Nutzers ist kein Duplikat.
+pub async fn find_by_isbn(db: &SqlitePool, user_id: i64, isbn13: &str) -> AppResult<Option<String>> {
+    let sql = format!("SELECT id FROM books b WHERE b.isbn13 = ? AND {} LIMIT 1", crate::visibility::own("b", user_id));
+    Ok(sqlx::query_scalar(&sql).bind(isbn13).fetch_optional(db).await?)
 }
 
 /// Strips parenthetical and bracketed edition notes like `(Band 1)`, `(Roman)`, `[eBook]`.
@@ -704,15 +753,17 @@ pub fn books_likely_same(title_a: &str, authors_a: &[String], title_b: &str, aut
     false
 }
 
-/// Finds an existing book in the library by ISBN-13 or flexible title + author match.
+/// Finds an existing book of this user by ISBN-13 or flexible title + author match.
+/// Bücher anderer Nutzer zählen nie als Duplikat (strikte Isolation).
 pub async fn find_duplicate(
     db: &SqlitePool,
+    user_id: i64,
     title: &str,
     authors: &[String],
     isbn13: Option<&str>,
 ) -> AppResult<Option<String>> {
     if let Some(i13) = isbn13.map(str::trim).filter(|s| !s.is_empty()) {
-        if let Some(id) = find_by_isbn(db, i13).await? {
+        if let Some(id) = find_by_isbn(db, user_id, i13).await? {
             return Ok(Some(id));
         }
     }
@@ -721,10 +772,8 @@ pub async fn find_duplicate(
         return Ok(None);
     }
 
-    let rows: Vec<(String, String, Option<String>, String)> =
-        sqlx::query_as("SELECT id, title, subtitle, authors FROM books")
-            .fetch_all(db)
-            .await?;
+    let own_sql = format!("SELECT id, title, subtitle, authors FROM books b WHERE {}", crate::visibility::own("b", user_id));
+    let rows: Vec<(String, String, Option<String>, String)> = sqlx::query_as(&own_sql).fetch_all(db).await?;
 
     let target_norm = normalize_match_title(clean_title);
     let mut fuzzy_hit: Option<String> = None;
@@ -1721,7 +1770,7 @@ fn loose_title_duplicate_score(title_a: &str, title_b: &str) -> Option<(u8, &'st
 /// Scans the library with intentionally loose title-only matching so the user can review
 /// possible duplicates manually, mark false positives ("Kein Duplikat"), or merge true duplicates.
 pub async fn find_duplicate_candidates(db: &SqlitePool, user_id: i64) -> AppResult<Vec<DuplicateCandidate>> {
-    let all = list(db, user_id).await?;
+    let all = list_own(db, user_id).await?;
     let dismissed_rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT book_a, book_b FROM duplicate_dismissals WHERE user_id = ?",
     )
@@ -1807,12 +1856,15 @@ pub async fn merge_books(
         return Err(AppError::bad("Bitte zwei unterschiedliche Bücher zum Zusammenführen wählen."));
     }
 
-    let keep_exists: Option<i64> = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ?")
+    // Zusammenführen darf nur der Besitzer beider Bücher; fremde Bücher bleiben unsichtbar (404).
+    let keep_exists: Option<i64> = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ? AND added_by = ?")
         .bind(keep_id)
+        .bind(user_id)
         .fetch_optional(db)
         .await?;
-    let drop_exists: Option<i64> = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ?")
+    let drop_exists: Option<i64> = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ? AND added_by = ?")
         .bind(drop_id)
+        .bind(user_id)
         .fetch_optional(db)
         .await?;
     let (Some(keep_has_cover), Some(drop_has_cover)) = (keep_exists, drop_exists) else {

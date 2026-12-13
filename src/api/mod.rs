@@ -1,5 +1,9 @@
 //! REST API routes.
 
+#[cfg(test)]
+mod audit_tests;
+#[cfg(test)]
+mod visibility_tests;
 mod books;
 mod extra;
 mod search;
@@ -61,6 +65,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/bulk", post(books::bulk_action))
         .route("/books/upload", post(books::upload_many).layer(DefaultBodyLimit::max(max_body)))
         .route("/books/{id}", get(books::get_one).put(books::update).delete(books::delete_one))
+        .route("/books/{id}/sharing", put(books::set_sharing))
         .route("/books/{id}/enrichment", get(search::book_enrichment))
         .route("/books/{id}/sync-history", get(extra::book_sync_history))
         .route("/books/{id}/reading", put(books::update_reading))

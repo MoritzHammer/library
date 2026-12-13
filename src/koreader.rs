@@ -236,9 +236,10 @@ async fn put_progress(
     // Sync percentage straight into reading_states if this file exists in our library!
     let matched_book = sqlx::query_as::<_, (String, Option<i64>)>(
         "SELECT b.id, b.page_count FROM book_files f JOIN books b ON b.id = f.book_id
-         WHERE f.koreader_hash = ? LIMIT 1",
+         WHERE f.koreader_hash = ? AND b.added_by = ? LIMIT 1",
     )
     .bind(&doc)
+    .bind(user_id)
     .fetch_optional(&state.db)
     .await?;
 

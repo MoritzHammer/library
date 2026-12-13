@@ -393,62 +393,67 @@ async fn acquisition_feed(
     mode: OpdsMode,
 ) -> AppResult<Response> {
     let uid = ctx.user_id.unwrap_or(0);
+    // Strikte Isolation: Mit Nutzer-Token nur eigene Bücher; der globale Token (ohne Nutzer) sieht nur freigegebene.
+    let vis = match ctx.user_id {
+        Some(u) => crate::visibility::own("b", u),
+        None => "b.shared = 1".to_string(),
+    };
     let books: Vec<OpdsBookRow> = match mode {
         OpdsMode::All => {
-            sqlx::query_as(
+            sqlx::query_as(&format!(
                 "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
                  FROM books b
-                 WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
+                 WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id) AND {vis}
                  ORDER BY b.title COLLATE NOCASE LIMIT 250",
-            )
+            ))
             .fetch_all(&state.db)
             .await?
         }
         OpdsMode::Recent => {
-            sqlx::query_as(
+            sqlx::query_as(&format!(
                 "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
                  FROM books b
-                 WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
+                 WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id) AND {vis}
                  ORDER BY b.created_at DESC LIMIT 200",
-            )
+            ))
             .fetch_all(&state.db)
             .await?
         }
         OpdsMode::Next => {
-            sqlx::query_as(
+            sqlx::query_as(&format!(
                 "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
                  FROM books b
                  JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
                  WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
                    AND rs.status NOT IN ('read', 'reading')
-                   AND rs.wishlist_rank IS NOT NULL
+                   AND rs.wishlist_rank IS NOT NULL AND {vis}
                  ORDER BY rs.wishlist_rank DESC, b.added_at DESC LIMIT 100",
-            )
+            ))
             .bind(uid)
             .fetch_all(&state.db)
             .await?
         }
         OpdsMode::Reading => {
-            sqlx::query_as(
+            sqlx::query_as(&format!(
                 "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
                  FROM books b
                  JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
                  WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
-                   AND rs.status = 'reading'
+                   AND rs.status = 'reading' AND {vis}
                  ORDER BY rs.updated_at DESC LIMIT 100",
-            )
+            ))
             .bind(uid)
             .fetch_all(&state.db)
             .await?
         }
         OpdsMode::Search(like) => {
-            sqlx::query_as(
+            sqlx::query_as(&format!(
                 "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
                  FROM books b
                  WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
-                   AND (b.title LIKE ? OR b.authors LIKE ? OR COALESCE(b.isbn13, '') LIKE ?)
+                   AND (b.title LIKE ? OR b.authors LIKE ? OR COALESCE(b.isbn13, '') LIKE ?) AND {vis}
                  ORDER BY b.title COLLATE NOCASE LIMIT 200",
-            )
+            ))
             .bind(&like)
             .bind(&like)
             .bind(&like)
@@ -600,6 +605,21 @@ async fn u_search_books_feed(
     acquisition_feed(&state, &ctx, &format!("Suche: {term}"), "urn:mh-bibliothek:search", "/search", OpdsMode::Search(like)).await
 }
 
+/// Darf der OPDS-Aufrufer das Buch laden? Mit Nutzer: eigene oder freigegebene Bücher;
+/// ohne Nutzer (globaler Token): nur freigegebene. Sonst 404.
+async fn opds_visible(state: &AppState, user_id: Option<i64>, book_id: &str) -> AppResult<()> {
+    match user_id {
+        Some(u) => crate::visibility::ensure_accessible(&state.db, u, book_id).await,
+        None => {
+            let hit: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ? AND shared = 1")
+                .bind(book_id)
+                .fetch_optional(&state.db)
+                .await?;
+            hit.map(|_| ()).ok_or(AppError::NotFound)
+        }
+    }
+}
+
 async fn stream_book_file(state: &AppState, book_id: &str, file_id: &str) -> AppResult<Response> {
     let row: Option<(String, String, String)> = sqlx::query_as(
         "SELECT format, file_path, original_name FROM book_files WHERE id = ? AND book_id = ?",
@@ -636,6 +656,7 @@ async fn download_file(
     Query(q): Query<OpdsQuery>,
 ) -> AppResult<Response> {
     let ctx = resolve_opds_ctx(&state, &headers, &q).await?;
+    opds_visible(&state, ctx.user_id, &book_id).await?;
     if let Some(uid) = ctx.user_id {
         let _ = crate::shelves::ensure_and_attach(&state.db, uid, &book_id, "Kindle", "blue").await;
     }
@@ -649,6 +670,7 @@ async fn download_file_named(
     Query(q): Query<OpdsQuery>,
 ) -> AppResult<Response> {
     let ctx = resolve_opds_ctx(&state, &headers, &q).await?;
+    opds_visible(&state, ctx.user_id, &book_id).await?;
     if let Some(uid) = ctx.user_id {
         let _ = crate::shelves::ensure_and_attach(&state.db, uid, &book_id, "Kindle", "blue").await;
     }
@@ -661,6 +683,7 @@ async fn u_download_file(
     Path((token, book_id, file_id)): Path<(String, String, String)>,
 ) -> AppResult<Response> {
     let ctx = ctx_from_path_token(&state, &headers, &token).await?;
+    opds_visible(&state, ctx.user_id, &book_id).await?;
     if let Some(uid) = ctx.user_id {
         let _ = crate::shelves::ensure_and_attach(&state.db, uid, &book_id, "Kindle", "blue").await;
     }
@@ -673,6 +696,7 @@ async fn u_download_file_named(
     Path((token, book_id, file_id, _filename)): Path<(String, String, String, String)>,
 ) -> AppResult<Response> {
     let ctx = ctx_from_path_token(&state, &headers, &token).await?;
+    opds_visible(&state, ctx.user_id, &book_id).await?;
     if let Some(uid) = ctx.user_id {
         let _ = crate::shelves::ensure_and_attach(&state.db, uid, &book_id, "Kindle", "blue").await;
     }
@@ -704,7 +728,8 @@ async fn get_cover(
     Path(book_id): Path<String>,
     Query(q): Query<CoverQ>,
 ) -> AppResult<Response> {
-    let _ = resolve_opds_ctx(&state, &headers, &OpdsQuery { token: q.token, q: None }).await?;
+    let ctx = resolve_opds_ctx(&state, &headers, &OpdsQuery { token: q.token, q: None }).await?;
+    opds_visible(&state, ctx.user_id, &book_id).await?;
     serve_cover(&state, &book_id, q.size.as_deref()).await
 }
 
@@ -714,7 +739,8 @@ async fn u_get_cover(
     Path((token, book_id)): Path<(String, String)>,
     Query(q): Query<CoverQ>,
 ) -> AppResult<Response> {
-    let _ = ctx_from_path_token(&state, &headers, &token).await?;
+    let ctx = ctx_from_path_token(&state, &headers, &token).await?;
+    opds_visible(&state, ctx.user_id, &book_id).await?;
     serve_cover(&state, &book_id, q.size.as_deref()).await
 }
 

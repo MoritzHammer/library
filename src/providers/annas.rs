@@ -482,7 +482,7 @@ pub fn build_search_url(base: &str, q: &str, ext: Option<&str>, lang: Option<&st
     Ok(url)
 }
 
-pub async fn search(state: &AppState, q: &str, ext: Option<&str>, lang: Option<&str>) -> AppResult<AnnasSearchResponse> {
+pub async fn search(state: &AppState, user_id: i64, q: &str, ext: Option<&str>, lang: Option<&str>) -> AppResult<AnnasSearchResponse> {
     if q.trim().is_empty() {
         return Err(AppError::bad("Bitte einen Suchbegriff angeben."));
     }
@@ -549,7 +549,11 @@ pub async fn search(state: &AppState, q: &str, ext: Option<&str>, lang: Option<&
         mark_preferred_mirror(base).await;
         let mut results = parse_results(&body, base);
         for item in &mut results {
-            let by_md5: Option<String> = sqlx::query_scalar("SELECT id FROM books WHERE annas_md5 = ? LIMIT 1")
+            let md5_sql = format!(
+                "SELECT id FROM books b WHERE b.annas_md5 = ? AND {} LIMIT 1",
+                crate::visibility::own("b", user_id)
+            );
+            let by_md5: Option<String> = sqlx::query_scalar(&md5_sql)
                 .bind(&item.md5)
                 .fetch_optional(&state.db)
                 .await
@@ -559,7 +563,7 @@ pub async fn search(state: &AppState, q: &str, ext: Option<&str>, lang: Option<&
                 item.existing_book_id = by_md5;
             } else {
                 let authors: Vec<String> = item.author.iter().cloned().collect();
-                if let Ok(Some(id)) = crate::books::find_duplicate(&state.db, &item.title, &authors, None).await {
+                if let Ok(Some(id)) = crate::books::find_duplicate(&state.db, user_id, &item.title, &authors, None).await {
                     item.existing_book_id = Some(id);
                 }
             }
@@ -701,7 +705,8 @@ pub async fn search_and_download_best(
     query: &str,
     preferred_formats: &[&str],
 ) -> AppResult<Result<AutoDownloadedBook, &'static str>> {
-    let resp = search(state, query, None, None).await?;
+    // Kein Nutzerbezug nötig (nur Trefferliste); 0 passt auf kein Buch.
+    let resp = search(state, 0, query, None, None).await?;
     let mut ranked: Vec<(&AnnasSearchResult, usize)> = resp
         .results
         .iter()

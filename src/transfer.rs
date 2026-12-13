@@ -59,8 +59,10 @@ async fn load_export_rows(db: &SqlitePool, user_id: i64) -> AppResult<Vec<Export
                 (SELECT group_concat(f.format, ', ') FROM book_files f WHERE f.book_id = b.id) AS formats
          FROM books b
          LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
+         WHERE b.added_by = ?
          ORDER BY b.title COLLATE NOCASE",
     )
+    .bind(user_id)
     .bind(user_id)
     .bind(user_id)
     .fetch_all(db)
@@ -759,7 +761,7 @@ pub async fn import_csv_with_options(
         };
 
         // Find existing book by ISBN-13 or flexible title + author match.
-        let existing_id = books::find_duplicate(db, &title, &input.authors, isbn13.as_deref()).await?;
+        let existing_id = books::find_duplicate(db, user_id, &title, &input.authors, isbn13.as_deref()).await?;
 
         let is_duplicate = existing_id.is_some();
         let book_id = if let Some(id) = existing_id {
@@ -1201,7 +1203,7 @@ Dune,,Dune Chronicles,1,Frank Herbert,Chilton,1965,Science-Fiction,Arrakis.,688,
         // Shelves: Literatur, Must-Read, Favoriten, SciFi (Dune is already Reading so not placed on Als Nächstes)
         assert_eq!(rep.shelves_created, 4);
 
-        let all = books::list(&db, user_id).await.unwrap();
+        let all = books::list_own(&db, user_id).await.unwrap();
         assert_eq!(all.len(), 2);
         let prozess = all.iter().find(|b| b.title == "Der Prozess").unwrap();
         assert_eq!(prozess.status, "read");
@@ -1286,7 +1288,7 @@ Wunschbuch,Max Autor,Unread,,1\r\n";
         assert_eq!(rep1.physical_updated, 0);
 
         // Attach an e-book file to Regalbuch to ensure re-import upgrades it to 'both'
-        let all1 = books::list(&db, user_id).await.unwrap();
+        let all1 = books::list_own(&db, user_id).await.unwrap();
         let regal_id = all1.iter().find(|b| b.title == "Regalbuch").unwrap().id.clone();
         sqlx::query(
             "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256)
@@ -1312,7 +1314,7 @@ Wunschbuch,Max Autor,Unread,,1\r\n";
         assert_eq!(rep2.imported, 0);
         assert_eq!(rep2.physical_updated, 1);
 
-        let all2 = books::list(&db, user_id).await.unwrap();
+        let all2 = books::list_own(&db, user_id).await.unwrap();
         let regal = all2.iter().find(|b| b.title == "Regalbuch").unwrap();
         let kindle = all2.iter().find(|b| b.title == "Kindlebuch").unwrap();
         let wunsch = all2.iter().find(|b| b.title == "Wunschbuch").unwrap();

@@ -22,6 +22,7 @@ Dieses Dokument beschreibt den **Ist-Zustand**. Offene Aufgaben stehen ausschlie
 | Inhalte & Öffentlich | `quotes.rs`, `public.rs` | Zitate und Kindle-Clippings, öffentliches Profil, Vorschläge, Wunschlisten-Reservierung |
 | Externe Provider | `providers/*` | Metadaten, Cover, Reihen, Community-Score, Wikidata, optional Anna's Archive |
 | REST-Handler | `api/{mod,books,extra,search,stats}.rs` | Dünne Adapter zwischen Axum und den Fachmodulen |
+| Sichtbarkeit & Protokoll | `visibility.rs`, `audit.rs` | Strikte Nutzer-Isolation (Besitzer, Freigabe, Filter) und Protokoll von Löschungen und Zusammenführungen |
 | Tests | `test_support.rs` | Gemeinsame isolierte Testumgebung (eigene DB und DATA_DIR, keine Netzabrufe) |
 
 ### Datenbank (`migrations/`)
@@ -70,6 +71,16 @@ Gesamtbackup (Snapshot plus Medien oder kontrollierter Stopp), externe Kopie, Re
 
 - CI (`.github/workflows/docker.yml`): `scripts/check-js.sh` (jede JS-Datei einzeln, Module ausdrücklich als ESM; Node-Version aus `.nvmrc`), `cargo test`, Playwright-Smoke-Tests unter `tests/e2e/` (390 px und Desktop, gemockte API, keine Produktivdaten). Das Docker-Image wird nur bei Releases gebaut und erst nach grünen Tests.
 - Lokal vor jedem Commit: siehe [AGENTS.md](../AGENTS.md), Abschnitt 3.
+
+## Sichtbarkeit und Teilen
+
+Jedes Buch gehört dem Nutzer in `books.added_by`. Standard ist privat: Andere Nutzer sehen und öffnen es nicht (Antwort 404, damit die Existenz nicht verraten wird). Gibt der Besitzer es frei (`books.shared = 1`), können andere es ansehen, lesen und herunterladen. Ändern, löschen und zusammenführen darf nur der Besitzer; bei Büchern ohne Besitzer nur der Admin (403 bei sichtbaren fremden Büchern).
+
+- Die Regeln stehen zentral in `src/visibility.rs`. Neue Abfragen auf `books` nutzen `visibility::own` (nur eigene Bücher, z. B. Statistik, Empfehlungen, Exporte) oder `visibility::accessible` (eigene und freigegebene, z. B. Detail, Download, Cover).
+- Die Bibliotheksliste (`GET /api/books`) liefert ohne Parameter nur eigene Bücher. `scope=shared|all` und `owner=<id>` blenden freigegebene Bücher anderer ausdrücklich ein.
+- Duplikaterkennung (ISBN, Titel/Autor, Datei-Prüfsumme) vergleicht nur mit eigenen Büchern. Dieselbe Datei darf bei verschiedenen Nutzern liegen.
+- Empfehlungen aus dem Geschmack anderer Nutzer zählen nur Bewertungen für Bücher, die der Besitzer freigegeben hat.
+- Der globale OPDS-Token (ohne Nutzer) sieht nur freigegebene Bücher; persönliche Tokens sehen die eigenen.
 
 ## Bewusste Entscheidungen
 

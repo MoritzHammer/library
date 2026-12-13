@@ -122,7 +122,7 @@ async fn partition_user_catalog(
     user_id: i64,
 ) -> AppResult<(Vec<PublicBook>, Vec<PublicBook>, Vec<PublicBook>)> {
     let wl_id = shelves::ensure_default_wishlist(db, user_id).await?;
-    let all = books::list(db, user_id).await?;
+    let all = books::list_own(db, user_id).await?;
 
     let added_by_user: Vec<String> = sqlx::query_scalar("SELECT id FROM books WHERE added_by = ?")
         .bind(user_id)
@@ -490,6 +490,7 @@ pub async fn public_search(
     }
     let resp = providers::search_metadata(
         &state,
+        None,
         &MetadataQuery {
             q: Some(q),
             title: None,
@@ -749,7 +750,7 @@ pub async fn accept_suggestion_in_db(
         .map(str::to_string)
         .collect();
 
-    let existing_id = books::find_duplicate(&state.db, &row.title, &authors, row.isbn13.as_deref()).await?;
+    let existing_id = books::find_duplicate(&state.db, user_id, &row.title, &authors, row.isbn13.as_deref()).await?;
 
     let book_id = if let Some(id) = existing_id {
         id

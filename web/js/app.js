@@ -17,7 +17,8 @@ const state = {
   shelves: [],
   quotes: [],
   featuredQuoteIdx: 0,
-  filter: { q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', sort: 'added_desc', view: 'shelves' },
+  // scope/owner wirken serverseitig: 'mine' ist Standard, fremde Bücher erscheinen nur bei freigegebenen Büchern und gewähltem Filter.
+  filter: { q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', sort: 'added_desc', view: 'shelves', scope: 'mine', owner: 'all' },
   mobileFiltersOpen: false,
   // T27: Schnell-hinzufügen-Leiste; null = noch nicht geladen (Standard: sichtbar).
   quickAddHidden: null,
@@ -354,6 +355,11 @@ function renderBookCard(book) {
   const privateBadge = book.is_private
     ? '<span class="badge badge--private" title="Privat (nicht öffentlich sichtbar)">Privat</span>'
     : '';
+  const sharedBadge = book.is_mine === false
+    ? `<span class="badge badge--foreign" title="Freigegeben von ${esc(book.owner_name || 'einem anderen Nutzer')}">von ${esc(book.owner_name || 'anderem Nutzer')}</span>`
+    : (book.is_shared
+      ? '<span class="badge badge--shared" title="Für andere Nutzer freigegeben">Geteilt</span>'
+      : '');
   const lentBadge = book.lent_to
     ? `<span class="badge badge--lent" title="Verliehen an ${esc(book.lent_to)}${book.lent_at ? ` seit ${fmtDateDe(book.lent_at)}` : ''}">Verliehen</span>`
     : '';
@@ -373,7 +379,7 @@ function renderBookCard(book) {
           ${renderCoverMarkup(book, true)}
           ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
           <div class="cover-badges">
-            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${lentBadge}`}</span>
+            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}`}</span>
             <span>${formatBadge}</span>
           </div>
           ${!state.bulkMode ? `<button type="button" class="card-quick-btn" data-quick-rate="${esc(book.id)}" aria-label="Schnell bewerten oder Status ändern für ${esc(book.title)}" title="Schnell bewerten &amp; Status">${book.rating ? (book.rating / 2).toFixed(1).replace('.', ',') + '★' : '★'}</button>` : ''}
@@ -493,9 +499,25 @@ function filteredBooks() {
   return [...list].sort(cmp);
 }
 
+// Besitzer-Auswahl für die Ansichten „Geteilt“ und „Alle“ (nur Besitzer, deren Bücher gerade sichtbar sind).
+function ownerFilterHtml(f) {
+  const owners = new Map();
+  for (const b of state.books) {
+    if (b.is_mine === false && b.owner_id != null) owners.set(String(b.owner_id), b.owner_name || `Nutzer ${b.owner_id}`);
+  }
+  if (f.owner !== 'all' && !owners.has(String(f.owner))) owners.set(String(f.owner), 'Gewählter Besitzer');
+  return `
+        <select id="filter-owner" class="select" aria-label="Nach Besitzer filtern">
+          <option value="all">Alle Besitzer</option>
+          ${[...owners.entries()].map(([id, name]) => `<option value="${esc(id)}" ${String(f.owner) === id ? 'selected' : ''}>${esc(name)}</option>`).join('')}
+        </select>`;
+}
+
 function activeFilterCount() {
   const f = state.filter;
   let n = 0;
+  if (f.scope !== 'mine') n += 1;
+  if (f.owner !== 'all') n += 1;
   if (f.status !== 'all') n += 1;
   if (f.genre !== 'all') n += 1;
   if (f.shelf !== 'all') n += 1;
@@ -505,7 +527,7 @@ function activeFilterCount() {
 
 function hasActiveFilter() {
   const f = state.filter;
-  return Boolean(f.q.trim() || f.status !== 'all' || f.genre !== 'all' || f.shelf !== 'all' || f.files !== 'all');
+  return Boolean(f.q.trim() || f.status !== 'all' || f.genre !== 'all' || f.shelf !== 'all' || f.files !== 'all' || f.scope !== 'mine' || f.owner !== 'all');
 }
 
 function renderShelf(title, subtitle, books, opts = {}) {
@@ -901,6 +923,14 @@ function renderOverview() {
         </button>
       </div>
       <div class="toolbar-filters">
+        <div class="seg-group" role="group" aria-label="Bestand">
+          ${[
+            ['mine', 'Meine Bücher'],
+            ['shared', 'Geteilt'],
+            ['all', 'Alle'],
+          ].map(([val, lbl]) => `<button type="button" data-scope="${val}" aria-pressed="${f.scope === val}" title="${val === 'mine' ? 'Nur deine eigenen Bücher' : val === 'shared' ? 'Von anderen Nutzern freigegebene Bücher' : 'Eigene und freigegebene Bücher'}">${lbl}</button>`).join('')}
+        </div>
+        ${f.scope !== 'mine' ? ownerFilterHtml(f) : ''}
         <div class="seg-group" role="group" aria-label="Statusfilter">
           ${[
             ['all', 'Alle'],
@@ -1097,8 +1127,12 @@ function renderOverview() {
   $('#empty-upload')?.addEventListener('click', () => openAddModal('upload'));
   $('#empty-search')?.addEventListener('click', () => openAddModal('search'));
   $('#empty-tools')?.addEventListener('click', () => openToolsModal());
-  $('#reset-filters')?.addEventListener('click', () => {
-    state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all' };
+  $('#reset-filters')?.addEventListener('click', async () => {
+    const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
+    state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', scope: 'mine', owner: 'all' };
+    if (needsReload) {
+      try { await refreshLibrary(); } catch (err) { toast(err.message, 'error'); }
+    }
     renderOverview();
   });
 
@@ -1246,6 +1280,24 @@ function renderOverview() {
   viewRoot.querySelectorAll('[data-status]').forEach((btn) => {
     btn.addEventListener('click', () => { state.filter.status = btn.dataset.status; renderOverview(); });
   });
+  // Bestand und Besitzer filtern serverseitig: Fremde Bücher werden nur auf ausdrückliche Wahl geladen.
+  const reloadForScope = async () => {
+    try {
+      await refreshLibrary();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    renderOverview();
+  };
+  viewRoot.querySelectorAll('[data-scope]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.filter.scope === btn.dataset.scope) return;
+      state.filter.scope = btn.dataset.scope;
+      state.filter.owner = 'all';
+      reloadForScope();
+    });
+  });
+  $('#filter-owner')?.addEventListener('change', (e) => { state.filter.owner = e.target.value; reloadForScope(); });
   $('#filter-shelf')?.addEventListener('change', (e) => { state.filter.shelf = e.target.value; renderOverview(); });
   $('#filter-genre').addEventListener('change', (e) => { state.filter.genre = e.target.value; renderOverview(); });
   $('#filter-files').addEventListener('change', (e) => { state.filter.files = e.target.value; renderOverview(); });
@@ -1939,7 +1991,7 @@ async function renderBookDetail(bookId) {
     <div class="detail-layout">
       <div class="detail-main">
         <div class="detail-main-head">
-          <p class="meta-label" id="detail-status-eyebrow">${esc(statusLabel(book.status))}${book.is_private ? ' · Privat' : ''}${book.series ? ` · Reihe: ${esc(book.series)}${book.series_index ? ' #' + book.series_index : ''}` : ''}</p>
+          <p class="meta-label" id="detail-status-eyebrow">${esc(statusLabel(book.status))}${book.is_private ? ' · Privat' : ''}${book.is_mine === false ? ` · Geteilt von ${esc(book.owner_name || 'anderem Nutzer')}` : (book.is_shared ? ' · Für andere freigegeben' : '')}${book.series ? ` · Reihe: ${esc(book.series)}${book.series_index ? ' #' + book.series_index : ''}` : ''}</p>
           <h1 class="detail-title">${esc(book.title)}</h1>
           ${book.subtitle ? `<p class="detail-subtitle">${esc(book.subtitle)}</p>` : ''}
           <p class="detail-authors">
@@ -2065,6 +2117,11 @@ async function renderBookDetail(bookId) {
                 <input type="checkbox" id="input-private" ${draftPrivate ? 'checked' : ''} />
                 <span>Privat (nicht auf der öffentlichen Seite anzeigen)</span>
               </label>
+              ${book.is_mine === false ? '' : `
+              <label class="checkbox-row">
+                <input type="checkbox" id="input-shared" ${book.is_shared ? 'checked' : ''} />
+                <span>Für andere Nutzer freigeben (sonst sieht nur du dieses Buch)</span>
+              </label>`}
             </div>
 
             <div class="reading-grid" id="detail-library-due-wrap" ${draftOwnership === 'library' || book.library_due_at ? '' : 'hidden'} style="align-items:end;">
@@ -2252,9 +2309,9 @@ async function renderBookDetail(bookId) {
           <div class="panel-head"><h2 class="shelf-title">Verwaltung</h2></div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
             <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-book-discover-series" aria-label="Serie prüfen" title="Serie per API prüfen">${ICO.search}<span class="btn-lbl">Serie prüfen</span></button>
-            <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-book-assign-series" aria-label="Serie zuordnen" title="Bücher zur Serie auswählen">${ICO.layers}<span class="btn-lbl">Serie wählen</span></button>
-            <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-enrich-meta" aria-label="Metadaten abgleichen" title="Metadaten aus Web abgleichen">${ICO.refresh}<span class="btn-lbl">Abgleichen</span></button>
-            <button type="button" class="btn btn--danger btn--sm btn-icon-mob" id="btn-delete-book" aria-label="Buch löschen" title="Buch löschen">${ICO.trash}<span class="btn-lbl">Löschen</span></button>
+            ${book.is_mine === false ? '' : `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-book-assign-series" aria-label="Serie zuordnen" title="Bücher zur Serie auswählen">${ICO.layers}<span class="btn-lbl">Serie wählen</span></button>`}
+            ${book.is_mine === false ? '' : `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-enrich-meta" aria-label="Metadaten abgleichen" title="Metadaten aus Web abgleichen">${ICO.refresh}<span class="btn-lbl">Abgleichen</span></button>`}
+            ${book.is_mine === false ? '' : `<button type="button" class="btn btn--danger btn--sm btn-icon-mob" id="btn-delete-book" aria-label="Buch löschen" title="Buch löschen">${ICO.trash}<span class="btn-lbl">Löschen</span></button>`}
           </div>
         </section>
       </div>
@@ -2265,7 +2322,7 @@ async function renderBookDetail(bookId) {
         </div>
         <div class="detail-cover-actions">
           <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-change-cover" aria-label="Cover ändern" title="Cover ändern">${ICO.image}<span class="btn-lbl">Cover</span></button>
-          <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-edit-meta" aria-label="Metadaten bearbeiten" title="Metadaten">${ICO.edit}<span class="btn-lbl">Metadaten</span></button>
+          ${book.is_mine === false ? '' : `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-edit-meta" aria-label="Metadaten bearbeiten" title="Metadaten">${ICO.edit}<span class="btn-lbl">Metadaten</span></button>`}
         </div>
 
         <section class="panel" aria-label="E-Book-Dateien">
@@ -2646,6 +2703,21 @@ async function renderBookDetail(bookId) {
     draftWishlistRank = rankEl.value ? Number(rankEl.value) : null;
     saveReadingState(true, false);
   });
+  $('#input-shared')?.addEventListener('change', async (e) => {
+    const box = e.target;
+    const want = box.checked;
+    box.disabled = true;
+    try {
+      const saved = await api.setBookSharing(book.id, want);
+      book.is_shared = Boolean(saved.is_shared);
+      toast(book.is_shared ? 'Buch für andere Nutzer freigegeben.' : 'Buch ist wieder nur für dich sichtbar.', 'ok');
+    } catch (err) {
+      box.checked = !want;
+      toast(err.message, 'error');
+    } finally {
+      box.disabled = false;
+    }
+  });
 
   $('#reading-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -2819,10 +2891,10 @@ async function renderBookDetail(bookId) {
   });
 
   $('#btn-change-cover').addEventListener('click', () => openCoverModal(book));
-  $('#btn-edit-meta').addEventListener('click', () => openEditMetaModal(book));
+  $('#btn-edit-meta')?.addEventListener('click', () => openEditMetaModal(book));
   $('#btn-book-discover-series')?.addEventListener('click', () => openBookSeriesDiscoverModal(book));
   $('#btn-book-assign-series')?.addEventListener('click', () => openSeriesAssignModal(book.series || ''));
-  $('#btn-enrich-meta').addEventListener('click', () => openEnrichModal(book));
+  $('#btn-enrich-meta')?.addEventListener('click', () => openEnrichModal(book));
   viewRoot.querySelectorAll('[data-author]').forEach((btn) => {
     btn.addEventListener('click', () => openAuthorModal(btn.dataset.author));
   });
@@ -2861,7 +2933,7 @@ async function renderBookDetail(bookId) {
     }
   });
 
-  $('#btn-delete-book').addEventListener('click', async () => {
+  $('#btn-delete-book')?.addEventListener('click', async () => {
     if (!confirm(`„${book.title}“ inklusive aller zugehörigen Dateien endgültig löschen?`)) return;
     try {
       await api.deleteBook(book.id);
@@ -4884,7 +4956,7 @@ async function renderStatsRoute() {
 // ─── ROUTER & BOOTSTRAP ───
 async function refreshLibrary() {
   const [books, shelves, quotes] = await Promise.all([
-    api.listBooks(),
+    api.listBooks({ scope: state.filter.scope, owner: state.filter.owner }),
     api.listShelves(),
     api.listQuotes().catch(() => []),
   ]);

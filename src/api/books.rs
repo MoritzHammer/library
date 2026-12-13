@@ -20,13 +20,40 @@ use crate::{
     net,
     state::AppState,
     util::{encode_rfc5987, new_id, now_iso},
+    visibility::{self, Scope},
 };
+
+#[derive(Deserialize, Default)]
+pub struct ListQuery {
+    /// `mine` (Standard), `shared` (freigegebene Bücher anderer) oder `all` (eigene und freigegebene).
+    pub scope: Option<String>,
+    /// Nur Bücher dieses Besitzers (Nutzer-ID); wirkt zusätzlich zu `scope`.
+    pub owner: Option<i64>,
+}
 
 pub async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
+    Query(q): Query<ListQuery>,
 ) -> AppResult<Json<Vec<BookSummary>>> {
-    Ok(Json(books::list(&state.db, user.id).await?))
+    let scope = Scope::parse(q.scope.as_deref())?;
+    Ok(Json(books::list(&state.db, user.id, scope, q.owner).await?))
+}
+
+#[derive(Deserialize)]
+pub struct SharingBody {
+    pub shared: bool,
+}
+
+/// Gibt ein eigenes Buch für andere Nutzer frei oder macht es wieder privat.
+pub async fn set_sharing(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    Json(body): Json<SharingBody>,
+) -> AppResult<Json<BookDetail>> {
+    visibility::set_shared(&state.db, &state.config, &user, &id, body.shared).await?;
+    Ok(Json(books::detail(&state.db, user.id, &id).await?))
 }
 
 pub async fn get_one(
@@ -104,6 +131,7 @@ pub async fn update(
     Path(id): Path<String>,
     Json(raw): Json<BookInput>,
 ) -> AppResult<Json<BookDetail>> {
+    visibility::ensure_owner(&state.db, &state.config, &user, &id).await?;
     let input = raw.normalized()?;
     let mut tx = state.db.begin().await?;
     books::update(&mut tx, &id, &input).await?;
@@ -113,12 +141,16 @@ pub async fn update(
 
 pub async fn delete_one(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<String>,
 ) -> AppResult<StatusCode> {
+    visibility::ensure_owner(&state.db, &state.config, &user, &id).await?;
+    let title = crate::audit::book_title(&state.db, &id).await;
     let res = sqlx::query("DELETE FROM books WHERE id = ?").bind(&id).execute(&state.db).await?;
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound);
     }
+    crate::audit::record(&state.db, &user, crate::audit::BOOK_DELETE, &id, title.as_deref(), None).await;
     let mut conn = state.db.acquire().await?;
     let _ = books::cleanup_genres(&mut conn).await;
     covers::remove_cover_files(&state, &id).await;
@@ -132,6 +164,7 @@ pub async fn update_reading(
     Path(id): Path<String>,
     Json(input): Json<ReadingInput>,
 ) -> AppResult<Json<ReadingState>> {
+    visibility::ensure_accessible(&state.db, user.id, &id).await?;
     let saved = books::save_reading(&state.db, user.id, &id, input).await?;
     Ok(Json(saved))
 }
@@ -155,6 +188,12 @@ pub async fn bulk_action(
         return Err(AppError::bad("Keine Bücher ausgewählt."));
     }
     let mut affected: usize = 0;
+    // Nutzerbezogene Aktionen wirken nur auf Bücher, die der Nutzer sehen darf; fremde IDs werden still übergangen.
+    let book_ids: Vec<String> = if body.action == "delete" {
+        body.book_ids.clone()
+    } else {
+        visibility::filter_accessible(&state.db, user.id, &body.book_ids).await?
+    };
 
     match body.action.as_str() {
         "status" => {
@@ -162,7 +201,7 @@ pub async fn bulk_action(
             if !matches!(status.as_str(), "unread" | "reading" | "read" | "abandoned") {
                 return Err(AppError::bad("Ungültiger Status."));
             }
-            for bid in &body.book_ids {
+            for bid in &book_ids {
                 // Preserve existing rating, dates & notes when batch-changing status.
                 let existing: Option<(Option<i64>, Option<i64>, Option<i64>, Option<String>, Option<String>, Option<String>)> =
                     sqlx::query_as(
@@ -200,7 +239,7 @@ pub async fn bulk_action(
         }
         "ownership" => {
             let own = body.ownership.as_deref().unwrap_or("none");
-            for bid in &body.book_ids {
+            for bid in &book_ids {
                 if books::set_ownership(&state.db, user.id, bid, own).await.is_ok() {
                     affected += 1;
                 }
@@ -208,7 +247,7 @@ pub async fn bulk_action(
         }
         "private" => {
             let priv_flag = body.is_private.unwrap_or(true);
-            for bid in &body.book_ids {
+            for bid in &book_ids {
                 if books::set_private(&state.db, user.id, bid, priv_flag).await.is_ok() {
                     affected += 1;
                 }
@@ -228,7 +267,7 @@ pub async fn bulk_action(
             let shelf_name = shelf_name.ok_or(AppError::NotFound)?;
             let is_kindle = crate::shelves::is_kindle_shelf_name(&shelf_name);
             let now = now_iso();
-            for bid in &body.book_ids {
+            for bid in &book_ids {
                 let res = sqlx::query("INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
                     .bind(sid)
                     .bind(bid)
@@ -244,10 +283,25 @@ pub async fn bulk_action(
             }
         }
         "delete" => {
-            for bid in &body.book_ids {
-                let res = sqlx::query("DELETE FROM books WHERE id = ?").bind(bid).execute(&state.db).await?;
+            for bid in &book_ids {
+                // Löschen darf nur der Besitzer; fremde und nicht vorhandene IDs zählen nicht.
+                let title = crate::audit::book_title(&state.db, bid).await;
+                let res = sqlx::query("DELETE FROM books WHERE id = ? AND added_by = ?")
+                    .bind(bid)
+                    .bind(user.id)
+                    .execute(&state.db)
+                    .await?;
                 if res.rows_affected() > 0 {
                     affected += 1;
+                    crate::audit::record(
+                        &state.db,
+                        &user,
+                        crate::audit::BOOK_DELETE,
+                        bid,
+                        title.as_deref(),
+                        Some("Stapel-Aktion"),
+                    )
+                    .await;
                     covers::remove_cover_files(&state, bid).await;
                     let _ = tokio::fs::remove_dir_all(state.config.books_dir().join(bid)).await;
                 }
@@ -301,6 +355,7 @@ pub async fn upload_for_book(
     Path(id): Path<String>,
     multipart: Multipart,
 ) -> AppResult<Json<Vec<UploadItemResult>>> {
+    visibility::ensure_owner(&state.db, &state.config, &user, &id).await?;
     handle_upload(&state, user.id, multipart, Some(id), None).await
 }
 
@@ -535,8 +590,10 @@ async fn handle_upload(
 
 pub async fn download_file(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path((book_id, file_id)): Path<(String, String)>,
 ) -> AppResult<Response> {
+    visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let row: Option<(String, String, String)> = sqlx::query_as(
         "SELECT format, file_path, original_name FROM book_files WHERE id = ? AND book_id = ?",
     )
@@ -580,16 +637,28 @@ pub async fn download_file(
 
 pub async fn delete_file(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path((book_id, file_id)): Path<(String, String)>,
 ) -> AppResult<StatusCode> {
-    let rel: Option<String> = sqlx::query_scalar(
-        "DELETE FROM book_files WHERE id = ? AND book_id = ? RETURNING file_path",
+    visibility::ensure_owner(&state.db, &state.config, &user, &book_id).await?;
+    let title = crate::audit::book_title(&state.db, &book_id).await;
+    let row: Option<(String, String)> = sqlx::query_as(
+        "DELETE FROM book_files WHERE id = ? AND book_id = ? RETURNING file_path, original_name",
     )
     .bind(&file_id)
     .bind(&book_id)
     .fetch_optional(&state.db)
     .await?;
-    let rel = rel.ok_or(AppError::NotFound)?;
+    let (rel, original_name) = row.ok_or(AppError::NotFound)?;
+    crate::audit::record(
+        &state.db,
+        &user,
+        crate::audit::BOOK_FILE_DELETE,
+        &book_id,
+        title.as_deref(),
+        Some(&original_name),
+    )
+    .await;
     let _ = tokio::fs::remove_file(state.config.books_dir().join(rel)).await;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -603,9 +672,11 @@ pub struct CoverQuery {
 
 pub async fn get_cover(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<String>,
     Query(q): Query<CoverQuery>,
 ) -> AppResult<Response> {
+    visibility::ensure_accessible(&state.db, user.id, &id).await?;
     let thumb = q.size.as_deref() == Some("thumb");
     let bytes = covers::read_cover_bytes(&state, &id, thumb).await?;
     let resp = Response::builder()
@@ -625,10 +696,12 @@ struct CoverUrlBody {
 /// Accepts either `multipart/form-data` (image upload) or `application/json` (`{ "url": "..." }`).
 pub async fn set_cover(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<String>,
     headers: HeaderMap,
     body: axum::extract::Request,
 ) -> AppResult<Response> {
+    visibility::ensure_owner(&state.db, &state.config, &user, &id).await?;
     let ct = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -666,7 +739,12 @@ pub async fn set_cover(
 
 use axum::extract::FromRequest;
 
-pub async fn delete_cover(State(state): State<AppState>, Path(id): Path<String>) -> AppResult<Json<serde_json::Value>> {
+pub async fn delete_cover(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> AppResult<Json<serde_json::Value>> {
+    visibility::ensure_owner(&state.db, &state.config, &user, &id).await?;
     let version: Option<i64> = sqlx::query_scalar(
         "UPDATE books SET has_cover = 0, cover_version = cover_version + 1, updated_at = ?
          WHERE id = ? RETURNING cover_version",

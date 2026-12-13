@@ -60,7 +60,7 @@ fn format_author(raw: &str) -> String {
     }
 }
 
-pub async fn search(state: &AppState, q: &str, lang: Option<&str>) -> AppResult<Vec<GutenbergResult>> {
+pub async fn search(state: &AppState, user_id: i64, q: &str, lang: Option<&str>) -> AppResult<Vec<GutenbergResult>> {
     if q.trim().is_empty() {
         return Err(AppError::bad("Bitte einen Suchbegriff für Project Gutenberg angeben."));
     }
@@ -96,7 +96,7 @@ pub async fn search(state: &AppState, q: &str, lang: Option<&str>) -> AppResult<
             .get("image/jpeg")
             .cloned();
         let authors: Vec<String> = b.authors.into_iter().map(|a| format_author(&a.name)).collect();
-        let existing_book_id = books::find_duplicate(&state.db, &b.title, &authors, None).await.ok().flatten();
+        let existing_book_id = books::find_duplicate(&state.db, user_id, &b.title, &authors, None).await.ok().flatten();
         out.push(GutenbergResult {
             id: b.id,
             title: b.title,

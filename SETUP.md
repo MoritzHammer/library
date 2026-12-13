@@ -165,6 +165,11 @@ Wenn die Prüfung `Ergebnis: OK` meldet, das Test-Volume als neues Daten-Volume 
 
 Den Restore-Test mindestens vierteljährlich und vor größeren Updates durchführen. Automatisiert prüft `cargo test` denselben Ablauf (`backup_verify::tests`).
 
+### Mehrere Nutzer: Isolation und Teilen
+- Jeder Nutzer sieht nur seine eigenen Bücher. Freigeben kann nur der Besitzer, im Buchdetail über „Für andere Nutzer freigeben“. In der Bibliothek zeigen die Filter „Geteilt“ und „Alle“ freigegebene Bücher anderer Nutzer.
+- **Update von einer älteren Version:** Bestehende Bücher mit Besitzer sind nach der Migration privat. Soll der bisherige Bestand für alle sichtbar bleiben: `sqlite3 /data/library.sqlite "UPDATE books SET shared = 1;"` (Container vorher stoppen oder eine Sicherung anlegen).
+- Wird ein Nutzer gelöscht, werden seine nicht freigegebenen Bücher für alle unsichtbar.
+
 ### Härtung
 - `TRUSTED_PROXIES` auf die eigenen Proxy-Subnetze bzw. die Proxy-IP einschränken, damit kein Gerät im LAN `Remote-User`-Header direkt an Port `8085` einschleusen kann.
 - Port `8085` darf **nicht** direkt nach außen im Router/Firewall freigegeben werden (nur `443/TCP` über den Reverse Proxy).

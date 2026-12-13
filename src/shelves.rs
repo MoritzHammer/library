@@ -252,13 +252,7 @@ pub async fn set_book_shelves(
     book_id: &str,
     shelf_ids: &[String],
 ) -> AppResult<Vec<String>> {
-    let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")
-        .bind(book_id)
-        .fetch_optional(db)
-        .await?;
-    if exists.is_none() {
-        return Err(AppError::NotFound);
-    }
+    crate::visibility::ensure_accessible(db, user_id, book_id).await?;
 
     let mut tx = db.begin().await?;
     sqlx::query(

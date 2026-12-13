@@ -113,8 +113,10 @@ async fn resolve_epub_path(state: &AppState, book_id: &str, file_id: &str) -> Ap
 
 pub async fn reader_toc(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path((book_id, file_id)): Path<(String, String)>,
 ) -> AppResult<Json<ReaderToc>> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let path = resolve_epub_path(&state, &book_id, &file_id).await?;
     let toc = tokio::task::spawn_blocking(move || reader::load_toc(&path))
         .await?
@@ -124,8 +126,10 @@ pub async fn reader_toc(
 
 pub async fn reader_chapter(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path((book_id, file_id, chapter_idx)): Path<(String, String, usize)>,
 ) -> AppResult<Json<ChapterContent>> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let path = resolve_epub_path(&state, &book_id, &file_id).await?;
     let prefix = format!("/api/books/{book_id}/files/{file_id}/asset/");
     let content = tokio::task::spawn_blocking(move || reader::load_chapter(&path, chapter_idx, &prefix))
@@ -152,6 +156,7 @@ pub async fn put_reader_progress(
     Path(book_id): Path<String>,
     Json(body): Json<ReaderProgressBody>,
 ) -> AppResult<Response> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     if body.total_chapters < 1 || body.chapter < 0 || body.chapter >= body.total_chapters {
         return Err(AppError::bad("Ungültige Kapitelangabe."));
     }
@@ -184,8 +189,10 @@ pub async fn put_reader_progress(
 
 pub async fn reader_asset(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Path((book_id, file_id, asset_path)): Path<(String, String, String)>,
 ) -> AppResult<Response> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let path = resolve_epub_path(&state, &book_id, &file_id).await?;
     let (bytes, mime) = tokio::task::spawn_blocking(move || reader::load_asset(&path, &asset_path))
         .await?
@@ -332,7 +339,19 @@ pub async fn merge_duplicates(
     Extension(user): Extension<CurrentUser>,
     Json(body): Json<MergeDuplicateBody>,
 ) -> AppResult<Json<crate::books::BookDetail>> {
+    let keep_title = crate::audit::book_title(&state.db, &body.keep_id).await;
+    let drop_title = crate::audit::book_title(&state.db, &body.drop_id).await;
     let merged = crate::books::merge_books(&state, user.id, &body.keep_id, &body.drop_id).await?;
+    let detail = format!("in {} ({}) zusammengeführt", body.keep_id, keep_title.as_deref().unwrap_or("?"));
+    crate::audit::record(
+        &state.db,
+        &user,
+        crate::audit::BOOK_MERGE,
+        &body.drop_id,
+        drop_title.as_deref(),
+        Some(&detail),
+    )
+    .await;
     Ok(Json(merged))
 }
 
@@ -373,6 +392,7 @@ pub async fn create_session(
     Path(book_id): Path<String>,
     Json(input): Json<crate::books::SessionInput>,
 ) -> AppResult<(StatusCode, Json<crate::books::ReadingSession>)> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let session = crate::books::create_session(&state.db, user.id, &book_id, input).await?;
     Ok((StatusCode::CREATED, Json(session)))
 }
@@ -391,6 +411,7 @@ pub async fn start_reread(
     Extension(user): Extension<CurrentUser>,
     Path(book_id): Path<String>,
 ) -> AppResult<Json<crate::books::BookDetail>> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let detail = crate::books::start_reread(&state.db, user.id, &book_id).await?;
     Ok(Json(detail))
 }
@@ -458,23 +479,26 @@ pub async fn import_clippings(
     mut multipart: Multipart,
 ) -> AppResult<Json<crate::quotes::ClippingsImportReport>> {
     let mut txt_bytes: Option<Vec<u8>> = None;
+    let mut create_missing = false;
     while let Some(field) = multipart
         .next_field()
         .await
         .map_err(|_| AppError::bad("Clippings-Upload fehlgeschlagen."))?
     {
+        let name = field.name().unwrap_or("").to_string();
         let data = field
             .bytes()
             .await
             .map_err(|_| AppError::bad("Datei konnte nicht gelesen werden."))?;
-        if !data.is_empty() {
+        if name == "create_missing" {
+            create_missing = matches!(String::from_utf8_lossy(&data).trim(), "1" | "true" | "on");
+        } else if !data.is_empty() && txt_bytes.is_none() {
             txt_bytes = Some(data.to_vec());
-            break;
         }
     }
     let bytes = txt_bytes.ok_or_else(|| AppError::bad("Keine My Clippings.txt ausgewählt."))?;
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    let report = crate::quotes::import_kindle_clippings(&state.db, user.id, &text).await?;
+    let report = crate::quotes::import_kindle_clippings(&state.db, user.id, &text, create_missing).await?;
     Ok(Json(report))
 }
 
@@ -560,6 +584,7 @@ pub async fn book_sync_history(
     Extension(user): Extension<CurrentUser>,
     Path(book_id): Path<String>,
 ) -> AppResult<Json<crate::koreader::BookSyncHistory>> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let res = crate::koreader::get_book_sync_history(&state.db, user.id, &book_id).await?;
     Ok(Json(res))
 }

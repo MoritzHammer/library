@@ -31,7 +31,20 @@ async function request(url, opts = {}) {
 
 export const api = {
   me: () => request('/api/me'),
-  listBooks: () => request('/api/books'),
+  // scope: 'mine' (Standard) | 'shared' (freigegebene Bücher anderer) | 'all'; owner: Nutzer-ID des Besitzers.
+  listBooks: ({ scope = 'mine', owner = null } = {}) => {
+    const p = new URLSearchParams();
+    if (scope && scope !== 'mine') p.set('scope', scope);
+    if (owner != null && owner !== 'all') p.set('owner', String(owner));
+    const qs = p.toString();
+    return request(`/api/books${qs ? `?${qs}` : ''}`);
+  },
+  // Gibt ein eigenes Buch für andere Nutzer frei (shared = true) oder macht es wieder privat.
+  setBookSharing: (id, shared) => request(`/api/books/${encodeURIComponent(id)}/sharing`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shared: Boolean(shared) }),
+  }),
   getBook: (id) => request(`/api/books/${encodeURIComponent(id)}`),
   createBook: (payload) => request('/api/books', {
     method: 'POST',
@@ -446,9 +459,10 @@ export const api = {
     body: JSON.stringify(payload),
   }),
   deleteQuote: (quoteId) => request(`/api/quotes/${encodeURIComponent(quoteId)}`, { method: 'DELETE' }),
-  importClippings: (file) => {
+  importClippings: (file, createMissing = false) => {
     const fd = new FormData();
     fd.append('file', file, file.name);
+    fd.append('create_missing', createMissing ? 'true' : 'false');
     return request('/api/quotes/import-clippings', { method: 'POST', body: fd });
   },
   annasStatus: (refresh = false) => request(`/api/search/annas/status${refresh ? '?refresh=true' : ''}`),

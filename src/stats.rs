@@ -228,8 +228,10 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
                 (SELECT group_concat(g.name, char(31)) FROM book_genres bg
                    JOIN genres g ON g.id = bg.genre_id WHERE bg.book_id = b.id) AS genres
          FROM books b
-         LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?",
+         LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
+         WHERE b.added_by = ?",
     )
+    .bind(user_id)
     .bind(user_id)
     .fetch_all(db)
     .await?;
@@ -750,8 +752,9 @@ pub async fn enrich_author_continents(
         "SELECT b.authors
          FROM books b
          JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
-         WHERE rs.status = 'read'",
+         WHERE rs.status = 'read' AND b.added_by = ?",
     )
+    .bind(user_id)
     .bind(user_id)
     .fetch_all(db)
     .await?;
@@ -985,6 +988,11 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
+        sqlx::query("UPDATE books SET added_by = ?")
+            .bind(uid)
+            .execute(&db)
+            .await
+            .unwrap();
         sqlx::query(
             "INSERT INTO reading_states (user_id, book_id, status, rating, started_at, finished_at, updated_at)
              VALUES
@@ -1058,6 +1066,11 @@ mod tests {
         .execute(&db)
         .await
         .unwrap();
+        sqlx::query("UPDATE books SET added_by = ?")
+            .bind(uid)
+            .execute(&db)
+            .await
+            .unwrap();
         sqlx::query(
             "INSERT INTO reading_states (user_id, book_id, status, started_at, finished_at, updated_at)
              VALUES

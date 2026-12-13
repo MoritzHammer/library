@@ -63,7 +63,9 @@ pub struct MetadataQuery {
 
 /// Refined metadata search: queries Google Books, Hardcover (if key configured), DNB (DE)
 /// and OpenLibrary in parallel, deduplicates by ISBN-13 and flags books already owned.
-pub async fn search_metadata(state: &AppState, query: &MetadataQuery) -> AppResult<Vec<MetadataCandidate>> {
+/// `user_id`: Nutzer, dessen eigene Bücher als „schon vorhanden“ markiert werden; `None` markiert nichts
+/// (öffentliche Suche), damit keine Bestandsinformationen nach außen gelangen.
+pub async fn search_metadata(state: &AppState, user_id: Option<i64>, query: &MetadataQuery) -> AppResult<Vec<MetadataCandidate>> {
     let (google_res, hc_res, dnb_res, ol_res) = tokio::join!(
         google::search(state, query),
         hardcover::search(state, query),
@@ -127,21 +129,23 @@ pub async fn search_metadata(state: &AppState, query: &MetadataQuery) -> AppResu
     }
 
     out.truncate(24);
-    for item in &mut out {
-        if let Ok(Some(id)) =
-            books::find_duplicate(&state.db, &item.title, &item.authors, item.isbn13.as_deref()).await
-        {
-            item.existing_book_id = Some(id);
+    if let Some(uid) = user_id {
+        for item in &mut out {
+            if let Ok(Some(id)) =
+                books::find_duplicate(&state.db, uid, &item.title, &item.authors, item.isbn13.as_deref()).await
+            {
+                item.existing_book_id = Some(id);
+            }
         }
     }
     Ok(out)
 }
 
 /// Dedicated ISBN lookup used by the mobile barcode scanner.
-pub async fn lookup_isbn(state: &AppState, raw: &str) -> AppResult<Vec<MetadataCandidate>> {
+pub async fn lookup_isbn(state: &AppState, user_id: i64, raw: &str) -> AppResult<Vec<MetadataCandidate>> {
     let isbn = normalize_isbn(raw).map(|(i13, _)| i13).unwrap_or_else(|| raw.trim().to_string());
     let query = MetadataQuery { isbn: Some(isbn), ..Default::default() };
-    search_metadata(state, &query).await
+    search_metadata(state, Some(user_id), &query).await
 }
 
 /// Combined cover search across Goodreads Bookcover API, Apple Books, Hardcover, Google Books & OpenLibrary.

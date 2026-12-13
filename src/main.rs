@@ -1,6 +1,7 @@
 mod activity;
 mod api;
 mod assets;
+mod audit;
 mod auth;
 mod backup_verify;
 mod books;
@@ -24,6 +25,7 @@ mod state;
 mod stats;
 mod transfer;
 mod util;
+mod visibility;
 #[cfg(test)]
 mod test_support;
 

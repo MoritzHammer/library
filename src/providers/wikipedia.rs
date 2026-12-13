@@ -70,7 +70,7 @@ async fn fetch_wiki(state: &AppState, lang: &str, name: &str) -> Option<WikiSumm
 
 pub async fn author_info(state: &AppState, user_id: i64, author_name: &str) -> AppResult<AuthorInfo> {
     let trimmed = author_name.trim();
-    let all_books = books::list(&state.db, user_id).await?;
+    let all_books = books::list_own(&state.db, user_id).await?;
     let matching: Vec<BookSummary> = all_books
         .into_iter()
         .filter(|b| b.authors.iter().any(|a| a.eq_ignore_ascii_case(trimmed)))
