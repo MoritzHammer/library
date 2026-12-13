@@ -9,14 +9,14 @@ ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 # Cache dependency compilation separately from application source.
 COPY Cargo.toml Cargo.lock* ./
 RUN mkdir -p src && echo 'fn main() {}' > src/main.rs \
-    && cargo build --release \
+    && cargo build --release --locked \
     && rm -rf src
 
 COPY migrations ./migrations
 COPY web ./web
 COPY src ./src
 # Touch main.rs so cargo rebuilds the actual binary instead of the stub.
-RUN touch src/main.rs && cargo build --release
+RUN touch src/main.rs && cargo build --release --locked
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \
