@@ -52,10 +52,13 @@ impl AppState {
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
             .foreign_keys(true)
-            .busy_timeout(Duration::from_secs(5));
+            .busy_timeout(Duration::from_secs(5))
+            .pragma("cache_size", "-4000")
+            .pragma("temp_store", "FILE");
 
         let db = SqlitePoolOptions::new()
-            .max_connections(8)
+            .max_connections(5)
+            .idle_timeout(Duration::from_secs(300))
             .connect_with(options)
             .await
             .context("cannot open SQLite database")?;
@@ -144,4 +147,79 @@ impl AppState {
             circle_tx,
         })
     }
+
+    /// Prunes expired timestamps from all buckets and removes empty keys so
+    /// `suggestion_limiter` never grows unbounded in RAM.
+    fn prune_limiter_map(map: &mut HashMap<String, Vec<Instant>>, now: Instant, window: Duration) {
+        map.retain(|_, list| {
+            list.retain(|&ts| now.duration_since(ts) < window);
+            !list.is_empty()
+        });
+    }
+
+    pub async fn check_rate_limit_bucket(
+        &self,
+        key: &str,
+        max_reqs: usize,
+        window: Duration,
+    ) -> crate::error::AppResult<()> {
+        let now = Instant::now();
+        let mut map = self.suggestion_limiter.write().await;
+        Self::prune_limiter_map(&mut map, now, window);
+        let list = map.entry(key.to_string()).or_default();
+        if list.len() >= max_reqs {
+            return Err(crate::error::AppError::bad(
+                "Zu viele Anfragen in kurzer Zeit. Bitte versuche es in ein paar Minuten erneut.",
+            ));
+        }
+        list.push(now);
+        Ok(())
+    }
+
+    pub async fn is_rate_limited(&self, key: &str, max_reqs: usize, window: Duration) -> bool {
+        let now = Instant::now();
+        let mut map = self.suggestion_limiter.write().await;
+        Self::prune_limiter_map(&mut map, now, window);
+        map.get(key).is_some_and(|list| list.len() >= max_reqs)
+    }
+
+    pub async fn record_rate_limit_hit(&self, key: &str, window: Duration) {
+        let now = Instant::now();
+        let mut map = self.suggestion_limiter.write().await;
+        Self::prune_limiter_map(&mut map, now, window);
+        map.entry(key.to_string()).or_default().push(now);
+    }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::test_state;
+
+    #[tokio::test]
+    async fn suggestion_limiter_prunes_expired_ip_keys() {
+        let (state, _) = test_state("limiter_prune").await;
+        let window = Duration::from_secs(600);
+        let expired = Instant::now().checked_sub(Duration::from_secs(900)).unwrap_or_else(Instant::now);
+
+        // Seed >256 stale IP buckets plus one active bucket.
+        {
+            let mut map = state.suggestion_limiter.write().await;
+            for i in 0..300 {
+                map.insert(format!("stale:{i}"), vec![expired]);
+            }
+            map.insert("active:1".into(), vec![Instant::now()]);
+        }
+
+        state.check_rate_limit_bucket("fresh:1", 5, window).await.unwrap();
+
+        let map = state.suggestion_limiter.read().await;
+        assert!(map.contains_key("fresh:1"));
+        assert!(map.contains_key("active:1"));
+        // On systems where Instant can subtract 900s, all 300 stale keys must be pruned.
+        if Instant::now().duration_since(expired) >= window {
+            assert_eq!(map.len(), 2, "all stale IP keys must be pruned");
+        }
+    }
+}
+

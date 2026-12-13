@@ -14,6 +14,44 @@ use crate::{
     state::AppState,
 };
 
+/// Resolves the real client IP for rate limiting.
+///
+/// Only trusts forwarded headers when the TCP peer is in `trusted_proxies`
+/// (or when `trusted_proxies` is empty in local/single-user mode).
+/// Parses `X-Forwarded-For` from right to left and skips any IP contained in
+/// `trusted_proxies` so client-spoofed leftmost entries cannot bypass rate limits.
+pub fn client_ip(state: &AppState, headers: &axum::http::HeaderMap, peer: SocketAddr) -> String {
+    let peer_ip = peer.ip().to_canonical();
+    let is_trusted = |ip: IpAddr| state.config.trusted_proxies.iter().any(|net| net.contains(&ip));
+    let trust_forwarded = state.config.trusted_proxies.is_empty() || is_trusted(peer_ip);
+    if trust_forwarded {
+        if let Some(raw) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            for part in raw.rsplit(',') {
+                let trimmed = part.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if let Ok(ip) = trimmed.parse::<IpAddr>() {
+                    let canonical = ip.to_canonical();
+                    if !is_trusted(canonical) {
+                        return canonical.to_string();
+                    }
+                }
+            }
+        }
+        if let Some(raw) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
+            let trimmed = raw.trim();
+            if let Ok(ip) = trimmed.parse::<IpAddr>() {
+                let canonical = ip.to_canonical();
+                if !is_trusted(canonical) {
+                    return canonical.to_string();
+                }
+            }
+        }
+    }
+    peer_ip.to_string()
+}
+
 pub fn is_public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {

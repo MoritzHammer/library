@@ -278,6 +278,24 @@ export async function bootPublicView({ viewRoot, toast }) {
   async function refreshPublicDrops(explicitPin = null) {
     const pinToUse = explicitPin !== null ? String(explicitPin).trim() : pubState.dropsPin;
     try {
+      if (explicitPin !== null && pinToUse) {
+        try {
+          await api.unlockPublicDrops(pinToUse);
+        } catch (err) {
+          pubState.dropsUnlocked = false;
+          pubState.drops = [];
+          pubState.dropsPinError = err?.status === 403
+            ? 'PIN ist nicht korrekt.'
+            : (err?.message || 'PIN konnte nicht geprüft werden.');
+          return;
+        }
+      } else if (pinToUse) {
+        try {
+          await api.unlockPublicDrops(pinToUse);
+        } catch {
+          // Ignore stale sessionStorage PIN; GET /api/public/drops reflects current lock state.
+        }
+      }
       const res = await api.publicDrops(pinToUse);
       pubState.dropsEnabled = res?.enabled !== false;
       pubState.dropsPinRequired = pubState.dropsEnabled && Boolean(res?.pin_required);
@@ -700,7 +718,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                 </span>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl(pinParam)}" download="bibliothek-ebooks.zip" class="btn btn--primary btn--sm">Alle als ZIP herunterladen</a>` : ''}
+                ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--primary btn--sm">Alle als ZIP herunterladen</a>` : ''}
               </div>
             </div>
             ${dropsLocked ? `
@@ -720,7 +738,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                     </div>
                     <div class="pub-drop-row-actions">
                       <span class="badge ${f.is_mobi ? '' : 'badge--nofile'}">${esc((f.format || '?').toUpperCase())}</span>
-                      <a href="${api.publicDropDownloadUrl(f.id, pinParam)}" download="${esc(f.original_name)}" class="btn btn--outline btn--sm">Download</a>
+                      <a href="${api.publicDropDownloadUrl(f.id)}" download="${esc(f.original_name)}" class="btn btn--outline btn--sm">Download</a>
                     </div>
                   </div>
                 `).join('')}

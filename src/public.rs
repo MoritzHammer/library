@@ -3,7 +3,7 @@
 
 use std::{
     net::SocketAddr,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use axum::{
@@ -443,10 +443,12 @@ fn valid_host(raw: &str) -> Option<&str> {
 }
 
 fn derive_origin(headers: &HeaderMap) -> Option<String> {
-    let raw_host = if let Some(xfh) = headers.get("x-forwarded-host") {
+    let raw_host = if let Some(host_hdr) = headers.get(header::HOST) {
+        host_hdr.to_str().ok()?
+    } else if let Some(xfh) = headers.get("x-forwarded-host") {
         xfh.to_str().ok()?
     } else {
-        headers.get(header::HOST)?.to_str().ok()?
+        return None;
     };
     let host = valid_host(raw_host)?;
     let proto = headers
@@ -825,31 +827,11 @@ pub struct SubmitSuggestionInput {
 }
 
 fn client_ip_key(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
-    let peer_ip = peer.ip().to_canonical();
-    let trust_forwarded = state.config.trusted_proxies.is_empty()
-        || state.config.trusted_proxies.iter().any(|net| net.contains(&peer_ip));
-    if trust_forwarded {
-        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-            if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
-                return first.to_string();
-            }
-        }
-    }
-    peer_ip.to_string()
+    crate::net::client_ip(state, headers, peer)
 }
 
 async fn check_rate_limit_bucket(state: &AppState, bucket: &str, max_reqs: usize) -> AppResult<()> {
-    let now = Instant::now();
-    let mut map = state.suggestion_limiter.write().await;
-    let list = map.entry(bucket.to_string()).or_default();
-    list.retain(|&ts| now.duration_since(ts) < RATE_WINDOW);
-    if list.len() >= max_reqs {
-        return Err(AppError::bad(
-            "Zu viele Anfragen in kurzer Zeit. Bitte versuche es in ein paar Minuten erneut.",
-        ));
-    }
-    list.push(now);
-    Ok(())
+    state.check_rate_limit_bucket(bucket, max_reqs, RATE_WINDOW).await
 }
 
 async fn check_rate_limit(state: &AppState, ip: &str) -> AppResult<()> {
@@ -1243,9 +1225,14 @@ pub struct CancelReserveQuery {
 /// Public visitor reserves a wishlist book as "Already bought / gift" without spoiling the owner.
 pub async fn reserve_wishlist_book(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Path((username, book_id)): Path<(String, String)>,
     Json(input): Json<ReserveWishlistInput>,
 ) -> AppResult<(StatusCode, Json<Value>)> {
+    let ip = client_ip_key(&state, &headers, peer);
+    check_rate_limit_bucket(&state, &format!("wlreserve:{ip}"), 15).await?;
+
     let user: UserRow = sqlx::query_as(
         "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
          FROM users WHERE username = ? COLLATE NOCASE",
@@ -1935,4 +1922,73 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
+
+    #[test]
+    fn derive_origin_ignores_spoofed_x_forwarded_host_when_host_present() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "bib.example.org".parse().unwrap());
+        headers.insert("x-forwarded-host", "evil.attacker.invalid".parse().unwrap());
+        headers.insert("x-forwarded-proto", "https".parse().unwrap());
+
+        assert_eq!(derive_origin(&headers).as_deref(), Some("https://bib.example.org"));
+
+        // Falls back to X-Forwarded-Host only when Host is absent.
+        let mut no_host = HeaderMap::new();
+        no_host.insert("x-forwarded-host", "fallback.example.org".parse().unwrap());
+        no_host.insert("x-forwarded-proto", "https".parse().unwrap());
+        assert_eq!(derive_origin(&no_host).as_deref(), Some("https://fallback.example.org"));
+    }
+
+    #[tokio::test]
+    async fn reserve_wishlist_book_is_rate_limited() {
+        let (state, u1, _u2) = test_state().await;
+        let peer = ConnectInfo("127.0.0.50:9000".parse().unwrap());
+        let wl_id = shelves::ensure_default_wishlist(&state.db, u1).await.unwrap();
+        let now = now_iso();
+
+        for i in 0..15 {
+            let bid = insert_test_book(&state.db, u1, &format!("Wunsch {i}"), &["Autor"], None, false).await;
+            sqlx::query("INSERT INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
+                .bind(&wl_id)
+                .bind(&bid)
+                .bind(&now)
+                .execute(&state.db)
+                .await
+                .unwrap();
+
+            let (status, _) = reserve_wishlist_book(
+                State(state.clone()),
+                peer,
+                HeaderMap::new(),
+                Path(("moritz".into(), bid)),
+                Json(ReserveWishlistInput::default()),
+            )
+            .await
+            .unwrap();
+            assert_eq!(status, StatusCode::CREATED);
+        }
+
+        // 16th reservation from same IP must be rate-limited.
+        let extra_bid = insert_test_book(&state.db, u1, "Wunsch 16", &["Autor"], None, false).await;
+        sqlx::query("INSERT INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
+            .bind(&wl_id)
+            .bind(&extra_bid)
+            .bind(&now)
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+        let err = reserve_wishlist_book(
+            State(state.clone()),
+            peer,
+            HeaderMap::new(),
+            Path(("moritz".into(), extra_bid)),
+            Json(ReserveWishlistInput::default()),
+        )
+        .await;
+        assert!(matches!(err, Err(AppError::BadRequest(_))));
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
 }
+

@@ -18,6 +18,8 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    mem_limit: ${LIBRARY_MEM_LIMIT:-512m}
+    pids_limit: 128
     ports:
       # Standardmäßig auf Port 8085 erreichbar (z. B. für Nginx Proxy Manager / Cloudflare
       # auf einem anderen Container oder Host). Läuft der Proxy auf demselben Host, kann
@@ -25,6 +27,7 @@ services:
       - "${LIBRARY_BIND_ADDR:-0.0.0.0}:${LIBRARY_PORT:-8085}:8080"
     environment:
       - TZ=Europe/Berlin
+      - MALLOC_ARENA_MAX=2
       - DATA_DIR=/data
       # 'authelia' liest Remote-User / Remote-Name / Remote-Email vom Reverse Proxy + Authelia.
       # Für lokalen Test ohne Authelia temporär auf 'none' setzen.

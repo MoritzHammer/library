@@ -9,10 +9,12 @@
 
 use std::{
     collections::HashSet,
-    io::{Cursor, Write},
     net::SocketAddr,
-    path::Path,
-    time::{Duration, Instant},
+    path::{Path, PathBuf},
+    pin::Pin,
+    sync::OnceLock,
+    task::{Context, Poll},
+    time::Duration,
 };
 
 use axum::{
@@ -24,8 +26,9 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use sqlx::{FromRow, SqlitePool};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncRead, AsyncWriteExt, ReadBuf};
 use tokio_util::io::ReaderStream;
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
 
@@ -38,6 +41,57 @@ use crate::{
 
 const RATE_WINDOW: Duration = Duration::from_secs(600);
 const RATE_MAX_REQUESTS: usize = 20;
+const RATE_MAX_ZIP: usize = 15;
+const RATE_MAX_LIST: usize = 60;
+const RATE_MAX_DOWNLOAD: usize = 60;
+const RATE_MAX_UNLOCK: usize = 15;
+const RATE_MAX_PIN_FAILS: usize = 8;
+
+const DROPS_COOKIE_NAME: &str = "lib_drops_token";
+static DROPS_COOKIE_SECRET: OnceLock<String> = OnceLock::new();
+
+struct TempPathGuard {
+    path: Option<PathBuf>,
+}
+
+impl TempPathGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path: Some(path) }
+    }
+
+    fn disarm(&mut self) {
+        self.path = None;
+    }
+}
+
+impl Drop for TempPathGuard {
+    fn drop(&mut self) {
+        if let Some(p) = self.path.take() {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
+struct TempFileReader {
+    file: tokio::fs::File,
+    path: PathBuf,
+}
+
+impl AsyncRead for TempFileReader {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.file).poll_read(cx, buf)
+    }
+}
+
+impl Drop for TempFileReader {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct PublicBookRequest {
@@ -101,42 +155,25 @@ fn require_admin(state: &AppState, user: &CurrentUser) -> AppResult<()> {
     Ok(())
 }
 
-fn client_ip(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
-    let peer_ip = peer.ip().to_canonical();
-    let trust_forwarded = state.config.trusted_proxies.is_empty()
-        || state.config.trusted_proxies.iter().any(|net| net.contains(&peer_ip));
-    if trust_forwarded {
-        if let Some(raw) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-            if let Some(first) = raw.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
-                return first.to_string();
-            }
-        }
-        if let Some(raw) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
-            let t = raw.trim();
-            if !t.is_empty() {
-                return t.to_string();
-            }
-        }
-    }
-    peer_ip.to_string()
-}
-
 async fn check_rate_limit_bucket(state: &AppState, key: &str, max_reqs: usize) -> AppResult<()> {
-    let now = Instant::now();
-    let mut map = state.suggestion_limiter.write().await;
-    let list = map.entry(key.to_string()).or_default();
-    list.retain(|&ts| now.duration_since(ts) < RATE_WINDOW);
-    if list.len() >= max_reqs {
-        return Err(AppError::bad(
-            "Zu viele Anfragen in kurzer Zeit. Bitte versuche es in ein paar Minuten erneut.",
-        ));
-    }
-    list.push(now);
-    Ok(())
+    state.check_rate_limit_bucket(key, max_reqs, RATE_WINDOW).await
 }
 
 async fn check_rate_limit(state: &AppState, ip: &str) -> AppResult<()> {
     check_rate_limit_bucket(state, &format!("drop:{ip}"), RATE_MAX_REQUESTS).await
+}
+
+async fn ensure_pin_not_throttled(state: &AppState, ip: &str) -> AppResult<()> {
+    if state.config.public_drops_pin.is_some()
+        && state
+            .is_rate_limited(&format!("droppin:{ip}"), RATE_MAX_PIN_FAILS, RATE_WINDOW)
+            .await
+    {
+        return Err(AppError::bad(
+            "Zu viele fehlgeschlagene PIN-Versuche. Bitte versuche es in ein paar Minuten erneut.",
+        ));
+    }
+    Ok(())
 }
 
 fn clean_filename_stem(raw_name: &str) -> String {
@@ -308,45 +345,17 @@ pub async fn create_requests_db(
     Ok(created)
 }
 
-pub async fn store_drop_file(
+async fn finalize_drop_file(
     state: &AppState,
     uploaded_by: Option<i64>,
-    original_name: &str,
-    bytes: &[u8],
+    base_name: String,
+    ext: String,
+    id: String,
+    stored_rel: String,
+    abs_path: PathBuf,
+    file_size: i64,
 ) -> AppResult<AdminUploadItemResult> {
-    let base_name = Path::new(original_name)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("ebook")
-        .trim()
-        .to_string();
-
-    if bytes.is_empty() {
-        return Ok(AdminUploadItemResult {
-            filename: base_name,
-            ok: false,
-            is_mobi: false,
-            warning: None,
-            error: Some("Datei ist leer.".into()),
-            file: None,
-        });
-    }
-
-    let ext = file_extension_lower(&base_name);
-    let id = new_id();
-    let stored_rel = if ext.is_empty() {
-        id.clone()
-    } else {
-        format!("{id}.{ext}")
-    };
-    let dir = state.config.public_drops_dir();
-    tokio::fs::create_dir_all(&dir).await?;
-    let abs_path = dir.join(&stored_rel);
-
-    let mut f = tokio::fs::File::create(&abs_path).await?;
-    f.write_all(bytes).await?;
-    f.flush().await?;
-    drop(f);
+    let mut abs_guard = TempPathGuard::new(abs_path.clone());
 
     // Best-effort metadata extraction for e-books without touching the main library.
     let path_for_parse = abs_path.clone();
@@ -397,7 +406,6 @@ pub async fn store_drop_file(
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(160).collect::<String>());
 
-    let file_size = bytes.len() as i64;
     let now = now_iso();
 
     sqlx::query(
@@ -417,6 +425,8 @@ pub async fn store_drop_file(
     .bind(&now)
     .execute(&state.db)
     .await?;
+
+    abs_guard.disarm();
 
     let rec = PublicDropFile {
         id,
@@ -440,43 +450,149 @@ pub async fn store_drop_file(
     })
 }
 
-pub async fn build_all_drops_zip(state: &AppState) -> AppResult<Vec<u8>> {
+pub async fn store_drop_file(
+    state: &AppState,
+    uploaded_by: Option<i64>,
+    original_name: &str,
+    bytes: &[u8],
+) -> AppResult<AdminUploadItemResult> {
+    let base_name = Path::new(original_name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("ebook")
+        .trim()
+        .to_string();
+
+    if bytes.is_empty() {
+        return Ok(AdminUploadItemResult {
+            filename: base_name,
+            ok: false,
+            is_mobi: false,
+            warning: None,
+            error: Some("Datei ist leer.".into()),
+            file: None,
+        });
+    }
+
+    let ext = file_extension_lower(&base_name);
+    let id = new_id();
+    let stored_rel = if ext.is_empty() {
+        id.clone()
+    } else {
+        format!("{id}.{ext}")
+    };
+    let dir = state.config.public_drops_dir();
+    tokio::fs::create_dir_all(&dir).await?;
+    let abs_path = dir.join(&stored_rel);
+
+    let mut f = tokio::fs::File::create(&abs_path).await?;
+    f.write_all(bytes).await?;
+    f.flush().await?;
+    drop(f);
+
+    finalize_drop_file(
+        state,
+        uploaded_by,
+        base_name,
+        ext,
+        id,
+        stored_rel,
+        abs_path,
+        bytes.len() as i64,
+    )
+    .await
+}
+
+async fn store_drop_temp_file(
+    state: &AppState,
+    uploaded_by: Option<i64>,
+    original_name: &str,
+    tmp_path: PathBuf,
+    file_size: i64,
+) -> AppResult<AdminUploadItemResult> {
+    let mut tmp_guard = TempPathGuard::new(tmp_path.clone());
+    let base_name = Path::new(original_name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("ebook")
+        .trim()
+        .to_string();
+
+    if file_size <= 0 {
+        return Ok(AdminUploadItemResult {
+            filename: base_name,
+            ok: false,
+            is_mobi: false,
+            warning: None,
+            error: Some("Datei ist leer.".into()),
+            file: None,
+        });
+    }
+
+    let ext = file_extension_lower(&base_name);
+    let id = new_id();
+    let stored_rel = if ext.is_empty() {
+        id.clone()
+    } else {
+        format!("{id}.{ext}")
+    };
+    let dir = state.config.public_drops_dir();
+    tokio::fs::create_dir_all(&dir).await?;
+    let abs_path = dir.join(&stored_rel);
+
+    if tokio::fs::rename(&tmp_path, &abs_path).await.is_err() {
+        tokio::fs::copy(&tmp_path, &abs_path).await?;
+        let _ = tokio::fs::remove_file(&tmp_path).await;
+    }
+    tmp_guard.disarm();
+
+    finalize_drop_file(state, uploaded_by, base_name, ext, id, stored_rel, abs_path, file_size).await
+}
+
+pub async fn build_all_drops_zip(state: &AppState) -> AppResult<PathBuf> {
     let files = list_drop_files_db(&state.db).await?;
     if files.is_empty() {
         return Err(AppError::NotFound);
     }
     let drops_dir = state.config.public_drops_dir();
+    let tmp_dir = state.config.tmp_dir();
+    tokio::fs::create_dir_all(&tmp_dir).await?;
+    let zip_path = tmp_dir.join(format!("drops_{}.zip", new_id()));
+    let zip_path_blocking = zip_path.clone();
 
-    let zip_bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
-        let mut cursor = Cursor::new(Vec::new());
-        {
-            let mut zip = ZipWriter::new(&mut cursor);
-            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-            let mut used = HashSet::new();
-            let mut written = 0usize;
+    let built = tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
+        let mut guard = TempPathGuard::new(zip_path_blocking.clone());
+        let out_file = std::fs::File::create(&zip_path_blocking)?;
+        let mut zip = ZipWriter::new(out_file);
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        let mut used = HashSet::new();
+        let mut written = 0usize;
 
-            for item in &files {
-                let path = drops_dir.join(&item.storage_path);
-                let Ok(data) = std::fs::read(&path) else {
-                    continue;
-                };
-                let entry_name = sanitize_zip_entry_name(&item.original_name, &mut used);
-                zip.start_file(entry_name, opts)?;
-                zip.write_all(&data)?;
-                written += 1;
-            }
-            if written == 0 {
-                anyhow::bail!("no readable files on disk");
-            }
-            zip.finish()?;
+        for item in &files {
+            let path = drops_dir.join(&item.storage_path);
+            let Ok(mut src_file) = std::fs::File::open(&path) else {
+                continue;
+            };
+            let entry_name = sanitize_zip_entry_name(&item.original_name, &mut used);
+            zip.start_file(entry_name, opts)?;
+            std::io::copy(&mut src_file, &mut zip)?;
+            written += 1;
         }
-        Ok(cursor.into_inner())
+        if written == 0 {
+            anyhow::bail!("no readable files on disk");
+        }
+        zip.finish()?;
+        guard.disarm();
+        Ok(zip_path_blocking)
     })
     .await
-    .map_err(|_| AppError::Internal(anyhow::anyhow!("ZIP-Task abgebrochen")))?
+    .map_err(|_| {
+        let _ = std::fs::remove_file(&zip_path);
+        AppError::Internal(anyhow::anyhow!("ZIP-Task abgebrochen"))
+    })?
     .map_err(|_| AppError::NotFound)?;
 
-    Ok(zip_bytes)
+    Ok(built)
 }
 
 // ─── PUBLIC DROPS ACCESS & PIN ───
@@ -486,8 +602,62 @@ pub struct DropsPinQuery {
     pub pin: Option<String>,
 }
 
+#[derive(Debug, Deserialize, Default)]
+pub struct UnlockDropsBody {
+    pub pin: Option<String>,
+}
+
+fn drops_cookie_secret() -> &'static str {
+    DROPS_COOKIE_SECRET.get_or_init(|| format!("{}{}", new_id(), new_id()))
+}
+
+fn drops_cookie_token(expected_pin: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"bibliothek-drops-v1:");
+    hasher.update(drops_cookie_secret().as_bytes());
+    hasher.update(b":");
+    hasher.update(expected_pin.as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+fn extract_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    for val in headers.get_all(header::COOKIE) {
+        let Ok(raw) = val.to_str() else {
+            continue;
+        };
+        for pair in raw.split(';') {
+            let Some((k, v)) = pair.split_once('=') else {
+                continue;
+            };
+            if k.trim() == name {
+                let trimmed = v.trim();
+                if !trimmed.is_empty() {
+                    return Some(trimmed);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn has_pin_attempt(headers: &HeaderMap, query_pin: Option<&str>) -> bool {
+    headers
+        .get("x-drops-pin")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .is_some_and(|s| !s.is_empty())
+        || query_pin.map(str::trim).is_some_and(|s| !s.is_empty())
+        || extract_cookie(headers, DROPS_COOKIE_NAME).is_some()
+}
+
 fn is_drops_pin_valid(state: &AppState, headers: &HeaderMap, query_pin: Option<&str>) -> bool {
     if let Some(expected) = state.config.public_drops_pin.as_deref() {
+        if let Some(cookie_tok) = extract_cookie(headers, DROPS_COOKIE_NAME) {
+            let expected_tok = drops_cookie_token(expected);
+            if constant_time_eq(cookie_tok.as_bytes(), expected_tok.as_bytes()) {
+                return true;
+            }
+        }
         let candidate = headers
             .get("x-drops-pin")
             .and_then(|v| v.to_str().ok())
@@ -502,17 +672,22 @@ fn is_drops_pin_valid(state: &AppState, headers: &HeaderMap, query_pin: Option<&
     state.config.public_drops_allow_anonymous
 }
 
-fn require_public_drops_access(
+async fn require_public_drops_access(
     state: &AppState,
     headers: &HeaderMap,
     query_pin: Option<&str>,
+    ip: &str,
 ) -> AppResult<()> {
+    ensure_pin_not_throttled(state, ip).await?;
     if !state.config.public_drops_public_enabled() {
         return Err(AppError::Forbidden(
             "Die öffentliche E-Book-Ablage ist ohne PIN oder Anmeldung deaktiviert.".into(),
         ));
     }
     if !is_drops_pin_valid(state, headers, query_pin) {
+        if state.config.public_drops_pin.is_some() {
+            state.record_rate_limit_hit(&format!("droppin:{ip}"), RATE_WINDOW).await;
+        }
         return Err(AppError::Forbidden(
             "Bitte gültige PIN für die öffentliche E-Book-Ablage eingeben.".into(),
         ));
@@ -548,11 +723,27 @@ async fn serve_drop_file(state: &AppState, id: &str) -> AppResult<Response> {
 }
 
 async fn serve_drops_zip(state: &AppState) -> AppResult<Response> {
-    let zip_bytes = build_all_drops_zip(state).await?;
+    let zip_path = build_all_drops_zip(state).await?;
+    let file = match tokio::fs::File::open(&zip_path).await {
+        Ok(f) => f,
+        Err(_) => {
+            let _ = tokio::fs::remove_file(&zip_path).await;
+            return Err(AppError::NotFound);
+        }
+    };
+    let content_len = file.metadata().await.ok().map(|m| m.len());
+    let reader = TempFileReader { file, path: zip_path };
+    let stream = ReaderStream::new(reader);
+    let body = Body::from_stream(stream);
     let disp = content_disposition_attachment("bibliothek-ebooks.zip", "zip");
-    let mut resp = (StatusCode::OK, zip_bytes).into_response();
+    let mut resp = Response::new(body);
     let hdrs = resp.headers_mut();
     hdrs.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
+    if let Some(len) = content_len {
+        if let Ok(v) = HeaderValue::from_str(&len.to_string()) {
+            hdrs.insert(header::CONTENT_LENGTH, v);
+        }
+    }
     if let Ok(v) = HeaderValue::from_str(&disp) {
         hdrs.insert(header::CONTENT_DISPOSITION, v);
     }
@@ -562,11 +753,83 @@ async fn serve_drops_zip(state: &AppState) -> AppResult<Response> {
 
 // ─── PUBLIC HTTP HANDLERS ───
 
+pub async fn unlock_public_drops(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Option<Json<UnlockDropsBody>>,
+) -> AppResult<Response> {
+    let ip = crate::net::client_ip(&state, &headers, peer);
+    check_rate_limit_bucket(&state, &format!("dropunlock:{ip}"), RATE_MAX_UNLOCK).await?;
+    ensure_pin_not_throttled(&state, &ip).await?;
+
+    if !state.config.public_drops_public_enabled() {
+        return Err(AppError::Forbidden(
+            "Die öffentliche E-Book-Ablage ist ohne PIN oder Anmeldung deaktiviert.".into(),
+        ));
+    }
+
+    let Some(expected) = state.config.public_drops_pin.as_deref() else {
+        return Ok((StatusCode::OK, Json(json!({ "unlocked": true }))).into_response());
+    };
+
+    let body_pin = body.and_then(|Json(b)| b.pin);
+    let candidate = body_pin
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            headers
+                .get("x-drops-pin")
+                .and_then(|v| v.to_str().ok())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        });
+
+    let valid = candidate.is_some_and(|given| constant_time_eq(given.as_bytes(), expected.as_bytes()));
+    if !valid {
+        state.record_rate_limit_hit(&format!("droppin:{ip}"), RATE_WINDOW).await;
+        return Err(AppError::Forbidden(
+            "Bitte gültige PIN für die öffentliche E-Book-Ablage eingeben.".into(),
+        ));
+    }
+
+    let token = drops_cookie_token(expected);
+    let is_https = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(str::trim)
+        .is_some_and(|p| p.eq_ignore_ascii_case("https"));
+    let cookie = if is_https {
+        format!(
+            "{DROPS_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/api/public/drops; Max-Age=3600; Secure"
+        )
+    } else {
+        format!(
+            "{DROPS_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/api/public/drops; Max-Age=3600"
+        )
+    };
+
+    let mut resp = (StatusCode::OK, Json(json!({ "unlocked": true }))).into_response();
+    if let Ok(v) = HeaderValue::from_str(&cookie) {
+        resp.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    Ok(resp)
+}
+
 pub async fn list_public_drops(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(q): Query<DropsPinQuery>,
 ) -> AppResult<Json<Value>> {
+    let ip = crate::net::client_ip(&state, &headers, peer);
+    check_rate_limit_bucket(&state, &format!("droplist:{ip}"), RATE_MAX_LIST).await?;
+    ensure_pin_not_throttled(&state, &ip).await?;
+
     let settings = crate::jobs::load_settings(&state.db).await;
     if !state.config.public_drops_public_enabled() {
         return Ok(Json(json!({
@@ -580,6 +843,9 @@ pub async fn list_public_drops(
     }
     let pin_required = state.config.public_drops_pin.is_some();
     let unlocked = is_drops_pin_valid(&state, &headers, q.pin.as_deref());
+    if pin_required && !unlocked && has_pin_attempt(&headers, q.pin.as_deref()) {
+        state.record_rate_limit_hit(&format!("droppin:{ip}"), RATE_WINDOW).await;
+    }
     let files = if unlocked {
         list_drop_files_db(&state.db).await?
     } else {
@@ -602,9 +868,9 @@ pub async fn submit_public_requests(
     Query(q): Query<DropsPinQuery>,
     Json(body): Json<SubmitPublicRequestsBody>,
 ) -> AppResult<(StatusCode, Json<Value>)> {
-    require_public_drops_access(&state, &headers, q.pin.as_deref())?;
-    let ip = client_ip(&state, &headers, peer);
+    let ip = crate::net::client_ip(&state, &headers, peer);
     check_rate_limit(&state, &ip).await?;
+    require_public_drops_access(&state, &headers, q.pin.as_deref(), &ip).await?;
     let items = create_requests_db(&state.db, body).await?;
     tracing::info!(count = items.len(), "public book requests submitted");
     Ok((
@@ -618,11 +884,14 @@ pub async fn submit_public_requests(
 
 pub async fn download_public_drop(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(q): Query<DropsPinQuery>,
     AxumPath(id): AxumPath<String>,
 ) -> AppResult<Response> {
-    require_public_drops_access(&state, &headers, q.pin.as_deref())?;
+    let ip = crate::net::client_ip(&state, &headers, peer);
+    check_rate_limit_bucket(&state, &format!("dropdl:{ip}"), RATE_MAX_DOWNLOAD).await?;
+    require_public_drops_access(&state, &headers, q.pin.as_deref(), &ip).await?;
     serve_drop_file(&state, &id).await
 }
 
@@ -632,9 +901,9 @@ pub async fn download_public_drops_zip(
     headers: HeaderMap,
     Query(q): Query<DropsPinQuery>,
 ) -> AppResult<Response> {
-    require_public_drops_access(&state, &headers, q.pin.as_deref())?;
-    let ip = client_ip(&state, &headers, peer);
-    check_rate_limit_bucket(&state, &format!("dropzip:{ip}"), 15).await?;
+    let ip = crate::net::client_ip(&state, &headers, peer);
+    check_rate_limit_bucket(&state, &format!("dropzip:{ip}"), RATE_MAX_ZIP).await?;
+    require_public_drops_access(&state, &headers, q.pin.as_deref(), &ip).await?;
     serve_drops_zip(&state).await
 }
 
@@ -728,9 +997,11 @@ pub async fn admin_upload_drops(
     mut multipart: Multipart,
 ) -> AppResult<Json<Vec<AdminUploadItemResult>>> {
     require_admin(&state, &user)?;
+    let tmp_dir = state.config.tmp_dir();
+    tokio::fs::create_dir_all(&tmp_dir).await?;
     let mut results: Vec<AdminUploadItemResult> = Vec::new();
 
-    while let Some(field) = multipart
+    while let Some(mut field) = multipart
         .next_field()
         .await
         .map_err(|_| AppError::bad("Upload konnte nicht gelesen werden."))?
@@ -739,11 +1010,47 @@ pub async fn admin_upload_drops(
         if raw_name.trim().is_empty() || is_ignored_sidecar(&raw_name) {
             continue;
         }
-        let data = field
-            .bytes()
-            .await
-            .map_err(|_| AppError::bad("Datei konnte nicht gelesen werden."))?;
-        let res = store_drop_file(&state, Some(user.id), &raw_name, &data).await?;
+        let tmp_path = tmp_dir.join(format!("drop_up_{}", new_id()));
+        let mut tmp_guard = TempPathGuard::new(tmp_path.clone());
+        let mut out = tokio::fs::File::create(&tmp_path).await?;
+        let mut written: usize = 0;
+        let mut read_err: Option<String> = None;
+
+        while let Some(chunk) = match field.chunk().await {
+            Ok(c) => c,
+            Err(_) => {
+                read_err = Some("Datei konnte nicht gelesen werden.".into());
+                None
+            }
+        } {
+            written = written.saturating_add(chunk.len());
+            if written > state.config.max_upload_bytes {
+                read_err = Some("Die Datei überschreitet das Upload-Limit.".into());
+                break;
+            }
+            if out.write_all(&chunk).await.is_err() {
+                read_err = Some("Datei konnte nicht gespeichert werden.".into());
+                break;
+            }
+        }
+        let _ = out.flush().await;
+        drop(out);
+
+        if let Some(err) = read_err {
+            drop(tmp_guard);
+            results.push(AdminUploadItemResult {
+                filename: raw_name,
+                ok: false,
+                is_mobi: false,
+                warning: None,
+                error: Some(err),
+                file: None,
+            });
+            continue;
+        }
+
+        tmp_guard.disarm();
+        let res = store_drop_temp_file(&state, Some(user.id), &raw_name, tmp_path, written as i64).await?;
         results.push(res);
     }
 
@@ -965,15 +1272,30 @@ mod tests {
             .unwrap();
         assert_eq!(book_count, 0);
 
-        // 4. ZIP download packages both files cleanly.
-        let zip_bytes = build_all_drops_zip(&state).await.unwrap();
-        let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes)).unwrap();
+        // 4. Streaming ZIP download packages both files cleanly and deletes temp file after streaming.
+        let zip_path = build_all_drops_zip(&state).await.unwrap();
+        let zip_file = std::fs::File::open(&zip_path).unwrap();
+        let mut archive = zip::ZipArchive::new(zip_file).unwrap();
         assert_eq!(archive.len(), 2);
         let mut names: Vec<String> = (0..archive.len())
             .map(|i| archive.by_index(i).unwrap().name().to_string())
             .collect();
         names.sort();
         assert_eq!(names, vec!["Der_Schwarm.mobi", "QualityLand.epub"]);
+        let _ = std::fs::remove_file(&zip_path);
+
+        let resp = serve_drops_zip(&state).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let streamed = axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
+        let mut streamed_archive = zip::ZipArchive::new(std::io::Cursor::new(streamed)).unwrap();
+        assert_eq!(streamed_archive.len(), 2);
+        assert_eq!(streamed_archive.by_index(0).unwrap().name().ends_with(".mobi") || streamed_archive.by_index(1).unwrap().name().ends_with(".mobi"), true);
+        // Temp ZIP file must be cleaned up automatically after body is dropped.
+        let remaining_tmp: Vec<_> = std::fs::read_dir(state.config.tmp_dir())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .collect();
+        assert!(remaining_tmp.is_empty(), "temp ZIP must be removed after streaming");
 
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
@@ -994,6 +1316,7 @@ mod tests {
         // Public list returns disabled and never leaks files.
         let Json(list_val) = list_public_drops(
             State(state.clone()),
+            loopback_peer(),
             HeaderMap::new(),
             Query(DropsPinQuery::default()),
         )
@@ -1009,6 +1332,7 @@ mod tests {
         assert!(matches!(
             download_public_drop(
                 State(state.clone()),
+                loopback_peer(),
                 HeaderMap::new(),
                 Query(DropsPinQuery::default()),
                 AxumPath(stored.id.clone()),
@@ -1085,6 +1409,7 @@ mod tests {
         // 1. Missing PIN
         let Json(v_missing) = list_public_drops(
             State(state.clone()),
+            loopback_peer(),
             empty_hdrs.clone(),
             Query(DropsPinQuery::default()),
         )
@@ -1097,6 +1422,7 @@ mod tests {
         assert!(matches!(
             download_public_drop(
                 State(state.clone()),
+                loopback_peer(),
                 empty_hdrs.clone(),
                 Query(DropsPinQuery::default()),
                 AxumPath(stored.id.clone()),
@@ -1129,6 +1455,7 @@ mod tests {
         // 2. Wrong PIN (header & query)
         let Json(v_wrong_hdr) = list_public_drops(
             State(state.clone()),
+            loopback_peer(),
             wrong_hdrs.clone(),
             Query(DropsPinQuery::default()),
         )
@@ -1139,6 +1466,7 @@ mod tests {
 
         let Json(v_wrong_q) = list_public_drops(
             State(state.clone()),
+            loopback_peer(),
             empty_hdrs.clone(),
             Query(DropsPinQuery { pin: Some("9999".into()) }),
         )
@@ -1148,6 +1476,7 @@ mod tests {
         assert!(matches!(
             download_public_drop(
                 State(state.clone()),
+                loopback_peer(),
                 wrong_hdrs.clone(),
                 Query(DropsPinQuery::default()),
                 AxumPath(stored.id.clone()),
@@ -1177,9 +1506,11 @@ mod tests {
             Err(AppError::Forbidden(_))
         ));
 
-        // 3. Correct PIN (header & query)
+        // 3. Correct PIN (from a fresh client IP not locked out by the 8 failed attempts above)
+        let ok_peer = ConnectInfo("127.0.0.2:12345".parse().unwrap());
         let Json(v_ok_hdr) = list_public_drops(
             State(state.clone()),
+            ok_peer,
             ok_hdrs.clone(),
             Query(DropsPinQuery::default()),
         )
@@ -1190,8 +1521,9 @@ mod tests {
 
         let dl_ok = download_public_drop(
             State(state.clone()),
-            empty_hdrs.clone(),
-            Query(DropsPinQuery { pin: Some("4829".into()) }),
+            ok_peer,
+            ok_hdrs.clone(),
+            Query(DropsPinQuery::default()),
             AxumPath(stored.id.clone()),
         )
         .await
@@ -1200,9 +1532,9 @@ mod tests {
 
         let zip_ok = download_public_drops_zip(
             State(state.clone()),
-            loopback_peer(),
-            empty_hdrs.clone(),
-            Query(DropsPinQuery { pin: Some("4829".into()) }),
+            ok_peer,
+            ok_hdrs.clone(),
+            Query(DropsPinQuery::default()),
         )
         .await
         .unwrap();
@@ -1210,7 +1542,7 @@ mod tests {
 
         let (req_status, _) = submit_public_requests(
             State(state.clone()),
-            loopback_peer(),
+            ok_peer,
             ok_hdrs,
             Query(DropsPinQuery::default()),
             Json(sample_request_body()),
@@ -1218,6 +1550,140 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(req_status, StatusCode::CREATED);
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn drops_unlock_cookie_works_without_pin_in_url() {
+        let mut state = test_state("unlock_cookie").await;
+        let mut cfg = (*state.config).clone();
+        cfg.public_drops_pin = Some("7319".into());
+        state.config = Arc::new(cfg);
+
+        let stored = store_drop_file(&state, None, "CookieBuch.mobi", b"cookie-mobi-data")
+            .await
+            .unwrap()
+            .file
+            .unwrap();
+
+        let peer = ConnectInfo("127.0.0.10:4444".parse().unwrap());
+        let unlock_resp = unlock_public_drops(
+            State(state.clone()),
+            peer,
+            HeaderMap::new(),
+            Some(Json(UnlockDropsBody { pin: Some("7319".into()) })),
+        )
+        .await
+        .unwrap();
+        assert_eq!(unlock_resp.status(), StatusCode::OK);
+
+        let set_cookie = unlock_resp
+            .headers()
+            .get(header::SET_COOKIE)
+            .expect("unlock must set cookie")
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(set_cookie.contains("HttpOnly"));
+        assert!(set_cookie.contains("SameSite=Lax"));
+        assert!(set_cookie.contains("Path=/api/public/drops"));
+        assert!(!set_cookie.contains("7319"), "raw PIN must never appear in cookie");
+
+        let cookie_pair = set_cookie.split(';').next().unwrap().trim();
+        let mut cookie_hdrs = HeaderMap::new();
+        cookie_hdrs.insert(header::COOKIE, HeaderValue::from_str(cookie_pair).unwrap());
+
+        // List, single download, and ZIP download all work with ONLY the cookie (no ?pin=, no X-Drops-Pin).
+        let Json(list_val) = list_public_drops(
+            State(state.clone()),
+            peer,
+            cookie_hdrs.clone(),
+            Query(DropsPinQuery::default()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(list_val["unlocked"], json!(true));
+        assert_eq!(list_val["files"].as_array().unwrap().len(), 1);
+
+        let dl_resp = download_public_drop(
+            State(state.clone()),
+            peer,
+            cookie_hdrs.clone(),
+            Query(DropsPinQuery::default()),
+            AxumPath(stored.id),
+        )
+        .await
+        .unwrap();
+        assert_eq!(dl_resp.status(), StatusCode::OK);
+
+        let zip_resp = download_public_drops_zip(
+            State(state.clone()),
+            peer,
+            cookie_hdrs,
+            Query(DropsPinQuery::default()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(zip_resp.status(), StatusCode::OK);
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn drops_rate_limit_before_pin_and_xff_spoofing_resistance() {
+        let mut state = test_state("rate_xff").await;
+        let mut cfg = (*state.config).clone();
+        cfg.public_drops_pin = Some("2468".into());
+        cfg.trusted_proxies = vec!["172.18.0.0/16".parse().unwrap()];
+        state.config = Arc::new(cfg);
+
+        let proxy_peer = ConnectInfo("172.18.0.2:5555".parse().unwrap());
+
+        // Attacker rotates spoofed leftmost X-Forwarded-For IP on every attempt,
+        // while the trusted proxy appends the real client IP (203.0.113.42) on the right.
+        for i in 0..RATE_MAX_PIN_FAILS {
+            let mut hdrs = HeaderMap::new();
+            hdrs.insert(
+                "x-forwarded-for",
+                HeaderValue::from_str(&format!("198.51.100.{}, 203.0.113.42, 172.18.0.9", i + 1)).unwrap(),
+            );
+            let res = unlock_public_drops(
+                State(state.clone()),
+                proxy_peer,
+                hdrs,
+                Some(Json(UnlockDropsBody { pin: Some("0000".into()) })),
+            )
+            .await;
+            assert!(matches!(res, Err(AppError::Forbidden(_))), "attempt {i} should fail with 403");
+        }
+
+        // Next attempt with the CORRECT PIN and yet another spoofed leftmost IP must be rate-limited BEFORE PIN check!
+        let mut hdrs = HeaderMap::new();
+        hdrs.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("198.51.100.250, 203.0.113.42"),
+        );
+        let throttled = unlock_public_drops(
+            State(state.clone()),
+            proxy_peer,
+            hdrs.clone(),
+            Some(Json(UnlockDropsBody { pin: Some("2468".into()) })),
+        )
+        .await;
+        assert!(
+            matches!(throttled, Err(AppError::BadRequest(_))),
+            "brute-forced IP must be throttled before PIN validation even when spoofing leftmost XFF"
+        );
+
+        let list_throttled = list_public_drops(
+            State(state.clone()),
+            proxy_peer,
+            hdrs,
+            Query(DropsPinQuery::default()),
+        )
+        .await;
+        assert!(matches!(list_throttled, Err(AppError::BadRequest(_))));
 
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
@@ -1238,6 +1704,7 @@ mod tests {
 
         let Json(list_val) = list_public_drops(
             State(state.clone()),
+            loopback_peer(),
             HeaderMap::new(),
             Query(DropsPinQuery::default()),
         )
@@ -1250,6 +1717,7 @@ mod tests {
 
         let dl = download_public_drop(
             State(state.clone()),
+            loopback_peer(),
             HeaderMap::new(),
             Query(DropsPinQuery::default()),
             AxumPath(stored.id),

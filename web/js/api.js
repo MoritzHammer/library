@@ -494,11 +494,15 @@ export const api = {
   clearFinishedJobs: () => request('/api/jobs/finished', { method: 'DELETE' }),
   runBackupNow: () => request('/api/admin/backups/run', { method: 'POST' }),
   backupDownloadUrl: (filename) => `/api/admin/backups/${encodeURIComponent(filename)}`,
+  unlockPublicDrops: (pin) => request('/api/public/drops/unlock', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pin }),
+  }),
   publicDrops: (pin = '') => request('/api/public/drops', pin ? { headers: { 'X-Drops-Pin': pin } } : {}),
-  publicDropDownloadUrl: (id, pin = '') =>
-    `/api/public/drops/${encodeURIComponent(id)}/download${pin ? `?pin=${encodeURIComponent(pin)}` : ''}`,
-  publicDropsZipUrl: (pin = '') =>
-    `/api/public/drops/zip${pin ? `?pin=${encodeURIComponent(pin)}` : ''}`,
+  publicDropDownloadUrl: (id) =>
+    `/api/public/drops/${encodeURIComponent(id)}/download`,
+  publicDropsZipUrl: () => '/api/public/drops/zip',
   submitPublicRequests: (payload, pin = '') => request('/api/public/requests', {
     method: 'POST',
     headers: {

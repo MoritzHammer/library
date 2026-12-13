@@ -11,8 +11,10 @@ mod search;
 mod stats;
 
 use axum::{
-    extract::{DefaultBodyLimit, Extension, State},
-    middleware,
+    extract::{DefaultBodyLimit, Extension, Request, State},
+    http::{header, Method},
+    middleware::{self, Next},
+    response::Response,
     routing::{delete, get, patch, post, put},
     Json, Router,
 };
@@ -21,6 +23,7 @@ use serde_json::{json, Value};
 use crate::{
     auth::{require_user, CurrentUser},
     config::AuthMode,
+    error::AppError,
     state::AppState,
 };
 
@@ -149,6 +152,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/series/discover", get(search::series_discover))
         .route("/series/assign", put(books::assign_series))
         .route("/authors/{name}", get(search::author_info))
+        .route_layer(middleware::from_fn(require_same_origin_csrf))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_user));
 
     let public_routes = Router::new()
@@ -163,6 +167,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/public/search", get(crate::public::public_search))
         .route("/public/suggestions", post(crate::public::submit_suggestion))
         .route("/public/drops", get(crate::public_drops::list_public_drops))
+        .route("/public/drops/unlock", post(crate::public_drops::unlock_public_drops))
         .route("/public/drops/zip", get(crate::public_drops::download_public_drops_zip))
         .route("/public/drops/{id}/download", get(crate::public_drops::download_public_drop))
         .route("/public/requests", post(crate::public_drops::submit_public_requests));
@@ -171,6 +176,64 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/health", get(health))
         .merge(public_routes)
         .merge(protected)
+}
+
+fn origin_matches_host(origin: &str, host: &str) -> bool {
+    let Ok(url) = url::Url::parse(origin) else {
+        return false;
+    };
+    let Some(oh) = url.host_str() else {
+        return false;
+    };
+    let origin_with_port = match url.port() {
+        Some(p) => format!("{oh}:{p}"),
+        None => oh.to_string(),
+    };
+    if host.eq_ignore_ascii_case(&origin_with_port) {
+        return true;
+    }
+    if let Some(default_port) = url.port_or_known_default() {
+        let explicit = format!("{oh}:{default_port}");
+        if host.eq_ignore_ascii_case(&explicit) {
+            return true;
+        }
+    }
+    false
+}
+
+async fn require_same_origin_csrf(req: Request, next: Next) -> Result<Response, AppError> {
+    if matches!(
+        *req.method(),
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    ) {
+        if let Some(sfs) = req.headers().get("sec-fetch-site").and_then(|v| v.to_str().ok()) {
+            if sfs.trim().eq_ignore_ascii_case("cross-site") {
+                return Err(AppError::Forbidden(
+                    "Anfrage aus Sicherheitsgründen abgelehnt (Cross-Site).".into(),
+                ));
+            }
+        }
+        if let Some(origin_raw) = req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+            let origin = origin_raw.trim();
+            if !origin.is_empty() && !origin.eq_ignore_ascii_case("null") {
+                let req_host = req
+                    .headers()
+                    .get(header::HOST)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                match req_host {
+                    Some(host) if origin_matches_host(origin, host) => {}
+                    _ => {
+                        return Err(AppError::Forbidden(
+                            "Anfrage aus Sicherheitsgründen abgelehnt (abweichender Origin).".into(),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    Ok(next.run(req).await)
 }
 
 async fn health(State(state): State<AppState>) -> Json<Value> {
@@ -298,3 +361,95 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         }
     }))
 }
+
+#[cfg(test)]
+mod csrf_tests {
+    use super::*;
+    use axum::http::StatusCode;
+
+    async fn spawn_csrf_test_server() -> (String, tokio::task::JoinHandle<()>) {
+        let app = Router::new()
+            .route(
+                "/test",
+                get(|| async { StatusCode::OK })
+                    .post(|| async { StatusCode::OK })
+                    .delete(|| async { StatusCode::OK }),
+            )
+            .route_layer(middleware::from_fn(require_same_origin_csrf));
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{addr}"), handle)
+    }
+
+    #[tokio::test]
+    async fn csrf_middleware_blocks_cross_site_and_mismatched_origin_on_mutations() {
+        let (base, srv) = spawn_csrf_test_server().await;
+        let client = reqwest::Client::new();
+        let url = format!("{base}/test");
+
+        // 1. Sec-Fetch-Site: cross-site on POST and DELETE -> 403 Forbidden.
+        let r_post_sfs = client
+            .post(&url)
+            .header("Sec-Fetch-Site", "cross-site")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_post_sfs.status(), reqwest::StatusCode::FORBIDDEN);
+
+        let r_del_sfs = client
+            .delete(&url)
+            .header("Sec-Fetch-Site", "cross-site")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_del_sfs.status(), reqwest::StatusCode::FORBIDDEN);
+
+        // 2. Mismatched Origin on POST and DELETE -> 403 Forbidden.
+        let r_post_orig = client
+            .post(&url)
+            .header("Origin", "https://evil.example")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_post_orig.status(), reqwest::StatusCode::FORBIDDEN);
+
+        let r_del_orig = client
+            .delete(&url)
+            .header("Origin", "https://evil.example")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_del_orig.status(), reqwest::StatusCode::FORBIDDEN);
+
+        // 3. Same-origin POST -> 200 OK.
+        let r_same = client
+            .post(&url)
+            .header("Origin", &base)
+            .header("Sec-Fetch-Site", "same-origin")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_same.status(), reqwest::StatusCode::OK);
+
+        // 4. Non-browser API POST (no Origin, no Sec-Fetch-Site) -> 200 OK.
+        let r_api = client.post(&url).send().await.unwrap();
+        assert_eq!(r_api.status(), reqwest::StatusCode::OK);
+
+        // 5. GET is allowed even with Sec-Fetch-Site: cross-site and foreign Origin.
+        let r_get = client
+            .get(&url)
+            .header("Sec-Fetch-Site", "cross-site")
+            .header("Origin", "https://evil.example")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_get.status(), reqwest::StatusCode::OK);
+
+        srv.abort();
+    }
+}
+
