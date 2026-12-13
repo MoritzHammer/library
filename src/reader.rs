@@ -9,6 +9,8 @@ use scraper::{Html, Selector};
 use serde::Serialize;
 use zip::ZipArchive;
 
+use crate::error::{AppError, AppResult};
+
 #[derive(Debug, Serialize)]
 pub struct ReaderToc {
     pub book_title: String,
@@ -330,11 +332,284 @@ pub fn load_chapter(path: &Path, chapter_idx: usize, asset_prefix: &str) -> anyh
     })
 }
 
-pub fn load_asset(path: &Path, asset_path: &str) -> anyhow::Result<(Vec<u8>, String)> {
-    let file = File::open(path)?;
-    let mut zip = ZipArchive::new(file)?;
+const ASSET_FORBIDDEN_MSG: &str = "Dateityp im EPUB-Asset nicht erlaubt.";
+
+#[derive(Clone, Copy)]
+enum AssetKind {
+    Png,
+    Jpeg,
+    Gif,
+    Webp,
+    Avif,
+    Bmp,
+    Ico,
+    Woff,
+    Woff2,
+    Ttf,
+    Otf,
+}
+
+impl AssetKind {
+    fn from_path(asset_path: &str) -> AppResult<Self> {
+        let clean = asset_path.trim_start_matches('/');
+        if clean.is_empty()
+            || clean.contains('\0')
+            || clean.contains('\\')
+            || clean.split('/').any(|seg| seg == "..")
+        {
+            return Err(AppError::Forbidden(ASSET_FORBIDDEN_MSG.into()));
+        }
+        let ext = Path::new(clean)
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .ok_or_else(|| AppError::Forbidden(ASSET_FORBIDDEN_MSG.into()))?;
+
+        match ext.as_str() {
+            "png" => Ok(Self::Png),
+            "jpg" | "jpeg" => Ok(Self::Jpeg),
+            "gif" => Ok(Self::Gif),
+            "webp" => Ok(Self::Webp),
+            "avif" => Ok(Self::Avif),
+            "bmp" => Ok(Self::Bmp),
+            "ico" => Ok(Self::Ico),
+            "woff" => Ok(Self::Woff),
+            "woff2" => Ok(Self::Woff2),
+            "ttf" => Ok(Self::Ttf),
+            "otf" => Ok(Self::Otf),
+            _ => Err(AppError::Forbidden(ASSET_FORBIDDEN_MSG.into())),
+        }
+    }
+
+    const fn canonical_mime(self) -> &'static str {
+        match self {
+            Self::Png => "image/png",
+            Self::Jpeg => "image/jpeg",
+            Self::Gif => "image/gif",
+            Self::Webp => "image/webp",
+            Self::Avif => "image/avif",
+            Self::Bmp => "image/bmp",
+            Self::Ico => "image/x-icon",
+            Self::Woff => "font/woff",
+            Self::Woff2 => "font/woff2",
+            Self::Ttf => "font/ttf",
+            Self::Otf => "font/otf",
+        }
+    }
+
+    fn matches_magic(self, bytes: &[u8]) -> bool {
+        match self {
+            Self::Png => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+            Self::Jpeg => bytes.starts_with(b"\xff\xd8\xff"),
+            Self::Gif => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+            Self::Webp => bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+            Self::Avif => is_avif(bytes),
+            Self::Bmp => bytes.starts_with(b"BM"),
+            Self::Ico => bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]),
+            Self::Woff => bytes.starts_with(b"wOFF"),
+            Self::Woff2 => bytes.starts_with(b"wOF2"),
+            Self::Ttf => bytes.starts_with(&[0x00, 0x01, 0x00, 0x00]) || bytes.starts_with(b"true"),
+            Self::Otf => bytes.starts_with(b"OTTO"),
+        }
+    }
+}
+
+fn is_avif(bytes: &[u8]) -> bool {
+    if bytes.len() < 12 || &bytes[4..8] != b"ftyp" {
+        return false;
+    }
+    let major = &bytes[8..12];
+    if major == b"avif" || major == b"avis" {
+        return true;
+    }
+    if major == b"mif1" && bytes.len() >= 20 {
+        return bytes[16..]
+            .chunks_exact(4)
+            .take(16)
+            .any(|brand| brand == b"avif" || brand == b"avis");
+    }
+    false
+}
+
+/// Validates an EPUB asset path and magic bytes against a strict allowlist of
+/// passive image and font formats and returns the canonical MIME type.
+pub fn validate_asset(asset_path: &str, bytes: &[u8]) -> AppResult<&'static str> {
+    let kind = AssetKind::from_path(asset_path)?;
+    if !kind.matches_magic(bytes) {
+        return Err(AppError::Forbidden(ASSET_FORBIDDEN_MSG.into()));
+    }
+    Ok(kind.canonical_mime())
+}
+
+pub fn load_asset(path: &Path, asset_path: &str) -> AppResult<(Vec<u8>, String)> {
     let clean_path = asset_path.trim_start_matches('/');
-    let bytes = read_entry(&mut zip, clean_path)?;
-    let mime = mime_guess::from_path(clean_path).first_or_octet_stream().to_string();
-    Ok((bytes, mime))
+    let _ = AssetKind::from_path(clean_path)?;
+    let file = File::open(path).map_err(|_| AppError::NotFound)?;
+    let mut zip = ZipArchive::new(file).map_err(|_| AppError::NotFound)?;
+    let bytes = read_entry(&mut zip, clean_path).map_err(|_| AppError::NotFound)?;
+    let mime = validate_asset(clean_path, &bytes)?;
+    Ok((bytes, mime.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+
+    #[test]
+    fn validate_asset_accepts_valid_images_and_fonts() {
+        assert_eq!(
+            validate_asset("OEBPS/images/cover.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR").unwrap(),
+            "image/png"
+        );
+        assert_eq!(
+            validate_asset("images/photo.jpg", b"\xff\xd8\xff\xe0\x00\x10JFIF").unwrap(),
+            "image/jpeg"
+        );
+        assert_eq!(
+            validate_asset("images/photo.JPEG", b"\xff\xd8\xff\xe1\x00\x08").unwrap(),
+            "image/jpeg"
+        );
+        assert_eq!(
+            validate_asset("images/anim.gif", b"GIF89a\x01\x00\x01\x00").unwrap(),
+            "image/gif"
+        );
+        assert_eq!(
+            validate_asset("images/anim87.gif", b"GIF87a\x01\x00\x01\x00").unwrap(),
+            "image/gif"
+        );
+        assert_eq!(
+            validate_asset("images/pic.webp", b"RIFF\x24\x00\x00\x00WEBPVP8 ").unwrap(),
+            "image/webp"
+        );
+        assert_eq!(
+            validate_asset("images/pic.avif", b"\x00\x00\x00\x18ftypavif\x00\x00\x00\x00").unwrap(),
+            "image/avif"
+        );
+        assert_eq!(
+            validate_asset("images/pic.bmp", b"BM\x00\x00\x00\x00").unwrap(),
+            "image/bmp"
+        );
+        assert_eq!(
+            validate_asset("images/icon.ico", b"\x00\x00\x01\x00\x01\x00").unwrap(),
+            "image/x-icon"
+        );
+        assert_eq!(
+            validate_asset("fonts/text.woff", b"wOFF\x00\x01\x00\x00").unwrap(),
+            "font/woff"
+        );
+        assert_eq!(
+            validate_asset("fonts/text.woff2", b"wOF2\x00\x01\x00\x00").unwrap(),
+            "font/woff2"
+        );
+        assert_eq!(
+            validate_asset("fonts/text.ttf", b"\x00\x01\x00\x00\x00\x0f").unwrap(),
+            "font/ttf"
+        );
+        assert_eq!(
+            validate_asset("fonts/text.otf", b"OTTO\x00\x0c").unwrap(),
+            "font/otf"
+        );
+    }
+
+    #[test]
+    fn validate_asset_rejects_active_and_markup_extensions() {
+        let disallowed = [
+            ("ch1.html", b"<html><body>hi</body></html>".as_slice()),
+            ("ch1.xhtml", b"<html xmlns=\"http://www.w3.org/1999/xhtml\"></html>".as_slice()),
+            ("ch1.htm", b"<script>alert(1)</script>".as_slice()),
+            ("app.js", b"alert(1)".as_slice()),
+            ("mod.mjs", b"export default 1;".as_slice()),
+            ("mod.cjs", b"module.exports = 1;".as_slice()),
+            ("pic.svg", b"<svg onload=\"alert(1)\"></svg>".as_slice()),
+            ("pic.svgz", b"\x1f\x8b\x08\x00".as_slice()),
+            ("meta.xml", b"<?xml version=\"1.0\"?>".as_slice()),
+            ("style.css", b"body { color: red; }".as_slice()),
+            ("legacy.swf", b"FWS\x09".as_slice()),
+            ("doc.pdf", b"%PDF-1.7".as_slice()),
+            ("noext", b"\x89PNG\r\n\x1a\n".as_slice()),
+        ];
+
+        for (path, payload) in disallowed {
+            let err = validate_asset(path, payload).unwrap_err();
+            assert!(
+                matches!(err, AppError::Forbidden(_) | AppError::BadRequest(_)),
+                "expected Forbidden/BadRequest for {path}, got {err:?}"
+            );
+            assert!(err.user_message().contains("nicht erlaubt"));
+        }
+    }
+
+    #[test]
+    fn validate_asset_rejects_mime_spoofing() {
+        let spoofed = [
+            ("evil.png", b"<html><script>alert(1)</script></html>".as_slice()),
+            ("evil.jpg", b"<svg onload=alert(1)></svg>".as_slice()),
+            ("evil.gif", b"alert('xss')".as_slice()),
+            ("evil.webp", b"RIFF\x00\x00\x00\x00AVI ".as_slice()),
+            ("evil.woff2", b"<html>not a font</html>".as_slice()),
+            ("empty.png", b"".as_slice()),
+            ("wrong_magic.png", b"\xff\xd8\xff\xe0\x00\x10JFIF".as_slice()),
+        ];
+
+        for (path, payload) in spoofed {
+            let err = validate_asset(path, payload).unwrap_err();
+            assert!(
+                matches!(err, AppError::Forbidden(_) | AppError::BadRequest(_)),
+                "expected spoof rejection for {path}, got {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn load_asset_enforces_validation_on_epub_archive() {
+        let epub_path = std::env::temp_dir().join(format!("reader_sec01_{}.epub", crate::util::new_id()));
+        {
+            let f = std::fs::File::create(&epub_path).unwrap();
+            let mut z = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+            z.start_file("OEBPS/img/ok.png", opts).unwrap();
+            z.write_all(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR").unwrap();
+            z.start_file("OEBPS/img/spoof.jpg", opts).unwrap();
+            z.write_all(b"<script>alert(1)</script>").unwrap();
+            z.start_file("OEBPS/evil.html", opts).unwrap();
+            z.write_all(b"<html><script>alert(1)</script></html>").unwrap();
+            z.finish().unwrap();
+        }
+
+        let (bytes, mime) = load_asset(&epub_path, "OEBPS/img/ok.png").unwrap();
+        assert_eq!(mime, "image/png");
+        assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+        let spoof_err = load_asset(&epub_path, "OEBPS/img/spoof.jpg").unwrap_err();
+        assert!(matches!(spoof_err, AppError::Forbidden(_) | AppError::BadRequest(_)));
+
+        let html_err = load_asset(&epub_path, "OEBPS/evil.html").unwrap_err();
+        assert!(matches!(html_err, AppError::Forbidden(_) | AppError::BadRequest(_)));
+
+        let missing_err = load_asset(&epub_path, "OEBPS/img/missing.png").unwrap_err();
+        assert!(matches!(missing_err, AppError::NotFound));
+
+        let _ = std::fs::remove_file(&epub_path);
+    }
+
+    #[test]
+    fn sanitize_chapter_html_strips_active_content() {
+        let raw = r#"<html><body>
+            <p>Text</p>
+            <script>alert(1)</script>
+            <svg onload="alert(2)"><circle cx="10" cy="10" r="5"/></svg>
+            <a href="javascript:alert(3)">Link</a>
+            <img src="pic.png" onerror="alert(4)">
+        </body></html>"#;
+
+        let sanitized = sanitize_chapter_html(raw, "OEBPS/ch", "/api/books/1/files/2/asset/");
+        let lower = sanitized.to_ascii_lowercase();
+        assert!(!lower.contains("<script"));
+        assert!(!lower.contains("<svg"));
+        assert!(!lower.contains("javascript:"));
+        assert!(!lower.contains("onerror="));
+        assert!(sanitized.contains("<p>Text</p>"));
+    }
 }

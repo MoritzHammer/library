@@ -146,11 +146,11 @@ aktuelle Dependency-Advisories und Verhalten unter Last.
 
 | # | Severity | File | Lines | Vulnerability | Confidence | Status |
 |---|----------|------|-------|---------------|------------|--------|
-| 1 | 🟠 HIGH | src/reader.rs; src/api/extra.rs | 333; 145 | Aktive EPUB-Assets unter dem App-Origin | 10/10 | Offen |
-| 2 | 🟠 HIGH | src/auth.rs; docker-compose.yml | 44; 23 | Bedingter Auth-Bypass bei direktem Backend-Zugriff | 10/10* | Offen |
-| 3 | 🟡 MEDIUM | src/public.rs; src/books.rs | 119; 291 | Private Buchmetadaten über anderes öffentliches Profil sichtbar | 10/10 | Teilweise (T36 umgesetzt) |
-| 4 | 🟡 MEDIUM | src/net.rs | 36 | Redirects umgehen initialen SSRF-Schutz | 9/10 | Offen |
-| 5 | 🟡 MEDIUM | src/providers/annas.rs | 139 | Automatisch ermittelte Mirror-Hosts erhalten Mitgliedsschlüssel | 9/10 | Offen |
+| 1 | 🟠 HIGH | src/reader.rs; src/api/extra.rs | 333; 190 | Aktive EPUB-Assets unter dem App-Origin | 10/10 | Behoben |
+| 2 | 🟠 HIGH | src/auth.rs; src/config.rs; docker-compose.yml | 44; 71; 25 | Bedingter Auth-Bypass bei direktem Backend-Zugriff | 10/10* | Behoben (Code & Default-Compose; produktive Proxy-Prüfung bleibt Betriebsaufgabe) |
+| 3 | 🟡 MEDIUM | src/public.rs; src/books.rs | 120; 673 | Private Buchmetadaten über anderes öffentliches Profil sichtbar | 10/10 | Behoben (T36 & T13) |
+| 4 | 🟡 MEDIUM | src/net.rs; src/state.rs | 14; 127 | Redirects umgehen initialen SSRF-Schutz | 9/10 | Behoben |
+| 5 | 🟡 MEDIUM | src/providers/annas.rs | 139 | Automatisch ermittelte Mirror-Hosts erhalten Mitgliedsschlüssel | 9/10 | Behoben |
 
 *Konfidenz bezieht sich auf den beschriebenen Konfigurationsfall.
 Eine entsprechende Erreichbarkeit des produktiven Backends wurde nicht nachgewiesen.
@@ -172,10 +172,10 @@ angemeldeter Nutzer öffnet einen entsprechenden Asset-Link.
 betroffen sein. HttpOnly-Cookies verhindern solche API-Aufrufe nicht.
 
 **Maßnahmen:**
-- [ ] Asset-Typen auf benötigte und validierte sichere Inhalte beschränken.
-- [ ] HTML, XHTML, JavaScript und aktive SVG-Inhalte nicht unverändert ausliefern.
-- [ ] Falls Originaldokumente nötig sind: getrennten Origin oder geeignete Sandbox nutzen.
-- [ ] Tests für aktive Inhalte und direkte Asset-Aufrufe ergänzen.
+- [x] Asset-Typen auf benötigte und validierte sichere Inhalte beschränken. (`validate_asset` in `src/reader.rs` mit strikter Allowlist & Magic-Byte-Prüfung)
+- [x] HTML, XHTML, JavaScript und aktive SVG-Inhalte nicht unverändert ausliefern. (Abgelehnt mit 403; `reader_asset` setzt `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` und `Cache-Control: private, max-age=3600`)
+- [x] Falls Originaldokumente nötig sind: getrennten Origin oder geeignete Sandbox nutzen. (Nur passive Bilder/Schriften erlaubt + Sandbox-CSP)
+- [x] Tests für aktive Inhalte und direkte Asset-Aufrufe ergänzen. (`reader::tests::validate_asset_*`, `load_asset_enforces_validation_on_epub_archive`)
 
 ## SEC-02: Bedingter Authelia-Bypass durch direkten Backend-Zugriff
 
@@ -192,11 +192,11 @@ Quellbereich, ohne den authentifizierenden Reverse Proxy zu durchlaufen.
 die des Admins. Authelia und dessen 2FA greifen bei diesem Weg nicht.
 
 **Maßnahmen:**
-- [ ] Tatsächliche Backend-Erreichbarkeit aus Internet, LAN und Containern prüfen.
-- [ ] Backend nur über ein dediziertes Proxy-Netz oder Loopback erreichbar machen.
-- [ ] `TRUSTED_PROXIES` auf den tatsächlichen Proxy begrenzen.
-- [ ] Im Authelia-Modus leere Vertrauenskonfiguration ablehnen.
-- [ ] Identitätsheader am Proxy zuverlässig überschreiben bzw. entfernen.
+- [ ] Tatsächliche Backend-Erreichbarkeit aus Internet, LAN und Containern prüfen. (Betriebsaufgabe am Host)
+- [x] Backend nur über ein dediziertes Proxy-Netz oder Loopback erreichbar machen. (`docker-compose.yml` bindet standardmäßig `${LIBRARY_BIND_ADDR:-127.0.0.1}:${LIBRARY_PORT:-8085}:8080`)
+- [x] `TRUSTED_PROXIES` auf den tatsächlichen Proxy begrenzen. (`docker-compose.yml` Standard auf `127.0.0.1/32` verengt, Warnung bei `/0` in `src/config.rs`)
+- [x] Im Authelia-Modus leere Vertrauenskonfiguration ablehnen. (`Config::validate()` + Fail-Closed in `src/auth.rs` + Tests)
+- [ ] Identitätsheader am Proxy zuverlässig überschreiben bzw. entfernen. (In `deploy/nginx-authelia.conf` & `SETUP.md` dokumentiert, am Produktiv-Proxy prüfen)
 
 ## SEC-03: Privat-Markierung greift nicht profilübergreifend
 
@@ -213,11 +213,11 @@ Privat-Markierung existiert.
 öffentlichen Metadaten. Kein Nachweis eines anonymen Buchdatei-Downloads.
 
 **Maßnahmen:**
-- [ ] Veröffentlichungen an eine ausdrückliche Nutzer-Buch-Zuordnung binden.
-- [ ] Bedeutung von „privat“ zentral und eindeutig festlegen.
-- [ ] Sichtbarkeit für Listen, Details und Cover konsistent prüfen.
-- [ ] Ungenutzte Standardprofile nicht automatisch veröffentlichen.
-- [ ] Regressionstest mit mindestens zwei Benutzern ergänzen.
+- [x] Veröffentlichungen an eine ausdrückliche Nutzer-Buch-Zuordnung binden. (T36: `visibility::own` in `partition_user_catalog`)
+- [x] Bedeutung von „privat“ zentral und eindeutig festlegen. (`src/visibility.rs` & `src/public.rs`)
+- [x] Sichtbarkeit für Listen, Details und Cover konsistent prüfen. (T13: `load_public_book_detail` & gehärtetes `get_public_cover` mit `b.added_by = u.id`)
+- [ ] Ungenutzte Standardprofile nicht automatisch veröffentlichen. (Bestands-Defaults in Migrationen 0004/0005 bleiben kompatibel)
+- [x] Regressionstest mit mindestens zwei Benutzern ergänzen. (`public::tests::public_cover_does_not_leak_other_users_book_files`, `public_book_page_hides_private_unshared_and_cross_user_books`, `api::visibility_tests`)
 
 ## SEC-04: SSRF über Redirect-Ziele
 
@@ -235,10 +235,10 @@ bei öffentlichen Vorschlägen ist ein späteres Annehmen durch einen Nutzer nö
 Ob Antworten auslesbar sind, hängt vom Abrufpfad und Antwortformat ab.
 
 **Maßnahmen:**
-- [ ] Jeden Redirect vollständig prüfen oder automatische Redirects deaktivieren.
-- [ ] Verbotene Adressen beim tatsächlichen Verbindungsaufbau ausschließen.
-- [ ] Ausgehende Zugriffe auf interne Netze zusätzlich begrenzen.
-- [ ] Tests für Redirect-Ketten und interne DNS-Ziele ergänzen.
+- [x] Jeden Redirect vollständig prüfen oder automatische Redirects deaktivieren. (`validate_redirect_url` & `redirect_policy` in `src/net.rs` mit Fehlerabbruch statt `stop()`)
+- [x] Verbotene Adressen beim tatsächlichen Verbindungsaufbau ausschließen. (`PublicDnsResolver` an `AppState::http` gegen DNS-Rebinding & vollständige IPv4/IPv6-Sperrlisten in `is_public`)
+- [ ] Ausgehende Zugriffe auf interne Netze zusätzlich begrenzen. (Optionale Container-/Firewall-Härtung im Deployment)
+- [x] Tests für Redirect-Ketten und interne DNS-Ziele ergänzen. (`net::tests::*`)
 
 Nur RSS zu entfernen behebt nicht alle betroffenen Abrufpfade.
 
@@ -256,17 +256,17 @@ kontrolliert einen akzeptierten Host und ein authentifizierter Abruf wird ausgel
 **Auswirkung:** Offenlegung und möglicher Missbrauch des Mitgliedsschlüssels.
 
 **Maßnahmen:**
-- [ ] Secrets ausschließlich an eine administrativ festgelegte Host-Allowlist senden.
-- [ ] Automatisch entdeckte Mirrors nur ohne Zugangsdaten verwenden.
-- [ ] Explizite Konfiguration für authentifizierte Zugriffe verbindlich machen.
-- [ ] Redirects dürfen Secrets nicht an andere Hosts weitergeben.
+- [x] Secrets ausschließlich an eine administrativ festgelegte Host-Allowlist senden. (`configured_member_base` & `matches_configured_member_host` in `src/providers/annas.rs`)
+- [x] Automatisch entdeckte Mirrors nur ohne Zugangsdaten verwenden.
+- [x] Explizite Konfiguration für authentifizierte Zugriffe verbindlich machen. (`ANNAS_ENABLED=true` + explizite `https://` `ANNAS_BASE_URL` erforderlich)
+- [x] Redirects dürfen Secrets nicht an andere Hosts weitergeben. (`build_member_http_client` mit `Policy::none()` + `redact_secret` für Fehler/Logs + Tests)
 
 ## Ergänzende Betriebsprüfungen
 
-- [ ] Öffentliche Downloads bewusst freigeben, sonst PIN oder Authentifizierung nutzen.
+- [x] Öffentliche Downloads bewusst freigeben, sonst PIN oder Authentifizierung nutzen. (T31)
 - [ ] Persönliche OPDS-/KOReader-Tokens verwenden und bei Offenlegung rotieren.
 - [ ] Private Antworten nicht in gemeinsamem Proxy-/CDN-Cache speichern.
-- [ ] `Cache-Control: public` am geschützten EPUB-Asset-Endpunkt überprüfen.
+- [x] `Cache-Control: public` am geschützten EPUB-Asset-Endpunkt überprüfen. (Auf `Cache-Control: private, max-age=3600` umgestellt, SEC-01)
 - [ ] Authelia-Cookies und CSRF-Schutz schreibender Endpunkte prüfen.
 - [ ] Upload-, Entpack-, Verarbeitungs- und Ratenlimits überprüfen.
 - [ ] Wiederkehrenden Dependency-Advisory- und Container-Scan ergänzen.

@@ -195,12 +195,13 @@ pub async fn reader_asset(
     crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let path = resolve_epub_path(&state, &book_id, &file_id).await?;
     let (bytes, mime) = tokio::task::spawn_blocking(move || reader::load_asset(&path, &asset_path))
-        .await?
-        .map_err(|_| AppError::NotFound)?;
+        .await??;
     Ok(Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, mime)
-        .header(header::CACHE_CONTROL, "public, max-age=3600")
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox")
+        .header(header::CACHE_CONTROL, "private, max-age=3600")
         .body(Body::from(bytes))
         .unwrap())
 }

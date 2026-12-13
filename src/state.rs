@@ -128,7 +128,8 @@ impl AppState {
             .user_agent(concat!("MH-Bibliothek/", env!("CARGO_PKG_VERSION"), " (self-hosted)"))
             .timeout(Duration::from_secs(20))
             .connect_timeout(Duration::from_secs(8))
-            .redirect(crate::net::redirect_policy())
+            .dns_resolver(Arc::new(crate::net::PublicDnsResolver::new(config.allow_private_urls)))
+            .redirect(crate::net::redirect_policy(config.allow_private_urls))
             .build()?;
 
         let (circle_tx, _) = tokio::sync::broadcast::channel(128);

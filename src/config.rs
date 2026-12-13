@@ -55,6 +55,23 @@ fn header(name: &str, default: &str) -> anyhow::Result<HeaderName> {
     HeaderName::try_from(raw.to_ascii_lowercase()).with_context(|| format!("{name} is not a valid header name"))
 }
 
+fn parse_trusted_proxies(raw: Option<&str>) -> anyhow::Result<Vec<IpNet>> {
+    let Some(list) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    list.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            s.parse::<IpNet>()
+                .or_else(|_| s.parse::<std::net::IpAddr>().map(IpNet::from))
+                .with_context(|| {
+                    format!("TRUSTED_PROXIES: '{s}' ist weder eine gültige IP-Adresse noch ein gültiges CIDR-Netz.")
+                })
+        })
+        .collect()
+}
+
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let data_dir = PathBuf::from(var("DATA_DIR").unwrap_or_else(|| "/data".into()));
@@ -65,22 +82,10 @@ impl Config {
         let auth_mode = match var("AUTH_MODE").as_deref().unwrap_or("authelia").to_ascii_lowercase().as_str() {
             "authelia" | "proxy" | "header" => AuthMode::Authelia,
             "none" | "off" | "local" => AuthMode::None,
-            other => bail!("AUTH_MODE must be 'authelia' or 'none', got '{other}'"),
+            other => bail!("AUTH_MODE muss 'authelia' oder 'none' sein, erhalten: '{other}'"),
         };
 
-        let trusted_proxies = match var("TRUSTED_PROXIES") {
-            None => Vec::new(),
-            Some(list) => list
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(|s| {
-                    s.parse::<IpNet>()
-                        .or_else(|_| s.parse::<std::net::IpAddr>().map(IpNet::from))
-                        .with_context(|| format!("TRUSTED_PROXIES: '{s}' is neither an IP nor a CIDR range"))
-                })
-                .collect::<anyhow::Result<Vec<_>>>()?,
-        };
+        let trusted_proxies = parse_trusted_proxies(var("TRUSTED_PROXIES").as_deref())?;
 
         let max_upload_mb: usize = var("MAX_UPLOAD_MB").map(|v| v.parse()).transpose()?.unwrap_or(500);
         let page_chars: usize = var("PAGE_CHARS").map(|v| v.parse()).transpose()?.unwrap_or(1800).max(200);
@@ -91,7 +96,7 @@ impl Config {
             u.trim_end_matches('/').to_string()
         });
 
-        Ok(Self {
+        let cfg = Self {
             bind_addr: var("BIND_ADDR").unwrap_or_else(|| "0.0.0.0:8080".into()),
             data_dir,
             database_url,
@@ -116,7 +121,29 @@ impl Config {
             public_drops_pin: var("PUBLIC_DROPS_PIN"),
             public_drops_allow_anonymous: bool_var("PUBLIC_DROPS_ALLOW_UNAUTHENTICATED"),
             ebook_convert_bin: var("EBOOK_CONVERT_BIN"),
-        })
+        };
+        cfg.validate().map_err(anyhow::Error::msg)?;
+        Ok(cfg)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if matches!(self.auth_mode, AuthMode::Authelia) {
+            if self.trusted_proxies.is_empty() {
+                return Err(
+                    "AUTH_MODE=authelia erfordert mindestens ein gültiges Netz in TRUSTED_PROXIES (z. B. 172.18.0.2/32 oder 127.0.0.1/32)."
+                        .to_string(),
+                );
+            }
+            for net in &self.trusted_proxies {
+                if net.prefix_len() == 0 {
+                    tracing::warn!(
+                        %net,
+                        "TRUSTED_PROXIES enthält ein offenes Netz (0.0.0.0/0 oder ::/0); Remote-User-Header können dadurch von beliebigen Quellen gefälscht werden."
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn is_admin(&self, username: &str) -> bool {
@@ -164,5 +191,65 @@ impl Config {
 
     pub fn backups_dir(&self) -> PathBuf {
         self.data_dir.join("backups")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_config(auth_mode: AuthMode, trusted_proxies: Vec<IpNet>) -> Config {
+        Config {
+            bind_addr: "127.0.0.1:8080".into(),
+            data_dir: PathBuf::from("/tmp/library-test"),
+            database_url: "sqlite::memory:".into(),
+            auth_mode,
+            header_user: HeaderName::from_static("remote-user"),
+            header_name: HeaderName::from_static("remote-name"),
+            header_email: HeaderName::from_static("remote-email"),
+            default_user: "local".into(),
+            admin_user: "moritz".into(),
+            trusted_proxies,
+            google_api_key: None,
+            annas_enabled: false,
+            annas_base_url: None,
+            annas_secret_key: None,
+            max_upload_bytes: 500 * 1024 * 1024,
+            page_chars: 1800,
+            allow_private_urls: false,
+            ingest_interval_secs: 0,
+            opds_token: None,
+            hardcover_api_key: None,
+            koreader_sync_key: None,
+            public_drops_pin: None,
+            public_drops_allow_anonymous: false,
+            ebook_convert_bin: None,
+        }
+    }
+
+    #[test]
+    fn validate_requires_trusted_proxies_in_authelia_mode() {
+        let err = test_config(AuthMode::Authelia, Vec::new())
+            .validate()
+            .expect_err("Authelia ohne TRUSTED_PROXIES muss fehlschlagen");
+        assert!(err.contains("TRUSTED_PROXIES"), "unexpected error: {err}");
+
+        assert!(
+            test_config(AuthMode::Authelia, vec!["127.0.0.1/32".parse().unwrap()])
+                .validate()
+                .is_ok()
+        );
+
+        assert!(test_config(AuthMode::None, Vec::new()).validate().is_ok());
+    }
+
+    #[test]
+    fn parse_trusted_proxies_rejects_invalid_cidr() {
+        assert!(parse_trusted_proxies(Some("not-an-ip")).is_err());
+        assert!(parse_trusted_proxies(Some("127.0.0.1/32, bad/cidr")).is_err());
+
+        let parsed = parse_trusted_proxies(Some("127.0.0.1, 172.18.0.0/16")).unwrap();
+        assert_eq!(parsed.len(), 2);
+        assert!(parse_trusted_proxies(Some(" ,  , ")).unwrap().is_empty());
     }
 }

@@ -28,8 +28,8 @@ export default defineConfig({
       BIND_ADDR: `127.0.0.1:${port}`,
       AUTH_MODE: 'authelia',
       ADMIN_USER: 'anna',
-      // Absichtlich ohne TRUSTED_PROXIES: Der Test spricht direkt mit dem Server.
-      TRUSTED_PROXIES: '',
+      // Der Test spricht direkt lokal (Loopback) mit dem Server und setzt Remote-User selbst.
+      TRUSTED_PROXIES: '127.0.0.1/32,::1/128',
       RUST_LOG: 'warn',
     },
   },

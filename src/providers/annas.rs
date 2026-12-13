@@ -410,6 +410,155 @@ pub fn require_enabled(state: &AppState) -> AppResult<()> {
     Ok(())
 }
 
+/// Validates and normalizes the explicitly configured `ANNAS_BASE_URL` for authenticated
+/// member requests. Wikipedia-discovered mirrors are never accepted here.
+pub fn configured_member_base(cfg: &crate::config::Config) -> AppResult<String> {
+    if !cfg.annas_enabled {
+        return Err(AppError::NotConfigured(
+            "Anna's Archive ist standardmäßig deaktiviert. Zum Aktivieren ANNAS_ENABLED=true in der Konfiguration setzen.".into(),
+        ));
+    }
+    let raw = cfg
+        .annas_base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            AppError::NotConfigured(
+                "Für Anna's-Archive-Mitgliedsfunktionen muss ANNAS_BASE_URL explizit konfiguriert sein.".into(),
+            )
+        })?;
+    let url = Url::parse(raw).map_err(|_| {
+        AppError::NotConfigured(
+            "ANNAS_BASE_URL muss eine gültige https://-URL mit öffentlichem Host sein.".into(),
+        )
+    })?;
+    if url.scheme() != "https" {
+        return Err(AppError::NotConfigured(
+            "ANNAS_BASE_URL muss https:// verwenden.".into(),
+        ));
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(AppError::NotConfigured(
+            "ANNAS_BASE_URL darf keine Zugangsdaten in der URL enthalten.".into(),
+        ));
+    }
+    if url.port() == Some(0) {
+        return Err(AppError::NotConfigured(
+            "ANNAS_BASE_URL enthält einen ungültigen Port.".into(),
+        ));
+    }
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => {
+            if !crate::net::is_public(std::net::IpAddr::V4(ip)) {
+                return Err(AppError::NotConfigured(
+                    "ANNAS_BASE_URL muss auf einen öffentlichen Host zeigen.".into(),
+                ));
+            }
+        }
+        Some(url::Host::Ipv6(ip)) => {
+            if !crate::net::is_public(std::net::IpAddr::V6(ip)) {
+                return Err(AppError::NotConfigured(
+                    "ANNAS_BASE_URL muss auf einen öffentlichen Host zeigen.".into(),
+                ));
+            }
+        }
+        Some(url::Host::Domain(d)) => {
+            if crate::net::is_blocked_hostname(d) {
+                return Err(AppError::NotConfigured(
+                    "ANNAS_BASE_URL muss auf einen öffentlichen Host zeigen.".into(),
+                ));
+            }
+        }
+        None => {
+            return Err(AppError::NotConfigured(
+                "ANNAS_BASE_URL enthält keinen gültigen Host.".into(),
+            ));
+        }
+    }
+    let normalized = url.origin().ascii_serialization();
+    if is_known_retired_mirror(&normalized) {
+        return Err(AppError::NotConfigured(
+            "ANNAS_BASE_URL verweist auf einen stillgelegten Mirror.".into(),
+        ));
+    }
+    Ok(normalized)
+}
+
+/// Returns true only when `base` matches the exact origin of the explicitly configured `ANNAS_BASE_URL`.
+pub fn matches_configured_member_host(cfg: &crate::config::Config, base: &str) -> bool {
+    let Ok(member_base) = configured_member_base(cfg) else {
+        return false;
+    };
+    let (Ok(expected), Ok(candidate)) = (Url::parse(&member_base), Url::parse(base.trim())) else {
+        return false;
+    };
+    candidate.scheme() == "https"
+        && candidate.username().is_empty()
+        && candidate.password().is_none()
+        && candidate.origin() == expected.origin()
+}
+
+/// Removes raw and URL-encoded forms of `secret` from error messages and logs.
+pub fn redact_secret(msg: &str, secret: &str) -> String {
+    if secret.is_empty() {
+        return msg.to_string();
+    }
+    let mut out = msg.replace(secret, "[REDACTED]");
+    let form_encoded: String = url::form_urlencoded::byte_serialize(secret.as_bytes()).collect();
+    if !form_encoded.is_empty() && form_encoded != secret {
+        out = out.replace(&form_encoded, "[REDACTED]");
+    }
+    let pct_encoded = percent_encode_all_special(secret);
+    if !pct_encoded.is_empty() && pct_encoded != secret && pct_encoded != form_encoded {
+        out = out.replace(&pct_encoded, "[REDACTED]");
+    }
+    out
+}
+
+fn percent_encode_all_special(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+fn sanitize_reqwest_err(err: &reqwest::Error, secret: Option<&str>) -> String {
+    let without_url = err.to_string();
+    let base = if let Some(u) = err.url() {
+        let mut scrubbed = u.clone();
+        scrubbed.set_query(None);
+        scrubbed.set_fragment(None);
+        without_url.replace(u.as_str(), scrubbed.as_str())
+    } else {
+        without_url
+    };
+    match secret {
+        Some(s) => redact_secret(&base, s),
+        None => base,
+    }
+}
+
+/// Builds a dedicated HTTP client for authenticated Anna's Archive requests:
+/// automatic redirects are disabled and DNS resolution is guarded by `PublicDnsResolver`.
+fn build_member_http_client(cfg: &crate::config::Config) -> AppResult<reqwest::Client> {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .dns_resolver(std::sync::Arc::new(crate::net::PublicDnsResolver::new(
+            cfg.allow_private_urls,
+        )))
+        .timeout(Duration::from_secs(12))
+        .connect_timeout(Duration::from_secs(8))
+        .user_agent("Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0")
+        .build()
+        .map_err(|e| AppError::Internal(e.into()))
+}
+
 /// Returns current mirror & fast-download quota status for Tools UI without exposing the secret key.
 pub async fn status_info(state: &AppState, force_refresh: bool) -> AppResult<AnnasStatusInfo> {
     if !state.config.annas_enabled {
@@ -425,10 +574,12 @@ pub async fn status_info(state: &AppState, force_refresh: bool) -> AppResult<Ann
     }
     let (mirrors, source) = resolve_mirrors_inner(state, force_refresh).await?;
     let quota = quota_cache().read().await.clone();
+    let fast_download_enabled =
+        state.config.annas_secret_key.is_some() && configured_member_base(&state.config).is_ok();
     Ok(AnnasStatusInfo {
         enabled: true,
         legacy_config: false,
-        fast_download_enabled: state.config.annas_secret_key.is_some(),
+        fast_download_enabled,
         mirror_source: source.into(),
         active_mirror: mirrors.first().cloned(),
         mirrors,
@@ -437,26 +588,25 @@ pub async fn status_info(state: &AppState, force_refresh: bool) -> AppResult<Ann
 }
 
 /// Exchanges the member secret key for a session cookie on `base` via `POST /account/`,
-/// caching the cookie in memory (falling back to `aa_account_id2=<key>` if no Set-Cookie is returned).
-async fn session_cookie_for(_state: &AppState, base: &str, key: &str) -> String {
+/// strictly restricted to the explicitly configured `ANNAS_BASE_URL` host and with redirects disabled.
+async fn session_cookie_for(state: &AppState, base: &str, key: &str) -> Option<String> {
+    if !matches_configured_member_host(&state.config, base) {
+        return None;
+    }
     {
         let guard = session_cache().read().await;
         if let Some(entry) = guard.get(base) {
             if entry.fetched_at.elapsed() < SESSION_TTL {
-                return entry.cookie.clone();
+                return Some(entry.cookie.clone());
             }
         }
     }
 
     let mut cookie = format!("aa_account_id2={key}");
-    if let Ok(no_redir) = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(8))
-        .user_agent("Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0")
-        .build()
-    {
+    if let Ok(no_redir) = build_member_http_client(&state.config) {
         if let Ok(resp) = no_redir
             .post(format!("{base}/account/"))
+            .timeout(Duration::from_secs(8))
             .form(&[("key", key)])
             .send()
             .await
@@ -484,7 +634,7 @@ async fn session_cookie_for(_state: &AppState, base: &str, key: &str) -> String 
             fetched_at: Instant::now(),
         },
     );
-    cookie
+    Some(cookie)
 }
 
 async fn invalidate_session_cookie(base: &str) {
@@ -515,35 +665,62 @@ pub async fn search(state: &AppState, user_id: i64, q: &str, ext: Option<&str>, 
 
     let mut first_blocked_url: Option<String> = None;
     let mut last_err: Option<String> = None;
+    let fast_download_enabled =
+        state.config.annas_secret_key.is_some() && configured_member_base(&state.config).is_ok();
 
     for base in &mirrors {
         let Ok(url) = build_search_url(base, q, ext, lang) else { continue };
         let search_url = url.to_string();
 
-        let mut req = state
-            .http
-            .get(url)
-            .timeout(Duration::from_secs(12))
-            .header("Accept", "text/html,application/xhtml+xml");
-        if let Some(key) = &state.config.annas_secret_key {
-            let cookie = session_cookie_for(state, base, key).await;
-            req = req.header("Cookie", cookie);
-        }
+        // Send member session cookie ONLY to the explicitly configured ANNAS_BASE_URL host,
+        // and disable automatic redirects whenever a Cookie is attached.
+        let auth_key = state
+            .config
+            .annas_secret_key
+            .as_deref()
+            .filter(|_| matches_configured_member_host(&state.config, base));
 
-        let resp = match req.send().await {
+        let resp_res = if let Some(key) = auth_key {
+            let member_client = build_member_http_client(&state.config)?;
+            let mut req = member_client
+                .get(url)
+                .timeout(Duration::from_secs(12))
+                .header("Accept", "text/html,application/xhtml+xml");
+            if let Some(cookie) = session_cookie_for(state, base, key).await {
+                req = req.header("Cookie", cookie);
+            }
+            req.send().await
+        } else {
+            state
+                .http
+                .get(url)
+                .timeout(Duration::from_secs(12))
+                .header("Accept", "text/html,application/xhtml+xml")
+                .send()
+                .await
+        };
+
+        let resp = match resp_res {
             Ok(r) => r,
             Err(err) => {
-                tracing::warn!(mirror = %base, error = %err, "Anna's Archive mirror unreachable, trying next");
-                last_err = Some(err.to_string());
+                let safe_err = sanitize_reqwest_err(&err, auth_key);
+                tracing::warn!(mirror = %base, error = %safe_err, "Anna's Archive mirror unreachable, trying next");
+                last_err = Some(safe_err);
                 continue;
             }
         };
         let status = resp.status();
+        if auth_key.is_some() && status.is_redirection() {
+            tracing::warn!(mirror = %base, status = status.as_u16(), "Anna's Archive authenticated search returned redirect, refusing to follow");
+            last_err = Some(format!("HTTP {} (Weiterleitung abgelehnt)", status.as_u16()));
+            continue;
+        }
         let body = match resp.text().await {
             Ok(b) => b,
             Err(err) => {
-                tracing::warn!(mirror = %base, error = %err, "Anna's Archive body read failed, trying next");
-                last_err = Some(err.to_string());
+                let safe_err = sanitize_reqwest_err(&err, auth_key);
+                tracing::warn!(mirror = %base, error = %safe_err, "Anna's Archive body read failed, trying next");
+                last_err = Some(safe_err);
                 continue;
             }
         };
@@ -598,7 +775,7 @@ pub async fn search(state: &AppState, user_id: i64, q: &str, ext: Option<&str>, 
             mirror_source: mirror_source.into(),
             mirrors,
             search_url,
-            fast_download_enabled: state.config.annas_secret_key.is_some(),
+            fast_download_enabled,
             results,
         });
     }
@@ -634,10 +811,12 @@ pub enum FastDownloadOutcome {
     QuotaExhausted,
 }
 
-/// Resolves an authenticated fast download URL via the official member JSON API,
-/// automatically failing over across verified mirrors and tracking remaining daily quota.
+/// Resolves an authenticated fast download URL via the official member JSON API.
+/// Strictly sends `ANNAS_SECRET_KEY` ONLY to the explicitly configured `ANNAS_BASE_URL`
+/// (never to Wikipedia-discovered mirrors) and disables automatic redirects.
 pub async fn resolve_fast_download_checked(state: &AppState, md5: &str) -> AppResult<FastDownloadOutcome> {
     require_enabled(state)?;
+    let member_base = configured_member_base(&state.config)?;
     let key = state.config.annas_secret_key.as_deref().ok_or_else(|| {
         AppError::NotConfigured(
             "Für den direkten Download wird ANNAS_SECRET_KEY (Anna's Archive Member Key) in der Container-Konfiguration benötigt.".into(),
@@ -648,64 +827,67 @@ pub async fn resolve_fast_download_checked(state: &AppState, md5: &str) -> AppRe
         return Err(AppError::bad("Ungültige MD5-Prüfsumme."));
     }
 
-    let (mirrors, _) = resolve_mirrors(state).await?;
-    let mut last_err: Option<String> = None;
+    let member_client = build_member_http_client(&state.config)?;
+    let resp = member_client
+        .get(format!("{member_base}/dyn/api/fast_download.json"))
+        .timeout(Duration::from_secs(12))
+        .query(&[("md5", md5.as_str()), ("key", key)])
+        .send()
+        .await
+        .map_err(|err| {
+            let safe = sanitize_reqwest_err(&err, Some(key));
+            tracing::warn!(mirror = %member_base, error = %safe, "Anna's Archive fast_download request failed");
+            AppError::Upstream(format!("Anna's Archive Fast-Download fehlgeschlagen ({safe})."))
+        })?;
 
-    for base in &mirrors {
-        let resp = match state
-            .http
-            .get(format!("{base}/dyn/api/fast_download.json"))
-            .timeout(Duration::from_secs(12))
-            .query(&[("md5", md5.as_str()), ("key", key)])
-            .send()
-            .await
-        {
-            Ok(r) if r.status().is_success() => r,
-            Ok(r) => {
-                last_err = Some(format!("HTTP {} ({base})", r.status().as_u16()));
-                continue;
-            }
-            Err(err) => {
-                last_err = Some(format!("{err} ({base})"));
-                continue;
-            }
-        };
-
-        let api_resp = match resp.json::<FastDownloadApi>().await {
-            Ok(j) => j,
-            Err(err) => {
-                last_err = Some(format!("{err} ({base})"));
-                continue;
-            }
-        };
-
-        let quota = match api_resp.account_fast_download_info.as_ref() {
-            Some(q) => Some(update_quota_cache(q).await),
-            None => None,
-        };
-
-        if let Some(err) = api_resp.error {
-            if err.to_ascii_lowercase().contains("limit") || err.to_ascii_lowercase().contains("quota") {
-                return Ok(FastDownloadOutcome::QuotaExhausted);
-            }
-            return Err(AppError::Upstream(format!("Anna's Archive API: {err}")));
-        }
-        if let Some(raw) = api_resp.download_url {
-            mark_preferred_mirror(base).await;
-            let url = Url::parse(&raw)
-                .map_err(|_| AppError::Upstream("Ungültige Download-URL von Anna's Archive.".into()))?;
-            return Ok(FastDownloadOutcome::Ready { url });
-        }
-        if quota.as_ref().and_then(|q| q.downloads_left) == Some(0) {
-            return Ok(FastDownloadOutcome::QuotaExhausted);
-        }
-        last_err = Some(format!("Kein Fast-Download verfügbar ({base})"));
+    if resp.status().is_redirection() {
+        tracing::warn!(
+            mirror = %member_base,
+            status = resp.status().as_u16(),
+            "Anna's Archive fast_download returned redirect; refusing to follow with member key"
+        );
+        return Err(AppError::Upstream(
+            "Anna's Archive Fast-Download wurde weitergeleitet; Weiterleitungen mit Mitgliedsschlüssel sind nicht erlaubt.".into(),
+        ));
+    }
+    if !resp.status().is_success() {
+        return Err(AppError::Upstream(format!(
+            "Anna's Archive Fast-Download fehlgeschlagen (HTTP {}).",
+            resp.status().as_u16()
+        )));
     }
 
-    Err(AppError::Upstream(format!(
-        "Anna's Archive Fast-Download fehlgeschlagen ({}).",
-        last_err.unwrap_or_else(|| "keine Download-URL".into())
-    )))
+    let api_resp = resp.json::<FastDownloadApi>().await.map_err(|err| {
+        let safe = sanitize_reqwest_err(&err, Some(key));
+        tracing::warn!(mirror = %member_base, error = %safe, "Anna's Archive fast_download JSON parse failed");
+        AppError::Upstream(format!("Anna's Archive Fast-Download fehlgeschlagen ({safe})."))
+    })?;
+
+    let quota = match api_resp.account_fast_download_info.as_ref() {
+        Some(q) => Some(update_quota_cache(q).await),
+        None => None,
+    };
+
+    if let Some(err) = api_resp.error {
+        if err.to_ascii_lowercase().contains("limit") || err.to_ascii_lowercase().contains("quota") {
+            return Ok(FastDownloadOutcome::QuotaExhausted);
+        }
+        let safe_api_err = redact_secret(&err, key);
+        return Err(AppError::Upstream(format!("Anna's Archive API: {safe_api_err}")));
+    }
+    if let Some(raw) = api_resp.download_url {
+        mark_preferred_mirror(&member_base).await;
+        let url = Url::parse(&raw)
+            .map_err(|_| AppError::Upstream("Ungültige Download-URL von Anna's Archive.".into()))?;
+        return Ok(FastDownloadOutcome::Ready { url });
+    }
+    if quota.as_ref().and_then(|q| q.downloads_left) == Some(0) {
+        return Ok(FastDownloadOutcome::QuotaExhausted);
+    }
+
+    Err(AppError::Upstream(
+        "Anna's Archive Fast-Download fehlgeschlagen (keine Download-URL).".into(),
+    ))
 }
 
 pub async fn resolve_fast_download(state: &AppState, md5: &str) -> AppResult<Url> {
@@ -971,6 +1153,149 @@ Historical prose mentioning software.annas-archive.org and annas-archive.org.
             Err(AppError::NotConfigured(_))
         ));
 
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn fast_download_refuses_to_send_key_without_explicit_base_url_even_with_cached_wiki_mirrors() {
+        let (mut state, _uid) = crate::test_support::test_state("annas_no_base").await;
+
+        // Populate mirror cache as if Wikipedia discovery succeeded.
+        {
+            let mut guard = mirror_cache().write().await;
+            *guard = Some(MirrorCache {
+                mirrors: vec!["https://annas-archive.pk".into(), "https://annas-archive.gl".into()],
+                preferred_idx: 0,
+                fetched_at: Instant::now(),
+                ttl: CACHE_TTL_OK,
+            });
+        }
+
+        let mut cfg = (*state.config).clone();
+        cfg.annas_enabled = true;
+        cfg.annas_secret_key = Some("super-secret-member-key".into());
+        cfg.annas_base_url = None;
+        state.config = std::sync::Arc::new(cfg);
+
+        let err = resolve_fast_download_checked(&state, "0123456789abcdef0123456789abcdef")
+            .await
+            .expect_err("fast_download must refuse without explicit ANNAS_BASE_URL");
+        assert!(
+            matches!(err, AppError::NotConfigured(ref msg) if msg.contains("ANNAS_BASE_URL")),
+            "expected NotConfigured mentioning ANNAS_BASE_URL, got: {err:?}"
+        );
+
+        // Wikipedia-discovered mirror must never receive session cookies either.
+        assert!(
+            session_cookie_for(&state, "https://annas-archive.pk", "super-secret-member-key")
+                .await
+                .is_none()
+        );
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn authenticated_host_check_only_matches_explicit_https_public_base_url() {
+        let (state, _uid) = crate::test_support::test_state("annas_host_match").await;
+        let mut cfg = (*state.config).clone();
+        cfg.annas_enabled = true;
+        cfg.annas_secret_key = Some("secret".into());
+
+        // Reject http://, credentials, private IP, localhost, retired mirrors
+        for bad in [
+            "http://annas-archive.gl",
+            "https://user:pass@annas-archive.gl",
+            "https://127.0.0.1",
+            "https://10.0.0.5",
+            "https://localhost",
+            "https://sub.localhost",
+            "https://annas-archive.org",
+        ] {
+            cfg.annas_base_url = Some(bad.into());
+            assert!(
+                configured_member_base(&cfg).is_err(),
+                "expected {bad} to be rejected by configured_member_base"
+            );
+        }
+
+        // Valid explicit mirror matches only its exact origin, never other Wikipedia mirrors.
+        cfg.annas_base_url = Some("https://annas-archive.gl/some/path".into());
+        assert_eq!(configured_member_base(&cfg).unwrap(), "https://annas-archive.gl");
+        assert!(matches_configured_member_host(&cfg, "https://annas-archive.gl"));
+        assert!(matches_configured_member_host(&cfg, "https://annas-archive.gl/"));
+        assert!(!matches_configured_member_host(&cfg, "https://annas-archive.pk"));
+        assert!(!matches_configured_member_host(&cfg, "https://annas-archive.gd"));
+        assert!(!matches_configured_member_host(&cfg, "http://annas-archive.gl"));
+        assert!(!matches_configured_member_host(&cfg, "https://evil.annas-archive.gl"));
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[test]
+    fn redact_secret_strips_raw_and_url_encoded_values() {
+        let secret = "aa_key+with/special=chars&more";
+        let form_encoded: String = url::form_urlencoded::byte_serialize(secret.as_bytes()).collect();
+        let raw_msg = format!(
+            "error sending request for url (https://annas-archive.gl/dyn/api/fast_download.json?md5=abc&key={form_encoded}) raw={secret}"
+        );
+        let cleaned = redact_secret(&raw_msg, secret);
+        assert!(!cleaned.contains(secret), "raw secret leaked: {cleaned}");
+        assert!(!cleaned.contains(&form_encoded), "encoded secret leaked: {cleaned}");
+        assert!(cleaned.contains("[REDACTED]"), "expected redaction marker: {cleaned}");
+    }
+
+    #[tokio::test]
+    async fn member_http_client_does_not_follow_redirects() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let (state, _uid) = crate::test_support::test_state("annas_no_redir").await;
+        let mut cfg = (*state.config).clone();
+        cfg.allow_private_urls = true;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let stolen_hits = Arc::new(AtomicUsize::new(0));
+        let stolen_srv = stolen_hits.clone();
+
+        let srv = tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first_line = req.lines().next().unwrap_or("");
+                let resp = if first_line.contains("/stolen") {
+                    stolen_srv.fetch_add(1, Ordering::SeqCst);
+                    "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nstolen".to_string()
+                } else {
+                    format!(
+                        "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port}/stolen\r\nContent-Length: 0\r\n\r\n"
+                    )
+                };
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let client = build_member_http_client(&cfg).unwrap();
+        let resp = client
+            .get(format!("http://127.0.0.1:{port}/dyn/api/fast_download.json?key=my-secret"))
+            .header("Cookie", "aa_account_id2=my-secret")
+            .send()
+            .await
+            .unwrap();
+
+        assert!(resp.status().is_redirection(), "expected 302 response without following redirect");
+        assert_eq!(
+            stolen_hits.load(Ordering::SeqCst),
+            0,
+            "redirect target must never be contacted on authenticated request"
+        );
+
+        srv.abort();
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 }

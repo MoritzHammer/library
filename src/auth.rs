@@ -41,7 +41,13 @@ pub async fn require_user(
     next: Next,
 ) -> AppResult<Response> {
     let cfg = &state.config;
-    if matches!(cfg.auth_mode, AuthMode::Authelia) && !cfg.trusted_proxies.is_empty() {
+    if matches!(cfg.auth_mode, AuthMode::Authelia) {
+        if cfg.trusted_proxies.is_empty() {
+            tracing::error!("AUTH_MODE=authelia without TRUSTED_PROXIES; rejecting request");
+            return Err(AppError::Forbidden(
+                "Keine vertrauenswürdigen Proxys konfiguriert (TRUSTED_PROXIES).".into(),
+            ));
+        }
         let ip = peer.ip().to_canonical();
         if !cfg.trusted_proxies.iter().any(|net| net.contains(&ip)) {
             tracing::warn!(%ip, "request from untrusted address rejected");
@@ -335,21 +341,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn empty_trusted_proxies_allows_any_peer_when_header_present_else_401() {
+    async fn empty_trusted_proxies_is_rejected_in_authelia_mode() {
         let state = authelia_state("auth_empty_proxies", &[]).await;
 
-        let (status_ok, body_ok) = send_request(
+        let (status_with_header, _) = send_request(
             state.clone(),
             "203.0.113.10:5555".parse().unwrap(),
             &[("Remote-User", "alice")],
         )
         .await;
-        assert_eq!(status_ok, 200);
-        assert_eq!(body_ok["username"], "alice");
+        assert_eq!(status_with_header, 403);
 
-        let (status_missing, _) =
-            send_request(state, "203.0.113.10:5555".parse().unwrap(), &[]).await;
-        assert_eq!(status_missing, 401);
+        let (status_without_header, _) =
+            send_request(state.clone(), "203.0.113.10:5555".parse().unwrap(), &[]).await;
+        assert_eq!(status_without_header, 403);
+
+        let (status_loopback, _) = send_request(
+            state,
+            "127.0.0.1:40000".parse().unwrap(),
+            &[("Remote-User", "alice")],
+        )
+        .await;
+        assert_eq!(status_loopback, 403);
     }
 
     #[tokio::test]

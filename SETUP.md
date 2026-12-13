@@ -6,7 +6,7 @@ Diese Anleitung beschreibt das Self-Hosting von **Bibliothek** mit Docker Compos
 | --- | --- |
 | **Docker-Host** | `<DOCKER_HOST_IP>` (z. B. `192.0.2.10`) |
 | **Container-Management** | **Portainer** oder `docker compose` (Stack-Name: `library`) |
-| **Host-Port** | **`8085`** (`8085:8080`, über `LIBRARY_PORT` anpassbar) |
+| **Host-Port** | **`127.0.0.1:8085`** (`${LIBRARY_BIND_ADDR:-127.0.0.1}:${LIBRARY_PORT:-8085}:8080`) |
 | **Reverse Proxy** | **Nginx Proxy Manager** (oder Traefik / Caddy) |
 | **SSO / 2FA** | **Authelia** (ForwardAuth) |
 | **Domain / DNS** | **`library.example.com`** (z. B. via Cloudflare oder eigenem DNS) |
@@ -32,11 +32,12 @@ Lege bei deinem DNS-Anbieter (z. B. Cloudflare) einen `A`- oder `CNAME`-Record f
 4. Unter **Environment variables**:
 
 ```env
+LIBRARY_BIND_ADDR=127.0.0.1
 LIBRARY_PORT=8085
 AUTH_MODE=authelia
 DEFAULT_USER=local
 ADMIN_USER=moritz
-TRUSTED_PROXIES=172.16.0.0/12,10.0.0.0/8,127.0.0.1/32
+TRUSTED_PROXIES=127.0.0.1/32
 OPDS_TOKEN=<erzeuge-mit-openssl-rand-hex-24>
 KOREADER_SYNC_KEY=
 ANNAS_ENABLED=false
@@ -50,7 +51,10 @@ INGEST_INTERVAL_SECS=30
 MAX_UPLOAD_MB=500
 ```
 
-> **Tipp zum lokalen Test:** Zum kurzen Testen ohne Authelia kann temporär `AUTH_MODE=none` gesetzt werden. Im Produktivbetrieb unbedingt `AUTH_MODE=authelia` verwenden.
+> **Wichtig zu `TRUSTED_PROXIES` und `LIBRARY_BIND_ADDR`:**
+> - `AUTH_MODE=authelia` verlangt zwingend mindestens eine gültige IP oder ein CIDR-Netz in `TRUSTED_PROXIES` (ohne gültige Einträge bricht der Start ab und geschützte Anfragen werden abgewiesen).
+> - `docker-compose.yml` bindet Port `8085` standardmäßig nur an `127.0.0.1` (`LIBRARY_BIND_ADDR=127.0.0.1`), damit kein LAN-Client den Reverse Proxy umgehen kann. Läuft der Reverse Proxy in einem Docker-Bridge-Netz oder auf einem anderen Host, die konkrete Proxy-IP bzw. das Proxy-Subnetz in `TRUSTED_PROXIES` eintragen (z. B. `172.18.0.2/32`) und bei Bedarf `LIBRARY_BIND_ADDR` anpassen.
+> - **Tipp zum lokalen Test:** Zum kurzen Testen ohne Authelia kann temporär `AUTH_MODE=none` gesetzt werden. Im Produktivbetrieb unbedingt `AUTH_MODE=authelia` verwenden.
 
 5. Klicke auf **Deploy the stack**. [docker-compose.yml](docker-compose.yml) zieht das vorgebaute Image **`ghcr.io/moritzhammer/library:latest`**, sodass Updates in wenigen Sekunden ohne Build-CPU eingespielt werden.
 6. Funktion prüfen:
@@ -173,10 +177,10 @@ Den Restore-Test mindestens vierteljährlich und vor größeren Updates durchfü
 - Wird ein Nutzer gelöscht, werden seine nicht freigegebenen Bücher für alle unsichtbar.
 
 ### Härtung
-- `TRUSTED_PROXIES` auf die eigenen Proxy-Subnetze bzw. die Proxy-IP einschränken, damit kein Gerät im LAN `Remote-User`-Header direkt an Port `8085` einschleusen kann.
-- Port `8085` darf **nicht** direkt nach außen im Router/Firewall freigegeben werden (nur `443/TCP` über den Reverse Proxy).
+- `AUTH_MODE=authelia` erfordert zwingend ein nicht-leeres `TRUSTED_PROXIES` (z. B. `127.0.0.1/32` oder die konkrete Proxy-IP/CIDR). Ohne gültige Einträge startet der Server im Authelia-Modus nicht; zusätzlich lehnt die Auth-Middleware Anfragen bei leerem `TRUSTED_PROXIES` mit `403` ab.
+- `docker-compose.yml` bindet den Host-Port standardmäßig nur an `127.0.0.1` (`LIBRARY_BIND_ADDR=127.0.0.1`), sodass Port `8085` weder im LAN noch direkt von außen erreichbar ist (nur `443/TCP` über den Reverse Proxy freigeben).
 - **Öffentliche Ablage & Anfragen (`/api/public/drops*`, `/api/public/requests`):** Sind in einer frischen Installation standardmäßig deaktiviert. Für externe Downloads und Anfragen empfiehlt sich eine PIN (`PUBLIC_DROPS_PIN`). Ein ungeschützter Zugriff ohne PIN startet nur nach ausdrücklicher Freigabe (`PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true`). Der angemeldete Admin kann Dateien weiterhin unter `/api/admin/drops/*` verwalten und als ZIP testen.
-- **Externe Integration (Anna's Archive):** Suche, Direktimport und zugehörige Nacht-Jobs sind standardmäßig deaktiviert und führen keine externen Abrufe aus. Sie werden erst mit `ANNAS_ENABLED=true` freigeschaltet. Die rechtliche Zulässigkeit der genutzten Inhalte und bereitgestellten Dateien liegt beim Betreiber.
+- **Externe Integration (Anna's Archive):** Suche, Direktimport und zugehörige Nacht-Jobs sind standardmäßig deaktiviert und führen keine externen Abrufe aus. Sie werden erst mit `ANNAS_ENABLED=true` freigeschaltet. Für Mitgliedsfunktionen (`ANNAS_SECRET_KEY`) muss zusätzlich `ANNAS_BASE_URL` explizit als `https://`-URL konfiguriert sein; der Schlüssel wird niemals an automatisch ermittelte Mirrors oder über Weiterleitungen gesendet. Die rechtliche Zulässigkeit der genutzten Inhalte und bereitgestellten Dateien liegt beim Betreiber.
 - **Update von einer älteren Version:** Bestehende Installationen, bei denen bereits `ANNAS_SECRET_KEY` / `ANNAS_BASE_URL` gesetzt oder Dateien in der öffentlichen Ablage hinterlegt sind, erhalten beim Start einen Warnhinweis im Log und einen Hinweis in den Tools, bis `ANNAS_ENABLED=true` bzw. `PUBLIC_DROPS_PIN` (oder `PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true`) gesetzt wird.
 - Öffentliche Endpunkte (`/api/public/suggestions`, `/api/public/requests`, `/api/public/search`, `/api/public/drops/zip`) sind per IP-Rate-Limit und Honeypot-Feld geschützt; private Bücher (`is_private = 1`), Notizen, Dateipfade und E-Mail-Adressen werden öffentlich niemals ausgeliefert.
 
