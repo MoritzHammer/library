@@ -25,6 +25,7 @@ pub struct Config {
     pub admin_user: String,
     pub trusted_proxies: Vec<IpNet>,
     pub google_api_key: Option<String>,
+    pub annas_enabled: bool,
     pub annas_base_url: Option<String>,
     pub annas_secret_key: Option<String>,
     pub max_upload_bytes: usize,
@@ -35,11 +36,18 @@ pub struct Config {
     pub hardcover_api_key: Option<String>,
     pub koreader_sync_key: Option<String>,
     pub public_drops_pin: Option<String>,
+    pub public_drops_allow_anonymous: bool,
     pub ebook_convert_bin: Option<String>,
 }
 
 fn var(name: &str) -> Option<String> {
     env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+fn bool_var(name: &str) -> bool {
+    var(name)
+        .map(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false)
 }
 
 fn header(name: &str, default: &str) -> anyhow::Result<HeaderName> {
@@ -95,16 +103,18 @@ impl Config {
             admin_user: var("ADMIN_USER").unwrap_or_else(|| "moritz".into()),
             trusted_proxies,
             google_api_key: var("GOOGLE_BOOKS_API_KEY"),
+            annas_enabled: bool_var("ANNAS_ENABLED"),
             annas_base_url,
             annas_secret_key: var("ANNAS_SECRET_KEY"),
             max_upload_bytes: max_upload_mb * 1024 * 1024,
             page_chars,
-            allow_private_urls: matches!(var("ALLOW_PRIVATE_URLS").as_deref(), Some("1" | "true" | "yes")),
+            allow_private_urls: bool_var("ALLOW_PRIVATE_URLS"),
             ingest_interval_secs,
             opds_token: var("OPDS_TOKEN"),
             hardcover_api_key: var("HARDCOVER_API_KEY"),
             koreader_sync_key: var("KOREADER_SYNC_KEY"),
             public_drops_pin: var("PUBLIC_DROPS_PIN"),
+            public_drops_allow_anonymous: bool_var("PUBLIC_DROPS_ALLOW_UNAUTHENTICATED"),
             ebook_convert_bin: var("EBOOK_CONVERT_BIN"),
         })
     }
@@ -112,6 +122,24 @@ impl Config {
     pub fn is_admin(&self, username: &str) -> bool {
         let u = username.trim();
         !u.is_empty() && u.eq_ignore_ascii_case(self.admin_user.trim())
+    }
+
+    pub fn annas_legacy_config(&self) -> bool {
+        !self.annas_enabled && (self.annas_secret_key.is_some() || self.annas_base_url.is_some())
+    }
+
+    pub fn public_drops_public_enabled(&self) -> bool {
+        self.public_drops_pin.is_some() || self.public_drops_allow_anonymous
+    }
+
+    pub fn public_drops_access_mode(&self) -> &'static str {
+        if self.public_drops_pin.is_some() {
+            "pin"
+        } else if self.public_drops_allow_anonymous {
+            "open"
+        } else {
+            "disabled"
+        }
     }
 
     pub fn books_dir(&self) -> PathBuf {

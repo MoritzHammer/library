@@ -1171,6 +1171,7 @@ mod tests {
             admin_user: "moritz".into(),
             trusted_proxies: Vec::new(),
             google_api_key: None,
+            annas_enabled: false,
             annas_base_url: None,
             annas_secret_key: None,
             max_upload_bytes: 1024 * 1024,
@@ -1181,6 +1182,7 @@ mod tests {
             hardcover_api_key: None,
             koreader_sync_key: None,
             public_drops_pin: None,
+            public_drops_allow_anonymous: false,
             ebook_convert_bin: None,
         };
         let state = AppState {
@@ -1256,6 +1258,7 @@ Dune,,Dune Chronicles,1,Frank Herbert,Chilton,1965,Science-Fiction,Arrakis.,688,
             admin_user: "moritz".into(),
             trusted_proxies: Vec::new(),
             google_api_key: None,
+            annas_enabled: false,
             annas_base_url: None,
             annas_secret_key: None,
             max_upload_bytes: 1024 * 1024,
@@ -1266,6 +1269,7 @@ Dune,,Dune Chronicles,1,Frank Herbert,Chilton,1965,Science-Fiction,Arrakis.,688,
             hardcover_api_key: None,
             koreader_sync_key: None,
             public_drops_pin: None,
+            public_drops_allow_anonymous: false,
             ebook_convert_bin: None,
         };
         let state = AppState {

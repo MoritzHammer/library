@@ -37,6 +37,7 @@ pub async fn test_state(tag: &str) -> (AppState, i64) {
         admin_user: "moritz".into(),
         trusted_proxies: Vec::new(),
         google_api_key: None,
+        annas_enabled: false,
         annas_base_url: None,
         annas_secret_key: None,
         max_upload_bytes: 1024 * 1024,
@@ -47,6 +48,7 @@ pub async fn test_state(tag: &str) -> (AppState, i64) {
         hardcover_api_key: None,
         koreader_sync_key: None,
         public_drops_pin: None,
+        public_drops_allow_anonymous: false,
         ebook_convert_bin: None,
     };
     let state = AppState {

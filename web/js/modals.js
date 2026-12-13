@@ -250,12 +250,23 @@ export function createFeatureModals({
         ? libraryFileBooks.filter((b) => `${b.title} ${(b.authors || []).join(' ')}`.toLowerCase().includes(qLow))
         : libraryFileBooks;
 
+      const accessMode = data.public_access_mode || (data.pin_enabled ? 'pin' : (data.allow_anonymous ? 'open' : 'disabled'));
+      const annasEnabled = Boolean(state.me?.features?.annas_search);
       const statusBits = [];
-      if (data.pin_enabled) statusBits.push('PIN-Schutz aktiv');
+      if (accessMode === 'pin') statusBits.push('Öffentlich mit PIN');
+      else if (accessMode === 'open') statusBits.push('Öffentlich ohne PIN (freigegeben)');
+      else statusBits.push('Öffentlicher Zugriff deaktiviert');
       if (Number(data.ttl_days || 0) > 0) statusBits.push(`Auto-Löschung nach ${data.ttl_days} Tagen`);
 
       container.innerHTML = `
         <div class="pub-drop-admin-stack">
+          ${accessMode === 'disabled' ? `
+            <div class="alert-box" role="status">
+              <strong>Öffentliche Ablage ohne Anmeldung deaktiviert</strong>
+              <span>Besucher auf <code>/</code> sehen weder Dateien noch das Anfrageformular. Zum Freischalten <code>PUBLIC_DROPS_PIN</code> setzen oder <code>PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true</code> aktivieren.</span>
+            </div>
+          ` : ''}
+
           <div class="drop-mobi-info">
             <strong>Format-Hinweis:</strong> Bitte möglichst <code>.mobi</code>-Dateien ablegen (für fremde Kindles). EPUBs aus deiner Bibliothek werden auf Wunsch automatisch nach <code>.mobi</code> konvertiert und isoliert in der Ablage gespeichert.${statusBits.length ? `<div class="meta-label" style="margin-top:4px;">${esc(statusBits.join(' · '))}</div>` : ''}
           </div>
@@ -331,7 +342,7 @@ export function createFeatureModals({
                             <button type="button" class="btn btn--primary btn--sm" data-req-lib-now="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Sofort aus Bibliothek nach .mobi kopieren/konvertieren">Sofort (.mobi)</button>
                             <button type="button" class="btn btn--outline btn--sm" data-req-lib-queue="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Über Nacht nach .mobi konvertieren">Nacht-Queue</button>
                           ` : ''}
-                          <button type="button" class="btn btn--outline btn--sm" data-req-annas-queue="${esc(r.id)}" data-req-title="${esc(r.title)}" data-req-author="${esc(r.author || '')}" title="Über Nacht via Anna's Archive laden und als .mobi ablegen">Anna's Queue</button>
+                          ${annasEnabled ? `<button type="button" class="btn btn--outline btn--sm" data-req-annas-queue="${esc(r.id)}" data-req-title="${esc(r.title)}" data-req-author="${esc(r.author || '')}" title="Über Nacht via Anna's Archive laden und als .mobi ablegen">Anna's Queue</button>` : ''}
                           <button type="button" class="btn btn--outline btn--sm" data-req-done="${esc(r.id)}">Erledigt</button>
                         ` : `
                           <button type="button" class="btn btn--outline btn--sm" data-req-reopen="${esc(r.id)}">Wieder öffnen</button>
@@ -348,7 +359,7 @@ export function createFeatureModals({
             <div class="panel-head" style="margin-bottom:8px;">
               <h4 class="shelf-title" style="font-size:14px;">Öffentlich bereitgestellte Dateien (${files.length})</h4>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                ${files.length ? `<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm">ZIP testen</a>` : ''}
+                ${files.length ? `<a href="${api.adminDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm">ZIP testen</a>` : ''}
                 ${files.length ? `<button type="button" class="btn btn--danger btn--sm" id="btn-admin-clear-drops">Alle leeren</button>` : ''}
               </div>
             </div>
@@ -1043,6 +1054,8 @@ export function createFeatureModals({
       const finishedCount = jobs.filter((j) => j.status === 'done' || j.status === 'failed').length;
       const missingPhys = Number(data.missing_physical_count || 0);
       const isAdmin = Boolean(data.is_admin);
+      const annasEnabled = Boolean(data.annas_enabled);
+      const annasLegacy = Boolean(data.annas_legacy_config);
       const isOff = String(s.nightly_job_time || '').toLowerCase() === 'off';
 
       container.innerHTML = `
@@ -1079,9 +1092,11 @@ export function createFeatureModals({
           ` : ''}
 
           <div class="jobs-action-bar">
-            <button type="button" class="btn btn--outline btn--sm" id="btn-enqueue-missing-phys" ${missingPhys === 0 ? 'disabled' : ''}>
-              Physische Bücher ohne Datei einreihen (${missingPhys})
-            </button>
+            ${annasEnabled ? `
+              <button type="button" class="btn btn--outline btn--sm" id="btn-enqueue-missing-phys" ${missingPhys === 0 ? 'disabled' : ''}>
+                Physische Bücher ohne Datei einreihen (${missingPhys})
+              </button>
+            ` : ''}
             ${isAdmin ? `
               <button type="button" class="btn btn--primary btn--sm" id="btn-jobs-run-now" ${data.running || queuedCount === 0 ? 'disabled' : ''}>
                 ${data.running ? 'Läuft …' : `Queue jetzt ausführen (${queuedCount})`}
@@ -1091,7 +1106,12 @@ export function createFeatureModals({
             <button type="button" class="btn btn--outline btn--sm" id="btn-jobs-refresh" title="Status aktualisieren">↻</button>
           </div>
 
-          ${!data.annas_key_configured ? `
+          ${annasLegacy ? `
+            <div class="alert-box" role="status">
+              <strong>Anna's Archive ist standardmäßig deaktiviert</strong>
+              <span><code>ANNAS_SECRET_KEY</code> oder <code>ANNAS_BASE_URL</code> ist gesetzt, aber ohne <code>ANNAS_ENABLED=true</code> bleiben Suche und Nacht-Jobs inaktiv. Lokale EPUB-&gt;MOBI-Konvertierungen und Backups laufen unabhängig davon.</span>
+            </div>
+          ` : (annasEnabled && !data.annas_key_configured) ? `
             <p class="meta-label">Hinweis: Für automatische Anna's-Archive-Downloads muss <code>ANNAS_SECRET_KEY</code> gesetzt sein. Lokale EPUB-&gt;MOBI-Konvertierungen funktionieren immer.</p>
           ` : ''}
 
@@ -1260,6 +1280,18 @@ export function createFeatureModals({
         info = await api.annasStatus(forceRefresh);
       } catch (err) {
         container.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        return;
+      }
+
+      if (!info.enabled) {
+        container.innerHTML = `
+          <div class="alert-box" role="status">
+            <strong>Anna's Archive ist standardmäßig deaktiviert</strong>
+            <span>${info.legacy_config
+              ? 'Es sind bereits <code>ANNAS_SECRET_KEY</code> oder <code>ANNAS_BASE_URL</code> gesetzt. Zum Aktivieren zusätzlich <code>ANNAS_ENABLED=true</code> in der Container-Konfiguration setzen.'
+              : 'Zum Aktivieren <code>ANNAS_ENABLED=true</code> in der Container-Konfiguration setzen.'}</span>
+          </div>
+        `;
         return;
       }
 

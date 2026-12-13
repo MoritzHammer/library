@@ -2352,8 +2352,10 @@ async function renderBookDetail(bookId) {
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
             <label class="btn btn--outline btn--sm btn-icon-mob" for="attach-file-input" aria-label="Datei hochladen" title="Datei hochladen">${ICO.upload}<span class="btn-lbl">Datei</span></label>
             <input type="file" id="attach-file-input" multiple hidden />
-            <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-find-annas" aria-label="Auf Anna's Archive suchen" title="Anna's Archive">${ICO.search}<span class="btn-lbl">Anna's Archive</span></button>
-            ${!book.files.length ? `<button type="button" class="btn btn--outline btn--sm" id="btn-queue-annas-book" title="Über Nacht automatisch via Anna's Archive herunterladen">Nacht-Queue (Anna's)</button>` : ''}
+            ${state.me?.features?.annas_search ? `
+              <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-find-annas" aria-label="Auf Anna's Archive suchen" title="Anna's Archive">${ICO.search}<span class="btn-lbl">Anna's Archive</span></button>
+              ${!book.files.length ? `<button type="button" class="btn btn--outline btn--sm" id="btn-queue-annas-book" title="Über Nacht automatisch via Anna's Archive herunterladen">Nacht-Queue (Anna's)</button>` : ''}
+            ` : ''}
             ${(state.me?.is_admin && book.files.some((f) => f.format === 'epub' || f.format === 'mobi'))
               ? `<button type="button" class="btn btn--outline btn--sm" id="btn-queue-drop-book" title="Über Nacht als .mobi in die öffentliche Ablage konvertieren">Ablage (.mobi Queue)</button>`
               : ''}
@@ -2898,7 +2900,7 @@ async function renderBookDetail(bookId) {
   viewRoot.querySelectorAll('[data-author]').forEach((btn) => {
     btn.addEventListener('click', () => openAuthorModal(btn.dataset.author));
   });
-  $('#btn-find-annas').addEventListener('click', () => openAddModal('annas', {
+  $('#btn-find-annas')?.addEventListener('click', () => openAddModal('annas', {
     targetBookId: book.id,
     initialQuery: [book.title, (book.authors || [])[0]].filter(Boolean).join(' '),
   }));
@@ -3252,13 +3254,15 @@ function openToolsModal() {
           <div class="tools-section-body" id="tools-jobs-body"></div>
         </details>
 
-        <details class="tools-section" id="tools-sec-annas">
-          <summary class="tools-section-head">
-            <span class="tools-section-title">Anna's Archive API &amp; Mirrors</span>
-            <span class="tools-section-meta">${state.me?.features?.annas_download ? 'Member-Key aktiv' : 'Live-Mirrors'}</span>
-          </summary>
-          <div class="tools-section-body" id="tools-annas-body"></div>
-        </details>
+        ${(state.me?.features?.annas_search || state.me?.features?.annas_legacy_config) ? `
+          <details class="tools-section" id="tools-sec-annas">
+            <summary class="tools-section-head">
+              <span class="tools-section-title">Anna's Archive API &amp; Mirrors</span>
+              <span class="tools-section-meta">${!state.me?.features?.annas_search ? 'Deaktiviert (Hinweis)' : (state.me?.features?.annas_download ? 'Member-Key aktiv' : 'Live-Mirrors')}</span>
+            </summary>
+            <div class="tools-section-body" id="tools-annas-body"></div>
+          </details>
+        ` : ''}
 
         <details class="tools-section" id="tools-sec-profile">
           <summary class="tools-section-head">
@@ -4045,20 +4049,25 @@ function openEnrichModal(book) {
 // ─── ADD / UPLOAD / SCAN / SEARCH MODAL ───
 function openAddModal(initialTab = 'upload', opts = {}) {
   openModal(opts.targetBookId ? 'Datei für Buch suchen' : 'Buch hinzufügen', (body) => {
+    const annasEnabled = Boolean(state.me?.features?.annas_search);
     const tabs = opts.targetBookId
-      ? [['annas', "Anna's Archive"], ['upload', 'Datei hochladen']]
+      ? [
+          ...(annasEnabled ? [['annas', "Anna's Archive"]] : []),
+          ['upload', 'Datei hochladen'],
+        ]
       : [
           ['upload', 'Dateien hochladen'],
           ['scan', 'ISBN scannen'],
           ['search', 'Google / DNB / Hardcover'],
           ['gutenberg', 'Gutenberg (Gratis-EPUB)'],
-          ['annas', "Anna's Archive"],
+          ...(annasEnabled ? [['annas', "Anna's Archive"]] : []),
           ['manual', 'Manuell anlegen'],
         ];
+    const startTab = tabs.some(([id]) => id === initialTab) ? initialTab : tabs[0][0];
 
     body.innerHTML = `
       <div class="modal-tabs" role="tablist" aria-label="Hinzufügen-Modus">
-        ${tabs.map(([id, lbl]) => `<button type="button" role="tab" class="modal-tab" data-atab="${id}" aria-selected="${id === initialTab}">${lbl}</button>`).join('')}
+        ${tabs.map(([id, lbl]) => `<button type="button" role="tab" class="modal-tab" data-atab="${id}" aria-selected="${id === startTab}">${lbl}</button>`).join('')}
       </div>
       <div id="add-tab-panel" role="tabpanel"></div>
     `;
@@ -4076,13 +4085,13 @@ function openAddModal(initialTab = 'upload', opts = {}) {
       else if (tab === 'scan') renderScanTab(panel);
       else if (tab === 'search') renderMetaSearchTab(panel, opts);
       else if (tab === 'gutenberg') renderGutenbergTab(panel);
-      else if (tab === 'annas') renderAnnasTab(panel, opts);
+      else if (tab === 'annas' && annasEnabled) renderAnnasTab(panel, opts);
       else if (tab === 'manual') renderManualTab(panel);
     }
 
     body.querySelectorAll('[data-atab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.atab)));
     wireTablistKeys(body, '[data-atab]', (b) => showTab(b.dataset.atab));
-    showTab(initialTab);
+    showTab(startTab);
   });
 }
 

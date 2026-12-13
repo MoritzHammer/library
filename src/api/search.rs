@@ -83,6 +83,7 @@ pub async fn annas(
     Extension(user): Extension<CurrentUser>,
     Query(q): Query<AnnasQuery>,
 ) -> AppResult<Json<annas::AnnasSearchResponse>> {
+    annas::require_enabled(&state)?;
     Ok(Json(annas::search(&state, user.id, &q.q, q.ext.as_deref(), q.lang.as_deref()).await?))
 }
 
@@ -111,6 +112,7 @@ pub async fn annas_import(
     Extension(user): Extension<CurrentUser>,
     Json(body): Json<AnnasImportBody>,
 ) -> AppResult<Json<IngestOutcome>> {
+    annas::require_enabled(&state)?;
     let dl_url = annas::resolve_fast_download(&state, &body.md5).await?;
     let checked = net::guard_public_url(&state, dl_url.as_str()).await?;
 

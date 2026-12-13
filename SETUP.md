@@ -39,9 +39,11 @@ ADMIN_USER=moritz
 TRUSTED_PROXIES=172.16.0.0/12,10.0.0.0/8,127.0.0.1/32
 OPDS_TOKEN=<erzeuge-mit-openssl-rand-hex-24>
 KOREADER_SYNC_KEY=
+ANNAS_ENABLED=false
 ANNAS_BASE_URL=
 ANNAS_SECRET_KEY=
 PUBLIC_DROPS_PIN=
+PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=false
 GOOGLE_BOOKS_API_KEY=
 HARDCOVER_API_KEY=
 INGEST_INTERVAL_SECS=30
@@ -173,6 +175,9 @@ Den Restore-Test mindestens vierteljährlich und vor größeren Updates durchfü
 ### Härtung
 - `TRUSTED_PROXIES` auf die eigenen Proxy-Subnetze bzw. die Proxy-IP einschränken, damit kein Gerät im LAN `Remote-User`-Header direkt an Port `8085` einschleusen kann.
 - Port `8085` darf **nicht** direkt nach außen im Router/Firewall freigegeben werden (nur `443/TCP` über den Reverse Proxy).
+- **Öffentliche Ablage & Anfragen (`/api/public/drops*`, `/api/public/requests`):** Sind in einer frischen Installation standardmäßig deaktiviert. Für externe Downloads und Anfragen empfiehlt sich eine PIN (`PUBLIC_DROPS_PIN`). Ein ungeschützter Zugriff ohne PIN startet nur nach ausdrücklicher Freigabe (`PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true`). Der angemeldete Admin kann Dateien weiterhin unter `/api/admin/drops/*` verwalten und als ZIP testen.
+- **Externe Integration (Anna's Archive):** Suche, Direktimport und zugehörige Nacht-Jobs sind standardmäßig deaktiviert und führen keine externen Abrufe aus. Sie werden erst mit `ANNAS_ENABLED=true` freigeschaltet. Die rechtliche Zulässigkeit der genutzten Inhalte und bereitgestellten Dateien liegt beim Betreiber.
+- **Update von einer älteren Version:** Bestehende Installationen, bei denen bereits `ANNAS_SECRET_KEY` / `ANNAS_BASE_URL` gesetzt oder Dateien in der öffentlichen Ablage hinterlegt sind, erhalten beim Start einen Warnhinweis im Log und einen Hinweis in den Tools, bis `ANNAS_ENABLED=true` bzw. `PUBLIC_DROPS_PIN` (oder `PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true`) gesetzt wird.
 - Öffentliche Endpunkte (`/api/public/suggestions`, `/api/public/requests`, `/api/public/search`, `/api/public/drops/zip`) sind per IP-Rate-Limit und Honeypot-Feld geschützt; private Bücher (`is_private = 1`), Notizen, Dateipfade und E-Mail-Adressen werden öffentlich niemals ausgeliefert.
 
   ---

@@ -479,7 +479,7 @@ pub async fn build_all_drops_zip(state: &AppState) -> AppResult<Vec<u8>> {
     Ok(zip_bytes)
 }
 
-// ─── OPTIONAL PUBLIC DROPS PIN ───
+// ─── PUBLIC DROPS ACCESS & PIN ───
 
 #[derive(Debug, Deserialize, Default)]
 pub struct DropsPinQuery {
@@ -487,22 +487,31 @@ pub struct DropsPinQuery {
 }
 
 fn is_drops_pin_valid(state: &AppState, headers: &HeaderMap, query_pin: Option<&str>) -> bool {
-    let Some(expected) = state.config.public_drops_pin.as_deref() else {
-        return true;
-    };
-    let candidate = headers
-        .get("x-drops-pin")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .or_else(|| query_pin.map(str::trim).filter(|s| !s.is_empty()));
-    let Some(given) = candidate else {
-        return false;
-    };
-    constant_time_eq(given.as_bytes(), expected.as_bytes())
+    if let Some(expected) = state.config.public_drops_pin.as_deref() {
+        let candidate = headers
+            .get("x-drops-pin")
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| query_pin.map(str::trim).filter(|s| !s.is_empty()));
+        let Some(given) = candidate else {
+            return false;
+        };
+        return constant_time_eq(given.as_bytes(), expected.as_bytes());
+    }
+    state.config.public_drops_allow_anonymous
 }
 
-fn require_drops_pin(state: &AppState, headers: &HeaderMap, query_pin: Option<&str>) -> AppResult<()> {
+fn require_public_drops_access(
+    state: &AppState,
+    headers: &HeaderMap,
+    query_pin: Option<&str>,
+) -> AppResult<()> {
+    if !state.config.public_drops_public_enabled() {
+        return Err(AppError::Forbidden(
+            "Die öffentliche E-Book-Ablage ist ohne PIN oder Anmeldung deaktiviert.".into(),
+        ));
+    }
     if !is_drops_pin_valid(state, headers, query_pin) {
         return Err(AppError::Forbidden(
             "Bitte gültige PIN für die öffentliche E-Book-Ablage eingeben.".into(),
@@ -511,62 +520,12 @@ fn require_drops_pin(state: &AppState, headers: &HeaderMap, query_pin: Option<&s
     Ok(())
 }
 
-// ─── PUBLIC HTTP HANDLERS ───
-
-pub async fn list_public_drops(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<DropsPinQuery>,
-) -> AppResult<Json<Value>> {
-    let pin_required = state.config.public_drops_pin.is_some();
-    let unlocked = is_drops_pin_valid(&state, &headers, q.pin.as_deref());
-    let settings = crate::jobs::load_settings(&state.db).await;
-    let files = if unlocked {
-        list_drop_files_db(&state.db).await?
-    } else {
-        Vec::new()
-    };
-    Ok(Json(json!({
-        "pin_required": pin_required,
-        "unlocked": unlocked,
-        "ttl_days": settings.public_drops_ttl_days,
-        "files": files,
-    })))
-}
-
-pub async fn submit_public_requests(
-    State(state): State<AppState>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-    Query(q): Query<DropsPinQuery>,
-    Json(body): Json<SubmitPublicRequestsBody>,
-) -> AppResult<(StatusCode, Json<Value>)> {
-    require_drops_pin(&state, &headers, q.pin.as_deref())?;
-    let ip = client_ip(&state, &headers, peer);
-    check_rate_limit(&state, &ip).await?;
-    let items = create_requests_db(&state.db, body).await?;
-    tracing::info!(count = items.len(), "public book requests submitted");
-    Ok((
-        StatusCode::CREATED,
-        Json(json!({
-            "created": items.len(),
-            "items": items,
-        })),
-    ))
-}
-
-pub async fn download_public_drop(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<DropsPinQuery>,
-    AxumPath(id): AxumPath<String>,
-) -> AppResult<Response> {
-    require_drops_pin(&state, &headers, q.pin.as_deref())?;
+async fn serve_drop_file(state: &AppState, id: &str) -> AppResult<Response> {
     let item: PublicDropFile = sqlx::query_as(
         "SELECT id, title, author, format, is_mobi, original_name, storage_path, file_size, created_at
          FROM public_drop_files WHERE id = ?",
     )
-    .bind(&id)
+    .bind(id)
     .fetch_optional(&state.db)
     .await?
     .ok_or(AppError::NotFound)?;
@@ -588,16 +547,8 @@ pub async fn download_public_drop(
     Ok(resp)
 }
 
-pub async fn download_public_drops_zip(
-    State(state): State<AppState>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-    Query(q): Query<DropsPinQuery>,
-) -> AppResult<Response> {
-    require_drops_pin(&state, &headers, q.pin.as_deref())?;
-    let ip = client_ip(&state, &headers, peer);
-    check_rate_limit_bucket(&state, &format!("dropzip:{ip}"), 15).await?;
-    let zip_bytes = build_all_drops_zip(&state).await?;
+async fn serve_drops_zip(state: &AppState) -> AppResult<Response> {
+    let zip_bytes = build_all_drops_zip(state).await?;
     let disp = content_disposition_attachment("bibliothek-ebooks.zip", "zip");
     let mut resp = (StatusCode::OK, zip_bytes).into_response();
     let hdrs = resp.headers_mut();
@@ -609,7 +560,102 @@ pub async fn download_public_drops_zip(
     Ok(resp)
 }
 
+// ─── PUBLIC HTTP HANDLERS ───
+
+pub async fn list_public_drops(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<DropsPinQuery>,
+) -> AppResult<Json<Value>> {
+    let settings = crate::jobs::load_settings(&state.db).await;
+    if !state.config.public_drops_public_enabled() {
+        return Ok(Json(json!({
+            "enabled": false,
+            "pin_required": false,
+            "unlocked": false,
+            "requires_auth": true,
+            "ttl_days": settings.public_drops_ttl_days,
+            "files": [],
+        })));
+    }
+    let pin_required = state.config.public_drops_pin.is_some();
+    let unlocked = is_drops_pin_valid(&state, &headers, q.pin.as_deref());
+    let files = if unlocked {
+        list_drop_files_db(&state.db).await?
+    } else {
+        Vec::new()
+    };
+    Ok(Json(json!({
+        "enabled": true,
+        "pin_required": pin_required,
+        "unlocked": unlocked,
+        "requires_auth": false,
+        "ttl_days": settings.public_drops_ttl_days,
+        "files": files,
+    })))
+}
+
+pub async fn submit_public_requests(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(q): Query<DropsPinQuery>,
+    Json(body): Json<SubmitPublicRequestsBody>,
+) -> AppResult<(StatusCode, Json<Value>)> {
+    require_public_drops_access(&state, &headers, q.pin.as_deref())?;
+    let ip = client_ip(&state, &headers, peer);
+    check_rate_limit(&state, &ip).await?;
+    let items = create_requests_db(&state.db, body).await?;
+    tracing::info!(count = items.len(), "public book requests submitted");
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({
+            "created": items.len(),
+            "items": items,
+        })),
+    ))
+}
+
+pub async fn download_public_drop(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<DropsPinQuery>,
+    AxumPath(id): AxumPath<String>,
+) -> AppResult<Response> {
+    require_public_drops_access(&state, &headers, q.pin.as_deref())?;
+    serve_drop_file(&state, &id).await
+}
+
+pub async fn download_public_drops_zip(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(q): Query<DropsPinQuery>,
+) -> AppResult<Response> {
+    require_public_drops_access(&state, &headers, q.pin.as_deref())?;
+    let ip = client_ip(&state, &headers, peer);
+    check_rate_limit_bucket(&state, &format!("dropzip:{ip}"), 15).await?;
+    serve_drops_zip(&state).await
+}
+
 // ─── ADMIN HTTP HANDLERS ───
+
+pub async fn admin_download_drop_file(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    AxumPath(id): AxumPath<String>,
+) -> AppResult<Response> {
+    require_admin(&state, &user)?;
+    serve_drop_file(&state, &id).await
+}
+
+pub async fn admin_download_drops_zip(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Response> {
+    require_admin(&state, &user)?;
+    serve_drops_zip(&state).await
+}
 
 #[derive(Debug, Deserialize)]
 pub struct AdminDropFromLibraryBody {
@@ -630,6 +676,7 @@ pub async fn admin_drop_from_library(
             &state.db,
             user.id,
             true,
+            state.config.annas_enabled,
             crate::jobs::EnqueueJobBody {
                 kind: "epub_to_mobi_drop".into(),
                 book_id: Some(body.book_id),
@@ -669,6 +716,8 @@ pub async fn admin_list_drops(
         "requests": requests,
         "files": files,
         "pin_enabled": state.config.public_drops_pin.is_some(),
+        "allow_anonymous": state.config.public_drops_allow_anonymous,
+        "public_access_mode": state.config.public_drops_access_mode(),
         "ttl_days": settings.public_drops_ttl_days,
     })))
 }
@@ -813,6 +862,7 @@ mod tests {
             admin_user: "moritz".into(),
             trusted_proxies: Vec::new(),
             google_api_key: None,
+            annas_enabled: false,
             annas_base_url: None,
             annas_secret_key: None,
             max_upload_bytes: 1024 * 1024,
@@ -823,6 +873,7 @@ mod tests {
             hardcover_api_key: None,
             koreader_sync_key: None,
             public_drops_pin: None,
+            public_drops_allow_anonymous: false,
             ebook_convert_bin: None,
         };
         AppState {
@@ -832,6 +883,30 @@ mod tests {
             user_cache: Arc::default(),
             suggestion_limiter: Arc::default(),
             cover_semaphore: Arc::new(Semaphore::new(2)),
+        }
+    }
+
+    fn admin_user() -> CurrentUser {
+        CurrentUser {
+            id: 1,
+            username: "moritz".into(),
+            display_name: Some("Moritz".into()),
+        }
+    }
+
+    fn loopback_peer() -> ConnectInfo<SocketAddr> {
+        ConnectInfo("127.0.0.1:12345".parse().unwrap())
+    }
+
+    fn sample_request_body() -> SubmitPublicRequestsBody {
+        SubmitPublicRequestsBody {
+            requester_name: Some("Lisa".into()),
+            note: None,
+            website: None,
+            books: vec![RequestedBookItem {
+                title: "Der Prozess".into(),
+                author: Some("Franz Kafka".into()),
+            }],
         }
     }
 
@@ -903,20 +978,296 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn drops_pin_is_enforced_when_configured() {
-        let mut state = test_state("pin").await;
+    async fn public_drops_disabled_by_default_but_admin_can_download() {
+        let state = test_state("default_closed").await;
+        assert!(!state.config.public_drops_allow_anonymous);
+        assert!(!state.config.public_drops_public_enabled());
+        assert_eq!(state.config.public_drops_access_mode(), "disabled");
+
+        let stored = store_drop_file(&state, None, "Buch.mobi", b"mobi-content")
+            .await
+            .unwrap()
+            .file
+            .unwrap();
+
+        // Public list returns disabled and never leaks files.
+        let Json(list_val) = list_public_drops(
+            State(state.clone()),
+            HeaderMap::new(),
+            Query(DropsPinQuery::default()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(list_val["enabled"], json!(false));
+        assert_eq!(list_val["pin_required"], json!(false));
+        assert_eq!(list_val["unlocked"], json!(false));
+        assert_eq!(list_val["requires_auth"], json!(true));
+        assert_eq!(list_val["files"].as_array().unwrap().len(), 0);
+
+        // Public download, ZIP, and requests are forbidden.
+        assert!(matches!(
+            download_public_drop(
+                State(state.clone()),
+                HeaderMap::new(),
+                Query(DropsPinQuery::default()),
+                AxumPath(stored.id.clone()),
+            )
+            .await,
+            Err(AppError::Forbidden(_))
+        ));
+        assert!(matches!(
+            download_public_drops_zip(
+                State(state.clone()),
+                loopback_peer(),
+                HeaderMap::new(),
+                Query(DropsPinQuery::default()),
+            )
+            .await,
+            Err(AppError::Forbidden(_))
+        ));
+        assert!(matches!(
+            submit_public_requests(
+                State(state.clone()),
+                loopback_peer(),
+                HeaderMap::new(),
+                Query(DropsPinQuery::default()),
+                Json(sample_request_body()),
+            )
+            .await,
+            Err(AppError::Forbidden(_))
+        ));
+
+        // Authenticated admin can still list status and download file & ZIP.
+        let Json(admin_val) = admin_list_drops(State(state.clone()), Extension(admin_user()))
+            .await
+            .unwrap();
+        assert_eq!(admin_val["public_access_mode"], json!("disabled"));
+        assert_eq!(admin_val["allow_anonymous"], json!(false));
+
+        let dl_resp = admin_download_drop_file(
+            State(state.clone()),
+            Extension(admin_user()),
+            AxumPath(stored.id.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(dl_resp.status(), StatusCode::OK);
+
+        let zip_resp = admin_download_drops_zip(State(state.clone()), Extension(admin_user()))
+            .await
+            .unwrap();
+        assert_eq!(zip_resp.status(), StatusCode::OK);
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn drops_pin_missing_wrong_and_correct_across_all_endpoints() {
+        let mut state = test_state("pin_full").await;
         let mut cfg = (*state.config).clone();
         cfg.public_drops_pin = Some("4829".into());
         state.config = Arc::new(cfg);
 
-        let empty_hdrs = HeaderMap::new();
-        assert!(!is_drops_pin_valid(&state, &empty_hdrs, None));
-        assert!(!is_drops_pin_valid(&state, &empty_hdrs, Some("0000")));
-        assert!(is_drops_pin_valid(&state, &empty_hdrs, Some("4829")));
+        assert_eq!(state.config.public_drops_access_mode(), "pin");
+        let stored = store_drop_file(&state, None, "PinBuch.mobi", b"mobi-pin-data")
+            .await
+            .unwrap()
+            .file
+            .unwrap();
 
-        let mut hdrs = HeaderMap::new();
-        hdrs.insert("x-drops-pin", HeaderValue::from_static("4829"));
-        assert!(is_drops_pin_valid(&state, &hdrs, None));
+        let empty_hdrs = HeaderMap::new();
+        let mut wrong_hdrs = HeaderMap::new();
+        wrong_hdrs.insert("x-drops-pin", HeaderValue::from_static("0000"));
+        let mut ok_hdrs = HeaderMap::new();
+        ok_hdrs.insert("x-drops-pin", HeaderValue::from_static("4829"));
+
+        // 1. Missing PIN
+        let Json(v_missing) = list_public_drops(
+            State(state.clone()),
+            empty_hdrs.clone(),
+            Query(DropsPinQuery::default()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(v_missing["enabled"], json!(true));
+        assert_eq!(v_missing["pin_required"], json!(true));
+        assert_eq!(v_missing["unlocked"], json!(false));
+        assert_eq!(v_missing["files"].as_array().unwrap().len(), 0);
+        assert!(matches!(
+            download_public_drop(
+                State(state.clone()),
+                empty_hdrs.clone(),
+                Query(DropsPinQuery::default()),
+                AxumPath(stored.id.clone()),
+            )
+            .await,
+            Err(AppError::Forbidden(_))
+        ));
+        assert!(matches!(
+            download_public_drops_zip(
+                State(state.clone()),
+                loopback_peer(),
+                empty_hdrs.clone(),
+                Query(DropsPinQuery::default()),
+            )
+            .await,
+            Err(AppError::Forbidden(_))
+        ));
+        assert!(matches!(
+            submit_public_requests(
+                State(state.clone()),
+                loopback_peer(),
+                empty_hdrs.clone(),
+                Query(DropsPinQuery::default()),
+                Json(sample_request_body()),
+            )
+            .await,
+            Err(AppError::Forbidden(_))
+        ));
+
+        // 2. Wrong PIN (header & query)
+        let Json(v_wrong_hdr) = list_public_drops(
+            State(state.clone()),
+            wrong_hdrs.clone(),
+            Query(DropsPinQuery::default()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(v_wrong_hdr["unlocked"], json!(false));
+        assert_eq!(v_wrong_hdr["files"].as_array().unwrap().len(), 0);
+
+        let Json(v_wrong_q) = list_public_drops(
+            State(state.clone()),
+            empty_hdrs.clone(),
+            Query(DropsPinQuery { pin: Some("9999".into()) }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(v_wrong_q["unlocked"], json!(false));
+        assert!(matches!(
+            download_public_drop(
+                State(state.clone()),
+                wrong_hdrs.clone(),
+                Query(DropsPinQuery::default()),
+                AxumPath(stored.id.clone()),
+            )
+            .await,
+            Err(AppError::Forbidden(_))
+        ));
+        assert!(matches!(
+            download_public_drops_zip(
+                State(state.clone()),
+                loopback_peer(),
+                empty_hdrs.clone(),
+                Query(DropsPinQuery { pin: Some("9999".into()) }),
+            )
+            .await,
+            Err(AppError::Forbidden(_))
+        ));
+        assert!(matches!(
+            submit_public_requests(
+                State(state.clone()),
+                loopback_peer(),
+                wrong_hdrs.clone(),
+                Query(DropsPinQuery::default()),
+                Json(sample_request_body()),
+            )
+            .await,
+            Err(AppError::Forbidden(_))
+        ));
+
+        // 3. Correct PIN (header & query)
+        let Json(v_ok_hdr) = list_public_drops(
+            State(state.clone()),
+            ok_hdrs.clone(),
+            Query(DropsPinQuery::default()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(v_ok_hdr["unlocked"], json!(true));
+        assert_eq!(v_ok_hdr["files"].as_array().unwrap().len(), 1);
+
+        let dl_ok = download_public_drop(
+            State(state.clone()),
+            empty_hdrs.clone(),
+            Query(DropsPinQuery { pin: Some("4829".into()) }),
+            AxumPath(stored.id.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(dl_ok.status(), StatusCode::OK);
+
+        let zip_ok = download_public_drops_zip(
+            State(state.clone()),
+            loopback_peer(),
+            empty_hdrs.clone(),
+            Query(DropsPinQuery { pin: Some("4829".into()) }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(zip_ok.status(), StatusCode::OK);
+
+        let (req_status, _) = submit_public_requests(
+            State(state.clone()),
+            loopback_peer(),
+            ok_hdrs,
+            Query(DropsPinQuery::default()),
+            Json(sample_request_body()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(req_status, StatusCode::CREATED);
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn public_drops_explicit_anonymous_opt_in_works() {
+        let mut state = test_state("open_opt_in").await;
+        let mut cfg = (*state.config).clone();
+        cfg.public_drops_allow_anonymous = true;
+        state.config = Arc::new(cfg);
+
+        assert_eq!(state.config.public_drops_access_mode(), "open");
+        let stored = store_drop_file(&state, None, "Offen.mobi", b"open-mobi")
+            .await
+            .unwrap()
+            .file
+            .unwrap();
+
+        let Json(list_val) = list_public_drops(
+            State(state.clone()),
+            HeaderMap::new(),
+            Query(DropsPinQuery::default()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(list_val["enabled"], json!(true));
+        assert_eq!(list_val["pin_required"], json!(false));
+        assert_eq!(list_val["unlocked"], json!(true));
+        assert_eq!(list_val["files"].as_array().unwrap().len(), 1);
+
+        let dl = download_public_drop(
+            State(state.clone()),
+            HeaderMap::new(),
+            Query(DropsPinQuery::default()),
+            AxumPath(stored.id),
+        )
+        .await
+        .unwrap();
+        assert_eq!(dl.status(), StatusCode::OK);
+
+        let (req_status, _) = submit_public_requests(
+            State(state.clone()),
+            loopback_peer(),
+            HeaderMap::new(),
+            Query(DropsPinQuery::default()),
+            Json(sample_request_body()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(req_status, StatusCode::CREATED);
+
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 }

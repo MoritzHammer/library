@@ -33,6 +33,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
         .route("/admin/drops", get(crate::public_drops::admin_list_drops))
+        .route("/admin/drops/zip", get(crate::public_drops::admin_download_drops_zip))
+        .route("/admin/drops/{id}/download", get(crate::public_drops::admin_download_drop_file))
         .route(
             "/admin/drops/upload",
             post(crate::public_drops::admin_upload_drops).layer(DefaultBodyLimit::max(max_body)),
@@ -263,8 +265,9 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
             AuthMode::None => "none",
         },
         "features": {
-            "annas_search": true,
-            "annas_download": state.config.annas_secret_key.is_some(),
+            "annas_search": state.config.annas_enabled,
+            "annas_download": state.config.annas_enabled && state.config.annas_secret_key.is_some(),
+            "annas_legacy_config": state.config.annas_legacy_config(),
             "google_api_key": state.config.google_api_key.is_some(),
             "hardcover": state.config.hardcover_api_key.is_some(),
             "opds_token": sync_token.is_some() || state.config.opds_token.is_some(),

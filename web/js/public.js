@@ -242,8 +242,9 @@ export async function bootPublicView({ viewRoot, toast }) {
   const pubState = {
     users: [],
     drops: [],
+    dropsEnabled: false,
     dropsPinRequired: false,
-    dropsUnlocked: true,
+    dropsUnlocked: false,
     dropsTtlDays: 0,
     dropsPin: (() => {
       try { return sessionStorage.getItem('lib_drops_pin') || ''; } catch { return ''; }
@@ -278,11 +279,15 @@ export async function bootPublicView({ viewRoot, toast }) {
     const pinToUse = explicitPin !== null ? String(explicitPin).trim() : pubState.dropsPin;
     try {
       const res = await api.publicDrops(pinToUse);
-      pubState.dropsPinRequired = Boolean(res?.pin_required);
-      pubState.dropsUnlocked = res?.unlocked !== false;
+      pubState.dropsEnabled = res?.enabled !== false;
+      pubState.dropsPinRequired = pubState.dropsEnabled && Boolean(res?.pin_required);
+      pubState.dropsUnlocked = pubState.dropsEnabled && res?.unlocked !== false;
       pubState.dropsTtlDays = Number(res?.ttl_days || 0);
-      pubState.drops = Array.isArray(res?.files) ? res.files : [];
-      if (pubState.dropsUnlocked && pinToUse) {
+      pubState.drops = pubState.dropsEnabled && Array.isArray(res?.files) ? res.files : [];
+      if (!pubState.dropsEnabled) {
+        pubState.requestFormOpen = false;
+        pubState.dropsPinError = '';
+      } else if (pubState.dropsUnlocked && pinToUse) {
         pubState.dropsPin = pinToUse;
         pubState.dropsPinError = '';
         try { sessionStorage.setItem('lib_drops_pin', pinToUse); } catch {}
@@ -290,6 +295,8 @@ export async function bootPublicView({ viewRoot, toast }) {
         pubState.dropsPinError = 'PIN ist nicht korrekt.';
       }
     } catch {
+      pubState.dropsEnabled = false;
+      pubState.dropsUnlocked = false;
       pubState.drops = [];
     }
   }
@@ -615,7 +622,8 @@ export async function bootPublicView({ viewRoot, toast }) {
       }
     }
 
-    const dropsLocked = pubState.dropsPinRequired && !pubState.dropsUnlocked;
+    const dropsEnabled = pubState.dropsEnabled;
+    const dropsLocked = !dropsEnabled || (pubState.dropsPinRequired && !pubState.dropsUnlocked);
     const pinParam = pubState.dropsPinRequired ? pubState.dropsPin : '';
 
     viewRoot.innerHTML = `
@@ -629,7 +637,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             </div>
           </div>
           <div class="page-head-meta">
-            ${!dropsLocked ? `
+            ${(dropsEnabled && !dropsLocked) ? `
               <button type="button" class="btn btn--primary btn--sm" id="btn-pub-toggle-req" aria-expanded="${pubState.requestFormOpen}">
                 ${pubState.requestFormOpen ? 'Anfrage schließen' : 'Bücher anfragen'}
               </button>
@@ -638,7 +646,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           </div>
         </div>
 
-        ${(!dropsLocked && pubState.requestFormOpen) ? `
+        ${(dropsEnabled && !dropsLocked && pubState.requestFormOpen) ? `
           <section class="panel pub-req-panel" id="pub-req-section" aria-label="Bücher anfragen">
             <div class="panel-head">
               <h2 class="shelf-title">Bücher anfragen</h2>
@@ -677,44 +685,46 @@ export async function bootPublicView({ viewRoot, toast }) {
           </section>
         ` : ''}
 
-        <section class="panel" id="pub-drops-section" aria-label="Bereitgestellte E-Books">
-          <div class="panel-head">
-            <div>
-              <h2 class="shelf-title">Bereitgestellte Bücher</h2>
-              <span class="meta-label">
-                ${dropsLocked
-                  ? 'PIN-geschützte Ablage &amp; Buchanfragen'
-                  : `${drops.length === 1 ? '1 Datei verfügbar' : `${drops.length} Dateien verfügbar`}${pubState.dropsTtlDays > 0 ? ` · Ablauf nach ${pubState.dropsTtlDays} T.` : ''}`}
-              </span>
+        ${dropsEnabled ? `
+          <section class="panel" id="pub-drops-section" aria-label="Bereitgestellte E-Books">
+            <div class="panel-head">
+              <div>
+                <h2 class="shelf-title">Bereitgestellte Bücher</h2>
+                <span class="meta-label">
+                  ${dropsLocked
+                    ? 'PIN-geschützte Ablage &amp; Buchanfragen'
+                    : `${drops.length === 1 ? '1 Datei verfügbar' : `${drops.length} Dateien verfügbar`}${pubState.dropsTtlDays > 0 ? ` · Ablauf nach ${pubState.dropsTtlDays} T.` : ''}`}
+                </span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl(pinParam)}" download="bibliothek-ebooks.zip" class="btn btn--primary btn--sm">Alle als ZIP herunterladen</a>` : ''}
+              </div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl(pinParam)}" download="bibliothek-ebooks.zip" class="btn btn--primary btn--sm">Alle als ZIP herunterladen</a>` : ''}
-            </div>
-          </div>
-          ${dropsLocked ? `
-            <form id="pub-drops-pin-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-              <input type="password" id="pub-drops-pin-input" class="input" style="flex:0 1 220px;" placeholder="PIN eingeben …" autocomplete="off" required />
-              <button type="submit" class="btn btn--primary btn--sm">Freischalten</button>
-              ${pubState.dropsPinError ? `<span class="meta-label" style="color:var(--red);">${esc(pubState.dropsPinError)}</span>` : ''}
-            </form>
-          ` : drops.length ? `
-            <div class="pub-drop-list">
-              ${drops.map((f) => `
-                <div class="pub-drop-row">
-                  <div class="pub-drop-row-main">
-                    <strong>${esc(f.title)}</strong>
-                    ${f.author ? `<span class="meta-label">${esc(f.author)}</span>` : ''}
-                    <span class="meta-label">${esc(f.original_name)} · ${fmtSizeDe(f.file_size)}</span>
+            ${dropsLocked ? `
+              <form id="pub-drops-pin-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                <input type="password" id="pub-drops-pin-input" class="input" style="flex:0 1 220px;" placeholder="PIN eingeben …" autocomplete="off" required />
+                <button type="submit" class="btn btn--primary btn--sm">Freischalten</button>
+                ${pubState.dropsPinError ? `<span class="meta-label" style="color:var(--red);">${esc(pubState.dropsPinError)}</span>` : ''}
+              </form>
+            ` : drops.length ? `
+              <div class="pub-drop-list">
+                ${drops.map((f) => `
+                  <div class="pub-drop-row">
+                    <div class="pub-drop-row-main">
+                      <strong>${esc(f.title)}</strong>
+                      ${f.author ? `<span class="meta-label">${esc(f.author)}</span>` : ''}
+                      <span class="meta-label">${esc(f.original_name)} · ${fmtSizeDe(f.file_size)}</span>
+                    </div>
+                    <div class="pub-drop-row-actions">
+                      <span class="badge ${f.is_mobi ? '' : 'badge--nofile'}">${esc((f.format || '?').toUpperCase())}</span>
+                      <a href="${api.publicDropDownloadUrl(f.id, pinParam)}" download="${esc(f.original_name)}" class="btn btn--outline btn--sm">Download</a>
+                    </div>
                   </div>
-                  <div class="pub-drop-row-actions">
-                    <span class="badge ${f.is_mobi ? '' : 'badge--nofile'}">${esc((f.format || '?').toUpperCase())}</span>
-                    <a href="${api.publicDropDownloadUrl(f.id, pinParam)}" download="${esc(f.original_name)}" class="btn btn--outline btn--sm">Download</a>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          ` : '<p class="meta-label">Aktuell sind keine Bücher zum Herunterladen hinterlegt. Über „Bücher anfragen“ kannst du dir Titel wünschen.</p>'}
-        </section>
+                `).join('')}
+              </div>
+            ` : '<p class="meta-label">Aktuell sind keine Bücher zum Herunterladen hinterlegt. Über „Bücher anfragen“ kannst du dir Titel wünschen.</p>'}
+          </section>
+        ` : ''}
 
         <section class="panel">
           <div class="panel-head">

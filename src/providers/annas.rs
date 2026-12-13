@@ -89,6 +89,8 @@ fn quota_cache() -> &'static RwLock<Option<AnnasQuotaInfo>> {
 
 #[derive(Debug, Serialize)]
 pub struct AnnasStatusInfo {
+    pub enabled: bool,
+    pub legacy_config: bool,
     pub fast_download_enabled: bool,
     pub mirror_source: String,
     pub active_mirror: Option<String>,
@@ -399,11 +401,33 @@ async fn mark_preferred_mirror(base: &str) {
     }
 }
 
+pub fn require_enabled(state: &AppState) -> AppResult<()> {
+    if !state.config.annas_enabled {
+        return Err(AppError::NotConfigured(
+            "Anna's Archive ist standardmäßig deaktiviert. Zum Aktivieren ANNAS_ENABLED=true in der Konfiguration setzen.".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Returns current mirror & fast-download quota status for Tools UI without exposing the secret key.
 pub async fn status_info(state: &AppState, force_refresh: bool) -> AppResult<AnnasStatusInfo> {
+    if !state.config.annas_enabled {
+        return Ok(AnnasStatusInfo {
+            enabled: false,
+            legacy_config: state.config.annas_legacy_config(),
+            fast_download_enabled: false,
+            mirror_source: "disabled".into(),
+            active_mirror: None,
+            mirrors: Vec::new(),
+            quota: None,
+        });
+    }
     let (mirrors, source) = resolve_mirrors_inner(state, force_refresh).await?;
     let quota = quota_cache().read().await.clone();
     Ok(AnnasStatusInfo {
+        enabled: true,
+        legacy_config: false,
         fast_download_enabled: state.config.annas_secret_key.is_some(),
         mirror_source: source.into(),
         active_mirror: mirrors.first().cloned(),
@@ -483,6 +507,7 @@ pub fn build_search_url(base: &str, q: &str, ext: Option<&str>, lang: Option<&st
 }
 
 pub async fn search(state: &AppState, user_id: i64, q: &str, ext: Option<&str>, lang: Option<&str>) -> AppResult<AnnasSearchResponse> {
+    require_enabled(state)?;
     if q.trim().is_empty() {
         return Err(AppError::bad("Bitte einen Suchbegriff angeben."));
     }
@@ -612,6 +637,7 @@ pub enum FastDownloadOutcome {
 /// Resolves an authenticated fast download URL via the official member JSON API,
 /// automatically failing over across verified mirrors and tracking remaining daily quota.
 pub async fn resolve_fast_download_checked(state: &AppState, md5: &str) -> AppResult<FastDownloadOutcome> {
+    require_enabled(state)?;
     let key = state.config.annas_secret_key.as_deref().ok_or_else(|| {
         AppError::NotConfigured(
             "Für den direkten Download wird ANNAS_SECRET_KEY (Anna's Archive Member Key) in der Container-Konfiguration benötigt.".into(),
@@ -705,6 +731,7 @@ pub async fn search_and_download_best(
     query: &str,
     preferred_formats: &[&str],
 ) -> AppResult<Result<AutoDownloadedBook, &'static str>> {
+    require_enabled(state)?;
     // Kein Nutzerbezug nötig (nur Trefferliste); 0 passt auf kein Buch.
     let resp = search(state, 0, query, None, None).await?;
     let mut ranked: Vec<(&AnnasSearchResult, usize)> = resp
@@ -907,5 +934,43 @@ Historical prose mentioning software.annas-archive.org and annas-archive.org.
                 "https://annas-archive.gl",
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn annas_disabled_by_default_makes_zero_network_calls_even_with_legacy_config() {
+        let (mut state, uid) = crate::test_support::test_state("annas_off").await;
+        assert!(!state.config.annas_enabled);
+        assert!(!state.config.annas_legacy_config());
+
+        // Even with legacy key & base URL configured, annas_enabled=false blocks all network calls.
+        let mut cfg = (*state.config).clone();
+        cfg.annas_secret_key = Some("secret-key".into());
+        cfg.annas_base_url = Some("http://127.0.0.1:1".into());
+        state.config = std::sync::Arc::new(cfg);
+        assert!(state.config.annas_legacy_config());
+
+        let status = status_info(&state, true).await.unwrap();
+        assert!(!status.enabled);
+        assert!(status.legacy_config);
+        assert!(!status.fast_download_enabled);
+        assert_eq!(status.mirror_source, "disabled");
+        assert!(status.active_mirror.is_none());
+        assert!(status.mirrors.is_empty());
+        assert!(status.quota.is_none());
+
+        assert!(matches!(
+            search(&state, uid, "Kafka", None, None).await,
+            Err(AppError::NotConfigured(_))
+        ));
+        assert!(matches!(
+            resolve_fast_download_checked(&state, "0123456789abcdef0123456789abcdef").await,
+            Err(AppError::NotConfigured(_))
+        ));
+        assert!(matches!(
+            search_and_download_best(&state, "Kafka", &["epub"]).await,
+            Err(AppError::NotConfigured(_))
+        ));
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 }

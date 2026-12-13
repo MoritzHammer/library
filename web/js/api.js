@@ -503,6 +503,8 @@ export const api = {
     body: JSON.stringify(payload),
   }),
   adminListDrops: () => request('/api/admin/drops'),
+  adminDropsZipUrl: () => '/api/admin/drops/zip',
+  adminDropDownloadUrl: (id) => `/api/admin/drops/${encodeURIComponent(id)}/download`,
   adminDropFromLibrary: (payload) => request('/api/admin/drops/from-library', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

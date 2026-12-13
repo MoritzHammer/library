@@ -509,6 +509,7 @@ pub async fn enqueue_job_db(
     db: &SqlitePool,
     user_id: i64,
     is_admin: bool,
+    annas_enabled: bool,
     body: EnqueueJobBody,
 ) -> AppResult<NightlyJob> {
     let kind = match body.kind.trim() {
@@ -520,6 +521,11 @@ pub async fn enqueue_job_db(
 
     if matches!(kind, "epub_to_mobi_drop" | "annas_to_drop") && !is_admin {
         return Err(AppError::Forbidden("Nur für den Admin erlaubt.".into()));
+    }
+    if matches!(kind, "annas_to_drop" | "annas_to_library") && !annas_enabled {
+        return Err(AppError::NotConfigured(
+            "Anna's Archive ist deaktiviert. Zum Aktivieren ANNAS_ENABLED=true in der Konfiguration setzen.".into(),
+        ));
     }
 
     let mut query_title = clean(body.query_title);
@@ -661,7 +667,16 @@ pub async fn enqueue_job_db(
     })
 }
 
-pub async fn enqueue_missing_physical_books(db: &SqlitePool, user_id: i64) -> AppResult<usize> {
+pub async fn enqueue_missing_physical_books(
+    db: &SqlitePool,
+    user_id: i64,
+    annas_enabled: bool,
+) -> AppResult<usize> {
+    if !annas_enabled {
+        return Err(AppError::NotConfigured(
+            "Anna's Archive ist deaktiviert. Zum Aktivieren ANNAS_ENABLED=true in der Konfiguration setzen.".into(),
+        ));
+    }
     let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
         "SELECT b.id, b.title, b.authors, COALESCE(b.isbn13, b.isbn10)
          FROM books b
@@ -779,6 +794,12 @@ async fn run_single_job(state: &AppState, job: &NightlyJob) -> Result<String, (&
             }
         }
         "annas_to_drop" => {
+            if !state.config.annas_enabled {
+                return Err((
+                    "failed",
+                    "Anna's Archive ist deaktiviert (ANNAS_ENABLED=true erforderlich).".into(),
+                ));
+            }
             if state.config.annas_secret_key.is_none() {
                 return Err((
                     "failed",
@@ -873,6 +894,12 @@ async fn run_single_job(state: &AppState, job: &NightlyJob) -> Result<String, (&
             Ok(format!("{note} ({final_name})"))
         }
         "annas_to_library" => {
+            if !state.config.annas_enabled {
+                return Err((
+                    "failed",
+                    "Anna's Archive ist deaktiviert (ANNAS_ENABLED=true erforderlich).".into(),
+                ));
+            }
             if state.config.annas_secret_key.is_none() {
                 return Err((
                     "failed",
@@ -1325,7 +1352,9 @@ pub async fn api_list_jobs(
         "backups": backups,
         "missing_physical_count": missing_physical_count,
         "is_admin": is_admin,
-        "annas_key_configured": state.config.annas_secret_key.is_some(),
+        "annas_enabled": state.config.annas_enabled,
+        "annas_key_configured": state.config.annas_enabled && state.config.annas_secret_key.is_some(),
+        "annas_legacy_config": state.config.annas_legacy_config(),
     })))
 }
 
@@ -1344,7 +1373,7 @@ pub async fn api_enqueue_job(
     Json(body): Json<EnqueueJobBody>,
 ) -> AppResult<(StatusCode, Json<NightlyJob>)> {
     let is_admin = state.config.is_admin(&user.username);
-    let job = enqueue_job_db(&state.db, user.id, is_admin, body).await?;
+    let job = enqueue_job_db(&state.db, user.id, is_admin, state.config.annas_enabled, body).await?;
     Ok((StatusCode::CREATED, Json(job)))
 }
 
@@ -1352,7 +1381,7 @@ pub async fn api_enqueue_missing_physical(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
 ) -> AppResult<Json<Value>> {
-    let added = enqueue_missing_physical_books(&state.db, user.id).await?;
+    let added = enqueue_missing_physical_books(&state.db, user.id, state.config.annas_enabled).await?;
     Ok(Json(json!({ "added": added })))
 }
 
@@ -1484,6 +1513,7 @@ mod tests {
             admin_user: "moritz".into(),
             trusted_proxies: Vec::new(),
             google_api_key: None,
+            annas_enabled: false,
             annas_base_url: None,
             annas_secret_key: None,
             max_upload_bytes: 1024 * 1024,
@@ -1494,6 +1524,7 @@ mod tests {
             hardcover_api_key: None,
             koreader_sync_key: None,
             public_drops_pin: None,
+            public_drops_allow_anonymous: false,
             ebook_convert_bin: None,
         };
         let state = AppState {
@@ -1719,9 +1750,14 @@ mod tests {
             .bind(uid).bind(&b2).bind(&now).execute(&state.db).await.unwrap();
 
         assert_eq!(count_missing_physical_books(&state.db, uid).await, 1);
-        assert_eq!(enqueue_missing_physical_books(&state.db, uid).await.unwrap(), 1);
+        // Disabled by default: enqueue_missing_physical_books returns NotConfigured.
+        assert!(matches!(
+            enqueue_missing_physical_books(&state.db, uid, false).await,
+            Err(AppError::NotConfigured(_))
+        ));
+        assert_eq!(enqueue_missing_physical_books(&state.db, uid, true).await.unwrap(), 1);
         // Second call is idempotent.
-        assert_eq!(enqueue_missing_physical_books(&state.db, uid).await.unwrap(), 0);
+        assert_eq!(enqueue_missing_physical_books(&state.db, uid, true).await.unwrap(), 0);
 
         // Create a public request and fulfill it via copy_or_convert_book_to_drop.
         let reqs = public_drops::create_requests_db(
@@ -1752,6 +1788,118 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(status, "fulfilled");
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn annas_jobs_rejected_and_blocked_when_disabled() {
+        let (mut state, uid) = test_state("annas_disabled").await;
+        let mut cfg = (*state.config).clone();
+        cfg.annas_secret_key = Some("legacy-secret".into());
+        cfg.annas_base_url = Some("http://127.0.0.1:1".into());
+        cfg.annas_enabled = false;
+        state.config = Arc::new(cfg);
+
+        let bid = new_id();
+        let now = now_iso();
+        sqlx::query("INSERT INTO books (id, title, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)")
+            .bind(&bid)
+            .bind(&now)
+            .bind(&now)
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+        // Enqueueing Anna's jobs fails when disabled.
+        assert!(matches!(
+            enqueue_job_db(
+                &state.db,
+                uid,
+                true,
+                false,
+                EnqueueJobBody {
+                    kind: "annas_to_drop".into(),
+                    book_id: None,
+                    request_id: None,
+                    query_title: Some("Testbuch".into()),
+                    query_author: None,
+                    query_isbn: None,
+                    preferred_format: Some("mobi".into()),
+                },
+            )
+            .await,
+            Err(AppError::NotConfigured(_))
+        ));
+        assert!(matches!(
+            enqueue_job_db(
+                &state.db,
+                uid,
+                true,
+                false,
+                EnqueueJobBody {
+                    kind: "annas_to_library".into(),
+                    book_id: Some(bid.clone()),
+                    request_id: None,
+                    query_title: None,
+                    query_author: None,
+                    query_isbn: None,
+                    preferred_format: Some("epub".into()),
+                },
+            )
+            .await,
+            Err(AppError::NotConfigured(_))
+        ));
+
+        // Local epub_to_mobi_drop still works when Anna's is disabled.
+        let local_job = enqueue_job_db(
+            &state.db,
+            uid,
+            true,
+            false,
+            EnqueueJobBody {
+                kind: "epub_to_mobi_drop".into(),
+                book_id: Some(bid.clone()),
+                request_id: None,
+                query_title: None,
+                query_author: None,
+                query_isbn: None,
+                preferred_format: Some("mobi".into()),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(local_job.kind, "epub_to_mobi_drop");
+
+        // Pre-existing queued Anna's jobs fail cleanly without network calls.
+        let pre_drop = NightlyJob {
+            id: new_id(),
+            user_id: Some(uid),
+            kind: "annas_to_drop".into(),
+            book_id: None,
+            request_id: None,
+            query_title: Some("Testbuch".into()),
+            query_author: None,
+            query_isbn: None,
+            preferred_format: "mobi".into(),
+            status: "queued".into(),
+            result_message: None,
+            created_at: now.clone(),
+            updated_at: now.clone(),
+            completed_at: None,
+        };
+        let err_drop = run_single_job(&state, &pre_drop).await.unwrap_err();
+        assert_eq!(err_drop.0, "failed");
+        assert!(err_drop.1.contains("ANNAS_ENABLED=true"));
+
+        let pre_lib = NightlyJob {
+            kind: "annas_to_library".into(),
+            book_id: Some(bid),
+            ..pre_drop
+        };
+        let err_lib = run_single_job(&state, &pre_lib).await.unwrap_err();
+        assert_eq!(err_lib.0, "failed");
+        assert!(err_lib.1.contains("ANNAS_ENABLED=true"));
 
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
