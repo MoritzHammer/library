@@ -852,7 +852,7 @@ Die hochgeladenen neuen Icons sind außerhalb von `web/` unter `design/icons/ser
 - [ ] **Dashboard (Homepage):** `dashboard-icon-light.svg`, `dashboard-icon-dark.svg` einbinden (inkl. Favicon/Logo und bei Bedarf PNG-Export für PWA/Apple-Touch-Icon).
 - [ ] **Documents (Paperless-ngx):** `documents-dark-icon.svg`, `documents-white-icon.svg`, `documents-dark-icon.png`, `documents-light-icon.png` im Dienst sowie im Homepage-Dashboard hinterlegen.
 - [ ] **Library (Bibliothek):** Mit aktuellem Icon-Stand aus T30 abgleichen (`library-dark-icon.svg`, `library-dark-icon.png`, `library-light-icon.png`; `homepage.icon`-Label in `docker-compose.yml` von `mdi-bookshelf` auf das eigene Icon umstellen; fehlendes `library-light-icon.svg` bei Bedarf ergänzen).
-- [ ] **Authelia:** `authelia-light-icon.png`, `authelia-dark-icon.png` (sowie vorhandene SVGs/Favicons aus `authelia-assets.zip`) im Authelia-Portal (`/config/assets/`) und im Homepage-Dashboard einbinden.
+- [x] **Authelia:** `authelia-light-icon.png`, `authelia-dark-icon.png` (sowie vorhandene SVGs/Favicons aus `authelia-assets.zip`) im Authelia-Portal (`/config/assets/`) und im Homepage-Dashboard einbinden.
 - [ ] **Home Assistant:** `homeassistant-light-icon.png`, `homeassistant-dark-icon.png` im Homepage-Dashboard (und optional als Custom-Icon/Favicon) einbinden; SVG-Varianten bei Bedarf ergänzen.
 - [ ] **Immich:** `immich-dark-icon.png`, `immich-light-icon.png` im Homepage-Dashboard (und optional als Custom-Branding/Favicon) einbinden; SVG-Varianten bei Bedarf ergänzen.
 
