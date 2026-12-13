@@ -688,5 +688,161 @@ validate-config ausführen, Container neu starten und Passwort-Reset-Mail auslö
 Zugangsdaten an Patricia übergeben
 Sie ändert ihr Startpasswort über das Authelia-Portal (Einstellungen oder Passwort-Reset)
 
+## Stand: 13.12.2026 (Tiefen-Audit aus 3 unabhängigen Reviews)
 
+Konsolidierte Aufgaben aus den drei unabhängigen Reviews (Sicherheit & Betrieb, Architektur & Ressourcen, UX & Funktionen) sowie zur GitHub-Actions-Node-20-Abkündigung. Grundlage: [FINDINGS.md](FINDINGS.md) (`SEC-06` bis `SEC-13` und `F21` bis `F31`).
 
+### P1: Kritische Sicherheit, Isolation, Datenintegrität und Mobile-Blocker
+
+#### T40: Backend-Bindung, `TRUSTED_PROXIES` und Proxy-Netz-Dokumentation abgleichen (SEC-06)
+Priorität: P1
+
+- [ ] Standard-Bindung (`0.0.0.0:8085` für externe Proxys/Portainer) und `TRUSTED_PROXIES` zwischen `docker-compose.yml`, `.env.example` und `SETUP.md` konsistent abgleichen.
+- [ ] Dediziertes Docker-Proxy-Netz bzw. Einschränkung auf die konkrete Reverse-Proxy-IP (`/32`) als klare Standardempfehlung verankern und vor breiten CIDR-Bereichen warnen.
+- **Bereiche:** `docker-compose.yml`, `.env.example`, `SETUP.md`.
+- **Abnahme:** Dokumentation und Compose-Beispiele enthalten keine widersprüchlichen Bind- oder `TRUSTED_PROXIES`-Vorgaben; externe Proxy-/Portainer-Setups und lokale Proxy-Setups sind sauber beschrieben.
+
+#### T41: IDOR-Lücken und Scoping in Reihen, Cover-Backfill, Leselogs, Jobs und Inbox schließen (SEC-07)
+Priorität: P1
+
+- [ ] `assign_series` (`src/api/books.rs`) mit `visibility::ensure_owner` für alle betroffenen Buch-IDs absichern.
+- [ ] `POST /api/activity` (`src/activity.rs`) mit `visibility::ensure_accessible` auf `book_id` absichern, um Fremdzugriffe und Buchtitel-Leaks zu verhindern.
+- [ ] `enqueue_job_db` (`src/jobs.rs`) mit `visibility::ensure_accessible` auf übergebene `book_id`-Referenzen prüfen.
+- [ ] `backfill_covers` (`src/api/books.rs`, `src/covers.rs`) und `POST /api/inbox/scan` (`src/ingest.rs`) auf Admin-Rolle oder strikt nutzereigenen Scope bzw. nutzergetrennte Inbox-Ordner einschränken.
+- **Bereiche:** `src/api/books.rs`, `src/covers.rs`, `src/activity.rs`, `src/jobs.rs`, `src/ingest.rs`.
+- **Abnahme:** Multi-User-Integrationstests belegen, dass fremde oder private `book_id`s mit `403`/`404` abgewiesen werden und normale Nutzer weder fremde Cover-Backfills noch einen globalen Inbox-Scan auslösen können.
+
+#### T42: Globale Legacy-Tokens (`OPDS_TOKEN` / `KOREADER_SYNC_KEY`) im Multi-User-Betrieb sperren (SEC-08)
+Priorität: P1
+
+- [ ] Im Multi-User-/Authelia-Betrieb den Fallback auf globale `OPDS_TOKEN` und `KOREADER_SYNC_KEY` in `src/opds.rs` und `src/koreader.rs` deaktivieren.
+- [ ] Unkontrollierte Neuanlage von Nutzerkonten über globale Sync-Keys verhindern und nur persönliche Nutzer-Tokens akzeptieren.
+- **Bereiche:** `src/koreader.rs`, `src/opds.rs`, `src/config.rs`, `SETUP.md`.
+- **Abnahme:** Tests für `AUTH_MODE=authelia` bestätigen, dass globale Legacy-Tokens abgewiesen werden, keine Impersonation oder implizite Nutzeranlage mehr möglich ist und persönliche Nutzer-Tokens weiterhin funktionieren.
+
+#### T43: Public Drops gegen Brute-Force, IP-Spoofing, Query-Secrets und RAM-OOM absichern (SEC-09)
+Priorität: P1
+
+- [ ] Rate-Limit in `src/public_drops.rs` zwingend vor der PIN-Prüfung ausführen.
+- [ ] `client_ip` gegen `X-Forwarded-For`-Spoofing härten (letzten nicht-vertrauenswürdigen Proxy-Hop bzw. vertrauenswürdige Proxy-Konfiguration nutzen) und `deploy/nginx-authelia.conf` auf sicheres IP-Forwarding prüfen.
+- [ ] `?pin=` aus Query-URLs (`web/js/api.js` und Backend) entfernen und per Header oder POST-Body übertragen.
+- [ ] `build_all_drops_zip` und `admin_upload_drops` von Vollpufferung im RAM (`std::fs::read`, `field.bytes()`) auf streamende Verarbeitung umstellen.
+- **Bereiche:** `src/public_drops.rs`, `deploy/nginx-authelia.conf`, `web/js/api.js`, `web/js/public.js`.
+- **Abnahme:** Wiederholte falsche PIN-Versuche werden vor dem PIN-Vergleich gedrosselt; gefälschte `X-Forwarded-For`-Header umgehen das Limit nicht; Download-URLs enthalten keinen PIN; große ZIPs/Uploads laufen ohne Spitzenverbrauch im RAM durch.
+
+#### T44: Service Worker und Offline-Cache härten und korrigieren (F21)
+Priorität: P1
+
+- [ ] `/api/books/*/download` und geschützte `/asset/*`-Binaries aus `DATA_CACHE` ausschließen (nur explizit freigegebene Offline-Kapitel cachen).
+- [ ] Öffentliche SSR-Seiten (`/u/*`) aus `SHELL_CACHE` ausschließen.
+- [ ] Caches bei `401` oder Nutzerwechsel konsequent leeren und veraltete `?v=`-Cover-Einträge bereinigen.
+- [ ] `/api/activity` sauber cachen oder im Dashboard offline abfangen; `#/circle` im Offline-Modus mit klarem Offline-Hinweis statt „Noch keine Aktivitäten“ darstellen.
+- **Bereiche:** `web/sw.js`, `web/js/api.js`, `web/js/dashboard.js`, `web/js/circle.js`.
+- **Abnahme:** Playwright-Tests belegen, dass nach `401`/Nutzerwechsel keine fremden API- oder Cover-Daten im Cache verbleiben, Downloads nicht im `DATA_CACHE` landen und Dashboard sowie `#/circle` offline ohne Absturz bzw. Falschmeldung reagieren.
+
+#### T45: Atomarität und Schutz vor Datenverlust in `merge_books`, `clone_book` und Importen (F22)
+Priorität: P1
+
+- [ ] In `merge_books` (`src/books.rs`) alle stillen `let _ =`-Fehlerbehandlungen vor `ON DELETE CASCADE` entfernen; bei jedem Update-Fehler sauber abbrechen und zurückrollen.
+- [ ] `clone_book` (`src/circle.rs`) mit kompensierendem Datei-Cleanup bei DB-Fehlern absichern.
+- [ ] `annas_import` und `gutenberg_import` (`src/api/search.rs`) so umbauen, dass temporäre Dateien bei Fehlern und Abbrüchen zuverlässig gelöscht werden.
+- [ ] `bulk_action` (`src/api/books.rs`) und `import_kindle_clippings` (`src/quotes.rs`) jeweils in einer gemeinsamen DB-Transaktion ausführen.
+- **Bereiche:** `src/books.rs`, `src/circle.rs`, `src/api/search.rs`, `src/api/books.rs`, `src/quotes.rs`.
+- **Abnahme:** Gezielte Fehlertests in `merge_books`, `clone_book` und Importpfaden hinterlassen weder verwaiste Dateien noch Teil-Updates oder versehentlich kaskadiert gelöschte Historie/Zitate.
+
+#### T46: Mobile 6-Tab-Bottom-Nav reparieren und fehlende CSS-Tokens/-Klassen definieren (F23)
+Priorität: P1
+
+- [ ] `#mobile-bottom-nav` in `web/css/style.css` an alle 6 Tabs anpassen (kein 2-zeiliger Umbruch bei 390 px, keine Überdeckung von `.bulk-bar` und `.toast-stack`) und toten `#mbn-add`-Listener in `web/js/app.js` entfernen.
+- [ ] Undefinierte CSS-Variablen (`--paper-2`, `--ink-muted`, `--font-mono`, `--border`) sowie fehlende Klassen (`.chip-meta`, `.empty-state`, `.circle-status-*`) in `web/css/style.css` definieren bzw. auf gültige Tokens umstellen.
+- **Bereiche:** `web/css/style.css`, `web/index.html`, `web/js/app.js`, `web/js/circle.js`, `web/js/tools.js`, `web/js/stats.js`, `web/js/modals.js`.
+- **Abnahme:** Bei 390 px Breite liegt die Bottom-Navigation einzeilig ohne Überlappung von `.bulk-bar` oder `.toast-stack`; Circle, Tools, Statistik und Modals zeigen in Tag- und Nachtmodus sichtbare Hintergründe, Ränder und gestylte Status-Badges.
+
+### P2: Reader-Isolation, Circle-Datenschutz, Barrierefreiheit, Performance und Modularisierung
+
+#### T47: EPUB-Reader-Sandbox härten und Reader-UX vervollständigen (SEC-10, F24)
+Priorität: P2
+
+- [ ] HTML-Sanitizer in `src/reader.rs` auf eine strikte Tag-/Attribut-Allowlist umstellen.
+- [ ] Kapitelausgabe in `web/js/reader.js` in ein `<iframe sandbox="">` (ohne `allow-scripts` und `allow-same-origin`) statt `innerHTML` ins App-DOM auslagern.
+- [ ] Direkten „Weiterlesen“-Button auf dem Dashboard ergänzen, Scroll-Position im Kapitel merken, App-Header/Bottom-Nav im Reader ausblenden, `Alt+Links` in `onKey` nicht blockieren und den Listener-Leak bei `#reader-retry` beheben.
+- **Bereiche:** `src/reader.rs`, `web/js/reader.js`, `web/js/dashboard.js`, `web/css/style.css`.
+- **Abnahme:** XSS-Payloads im EPUB-HTML werden serverseitig entfernt und zusätzlich durch `iframe sandbox` isoliert; Browser-Zurück (`Alt+Links`), Kapitel-Scroll-Position, Dashboard-Weiterlesen und Retry-Klicks funktionieren in E2E-Tests ohne doppelte Listener.
+
+#### T48: Circle-Datenschutz, SSE-Härtung, Sharing-UI-Konsolidierung und Circle-UX (SEC-11, F25)
+Priorität: P2
+
+- [ ] `lent_to` in `src/circle.rs` nicht pauschal im Katalog ausliefern; `can_view_circle_cover` und `list_book_peers` bei `catalog_mode = 'private'` strikt sperren, auch wenn `share_wishlist` o. a. aktiv ist.
+- [ ] SSE-Stream (`src/api/circle.rs`) mit Per-User-Verbindungslimit, maximaler Verbindungsdauer, periodischer Session-Revalidierung und Follow-Vorfilter vor DB-Abfragen versehen.
+- [ ] Sharing-Hinweise zwischen `books.shared` und `#/circle` vereinheitlichen (inkl. Korrektur von „sonst sieht nur du dieses Buch“).
+- [ ] Owner-only-Aktionen in `web/js/book-detail.js` bei fremden geteilten Büchern ausblenden, damit keine klickbaren `403`-Buttons angezeigt werden.
+- [ ] Direkte Verlinkung zu den Kreis-Einstellungen, optionales Notizfeld bei Anfragen und nutzerübergreifende Suche im Kreis ergänzen.
+- **Bereiche:** `src/circle.rs`, `src/api/circle.rs`, `web/js/book-detail.js`, `web/js/circle.js`, `web/js/tools.js`.
+- **Abnahme:** Regressionstests bestätigen Privacy-Grenzen bei `catalog_mode = 'private'`, SSE-Limits, ausgeblendete Fremd-Owner-Buttons und funktionierende Kreis-Suche/Anfrage-Notiz.
+
+#### T49: Öffentliche Endpunkte und schreibende API-Routen gegen Host-Poisoning, Abuse und CSRF härten (SEC-12, SEC-13)
+Priorität: P2
+
+- [ ] `derive_origin` (`src/public.rs`) gegen `X-Forwarded-Host`-Poisoning durch explizite Basis-URL bzw. Host-Validierung absichern.
+- [ ] Öffentliche Wunschlisten-Reservierung (`src/public.rs`) rate-limitieren und `suggestion_limiter` (`src/state.rs`) mit TTL-Bereinigung vor unbegrenztem Wachstum schützen.
+- [ ] CSRF-Prüfung (`Origin` / `Sec-Fetch-Site`) für schreibende `/api/*`-Methoden in `src/api/mod.rs` einführen.
+- **Bereiche:** `src/public.rs`, `src/state.rs`, `src/api/mod.rs`.
+- **Abnahme:** Tests prüfen manipulierte `X-Forwarded-Host`-Header, Reservierungs-Rate-Limit, Limiter-Cleanup sowie Ablehnung fremder Cross-Site-POST/PUT/DELETE-Anfragen.
+
+#### T50: Barrierefreiheit und Mobile-Layout-Brüche beheben (F26)
+Priorität: P2
+
+- [ ] Versteckte `<input type="file" hidden>` in `book-detail.js`, `add-book.js`, `app.js` und `quotes.js` durch tastaturbedienbare Auslöser ersetzen.
+- [ ] Verschachtelte interaktive Elemente (`<button>` in `<a>` in `app.js:174`, Buttons in `role="button"` in `modals.js:283`) entflechten.
+- [ ] Modale Dialoge in `web/js/ui.js` mit `inert` auf dem Hintergrund isolieren und `summary` in `FOCUSABLE_SEL` aufnehmen.
+- [ ] `.btn-icon-mob .btn-lbl` unter 680 px nicht ohne sichtbares/zugängliches Label verbergen; Media-Query-Reihenfolge von `quick-add-bar` (680 px vs. 600 px) korrigieren; `.modal-dialog--wide` auf `92dvh` umstellen; `minmax(300px, 1fr)` auf schmalen Viewports vermeiden und Touch-Targets >= 44 px sicherstellen.
+- **Bereiche:** `web/js/ui.js`, `web/js/app.js`, `web/js/book-detail.js`, `web/js/add-book.js`, `web/js/quotes.js`, `web/js/modals.js`, `web/css/style.css`.
+- **Abnahme:** Tastatur-Navigation erreicht alle Upload-Steuerungen und Modals (`inert` verhindert Hintergrund-Fokus); Playwright-Checks bei 390 px zeigen keinen horizontalen Overflow und mindestens 44 px große Touch-Ziele.
+
+#### T51: Datenbank-Abfragen, SQLite-Indizes und asynchrones Cover-Backfill optimieren (F27)
+Priorität: P2
+
+- [ ] Neue SQLite-Migration für fehlende Indizes anlegen: `reading_states(book_id, user_id)`, `books(added_by, cloned_from_book_id)` und `books(series COLLATE NOCASE)`.
+- [ ] `SUMMARY_SELECT` (5 korrelierte Subqueries), unnötige `list_own`-Full-Catalog-Aufrufe in `public.rs` (`list_public_users`, `load_public_book_detail`), $O(N^2)$-Vergleiche in `find_duplicate_candidates` sowie N+1-Abfragen (`sync_kindle_digital_ownership`, `list_members`, `list_book_peers`, `filter_accessible`) auf gezielte Queries/Batch-Abfragen umstellen.
+- [ ] `covers::backfill_missing_covers` (`src/covers.rs`) aus der synchronen HTTP-Handler-Ausführung in einen Hintergrund-Task über `state.cover_semaphore` verlagern (kein eigenes `Semaphore::new(4)`).
+- **Bereiche:** `migrations/`, `src/books.rs`, `src/public.rs`, `src/circle.rs`, `src/visibility.rs`, `src/covers.rs`.
+- **Abnahme:** `EXPLAIN QUERY PLAN` nutzt die neuen Indizes; N+1-Schleifen und Full-Catalog-Ladevorgänge in `public.rs` sind entfernt; Cover-Backfill blockiert keinen Request-Thread und respektiert `state.cover_semaphore`.
+
+#### T52: Aggressives `refreshLibrary()` ersetzen und Frontend-Race-Conditions beheben (F28)
+Priorität: P2
+
+- [ ] Punktuelle State-/DOM-Updates statt dreifachem `refreshLibrary()`-Voll-Reload nach Einzelaktionen in `app.js`, `book-detail.js`, `circle.js` und `reader.js` einführen.
+- [ ] Navigation-Token in `renderBookDetail` ergänzen, damit verspätete API-Antworten keine neueren Ansichten überschreiben.
+- [ ] SSE-`paint()` in `web/js/circle.js` so anpassen, dass aktive Sucheingaben und Fokus erhalten bleiben.
+- [ ] Offene `setTimeout`-Timer beim Schließen/Unmount in `web/js/modals.js` sauber abbrechen.
+- **Bereiche:** `web/js/app.js`, `web/js/book-detail.js`, `web/js/circle.js`, `web/js/reader.js`, `web/js/modals.js`.
+- **Abnahme:** Einzeländerungen lösen keinen dreifachen Katalog-Reload mehr aus; schnelle Buchwechsel, gleichzeitige SSE-Events und geschlossene Modals erzeugen keine fehlerhaften DOM-Überschreibungen.
+
+#### T53: Backend-Monolithen aufteilen und Frontend-Helfer zentralisieren (F29, setzt T11 fort)
+Priorität: P2
+
+- [ ] Große Backend-Module (`src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`) schrittweise in fachliche Untermodule aufteilen ohne API-Verhalten zu ändern.
+- [ ] Verbleibende Verwaltungsabläufe in `web/js/app.js` weiter entschlacken und 6-fach duplizierte Helfer (`esc`, `$`, `statusLabel`) konsequent aus `web/js/ui.js` importieren.
+- **Bereiche:** `src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`, `web/js/*.js`.
+- **Abnahme:** Keine zyklischen Imports, keine duplizierten Standard-UI-Helfer über die Module hinweg; bestehende Rust- und E2E-Tests bleiben vollständig grün.
+
+### P3 / Low Prio: CI/CD-Wartung, Container-Hardening und Feinschliff
+
+#### T54: CI/CD auf Node-24-Actions und `--locked` umstellen, Nginx-`resolver` und Container-Hardening ergänzen (F30)
+Priorität: P3
+
+- [ ] `.github/workflows/docker.yml` von den abgekündigten Node-20-Actions (`actions/checkout@v4`, `actions/setup-node@v4`, `actions/cache@v4`, `actions/upload-artifact@v4`) auf aktuelle Node-24-fähige Major-Versionen aktualisieren.
+- [ ] `--locked` konsequent für `cargo test` und `cargo build --release` in CI und `Dockerfile` ergänzen.
+- [ ] `resolver` für `$upstream_authelia` in `deploy/nginx-authelia.conf` (Zeilen 27-28) ergänzen.
+- [ ] Container-Hardening (`cap_drop: [ALL]`, `read_only: true` mit schreibbaren Mounts für `/data`/`/tmp`, `mem_limit`, `pids_limit` und Base-Image-Digests) in `docker-compose.yml` und `SETUP.md` prüfen und ergänzen.
+- **Bereiche:** `.github/workflows/docker.yml`, `Dockerfile`, `deploy/nginx-authelia.conf`, `docker-compose.yml`, `SETUP.md`.
+- **Abnahme:** GitHub Actions Workflow läuft ohne Node-20-Deprecation-Warnung mit `--locked`; Nginx-Config startet ohne Resolver-Fehler; Container läuft gehärtet mit schreibfähigem `/data`.
+
+#### T55: Deutsche Textkonsistenz glätten und fehlende Detailfunktionen ergänzen (F31)
+Priorität: P3
+
+- [ ] Uneinheitliche UI-Begriffe vereinheitlichen (ein Begriff für `reading`, ein Begriff für `ownership='none'`, konsistente Benennung von `Entdecken`/`Statistik` statt `Tipps`/`Stats`, `DL`-Kürzel ersetzen) und englischen Debug-Footer (`AUTH:... USER:...`) aus der regulären UI entfernen.
+- [ ] Zitat-Bearbeitung in `web/js/quotes.js` an den bereits vorhandenen Endpunkt `PATCH /api/quotes/{id}` anbinden.
+- [ ] Bei physischen Leihanfragen im Circle vorab prüfen und anzeigen, ob das Buch bereits verliehen ist (`lent_to`).
+- **Bereiche:** `web/index.html`, `web/js/app.js`, `web/js/quotes.js`, `web/js/circle.js`, `src/circle.rs`.
+- **Abnahme:** Einheitliche deutsche Begrifflichkeit über alle Ansichten; Zitate lassen sich im Frontend bearbeiten; bereits verliehene physische Bücher verhindern bzw. kennzeichnen parallele Leihanfragen.

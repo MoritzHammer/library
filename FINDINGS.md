@@ -322,3 +322,207 @@ Der Verlauf enthält 48 Commits ohne Merge-Commits; Änderungen gehen direkt auf
 **Erwartung:** Kleine, thematisch getrennte Commits; Änderungen über Branch und Pull Request mit grüner CI. Versionierte Image-Tags veröffentlichen und im Compose einen festen Tag oder Digest verwenden; Updates bewusst nach Backup (T06) einspielen.
 
 **Erwartung:** Ist-Zustand, Betriebsanleitung und geplante Erweiterungen sauber trennen. Keine gemessenen Ressourcenwerte oder vollständige Wiederherstellbarkeit ohne Verifikation behaupten.
+
+## Stand: 13.12.2026 (Tiefen-Audit aus 3 unabhängigen Reviews)
+
+Konsolidierte und deduplizierte Befunde aus drei unabhängigen Prüfungen (Sicherheit & Betrieb, Architektur & Ressourcen, UX & Funktionen) sowie dem GitHub-Actions-Hinweis zur Node-20-Abkündigung. Alle früheren Befunde (`F01` bis `F20`, `SEC-01` bis `SEC-05`) bleiben unverändert bestehen.
+
+### Übersicht (Tiefen-Audit 13.12.2026)
+
+| ID | Priorität / Schwere | Befund | Betroffene Bereiche | Aufgabe | Status |
+| --- | --- | --- | --- | --- | --- |
+| SEC-06 | P1 / CRITICAL | Standard-Bindung `0.0.0.0:8085` und breite `TRUSTED_PROXIES` weichen von Proxy-Doku ab | `docker-compose.yml`, `.env.example`, `SETUP.md` | T40 | Offen |
+| SEC-07 | P1 / HIGH | Fehlende Zugriffsprüfungen (IDOR) in `assign_series`, `backfill_covers`, `POST /api/activity`, `enqueue_job_db` und `/api/inbox/scan` | `src/api/books.rs`, `src/covers.rs`, `src/activity.rs`, `src/jobs.rs`, `src/ingest.rs` | T41 | Offen |
+| SEC-08 | P1 / HIGH | Multi-User-Impersonation und Nutzeranlage über globale Legacy-Tokens (`OPDS_TOKEN` / `KOREADER_SYNC_KEY`) | `src/koreader.rs`, `src/opds.rs` | T42 | Offen |
+| SEC-09 | P1 / HIGH | Public Drops: fehlendes Rate-Limit vor PIN-Prüfung, `X-Forwarded-For`-Spoofing, `?pin=`-URLs und RAM-OOM | `src/public_drops.rs`, `deploy/nginx-authelia.conf`, `web/js/api.js` | T43 | Offen |
+| SEC-10 | P2 / HIGH | EPUB-Reader HTML-Sanitizer umgehbar und ungeschützte `innerHTML`-Injektion ins App-DOM | `src/reader.rs`, `web/js/reader.js` | T47 | Offen |
+| SEC-11 | P2 / MEDIUM | Circle-Datenschutzlecks (`lent_to`, `catalog_mode = 'private'`) und unbegrenzte SSE-Verbindungen ohne Session-Revalidierung | `src/circle.rs`, `src/api/circle.rs` | T48 | Offen |
+| SEC-12 | P2 / MEDIUM | `X-Forwarded-Host`-Poisoning, fehlendes Reservierungs-Rate-Limit und unbegrenztes `suggestion_limiter`-Wachstum | `src/public.rs`, `src/state.rs` | T49 | Offen |
+| SEC-13 | P2 / MEDIUM | Fehlende CSRF-Prüfung (`Origin` / `Sec-Fetch-Site`) auf schreibenden `/api/*`-Routen | `src/api/mod.rs` | T49 | Offen |
+| F21 | P1 / MEDIUM | Service Worker cached geschützte Binaries/SSR-Seiten ohne Nutzerisolation; Dashboard und `#/circle` offline fehlerhaft | `web/sw.js`, `web/js/dashboard.js`, `web/js/circle.js` | T44 | Offen |
+| F22 | P1 / HIGH | Fehlende Atomarität, Dateileichen und Datenverlust-Risiko in `merge_books`, `clone_book` und Importen | `src/books.rs`, `src/circle.rs`, `src/api/search.rs`, `src/quotes.rs` | T45 | Offen |
+| F23 | P1 / HIGH | Mobile 6-Tab-Bottom-Nav bricht im 5er-Grid um; undefinierte CSS-Variablen und fehlende UI-Klassen | `web/css/style.css`, `web/js/app.js`, `web/js/circle.js`, `web/js/modals.js` | T46 | Offen |
+| F24 | P2 / HIGH | Browser-EPUB-Reader ohne „Weiterlesen“, Kapitel-Scroll-Position, Vollbild, saubere Tastatur- und Listener-Steuerung | `web/js/reader.js`, `web/js/dashboard.js` | T47 | Offen |
+| F25 | P2 / HIGH | Widersprüchliche Sharing-UI (`books.shared` vs. `#/circle`), 403-Buttons auf fremden Büchern und Lücken in der Circle-UX | `web/js/book-detail.js`, `web/js/circle.js`, `web/js/tools.js` | T48 | Offen |
+| F26 | P2 / HIGH | Barrierefreiheitslücken (`hidden` File-Inputs, verschachtelte Buttons, Modal-`inert`) und Mobile-Layout-Brüche | `web/js/ui.js`, `web/js/app.js`, `web/js/book-detail.js`, `web/js/add-book.js`, `web/js/quotes.js`, `web/js/modals.js`, `web/css/style.css` | T50 | Offen |
+| F27 | P2 / HIGH | N+1-Queries, `SUMMARY_SELECT`-Subqueries, `O(N^2)`-Dublettensuche, fehlende SQLite-Indizes und synchrones Cover-Backfill | `src/books.rs`, `src/public.rs`, `src/circle.rs`, `src/covers.rs`, `migrations/` | T51 | Offen |
+| F28 | P2 / HIGH | Aggressives `refreshLibrary()`-Voll-Nachladen und Frontend-Race-Conditions in Detailansicht, Circle-SSE und Modals | `web/js/app.js`, `web/js/book-detail.js`, `web/js/circle.js`, `web/js/reader.js`, `web/js/modals.js` | T52 | Offen |
+| F29 | P2 / HIGH | Übergroße Backend-Monolithen und unvollständiger Frontend-Schnitt mit 6-fach duplizierten UI-Helfern | `src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`, `web/js/app.js`, `web/js/ui.js` | T53 | Offen |
+| F30 | P3 / LOW | GitHub Actions Node-20-Abkündigung (`v4`), fehlendes `--locked`, Nginx-`resolver` und fehlendes Container-Hardening | `.github/workflows/docker.yml`, `Dockerfile`, `deploy/nginx-authelia.conf`, `docker-compose.yml` | T54 | Offen |
+| F31 | P3 / LOW | Uneinheitliche deutsche Begriffe, englischer Debug-Footer, fehlende Zitat-Bearbeitung und Leihstatus-Prüfung | `web/index.html`, `web/js/quotes.js`, `web/js/circle.js`, `web/js/app.js` | T55 | Offen |
+
+### SEC-06: Standard-Bindung `0.0.0.0:8085` und breite `TRUSTED_PROXIES` vs. Dokumentation
+
+**Schweregrad:** CRITICAL (konfigurationsabhängig)
+
+[docker-compose.yml](docker-compose.yml) (Zeilen 25 und 40) sowie [.env.example](.env.example) (Zeile 13) binden standardmäßig auf `0.0.0.0:8085` und erlauben breite private Netzbereiche in `TRUSTED_PROXIES`. Dies widerspricht den Erwartungen aus `SEC-02` und Teilen von [SETUP.md](SETUP.md). Da `0.0.0.0` bewusst für externe Reverse Proxys und Portainer-Setups vorgesehen wurde, entsteht ohne klare Netztrennung das Risiko von Header-Spoofing aus demselben Host- oder Container-Netz.
+
+**Erwartung:** `docker-compose.yml`, `.env.example` und `SETUP.md` konsistent abgleichen: dediziertes Proxy-Netz oder Einschränkung auf die konkrete Proxy-IP (`/32`) klar als Standardempfehlung dokumentieren und Port-Freigaben auf Host-Ebene absichern.
+
+### SEC-07: Fehlende Zugriffsprüfungen (IDOR) bei Reihen, Cover-Backfill, Leselogs, Jobs und Inbox
+
+**Schweregrad:** HIGH
+
+Mehrere schreibende oder ressourcenintensive Endpunkte prüfen die Berechtigung auf Buch- oder Nutzerebene unvollständig:
+- `assign_series` ([src/api/books.rs](src/api/books.rs), Zeilen 858-900) ändert Bücher ohne `visibility::ensure_owner`.
+- `backfill_covers` ([src/api/books.rs](src/api/books.rs), Zeilen 835-839; [src/covers.rs](src/covers.rs), Zeilen 246-283) läuft global über alle Nutzer statt nutzerbezogen oder nur für Admins.
+- `POST /api/activity` ([src/activity.rs](src/activity.rs), Zeilen 146-267) prüft kein `visibility::ensure_accessible` auf `book_id` und erlaubt dadurch IDOR sowie das Auslesen fremder Buchtitel.
+- `enqueue_job_db` ([src/jobs.rs](src/jobs.rs), Zeilen 537-555) prüft kein `ensure_accessible` auf übergebene `book_id`-Referenzen.
+- `POST /api/inbox/scan` nutzt eine globale `/data/inbox` für jeden angemeldeten Nutzer statt eines Admin- oder nutzergetrennten Ordners.
+
+**Erwartung:** Durchgängige Prüfung über `ensure_owner` bzw. `ensure_accessible` in allen genannten Pfaden; Cover-Backfill und globalen Inbox-Scan auf Admin beschränken oder strikt pro Nutzer trennen.
+
+### SEC-08: Multi-User-Impersonation über globale Legacy-Tokens (`OPDS_TOKEN` / `KOREADER_SYNC_KEY`)
+
+**Schweregrad:** HIGH
+
+[src/koreader.rs](src/koreader.rs) (Zeilen 108-161) und [src/opds.rs](src/opds.rs) (Zeilen 136-217) akzeptieren neben persönlichen Nutzer-Tokens weiterhin globale Legacy-Schlüssel (`OPDS_TOKEN`, `KOREADER_SYNC_KEY`). Damit können im Multi-User-/Authelia-Betrieb fremde Nutzerkonten imitiert oder unbeabsichtigt neue Benutzerkonten angelegt werden.
+
+**Erwartung:** Im Multi-User- bzw. Authelia-Modus den globalen Legacy-Token-Fallback vollständig sperren und ausschließlich persönliche, benutzergebundene Tokens zulassen.
+
+### SEC-09: Public Drops: PIN-Brute-Force, IP-Spoofing, Query-Secrets und RAM-OOM
+
+**Schweregrad:** HIGH
+
+Die öffentliche Ablage ([src/public_drops.rs](src/public_drops.rs)) weist vier kombinierte Schwachstellen auf:
+- Fehlendes Rate-Limit vor der PIN-Prüfung (Zeilen 565-639).
+- `client_ip` liest das erste (vom Client fälschbare) Element aus `X-Forwarded-For`, während [deploy/nginx-authelia.conf](deploy/nginx-authelia.conf) `$proxy_add_x_forwarded_for` nutzt und damit Client-Header weitergibt.
+- [web/js/api.js](web/js/api.js) (Zeile 494) überträgt `?pin=` als Query-Parameter in URLs (Sichtbarkeit in Logs und Browser-Verlauf).
+- `build_all_drops_zip` und `admin_upload_drops` lesen vollständige Dateien (`std::fs::read`) bzw. Uploads (`field.bytes()`) komplett in den Arbeitsspeicher und ermöglichen auf ressourcenarmer Hardware einen OOM-Absturz.
+
+**Erwartung:** Rate-Limit strikt vor der PIN-Prüfung auf Basis vertrauenswürdiger Proxy-IPs (`$remote_addr` / letzter vertrauenswürdiger Hop), PIN per Header oder POST-Body übergeben, sowie ZIP-Erstellung und Datei-Uploads streamend ohne Vollpufferung im RAM umsetzen.
+
+### SEC-10: EPUB-Reader Sanitizer-Bypass und `innerHTML`-Injektion ins App-DOM
+
+**Schweregrad:** HIGH
+
+Der HTML-Sanitizer in [src/reader.rs](src/reader.rs) (Zeilen 193-253) arbeitet unvollständig und lässt sich umgehen; gleichzeitig injiziert [web/js/reader.js](web/js/reader.js) (Zeile 139) die Kapitelinhalte per `innerHTML` direkt in das Haupt-DOM der Anwendung. Ein manipuliertes EPUB kann dadurch Skripte oder CSS-Manipulationen im Kontext der angemeldeten Sitzung ausführen.
+
+**Erwartung:** Serverseitigen Sanitizer auf eine strikte Tag- und Attribut-Allowlist umstellen und Kapitel im Frontend zusätzlich in einem `<iframe sandbox="">` ohne `allow-scripts` und `allow-same-origin` kapseln.
+
+### SEC-11: Circle-Datenschutzlecks und ungeschützte SSE-Verbindungen
+
+**Schweregrad:** MEDIUM
+
+Im internen Bibliotheks-Kreis ([src/circle.rs](src/circle.rs), Zeilen 626, 710-713, 769-800) wird `lent_to` immer im Katalog mitausgeliefert. Zudem gewähren `can_view_circle_cover` und `list_book_peers` auch bei `catalog_mode = 'private'` Zugriff, sobald ein anderes Sharing-Flag (etwa `share_wishlist`) aktiv ist. Im SSE-Handler ([src/api/circle.rs](src/api/circle.rs), Zeilen 251-327) fehlen ein Per-User-Verbindungslimit, eine maximale Verbindungslebensdauer, eine periodische Session-Revalidierung und ein Follow-Vorfilter vor der Datenbankabfrage.
+
+**Erwartung:** `lent_to` nur mit expliziter Freigabe ausliefern, `can_view_circle_cover` und `list_book_peers` strikt an `catalog_mode != 'private'` binden und SSE-Streams mit Verbindungslimit, Timeout, Session-Prüfung und In-Memory-Follow-Filter absichern.
+
+### SEC-12: `X-Forwarded-Host`-Poisoning, unlimitiertes Reservieren und unbegrenztes Limiter-Wachstum
+
+**Schweregrad:** MEDIUM
+
+In [src/public.rs](src/public.rs) (Zeilen 445-463) übernimmt `derive_origin` ungeprüft `X-Forwarded-Host`, was Host-Header-Poisoning für erzeugte Links und Metadaten ermöglicht. Der öffentliche Endpunkt für Wunschlisten-Reservierungen (`src/public.rs`, Zeilen 1244-1300) besitzt kein Rate-Limit. Gleichzeitig wächst `suggestion_limiter` in [src/state.rs](src/state.rs) (Zeile 20) ohne TTL-Bereinigung unbegrenzt im Speicher.
+
+**Erwartung:** `derive_origin` gegen eine konfigurierte Basis-URL oder Host-Allowlist absichern, Reservierungen rate-limitieren und In-Memory-Rate-Limiter regelmäßig von abgelaufenen Einträgen bereinigen.
+
+### SEC-13: Fehlende CSRF-Prüfung auf schreibenden `/api/*`-Routen
+
+**Schweregrad:** MEDIUM
+
+Schreibende Routen unter [src/api/mod.rs](src/api/mod.rs) prüfen weder `Origin` noch `Sec-Fetch-Site`. Bei Cookie-basierter Authentifizierung (Authelia oder künftiger Testzugang) fehlt damit eine anwendungsseitige Schutzschicht gegen Cross-Site Request Forgery.
+
+**Erwartung:** Eine zentrale Middleware für schreibende `/api/*`-Methoden ergänzen, die `Origin` / `Referer` oder `Sec-Fetch-Site` gegen erlaubte Same-Origin-Anfragen validiert.
+
+### F21: Service Worker cached geschützte Binaries/SSR-Seiten und bricht offline auf Dashboard und Circle
+
+**Priorität:** P1 (Sicherheit & Offline-Zuverlässigkeit)
+
+[web/sw.js](web/sw.js) (Zeilen 64, 84-112) speichert `/api/books/*/download` und `/asset/*` im `DATA_CACHE`, trennt Caches nicht nach angemeldetem Benutzer und leert sie weder bei `401` noch beim Nutzerwechsel. Öffentliche SSR-Seiten `/u/*` werden in `SHELL_CACHE` abgelegt, und `?v=`-Cover-Parameter lassen den Cache fortlaufend anwachsen. Umgekehrt fehlt `/api/activity` im Cache-Konzept, sodass das Dashboard offline abstürzt; `#/circle` meldet offline fälschlich „Noch keine Aktivitäten“.
+
+**Erwartung:** Keine Buchdownloads, geschützten Assets oder `/u/*`-SSR-HTML-Seiten pauschal cachen; Caches bei `401` oder Nutzerwechsel leeren; `?v=`-Cover-Versionen bereinigen sowie saubere Offline-Fallbacks für Dashboard (`/api/activity`) und `#/circle` bereitstellen.
+
+### F22: Fehlende Atomarität, Dateileichen und Datenverlust-Risiko beim Zusammenführen und Importieren
+
+**Priorität:** P1 (Datenintegrität)
+
+Mehrere mehrstufige Schreibvorgänge sind nicht gegen Teilfehler abgesichert:
+- `merge_books` ([src/books.rs](src/books.rs), Zeilen 1934-1954) ignoriert Update-Fehler via `let _ =` direkt vor einem `ON DELETE CASCADE`, was bei einem Fehler zum Verlust von Lese-Historie, Zitaten oder Verknüpfungen führt.
+- `clone_book` ([src/circle.rs](src/circle.rs), Zeilen 970-1100) räumt erzeugte Dateien bei einem DB-Fehler nicht auf.
+- `annas_import` und `gutenberg_import` ([src/api/search.rs](src/api/search.rs), Zeilen 152 und 230) hinterlassen bei Fehlern `tmp`-Dateien.
+- `bulk_action` und `import_kindle_clippings` arbeiten ohne gemeinsame Datenbanktransaktion.
+
+**Erwartung:** Alle Update-Fehler vor Löschungen strikt prüfen und abbrechen; DB-Operationen in Transaktionen bündeln und temporäre bzw. geklonte Dateien im Fehlerfall deterministisch aufräumen.
+
+### F23: Mobile 6-Tab-Bottom-Nav bricht um; undefinierte CSS-Tokens und fehlende Klassen
+
+**Priorität:** P1 (Mobile-UI & Layout)
+
+`#mobile-bottom-nav` besitzt seit Einführung von `Kreis` 6 Tabs, verwendet in [web/css/style.css](web/css/style.css) (Zeilen 1322-1326) aber weiterhin `grid-template-columns: repeat(5, minmax(0, 1fr))`. Bei 390 px Breite bricht der sechste Tab in eine zweite Zeile um und überdeckt `.bulk-bar` sowie `.toast-stack`; zudem existiert ein toter `#mbn-add`-Listener in [web/js/app.js](web/js/app.js). Gleichzeitig referenzieren `circle.js`, `tools.js`, `stats.js` und `modals.js` undefinierte CSS-Variablen (`--paper-2`, `--ink-muted`, `--font-mono`, `--border`) sowie fehlende Klassen (`.chip-meta`, `.empty-state`, `.circle-status-*`), was zu transparenten Hintergründen und ungestyltem Text führt.
+
+**Erwartung:** Grid auf tatsächliche Tab-Anzahl bzw. saubere mobile Navigation umstellen, toten Listener entfernen und alle referenzierten CSS-Tokens und Klassen im Designsystem definieren oder auf vorhandene Tokens abbilden.
+
+### F24: Browser-EPUB-Reader: fehlendes Weiterlesen, Scroll-Speicherung und Navigationskonflikte
+
+**Priorität:** P2 (Lesekomfort)
+
+Im Browser-Reader ([web/js/reader.js](web/js/reader.js)) fehlt ein direkter „Weiterlesen“-Einstieg vom Dashboard. Innerhalb eines Kapitels wird die Scroll-Position nicht gespeichert, App-Header und Bottom-Navigation bleiben im Lesemodus sichtbar, `onKey` kapert `Alt+Links` für den Browser-Zurück-Verlauf und `#reader-retry` erzeugt bei wiederholtem Fehlschlag doppelte Event-Listener.
+
+**Erwartung:** Direkten Weiterlesen-Einstieg vom Dashboard, kapitelinterne Scroll-Position, ablenkungsfreien Lesemodus ohne App-Chrom, Schutz von Browser-Tastenkürzeln (`Alt`/`Ctrl`/`Meta`) und sauberes Listener-Lifecycle-Management umsetzen (kombiniert mit `SEC-10`).
+
+### F25: Widersprüchliche Sharing-UI, 403-Aktionen auf fremden Büchern und Circle-UX-Lücken
+
+**Priorität:** P2 (Bedienung & Klarheit)
+
+Die Koexistenz von `books.shared` (Bestandsfreigabe) und `#/circle` (Kreis-Sharing) erzeugt widersprüchliche UI-Texte inklusive der falschen und fehlerhaft geschriebenen Angabe „sonst sieht nur du dieses Buch“. Auf fremden geteilten Büchern blendet [web/js/book-detail.js](web/js/book-detail.js) (Zeilen 627-676) weiterhin Owner-only-Schaltflächen ein, die beim Klick mit `403` fehlschlagen. Im Kreis fehlen eine direkte Verlinkung zu den Kreis-Einstellungen, ein optionales Notizfeld bei Anfragen und eine nutzerübergreifende Suche im Kreis.
+
+**Erwartung:** Freigabe-Begriffe und Hinweise zwischen `books.shared` und `#/circle` eindeutig abgrenzen, Owner-Aktionen bei fehlendem Eigentum ausblenden und die fehlenden Kreis-Bedienpfade ergänzen (kombiniert mit `SEC-11`).
+
+### F26: Barrierefreiheit und Mobile-Layout-Brüche
+
+**Priorität:** P2 (Zugänglichkeit & Responsive Design)
+
+Mehrere Bedienelemente verletzen Barrierefreiheits- und Mobile-Grundlagen:
+- Versteckte `<input type="file" hidden>` in `book-detail.js`, `add-book.js`, `app.js` und `quotes.js` sind per Tastatur nicht direkt bedienbar.
+- Verschachtelte interaktive Elemente (`<button>` in `<a>` in `app.js:174`, Buttons innerhalb `role="button"` in `modals.js:283`).
+- Modales Fokusmanagement in `ui.js:78` setzt kein `inert` auf den Hintergrund und schließt `summary` nicht in `FOCUSABLE_SEL` ein.
+- Unter 680 px blendet `.btn-icon-mob .btn-lbl { display: none }` Beschriftungen ohne ausreichende Alternativtexte aus.
+- Mobile-CSS-Probleme: Die `quick-add-bar`-Regel bei 680 px überschreibt den 600-px-Umbruch; `.modal-dialog--wide` nutzt `92vh` statt `92dvh`; `minmax(300px, 1fr)` riskiert Überläufe auf schmalen Geräten; einzelne Touch-Targets unterschreiten 44 px.
+
+**Erwartung:** Tastaturzugänglichkeit, gültiges semantisches HTML ohne verschachtelte Klickziele, `inert`-Modal-Isolation, zugängliche Icon-Labels, `92dvh` sowie überlauffreie 44-px-Mobile-Layouts herstellen.
+
+### F27: Datenbank-Abfragen, fehlende SQLite-Indizes und synchrones Cover-Backfill
+
+**Priorität:** P2 (Ressourcen & Performance)
+
+Mehrere Codepfade belasten CPU, Datenbank und HTTP-Worker unnötig:
+- `SUMMARY_SELECT` führt 5 korrelierte Subqueries pro Buchzeile aus.
+- `list_public_users` und `load_public_book_detail` in [src/public.rs](src/public.rs) laden vollständige Nutzerkataloge über `list_own`; `find_duplicate_candidates` arbeitet mit $O(N^2)$.
+- N+1-Abfragen treten in `sync_kindle_digital_ownership`, `list_members`, `list_book_peers` und `filter_accessible` auf.
+- Es fehlen gezielte Indizes auf `reading_states(book_id, user_id)`, `books(added_by, cloned_from_book_id)` und `books(series COLLATE NOCASE)`.
+- `covers::backfill_missing_covers` ([src/covers.rs](src/covers.rs), Zeilen 246-322) dekodiert Cover synchron im HTTP-Handler und umgeht `state.cover_semaphore` durch ein eigenes lokales `Semaphore::new(4)`.
+
+**Erwartung:** Indizes per Migration ergänzen, N+1- und Full-Catalog-Abfragen durch gezielte SQL-Queries/Joins ersetzen und Cover-Backfill asynchron über `state.cover_semaphore` im Hintergrund ausführen.
+
+### F28: Aggressives `refreshLibrary()`-Nachladen und Frontend-Race-Conditions
+
+**Priorität:** P2 (Frontend-Stabilität)
+
+Nach jeder Einzelaktion in `app.js`, `book-detail.js`, `circle.js` und `reader.js` löst `refreshLibrary()` 3 vollständige API-Abrufe aus. Zudem fehlen ein Navigation-Token in `renderBookDetail` (veraltete Responses können aktuelle Ansicht überschreiben), der Erhalt von Sucheingaben beim SSE-`paint()` in `circle.js` sowie das Aufräumen laufender `setTimeout`-Timer beim Schließen/Unmount in `modals.js:1224`.
+
+**Erwartung:** Punktuelle State-Aktualisierungen statt pauschalem Voll-Reload nutzen, asynchrone Render-Pfade mit Navigation-Tokens absichern, Eingabefokus/-wert bei Live-Updates bewahren und Timer beim Unmount abbrechen.
+
+### F29: Backend-Monolithen und unvollständige Frontend-Modularisierung
+
+**Priorität:** P2 (Wartbarkeit; setzt `F11`/`T11` fort)
+
+Im Backend überschreiten zentrale Dateien weiter eine handhabbare Größe (`src/books.rs` 3.086 Zeilen, `src/circle.rs` 2.129 Zeilen, `src/public.rs` 1.939 Zeilen, `src/jobs.rs` 1.908 Zeilen). Im Frontend umfasst [web/js/app.js](web/js/app.js) noch rund 2.500 Zeilen, während UI-Helfer wie `esc`, `$` und `statusLabel` in sechs Modulen dupliziert bleiben statt aus [web/js/ui.js](web/js/ui.js) importiert zu werden.
+
+**Erwartung:** Große Rust-Module schrittweise entlang fachlicher Grenzen trennen und doppelte Frontend-Helfer konsequent in `ui.js` zentralisieren.
+
+### F30: CI/CD-Modernisierung (Node 20 -> Node 24, `--locked`), Nginx-`resolver` und Container-Hardening
+
+**Priorität:** P3 (Betrieb & Lieferkette)
+
+In [.github/workflows/docker.yml](.github/workflows/docker.yml) verwenden `actions/checkout@v4`, `actions/setup-node@v4`, `actions/cache@v4` und `actions/upload-artifact@v4` noch Node 20 (abgekündigt, Umstellung auf Node-24-kompatible Action-Versionen erforderlich). Zudem fehlt `--locked` bei `cargo test`/`cargo build --release` in CI und `Dockerfile`. Im Deployment fehlt in [deploy/nginx-authelia.conf](deploy/nginx-authelia.conf) (Zeilen 27-28) ein `resolver` für `$upstream_authelia`, und im Container-Setup fehlen Härtungsoptionen (`cap_drop: [ALL]`, `read_only: true`, `mem_limit`, `pids_limit`, gepinnte Base-Image-Digests).
+
+**Erwartung:** GitHub Actions auf aktuelle Node-24-Major-Versionen aktualisieren, `--locked` konsequent verwenden, Nginx-`resolver` ergänzen und Container-Hardening im Compose/Setup umsetzen.
+
+### F31: Deutsche Textkonsistenz und Funktions-Feinschliff (Zitate & Leihstatus)
+
+**Priorität:** P3 (Qualität & Detail-UX)
+
+In der Oberfläche kursieren vier Begriffe für den Status `reading`, drei Bezeichnungen für `ownership='none'` sowie gemischte Navigationsnamen (`Tipps`/`Stats` vs. `Entdecken`/`Statistik`); zusätzlich erscheinen im Footer ein englischer Debug-String (`AUTH:... USER:...`) und das Kürzel `DL`. Funktional existiert bereits `PATCH /api/quotes/{id}` im Backend ohne zugehörige Bearbeitungsmöglichkeit im Frontend, und bei Circle-Anfragen fehlt eine Prüfung auf bereits laufende physische Ausleihen.
+
+**Erwartung:** UI-Begriffe einheitlich auf Deutsch glätten, Debug-Strings aus dem Produktiv-Footer entfernen, Zitat-Bearbeitung in `web/js/quotes.js` freischalten und Ausleih-Kollisionen im Circle vorab prüfen.
+
