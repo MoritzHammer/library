@@ -15,6 +15,7 @@ RUN mkdir -p src && echo 'fn main() {}' > src/main.rs \
 COPY migrations ./migrations
 COPY web ./web
 COPY src ./src
+COPY deploy/koreader ./deploy/koreader
 # Touch main.rs so cargo rebuilds the actual binary instead of the stub.
 RUN touch src/main.rs && cargo build --release --locked
 
