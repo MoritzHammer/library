@@ -106,9 +106,10 @@ Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 
 ### T12: Katalogwachstum messen und gezielt optimieren (F11)
 
-- [ ] Reproduzierbare Messung mit 350, 1.000 und 5.000 Fixture-Büchern einschließlich mehrerer Regale/Zitate auf einem dokumentierten Referenzsystem erstellen.
-- [ ] Ladezeiten, Payload, DOM-Knoten und Speicherbedarf erfassen; danach überprüfbare Budgets festlegen.
-- [ ] Nur bei belegtem Bedarf vollständiges Nachladen durch serverseitige Filter/Pagination oder inkrementelle Updates ersetzen.
+- [x] Reproduzierbare Messung mit 350, 1.000 und 5.000 Fixture-Büchern einschließlich mehrerer Regale/Zitate auf einem dokumentierten Referenzsystem erstellen. (`src/books.rs` `bench_tests::benchmark_catalog_growth_350_1000_5000`, Ergebnisse in `docs/BENCHMARK.md`)
+- [x] Ladezeiten, Payload, DOM-Knoten und Speicherbedarf erfassen; danach überprüfbare Budgets festlegen. (`docs/BENCHMARK.md`)
+- [x] Nur bei belegtem Bedarf vollständiges Nachladen durch serverseitige Filter/Pagination oder inkrementelle Updates ersetzen. (Inkrementelles Rendern in `web/js/app.js` mit 24 Karten in der Regale-Übersicht bzw. 120 Karten Initialbatch im Raster sowie partieller Such-Aktualisierung `updateOverviewContent`; verifiziert über `tests/e2e/catalog-scale.spec.mjs`)
+- **Stand 13.12.2026:** Messungen (350 / 1.000 / 5.000 Bücher), Vorher-/Nachher-DOM-Vergleich und prüfbare Budgets in `docs/BENCHMARK.md` dokumentiert. Service-Worker-Cache in `web/sw.js` auf `v35` erhöht; E2E-Skalentest in `tests/e2e/catalog-scale.spec.mjs` (390 px und Desktop) sowie `benchmark_smoke_350_books` grün.
 - **Bereiche:** `src/books.rs`, API, `web/js/app.js`, `web/js/public.js`.
 - **Abnahme:** Vorher-/Nachher-Messung mit identischen Fixtures. Suche, Sortierung und Zähler berücksichtigen den vollständigen berechtigten Bestand; kein vorschneller DB-Wechsel.
 

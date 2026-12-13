@@ -52,9 +52,16 @@ const state = {
   discoverMood: 'all',
   bulkMode: false,
   selectedIds: new Set(),
+  gridLimit: null,
   activeScanner: null,
   cleanupView: null,
 };
+
+const SHELF_PREVIEW_LIMIT = 8;
+const SHELF_GRID_INITIAL = 24;
+const SHELF_GRID_STEP = 60;
+const GRID_INITIAL = 120;
+const GRID_STEP = 120;
 
 // ─── T27: SCHNELL-HINZUFÜGEN-LEISTE (pro Nutzer im Browser gespeichert) ───
 function quickAddKey() {
@@ -280,8 +287,40 @@ function hasActiveFilter() {
   return Boolean(f.q.trim() || f.status !== 'all' || f.genre !== 'all' || f.shelf !== 'all' || f.files !== 'all' || f.scope !== 'mine' || f.owner !== 'all');
 }
 
+function isShelvesOverview() {
+  return state.filter.view === 'shelves' && !hasActiveFilter();
+}
+
+function defaultGridLimit() {
+  return isShelvesOverview() ? SHELF_GRID_INITIAL : GRID_INITIAL;
+}
+
+function gridStepSize() {
+  return isShelvesOverview() ? SHELF_GRID_STEP : GRID_STEP;
+}
+
+function resetGridLimit() {
+  state.gridLimit = defaultGridLimit();
+}
+
+function gridMoreButtonHtml(shown, total, step) {
+  if (shown >= total) return '';
+  const next = Math.min(step, total - shown);
+  return `<div class="pub-more" id="overview-grid-more-wrap"><button type="button" class="btn btn--outline btn--sm" id="overview-grid-more">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
+}
+
+function overviewGridHtml(list) {
+  const limit = state.gridLimit ?? defaultGridLimit();
+  const shown = list.slice(0, limit);
+  return `<div class="book-grid" id="overview-book-grid">${shown.map(renderBookCard).join('')}</div>${gridMoreButtonHtml(shown.length, list.length, gridStepSize())}`;
+}
+
 function renderShelf(title, subtitle, books, opts = {}) {
   if (!books.length) return '';
+  const shown = opts.limit && books.length > opts.limit ? books.slice(0, opts.limit) : books;
+  const allBtn = opts.openAll && books.length > shown.length
+    ? `<button type="button" class="btn btn--outline btn--sm" data-shelf-open="${esc(opts.openAll.type)}" data-shelf-val="${esc(opts.openAll.value)}">Alle ${books.length}</button>`
+    : '';
   const pinBtn = opts.shelfId
     ? `<button type="button" class="btn btn--outline btn--sm shelf-pin-btn" data-toggle-pin="${esc(opts.shelfId)}" data-pinned="${opts.isPinned ? '1' : '0'}" aria-pressed="${opts.isPinned ? 'true' : 'false'}" title="${opts.isPinned ? 'Regal lösen' : 'Regal anpinnen'}">${opts.isPinned ? 'Angepinnt' : 'Anpinnen'}</button>`
     : '';
@@ -293,13 +332,14 @@ function renderShelf(title, subtitle, books, opts = {}) {
           <span class="meta-label">${esc(subtitle)}</span>
         </div>
         <div class="shelf-nav">
+          ${allBtn}
           ${pinBtn}
           <button type="button" class="icon-btn" data-scroll="-1" aria-label="Nach links scrollen"><span aria-hidden="true">←</span></button>
           <button type="button" class="icon-btn" data-scroll="1" aria-label="Nach rechts scrollen"><span aria-hidden="true">→</span></button>
         </div>
       </div>
       <div class="shelf-row">
-        ${books.map(renderBookCard).join('')}
+        ${shown.map(renderBookCard).join('')}
       </div>
     </section>`;
 }
@@ -400,6 +440,140 @@ function renderSeriesTrackerHtml(list) {
     </div>`;
 }
 
+function buildOverviewContentHtml(list) {
+  const f = state.filter;
+  const total = state.books.length;
+  if (total === 0) {
+    return `
+      <div class="state-box">
+        <h2 class="serif-heading">Deine Bibliothek ist noch leer.</h2>
+        <p class="body-copy">EPUB/MOBI hochladen, ISBN scannen oder CSV importieren.</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn--primary" id="empty-upload">Dateien hochladen</button>
+          <button type="button" class="btn btn--outline" id="empty-search">Buch suchen / ISBN scannen</button>
+          <button type="button" class="btn btn--outline" id="empty-tools">BookBuddy+ / CSV-Import</button>
+        </div>
+      </div>`;
+  }
+  if (list.length === 0) {
+    return `
+      <div class="state-box">
+        <p class="serif-heading">Keine Treffer für diesen Filter.</p>
+        <button type="button" class="btn btn--outline" id="reset-filters">Filter zurücksetzen</button>
+      </div>`;
+  }
+  if (f.view === 'series') {
+    return renderSeriesTrackerHtml(list);
+  }
+  if (f.view === 'shelves' && !hasActiveFilter()) {
+    const readingAll = state.books.filter((b) => b.status === 'reading');
+    const upNextAll = state.books
+      .filter((b) => b.status !== 'read' && b.status !== 'reading' && b.ownership !== 'none' && b.wishlist_rank != null)
+      .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at));
+    const recent = [...state.books]
+      .sort((a, b) => (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at))
+      .slice(0, SHELF_PREVIEW_LIMIT);
+    const topRated = state.books
+      .filter((b) => (b.rating || 0) >= 8)
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0))
+      .slice(0, SHELF_PREVIEW_LIMIT);
+    const unreadAll = state.books
+      .filter((b) => b.status === 'unread')
+      .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at));
+
+    const pinnedShelves = state.shelves.filter((sh) => sh.is_pinned);
+    const unpinnedShelves = state.shelves.filter((sh) => !sh.is_pinned && sh.book_count > 0);
+    const pinnedRows = pinnedShelves.map((sh) => {
+      let items = state.books.filter((b) => (b.shelf_ids || []).includes(sh.id));
+      if (sh.is_default) {
+        items = [...items].sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || ''));
+      }
+      return renderShelf(sh.name, `Angepinntes Regal · ${items.length}`, items, {
+        shelfId: sh.id,
+        isPinned: true,
+        limit: SHELF_PREVIEW_LIMIT,
+        openAll: { type: 'shelf', value: sh.id },
+      });
+    });
+
+    const otherShelvesStrip = unpinnedShelves.length ? `
+      <section class="shelf-section shelf-strip-section" aria-label="Weitere Regale">
+        <div class="shelf-header">
+          <div class="shelf-header-left">
+            <h2 class="shelf-title">Weitere Regale</h2>
+            <span class="meta-label">Anpinnen unter „Regale“</span>
+          </div>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-strip-manage-shelves">Verwalten</button>
+        </div>
+        <div class="shelf-chip-group">
+          ${unpinnedShelves.map((sh) => `
+            <button type="button" class="shelf-toggle" data-quick-shelf="${esc(sh.id)}">${esc(sh.name)} (${sh.book_count})</button>
+          `).join('')}
+        </div>
+      </section>` : '';
+
+    // Top 4 genres with at least 2 books.
+    const genreCounts = new Map();
+    for (const b of state.books) {
+      for (const g of b.genres || []) genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
+    }
+    const topGenres = [...genreCounts.entries()]
+      .filter(([, cnt]) => cnt >= 2)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+
+    return [
+      renderShelf('Wird gelesen', `${readingAll.length} aktiv`, readingAll, {
+        limit: SHELF_PREVIEW_LIMIT,
+        openAll: { type: 'status', value: 'reading' },
+      }),
+      renderShelf('Als Nächstes', `Automatisch nach Lesepriorität · ${upNextAll.length}`, upNextAll, {
+        limit: SHELF_PREVIEW_LIMIT,
+        openAll: { type: 'files', value: 'next' },
+      }),
+      ...pinnedRows,
+      otherShelvesStrip,
+      renderShelf('Zuletzt hinzugefügt', `${recent.length} Bücher`, recent),
+      renderShelf('Bestbewertet', '4,0 ★ und höher', topRated),
+      renderShelf('Ungelesen', `Nach Lesepriorität · ${unreadAll.length} auf dem Stapel`, unreadAll, {
+        limit: SHELF_PREVIEW_LIMIT,
+        openAll: { type: 'status', value: 'unread' },
+      }),
+      ...topGenres.map(([g, cnt]) => renderShelf(
+        g,
+        `${cnt} Bücher`,
+        state.books.filter((b) => (b.genres || []).includes(g)),
+        { limit: SHELF_PREVIEW_LIMIT, openAll: { type: 'genre', value: g } },
+      )),
+      `
+      <section class="shelf-section">
+        <div class="shelf-header">
+          <div class="shelf-header-left">
+            <h2 class="shelf-title">Alle Bücher</h2>
+            <span class="meta-label">${list.length} Einträge</span>
+          </div>
+        </div>
+        ${overviewGridHtml(list)}
+      </section>`,
+    ].join('');
+  }
+
+  const activeShelf = f.shelf !== 'all' ? state.shelves.find((s) => s.id === f.shelf) : null;
+  return `
+    <div class="shelf-header">
+      <div class="shelf-header-left">
+        <h2 class="shelf-title">${activeShelf ? esc(activeShelf.name) : (hasActiveFilter() ? 'Suchergebnis' : 'Alle Bücher')}</h2>
+        <span class="meta-label">${list.length} von ${total}</span>
+      </div>
+      ${activeShelf ? `
+        <button type="button" class="btn btn--outline btn--sm" data-toggle-pin="${esc(activeShelf.id)}" data-pinned="${activeShelf.is_pinned ? '1' : '0'}" aria-pressed="${activeShelf.is_pinned ? 'true' : 'false'}">
+          ${activeShelf.is_pinned ? 'Angepinnt' : 'Anpinnen'}
+        </button>
+      ` : ''}
+    </div>
+    ${overviewGridHtml(list)}`;
+}
+
 function renderOverview() {
   const f = state.filter;
   const genres = allGenres();
@@ -430,117 +604,7 @@ function renderOverview() {
     ? quotePool[state.featuredQuoteIdx % quotePool.length]
     : null;
 
-  let contentHtml = '';
-  if (total === 0) {
-    contentHtml = `
-      <div class="state-box">
-        <h2 class="serif-heading">Deine Bibliothek ist noch leer.</h2>
-        <p class="body-copy">EPUB/MOBI hochladen, ISBN scannen oder CSV importieren.</p>
-        <div class="form-actions">
-          <button type="button" class="btn btn--primary" id="empty-upload">Dateien hochladen</button>
-          <button type="button" class="btn btn--outline" id="empty-search">Buch suchen / ISBN scannen</button>
-          <button type="button" class="btn btn--outline" id="empty-tools">BookBuddy+ / CSV-Import</button>
-        </div>
-      </div>`;
-  } else if (list.length === 0) {
-    contentHtml = `
-      <div class="state-box">
-        <p class="serif-heading">Keine Treffer für diesen Filter.</p>
-        <button type="button" class="btn btn--outline" id="reset-filters">Filter zurücksetzen</button>
-      </div>`;
-  } else if (f.view === 'series') {
-    contentHtml = renderSeriesTrackerHtml(list);
-  } else if (f.view === 'shelves' && !hasActiveFilter()) {
-    const reading = state.books.filter((b) => b.status === 'reading');
-    const upNext = state.books
-      .filter((b) => b.status !== 'read' && b.status !== 'reading' && b.ownership !== 'none' && b.wishlist_rank != null)
-      .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at))
-      .slice(0, 24);
-    const recent = [...state.books]
-      .sort((a, b) => (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at))
-      .slice(0, 18);
-    const topRated = state.books
-      .filter((b) => (b.rating || 0) >= 8)
-      .sort((a, b) => (b.rating || 0) - (a.rating || 0))
-      .slice(0, 18);
-    const unread = state.books
-      .filter((b) => b.status === 'unread')
-      .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at))
-      .slice(0, 18);
-
-    // Pinned shelves (e.g. Favoriten, Kindle, plus any user-pinned shelf) appear prominently at the top.
-    const pinnedShelves = state.shelves.filter((sh) => sh.is_pinned);
-    const unpinnedShelves = state.shelves.filter((sh) => !sh.is_pinned && sh.book_count > 0);
-    const pinnedRows = pinnedShelves.map((sh) => {
-      let items = state.books.filter((b) => (b.shelf_ids || []).includes(sh.id));
-      if (sh.is_default) {
-        items = [...items].sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || ''));
-      }
-      return renderShelf(sh.name, `Angepinntes Regal · ${items.length}`, items, { shelfId: sh.id, isPinned: true });
-    });
-
-    const otherShelvesStrip = unpinnedShelves.length ? `
-      <section class="shelf-section shelf-strip-section" aria-label="Weitere Regale">
-        <div class="shelf-header">
-          <div class="shelf-header-left">
-            <h2 class="shelf-title">Weitere Regale</h2>
-            <span class="meta-label">Anpinnen unter „Regale“</span>
-          </div>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-strip-manage-shelves">Verwalten</button>
-        </div>
-        <div class="shelf-chip-group">
-          ${unpinnedShelves.map((sh) => `
-            <button type="button" class="shelf-toggle" data-quick-shelf="${esc(sh.id)}">${esc(sh.name)} (${sh.book_count})</button>
-          `).join('')}
-        </div>
-      </section>` : '';
-
-    // Top 4 genres with at least 2 books.
-    const genreCounts = new Map();
-    for (const b of state.books) {
-      for (const g of b.genres || []) genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
-    }
-    const topGenres = [...genreCounts.entries()]
-      .filter(([, cnt]) => cnt >= 2)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4);
-
-    contentHtml = [
-      renderShelf('Wird gelesen', `${reading.length} aktiv`, reading),
-      renderShelf('Als Nächstes', `Automatisch nach Lesepriorität · ${upNext.length}`, upNext),
-      ...pinnedRows,
-      otherShelvesStrip,
-      renderShelf('Zuletzt hinzugefügt', `${recent.length} Bücher`, recent),
-      renderShelf('Bestbewertet', '4,0 ★ und höher', topRated),
-      renderShelf('Ungelesen', `Nach Lesepriorität · ${unread.length} auf dem Stapel`, unread),
-      ...topGenres.map(([g, cnt]) => renderShelf(g, `${cnt} Bücher`, state.books.filter((b) => (b.genres || []).includes(g)))),
-      `
-      <section class="shelf-section">
-        <div class="shelf-header">
-          <div class="shelf-header-left">
-            <h2 class="shelf-title">Alle Bücher</h2>
-            <span class="meta-label">${list.length} Einträge</span>
-          </div>
-        </div>
-        <div class="book-grid">${list.map(renderBookCard).join('')}</div>
-      </section>`,
-    ].join('');
-  } else {
-    const activeShelf = f.shelf !== 'all' ? state.shelves.find((s) => s.id === f.shelf) : null;
-    contentHtml = `
-      <div class="shelf-header">
-        <div class="shelf-header-left">
-          <h2 class="shelf-title">${activeShelf ? esc(activeShelf.name) : (hasActiveFilter() ? 'Suchergebnis' : 'Alle Bücher')}</h2>
-          <span class="meta-label">${list.length} von ${total}</span>
-        </div>
-        ${activeShelf ? `
-          <button type="button" class="btn btn--outline btn--sm" data-toggle-pin="${esc(activeShelf.id)}" data-pinned="${activeShelf.is_pinned ? '1' : '0'}" aria-pressed="${activeShelf.is_pinned ? 'true' : 'false'}">
-            ${activeShelf.is_pinned ? 'Angepinnt' : 'Anpinnen'}
-          </button>
-        ` : ''}
-      </div>
-      <div class="book-grid">${list.map(renderBookCard).join('')}</div>`;
-  }
+  const contentHtml = buildOverviewContentHtml(list);
 
   const selCount = state.selectedIds.size;
 
@@ -763,49 +827,176 @@ function renderOverview() {
     ` : ''}
   `;
 
+  const overviewContent = $('#overview-content', viewRoot);
+
+  function wireOverviewMore(container) {
+    $('#overview-grid-more', container)?.addEventListener('click', () => {
+      const currentList = filteredBooks();
+      const grid = $('#overview-book-grid', container);
+      if (!grid) return;
+      const prev = Math.min(state.gridLimit ?? defaultGridLimit(), currentList.length);
+      const step = gridStepSize();
+      state.gridLimit = prev + step;
+      const nextSlice = currentList.slice(prev, state.gridLimit);
+      if (nextSlice.length) {
+        grid.insertAdjacentHTML('beforeend', nextSlice.map(renderBookCard).join(''));
+      }
+      const wrap = $('#overview-grid-more-wrap', container);
+      const shown = Math.min(state.gridLimit, currentList.length);
+      if (shown >= currentList.length) {
+        wrap?.remove();
+      } else if (wrap) {
+        wrap.outerHTML = gridMoreButtonHtml(shown, currentList.length, step);
+        wireOverviewMore(container);
+      }
+      const target = grid.children[prev]?.querySelector('a, button');
+      if (target) target.focus();
+    });
+  }
+
+  function wireOverviewContent(container) {
+    if (!container) return;
+    $('#empty-upload', container)?.addEventListener('click', () => openAddModal('upload'));
+    $('#empty-search', container)?.addEventListener('click', () => openAddModal('search'));
+    $('#empty-tools', container)?.addEventListener('click', () => openToolsModal());
+    $('#btn-strip-manage-shelves', container)?.addEventListener('click', () => openShelvesModal());
+    $('#reset-filters', container)?.addEventListener('click', async () => {
+      const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
+      state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', scope: 'mine', owner: 'all' };
+      resetGridLimit();
+      if (needsReload) {
+        try { await refreshLibrary(); } catch (err) { toast(err.message, 'error'); }
+      }
+      renderOverview();
+    });
+
+    container.querySelectorAll('[data-quick-shelf]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.filter.shelf = btn.dataset.quickShelf;
+        resetGridLimit();
+        renderOverview();
+      });
+    });
+
+    container.querySelectorAll('[data-shelf-open]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.shelfOpen;
+        const val = btn.dataset.shelfVal;
+        if (kind === 'shelf') state.filter.shelf = val;
+        else if (kind === 'genre') state.filter.genre = val;
+        else if (kind === 'status') state.filter.status = val;
+        else if (kind === 'files') state.filter.files = val;
+        resetGridLimit();
+        renderOverview();
+      });
+    });
+
+    container.querySelectorAll('[data-toggle-pin]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const sid = btn.dataset.togglePin;
+        const nextPin = btn.dataset.pinned !== '1';
+        try {
+          await api.pinShelf(sid, nextPin);
+          await refreshLibrary();
+          toast(nextPin ? 'Regal oben angepinnt.' : 'Regal von der Startseite gelöst.', 'ok');
+          renderOverview();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-search-series]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openAddModal('search', { initialSearch: btn.dataset.searchSeries });
+      });
+    });
+
+    $('#btn-new-series-manual', container)?.addEventListener('click', () => {
+      openSeriesAssignModal('');
+    });
+    container.querySelectorAll('[data-edit-series]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openSeriesAssignModal(btn.dataset.editSeries || '');
+      });
+    });
+    container.querySelectorAll('[data-discover-series]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const idx = btn.dataset.discoverIdx;
+        const box = $(`#series-discover-${idx}`, container);
+        if (!box) return;
+        box.hidden = false;
+        box.innerHTML = '<p class="meta-label">Suche weitere Bände dieser Serie über Wikidata &amp; OpenLibrary …</p>';
+        btn.disabled = true;
+        try {
+          const res = await api.discoverSeries({
+            series: btn.dataset.discoverSeries || undefined,
+            book_id: btn.dataset.discoverBook || undefined,
+            author: btn.dataset.discoverAuthor || undefined,
+          });
+          renderSeriesDiscoverContent(box, res, btn.dataset.discoverSeries || res.series_name, async () => {
+            await refreshLibrary();
+            renderOverview();
+          });
+        } catch (err) {
+          box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    container.querySelectorAll('.shelf-section').forEach((sec) => {
+      const row = sec.querySelector('.shelf-row');
+      sec.querySelectorAll('[data-scroll]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!row) return;
+          const dir = Number(btn.dataset.scroll);
+          row.scrollBy({ left: dir * Math.max(360, row.clientWidth * 0.75), behavior: 'smooth' });
+        });
+      });
+    });
+
+    wireOverviewMore(container);
+  }
+
+  function updateOverviewContent() {
+    if (!overviewContent) {
+      renderOverview();
+      return;
+    }
+    const nextList = filteredBooks();
+    overviewContent.innerHTML = buildOverviewContentHtml(nextList);
+    wireOverviewContent(overviewContent);
+    const selectAllBtn = $('#bulk-select-all', viewRoot);
+    if (selectAllBtn) selectAllBtn.textContent = `Alle sichtbaren (${nextList.length})`;
+  }
+
+  overviewContent?.addEventListener('click', (e) => {
+    const rateBtn = e.target.closest('[data-quick-rate]');
+    if (rateBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const b = state.books.find((x) => x.id === rateBtn.dataset.quickRate);
+      if (b) openQuickRateModal(b);
+      return;
+    }
+    if (state.bulkMode) {
+      const link = e.target.closest('[data-card-link]');
+      if (link) {
+        e.preventDefault();
+        const id = link.dataset.cardLink;
+        if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+        else state.selectedIds.add(id);
+        renderOverview();
+      }
+    }
+  });
+  wireOverviewContent(overviewContent);
+
   $('#btn-next-quote')?.addEventListener('click', () => {
     state.featuredQuoteIdx = (state.featuredQuoteIdx + 1) % Math.max(1, quotePool.length);
     renderOverview();
-  });
-
-  viewRoot.querySelectorAll('[data-search-series]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      openAddModal('search', { initialSearch: btn.dataset.searchSeries });
-    });
-  });
-
-  $('#btn-new-series-manual')?.addEventListener('click', () => {
-    openSeriesAssignModal('');
-  });
-  viewRoot.querySelectorAll('[data-edit-series]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      openSeriesAssignModal(btn.dataset.editSeries || '');
-    });
-  });
-  viewRoot.querySelectorAll('[data-discover-series]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const idx = btn.dataset.discoverIdx;
-      const box = $(`#series-discover-${idx}`, viewRoot);
-      if (!box) return;
-      box.hidden = false;
-      box.innerHTML = '<p class="meta-label">Suche weitere Bände dieser Serie über Wikidata &amp; OpenLibrary …</p>';
-      btn.disabled = true;
-      try {
-        const res = await api.discoverSeries({
-          series: btn.dataset.discoverSeries || undefined,
-          book_id: btn.dataset.discoverBook || undefined,
-          author: btn.dataset.discoverAuthor || undefined,
-        });
-        renderSeriesDiscoverContent(box, res, btn.dataset.discoverSeries || res.series_name, async () => {
-          await refreshLibrary();
-          renderOverview();
-        });
-      } catch (err) {
-        box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
-      } finally {
-        btn.disabled = false;
-      }
-    });
   });
 
   // T27: Leiste ein-/ausblenden. Kein Neurendern, damit Eingaben und Fokus erhalten bleiben.
@@ -864,74 +1055,21 @@ function renderOverview() {
   $('#btn-filter-lent-banner')?.addEventListener('click', () => {
     state.filter.files = 'lent';
     state.filter.view = 'grid';
+    resetGridLimit();
     renderOverview();
   });
   $('#btn-open-tools')?.addEventListener('click', () => openToolsModal());
   $('#btn-manage-shelves')?.addEventListener('click', () => openShelvesModal());
-  $('#btn-strip-manage-shelves')?.addEventListener('click', () => openShelvesModal());
   $('#btn-toggle-bulk')?.addEventListener('click', () => {
     state.bulkMode = !state.bulkMode;
     if (!state.bulkMode) state.selectedIds.clear();
     renderOverview();
   });
-  $('#empty-upload')?.addEventListener('click', () => openAddModal('upload'));
-  $('#empty-search')?.addEventListener('click', () => openAddModal('search'));
-  $('#empty-tools')?.addEventListener('click', () => openToolsModal());
-  $('#reset-filters')?.addEventListener('click', async () => {
-    const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
-    state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', scope: 'mine', owner: 'all' };
-    if (needsReload) {
-      try { await refreshLibrary(); } catch (err) { toast(err.message, 'error'); }
-    }
-    renderOverview();
-  });
-
-  viewRoot.querySelectorAll('[data-quick-shelf]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.filter.shelf = btn.dataset.quickShelf;
-      renderOverview();
-    });
-  });
-
-  viewRoot.querySelectorAll('[data-toggle-pin]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const sid = btn.dataset.togglePin;
-      const nextPin = btn.dataset.pinned !== '1';
-      try {
-        await api.pinShelf(sid, nextPin);
-        await refreshLibrary();
-        toast(nextPin ? 'Regal oben angepinnt.' : 'Regal von der Startseite gelöst.', 'ok');
-        renderOverview();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    });
-  });
-
-  // Card 1-Click Quick-Rate & Status buttons
-  viewRoot.querySelectorAll('[data-quick-rate]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const b = state.books.find((x) => x.id === btn.dataset.quickRate);
-      if (b) openQuickRateModal(b);
-    });
-  });
 
   // Bulk Multi-Select Card Toggles
   if (state.bulkMode) {
-    viewRoot.querySelectorAll('[data-card-link]').forEach((link) => {
-      link.addEventListener('click', (e) => {
-        e.preventDefault();
-        const id = link.dataset.cardLink;
-        if (state.selectedIds.has(id)) state.selectedIds.delete(id);
-        else state.selectedIds.add(id);
-        renderOverview();
-      });
-    });
-
     $('#bulk-select-all')?.addEventListener('click', () => {
-      for (const b of list) state.selectedIds.add(b.id);
+      for (const b of filteredBooks()) state.selectedIds.add(b.id);
       renderOverview();
     });
     $('#bulk-clear')?.addEventListener('click', () => {
@@ -1022,13 +1160,15 @@ function renderOverview() {
   const qInput = $('#filter-q');
   qInput.addEventListener('input', (e) => {
     state.filter.q = e.target.value;
-    const pos = e.target.selectionStart;
-    renderOverview();
-    const again = $('#filter-q');
-    if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+    resetGridLimit();
+    updateOverviewContent();
   });
   viewRoot.querySelectorAll('[data-status]').forEach((btn) => {
-    btn.addEventListener('click', () => { state.filter.status = btn.dataset.status; renderOverview(); });
+    btn.addEventListener('click', () => {
+      state.filter.status = btn.dataset.status;
+      resetGridLimit();
+      renderOverview();
+    });
   });
   // Bestand und Besitzer filtern serverseitig: Fremde Bücher werden nur auf ausdrückliche Wahl geladen.
   const reloadForScope = async () => {
@@ -1037,6 +1177,7 @@ function renderOverview() {
     } catch (err) {
       toast(err.message, 'error');
     }
+    resetGridLimit();
     renderOverview();
   };
   viewRoot.querySelectorAll('[data-scope]').forEach((btn) => {
@@ -1048,22 +1189,15 @@ function renderOverview() {
     });
   });
   $('#filter-owner')?.addEventListener('change', (e) => { state.filter.owner = e.target.value; reloadForScope(); });
-  $('#filter-shelf')?.addEventListener('change', (e) => { state.filter.shelf = e.target.value; renderOverview(); });
-  $('#filter-genre').addEventListener('change', (e) => { state.filter.genre = e.target.value; renderOverview(); });
-  $('#filter-files').addEventListener('change', (e) => { state.filter.files = e.target.value; renderOverview(); });
-  $('#filter-sort').addEventListener('change', (e) => { state.filter.sort = e.target.value; renderOverview(); });
+  $('#filter-shelf')?.addEventListener('change', (e) => { state.filter.shelf = e.target.value; resetGridLimit(); renderOverview(); });
+  $('#filter-genre').addEventListener('change', (e) => { state.filter.genre = e.target.value; resetGridLimit(); renderOverview(); });
+  $('#filter-files').addEventListener('change', (e) => { state.filter.files = e.target.value; resetGridLimit(); renderOverview(); });
+  $('#filter-sort').addEventListener('change', (e) => { state.filter.sort = e.target.value; resetGridLimit(); renderOverview(); });
   viewRoot.querySelectorAll('[data-view]').forEach((btn) => {
-    btn.addEventListener('click', () => { state.filter.view = btn.dataset.view; renderOverview(); });
-  });
-
-  viewRoot.querySelectorAll('.shelf-section').forEach((sec) => {
-    const row = sec.querySelector('.shelf-row');
-    sec.querySelectorAll('[data-scroll]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (!row) return;
-        const dir = Number(btn.dataset.scroll);
-        row.scrollBy({ left: dir * Math.max(360, row.clientWidth * 0.75), behavior: 'smooth' });
-      });
+    btn.addEventListener('click', () => {
+      state.filter.view = btn.dataset.view;
+      resetGridLimit();
+      renderOverview();
     });
   });
 }

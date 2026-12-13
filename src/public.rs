@@ -182,6 +182,15 @@ async fn partition_user_catalog(
     Ok((currently_reading, library, wishlist))
 }
 
+#[cfg(test)]
+pub async fn benchmark_partition_catalog(
+    db: &SqlitePool,
+    user_id: i64,
+) -> AppResult<(usize, usize, usize)> {
+    let (r, l, w) = partition_user_catalog(db, user_id).await?;
+    Ok((r.len(), l.len(), w.len()))
+}
+
 // ─── PUBLIC HANDLERS ───
 
 pub async fn list_public_users(State(state): State<AppState>) -> AppResult<Json<Vec<PublicUserSummary>>> {
