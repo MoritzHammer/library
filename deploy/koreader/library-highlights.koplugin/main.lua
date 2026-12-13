@@ -34,9 +34,25 @@ function LibraryHighlights:addToMainMenu(menu_items)
 end
 
 function LibraryHighlights:getKosyncConfig()
-    local server = G_reader_settings:readSetting("kosync_custom_server")
-    local username = G_reader_settings:readSetting("kosync_username")
-    local userkey = G_reader_settings:readSetting("kosync_userkey")
+    -- KOReader speichert KOSync in settings/kosync.lua (custom_server, username, userkey)
+    local server, username, userkey
+    local ok, LuaSettings = pcall(require, "luasettings")
+    local ok2, DataStorage = pcall(require, "datastorage")
+    if ok and ok2 then
+        local ok3, s = pcall(function()
+            return LuaSettings:open(DataStorage:getSettingsDir() .. "/kosync.lua")
+        end)
+        if ok3 and s then
+            server = s:readSetting("custom_server")
+            username = s:readSetting("username")
+            userkey = s:readSetting("userkey")
+        end
+    end
+    if not server or server == "" then
+        server = G_reader_settings:readSetting("kosync_custom_server")
+        username = username or G_reader_settings:readSetting("kosync_username")
+        userkey = userkey or G_reader_settings:readSetting("kosync_userkey")
+    end
     if not server or server == "" or not username or username == "" or not userkey or userkey == "" then
         return nil
     end
