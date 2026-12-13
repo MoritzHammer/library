@@ -535,6 +535,7 @@ pub async fn enqueue_job_db(
     let request_id = clean(body.request_id);
 
     if let Some(ref bid) = book_id {
+        crate::visibility::ensure_accessible(db, user_id, bid).await?;
         let row: Option<(String, String, Option<String>)> = sqlx::query_as(
             "SELECT title, authors, COALESCE(isbn13, isbn10) FROM books WHERE id = ?",
         )
@@ -1804,8 +1805,9 @@ mod tests {
 
         let bid = new_id();
         let now = now_iso();
-        sqlx::query("INSERT INTO books (id, title, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)")
+        sqlx::query("INSERT INTO books (id, title, added_by, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?, ?)")
             .bind(&bid)
+            .bind(uid)
             .bind(&now)
             .bind(&now)
             .execute(&state.db)

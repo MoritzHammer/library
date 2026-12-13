@@ -106,7 +106,8 @@ pub async fn list_quotes(
     favorites_only: bool,
     query: Option<&str>,
 ) -> AppResult<Vec<BookQuote>> {
-    let rows = sqlx::query_as::<_, QuoteRow>(
+    let vis = crate::visibility::accessible("b", user_id);
+    let sql = format!(
         r#"
         SELECT q.id, q.book_id, b.title AS book_title, b.authors AS book_authors,
                b.has_cover, b.cover_version,
@@ -114,18 +115,19 @@ pub async fn list_quotes(
         FROM book_quotes q
         JOIN books b ON b.id = q.book_id
         WHERE q.user_id = ?
-          AND (b.added_by = q.user_id OR b.shared = 1)
+          AND {vis}
           AND (? IS NULL OR q.book_id = ?)
           AND (? = 0 OR q.is_favorite = 1)
         ORDER BY q.is_favorite DESC, q.created_at DESC
-        "#,
-    )
-    .bind(user_id)
-    .bind(book_id)
-    .bind(book_id)
-    .bind(if favorites_only { 1 } else { 0 })
-    .fetch_all(db)
-    .await?;
+        "#
+    );
+    let rows = sqlx::query_as::<_, QuoteRow>(&sql)
+        .bind(user_id)
+        .bind(book_id)
+        .bind(book_id)
+        .bind(if favorites_only { 1 } else { 0 })
+        .fetch_all(db)
+        .await?;
 
     let mut out: Vec<BookQuote> = rows.into_iter().map(BookQuote::from).collect();
     if let Some(q) = query.and_then(|s| {
@@ -152,14 +154,7 @@ pub async fn create_quote(
     book_id: &str,
     input: QuoteInput,
 ) -> AppResult<BookQuote> {
-    let exists: Option<String> = sqlx::query_scalar("SELECT id FROM books WHERE id = ? AND (added_by = ? OR shared = 1)")
-        .bind(book_id)
-        .bind(user_id)
-        .fetch_optional(db)
-        .await?;
-    if exists.is_none() {
-        return Err(AppError::NotFound);
-    }
+    crate::visibility::ensure_accessible(db, user_id, book_id).await?;
 
     let text = input.quote_text.trim().to_string();
     if text.is_empty() {
@@ -193,21 +188,23 @@ pub async fn create_quote(
 }
 
 pub async fn get_quote(db: &SqlitePool, user_id: i64, quote_id: &str) -> AppResult<BookQuote> {
-    let row = sqlx::query_as::<_, QuoteRow>(
+    let vis = crate::visibility::accessible("b", user_id);
+    let sql = format!(
         r#"
         SELECT q.id, q.book_id, b.title AS book_title, b.authors AS book_authors,
                b.has_cover, b.cover_version,
                q.quote_text, q.page_ref, q.note, q.is_favorite, q.is_shared, q.created_at
         FROM book_quotes q
         JOIN books b ON b.id = q.book_id
-        WHERE q.user_id = ? AND q.id = ? AND (b.added_by = q.user_id OR b.shared = 1)
-        "#,
-    )
-    .bind(user_id)
-    .bind(quote_id)
-    .fetch_optional(db)
-    .await?
-    .ok_or(AppError::NotFound)?;
+        WHERE q.user_id = ? AND q.id = ? AND {vis}
+        "#
+    );
+    let row = sqlx::query_as::<_, QuoteRow>(&sql)
+        .bind(user_id)
+        .bind(quote_id)
+        .fetch_optional(db)
+        .await?
+        .ok_or(AppError::NotFound)?;
     Ok(BookQuote::from(row))
 }
 
@@ -533,6 +530,7 @@ pub async fn import_kindle_clippings(
     let mut created_books = 0usize;
     let mut unmatched_set: HashSet<String> = HashSet::new();
 
+    let mut tx = db.begin().await?;
     for clip in clips {
         let ckey = norm_match_key(&clip.book_title);
         let mut matched_book_id = exact_map.get(&ckey).cloned().or_else(|| {
@@ -552,8 +550,7 @@ pub async fn import_kindle_clippings(
                 ..Default::default()
             }
             .normalized()?;
-            let mut conn = db.acquire().await?;
-            let new_id = crate::books::insert(&mut conn, &input, user_id).await?;
+            let new_id = crate::books::insert(&mut tx, &input, user_id).await?;
             exact_map.insert(ckey.clone(), new_id.clone());
             normalized_books.push((ckey.clone(), new_id.clone()));
             created_books += 1;
@@ -585,10 +582,11 @@ pub async fn import_kindle_clippings(
         .bind(&clip.page_ref)
         .bind(&note)
         .bind(clip.added_at.clone().unwrap_or_else(now_iso))
-        .execute(db)
+        .execute(&mut *tx)
         .await?;
         imported += 1;
     }
+    tx.commit().await?;
 
     let mut unmatched_books: Vec<String> = unmatched_set.into_iter().collect();
     unmatched_books.sort();

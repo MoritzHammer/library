@@ -362,6 +362,11 @@ pub async fn scan_inbox(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
 ) -> AppResult<Json<InboxScanReport>> {
+    if !state.config.is_admin(&user.username) {
+        return Err(AppError::Forbidden(
+            "Nur der Administrator darf die gemeinsame Inbox scannen.".into(),
+        ));
+    }
     Ok(Json(ingest::scan_inbox(&state, user.id).await?))
 }
 

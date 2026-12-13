@@ -1928,30 +1928,26 @@ pub async fn merge_books(
         "book_quotes",
         "reading_sessions",
         "rating_history",
-        "reading_activity",
+        "reading_logs",
         "koreader_sync_history",
     ] {
         let sql = format!("UPDATE {table} SET book_id = ? WHERE book_id = ?");
-        let _ = sqlx::query(&sql)
+        sqlx::query(&sql)
             .bind(keep_id)
             .bind(drop_id)
             .execute(&mut *tx)
-            .await;
+            .await?;
     }
-    let _ = sqlx::query("UPDATE book_suggestions SET accepted_book_id = ? WHERE accepted_book_id = ?")
+    sqlx::query("UPDATE book_suggestions SET accepted_book_id = ? WHERE accepted_book_id = ?")
         .bind(keep_id)
         .bind(drop_id)
         .execute(&mut *tx)
-        .await;
-    let _ = sqlx::query(
-        "INSERT OR IGNORE INTO wishlist_reservations (id, owner_user_id, book_id, reserver_token, created_at)
-         SELECT id, owner_user_id, ?, reserver_token, created_at
-         FROM wishlist_reservations WHERE book_id = ?",
-    )
-    .bind(keep_id)
-    .bind(drop_id)
-    .execute(&mut *tx)
-    .await;
+        .await?;
+    sqlx::query("UPDATE OR IGNORE wishlist_reservations SET book_id = ? WHERE book_id = ?")
+        .bind(keep_id)
+        .bind(drop_id)
+        .execute(&mut *tx)
+        .await?;
 
     // 3. Merge reading_states per user (combining ownership & backfilling missing fields).
     #[derive(FromRow)]

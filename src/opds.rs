@@ -167,6 +167,16 @@ async fn resolve_fallback_user(
     Ok((None, None))
 }
 
+async fn allow_global_user_impersonation(state: &AppState) -> AppResult<bool> {
+    if state.config.auth_mode == AuthMode::Authelia {
+        return Ok(false);
+    }
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(&state.db)
+        .await?;
+    Ok(count <= 1)
+}
+
 async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) -> AppResult<OpdsCtx> {
     // 1. Query `?token=...` matching a per-user sync_token
     if let Some(tok) = q.token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -199,6 +209,19 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
                     }
                     if let Some(expected) = &state.config.opds_token {
                         if crate::util::constant_time_eq(pass.as_bytes(), expected.as_bytes()) {
+                            if !allow_global_user_impersonation(state).await? {
+                                if !basic_user.trim().is_empty() {
+                                    return Err(AppError::Forbidden(
+                                        "Benutzer-Zuordnung über den globalen OPDS_TOKEN ist im Multi-User-/Authelia-Betrieb deaktiviert. Bitte persönlichen Sync-Token verwenden.".into(),
+                                    ));
+                                }
+                                return Ok(OpdsCtx {
+                                    user_id: None,
+                                    user_label: None,
+                                    prefix: "/opds".into(),
+                                    query_token: None,
+                                });
+                            }
                             let hint = if !basic_user.trim().is_empty() {
                                 Some(basic_user)
                             } else {
@@ -221,12 +244,20 @@ async fn resolve_opds_ctx(state: &AppState, headers: &HeaderMap, q: &OpdsQuery) 
         }
     }
 
-    // 3. Global OPDS_TOKEN via query param (backwards compatibility)
+    // 3. Global OPDS_TOKEN via query param (backwards compatibility; shared books only in Authelia/multi-user)
     if let Some(expected) = &state.config.opds_token {
         if q.token
             .as_deref()
             .is_some_and(|t| crate::util::constant_time_eq(t.as_bytes(), expected.as_bytes()))
         {
+            if !allow_global_user_impersonation(state).await? {
+                return Ok(OpdsCtx {
+                    user_id: None,
+                    user_label: None,
+                    prefix: "/opds".into(),
+                    query_token: Some(expected.clone()),
+                });
+            }
             let (uid, label) = resolve_fallback_user(state, None).await?;
             if let Some(id) = uid {
                 record_opds_ping(state, id, headers).await;
@@ -807,7 +838,7 @@ mod tests {
         let res = resolve_opds_ctx(&state, &headers, &OpdsQuery::default()).await;
         assert!(res.is_err(), "spoofed Remote-User must never authenticate OPDS");
 
-        // Valid OPDS token succeeds.
+        // Valid OPDS token succeeds (without private user impersonation in Authelia mode).
         let ok_res = resolve_opds_ctx(
             &state,
             &HeaderMap::new(),
@@ -818,5 +849,27 @@ mod tests {
         )
         .await;
         assert!(ok_res.is_ok());
+        assert!(ok_res.unwrap().user_id.is_none());
+
+        // HTTP Basic Auth with global OPDS_TOKEN + username MUST NOT impersonate any user in Authelia mode.
+        // base64("moritz:secret-opds-token") = "bW9yaXR6OnNlY3JldC1vcGRzLXRva2Vu"
+        let mut basic_hdrs = HeaderMap::new();
+        basic_hdrs.insert(
+            header::AUTHORIZATION,
+            axum::http::HeaderValue::from_static("Basic bW9yaXR6OnNlY3JldC1vcGRzLXRva2Vu"),
+        );
+        let imp_res = resolve_opds_ctx(&state, &basic_hdrs, &OpdsQuery::default()).await;
+        assert!(matches!(imp_res, Err(AppError::Forbidden(_))));
+
+        // Multi-user AuthMode::None also rejects basic_user impersonation with global OPDS_TOKEN.
+        sqlx::query("INSERT INTO users (username, display_name) VALUES ('ben', 'Ben')")
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let mut cfg_none = (*state.config).clone();
+        cfg_none.auth_mode = AuthMode::None;
+        let state_multi = AppState { config: Arc::new(cfg_none), ..state };
+        let imp_multi = resolve_opds_ctx(&state_multi, &basic_hdrs, &OpdsQuery::default()).await;
+        assert!(matches!(imp_multi, Err(AppError::Forbidden(_))));
     }
 }

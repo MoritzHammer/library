@@ -107,6 +107,28 @@ pub struct AnnasImportBody {
     pub filename: Option<String>,
 }
 
+struct TempFileGuard {
+    path: Option<std::path::PathBuf>,
+}
+
+impl TempFileGuard {
+    fn new(path: std::path::PathBuf) -> Self {
+        Self { path: Some(path) }
+    }
+
+    fn disarm(&mut self) -> std::path::PathBuf {
+        self.path.take().expect("TempFileGuard already disarmed")
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if let Some(path) = self.path.take() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
 pub async fn annas_import(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
@@ -140,13 +162,13 @@ pub async fn annas_import(
         .unwrap_or_else(|| format!("{}.epub", body.md5));
 
     let tmp_path = state.config.tmp_dir().join(format!("aa_{}", new_id()));
+    let mut guard = TempFileGuard::new(tmp_path.clone());
     let mut file = tokio::fs::File::create(&tmp_path).await?;
     let mut written: usize = 0;
     while let Some(chunk) = resp.chunk().await? {
         written += chunk.len();
         if written > state.config.max_upload_bytes {
             drop(file);
-            let _ = tokio::fs::remove_file(&tmp_path).await;
             return Err(AppError::bad("Die Datei überschreitet das Upload-Limit."));
         }
         file.write_all(&chunk).await?;
@@ -157,7 +179,7 @@ pub async fn annas_import(
     let outcome = ingest::ingest_temp_file(
         &state,
         user.id,
-        tmp_path,
+        guard.disarm(),
         &inferred_name,
         body.book_id.as_deref(),
         Some(&body.md5),
@@ -218,13 +240,13 @@ pub async fn gutenberg_import(
     }
 
     let tmp_path = state.config.tmp_dir().join(format!("gt_{}", new_id()));
+    let mut guard = TempFileGuard::new(tmp_path.clone());
     let mut file = tokio::fs::File::create(&tmp_path).await?;
     let mut written: usize = 0;
     while let Some(chunk) = resp.chunk().await? {
         written += chunk.len();
         if written > state.config.max_upload_bytes {
             drop(file);
-            let _ = tokio::fs::remove_file(&tmp_path).await;
             return Err(AppError::bad("Die Datei überschreitet das Upload-Limit."));
         }
         file.write_all(&chunk).await?;
@@ -240,7 +262,7 @@ pub async fn gutenberg_import(
         .map(|t| format!("{t}.epub"))
         .unwrap_or_else(|| "gutenberg.epub".into());
 
-    let outcome = ingest::ingest_temp_file(&state, user.id, tmp_path, &filename, None, None).await?;
+    let outcome = ingest::ingest_temp_file(&state, user.id, guard.disarm(), &filename, None, None).await?;
     Ok(Json(outcome))
 }
 

@@ -997,6 +997,8 @@ pub async fn clone_book(
     }
 
     // Link/copy cover files if present.
+    let new_book_dir = state.config.books_dir().join(&new_book_id);
+    let mut created_covers: Vec<std::path::PathBuf> = Vec::new();
     let mut has_cover = false;
     if src.has_cover {
         let src_cover = state.config.covers_dir().join(format!("{source_book_id}.jpg"));
@@ -1005,99 +1007,117 @@ pub async fn clone_book(
             && hard_link_or_copy(&src_cover, &dst_cover).await.is_ok()
         {
             has_cover = true;
+            created_covers.push(dst_cover);
             let src_thumb = state.config.covers_dir().join(format!("{source_book_id}_thumb.jpg"));
             let dst_thumb = state.config.covers_dir().join(format!("{new_book_id}_thumb.jpg"));
-            if tokio::fs::try_exists(&src_thumb).await.unwrap_or(false) {
-                let _ = hard_link_or_copy(&src_thumb, &dst_thumb).await;
+            if tokio::fs::try_exists(&src_thumb).await.unwrap_or(false)
+                && hard_link_or_copy(&src_thumb, &dst_thumb).await.is_ok()
+            {
+                created_covers.push(dst_thumb);
             }
         }
     }
 
-    let mut tx = state.db.begin().await?;
-    sqlx::query(
-        r#"
-        INSERT INTO books (
-            id, title, subtitle, authors, isbn13, isbn10, publisher, published_date,
-            language, description, page_count, page_count_source, series, series_index,
-            has_cover, cover_version, annas_md5, added_by, added_at, created_at, updated_at,
-            shared, internal_visibility, cloned_from_user_id, cloned_from_book_id
-        ) VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?, ?,
-            0, 'inherit', ?, ?
-        )
-        "#,
-    )
-    .bind(&new_book_id)
-    .bind(&src.title)
-    .bind(&src.subtitle)
-    .bind(&src.authors)
-    .bind(&src.isbn13)
-    .bind(&src.isbn10)
-    .bind(&src.publisher)
-    .bind(&src.published_date)
-    .bind(&src.language)
-    .bind(&src.description)
-    .bind(src.page_count)
-    .bind(&src.page_count_source)
-    .bind(&src.series)
-    .bind(src.series_index)
-    .bind(has_cover as i64)
-    .bind(if has_cover { 1i64 } else { 0i64 })
-    .bind(&src.annas_md5)
-    .bind(recipient_id)
-    .bind(&added_today)
-    .bind(&now)
-    .bind(&now)
-    .bind(owner_id)
-    .bind(&src.id)
-    .execute(&mut *tx)
-    .await?;
-
-    // Copy genres.
-    sqlx::query(
-        "INSERT OR IGNORE INTO book_genres (book_id, genre_id)
-         SELECT ?, genre_id FROM book_genres WHERE book_id = ?",
-    )
-    .bind(&new_book_id)
-    .bind(source_book_id)
-    .execute(&mut *tx)
-    .await?;
-
-    // Insert book_files rows.
-    for (fid, fmt, rel_path, orig_name, fsize, sha) in &created_files {
+    let db_res: AppResult<()> = async {
+        let mut tx = state.db.begin().await?;
         sqlx::query(
-            "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256, uploaded_by, uploaded_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            r#"
+            INSERT INTO books (
+                id, title, subtitle, authors, isbn13, isbn10, publisher, published_date,
+                language, description, page_count, page_count_source, series, series_index,
+                has_cover, cover_version, annas_md5, added_by, added_at, created_at, updated_at,
+                shared, internal_visibility, cloned_from_user_id, cloned_from_book_id
+            ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?,
+                0, 'inherit', ?, ?
+            )
+            "#,
         )
-        .bind(fid)
         .bind(&new_book_id)
-        .bind(fmt)
-        .bind(rel_path)
-        .bind(orig_name)
-        .bind(fsize)
-        .bind(sha)
+        .bind(&src.title)
+        .bind(&src.subtitle)
+        .bind(&src.authors)
+        .bind(&src.isbn13)
+        .bind(&src.isbn10)
+        .bind(&src.publisher)
+        .bind(&src.published_date)
+        .bind(&src.language)
+        .bind(&src.description)
+        .bind(src.page_count)
+        .bind(&src.page_count_source)
+        .bind(&src.series)
+        .bind(src.series_index)
+        .bind(has_cover as i64)
+        .bind(if has_cover { 1i64 } else { 0i64 })
+        .bind(&src.annas_md5)
         .bind(recipient_id)
+        .bind(&added_today)
         .bind(&now)
+        .bind(&now)
+        .bind(owner_id)
+        .bind(&src.id)
         .execute(&mut *tx)
         .await?;
-    }
 
-    if !created_files.is_empty() {
+        // Copy genres.
         sqlx::query(
-            "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
-             VALUES (?, ?, 'unread', 'digital', ?)
-             ON CONFLICT(user_id, book_id) DO UPDATE SET ownership = 'digital', updated_at = excluded.updated_at",
+            "INSERT OR IGNORE INTO book_genres (book_id, genre_id)
+             SELECT ?, genre_id FROM book_genres WHERE book_id = ?",
         )
-        .bind(recipient_id)
         .bind(&new_book_id)
-        .bind(&now)
+        .bind(source_book_id)
         .execute(&mut *tx)
         .await?;
-    }
 
-    tx.commit().await?;
+        // Insert book_files rows.
+        for (fid, fmt, rel_path, orig_name, fsize, sha) in &created_files {
+            sqlx::query(
+                "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256, uploaded_by, uploaded_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(fid)
+            .bind(&new_book_id)
+            .bind(fmt)
+            .bind(rel_path)
+            .bind(orig_name)
+            .bind(fsize)
+            .bind(sha)
+            .bind(recipient_id)
+            .bind(&now)
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        if !created_files.is_empty() {
+            sqlx::query(
+                "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
+                 VALUES (?, ?, 'unread', 'digital', ?)
+                 ON CONFLICT(user_id, book_id) DO UPDATE SET ownership = 'digital', updated_at = excluded.updated_at",
+            )
+            .bind(recipient_id)
+            .bind(&new_book_id)
+            .bind(&now)
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        tx.commit().await?;
+        Ok(())
+    }
+    .await;
+
+    if let Err(err) = db_res {
+        for p in &created_paths {
+            let _ = tokio::fs::remove_file(p).await;
+        }
+        let _ = tokio::fs::remove_dir_all(&new_book_dir).await;
+        for p in &created_covers {
+            let _ = tokio::fs::remove_file(p).await;
+        }
+        return Err(err);
+    }
 
     let authors_vec: Vec<String> = serde_json::from_str(&src.authors).unwrap_or_default();
     let _ = record_event(

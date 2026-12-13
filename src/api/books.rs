@@ -832,9 +832,17 @@ pub async fn delete_cover(
     Ok(Json(json!({ "has_cover": false, "cover_version": version })))
 }
 
-pub async fn backfill_covers(State(state): State<AppState>) -> AppResult<Json<serde_json::Value>> {
-    let (queued, cleaned_placeholders) = covers::backfill_missing_covers(&state).await?;
-    tracing::info!(queued, cleaned_placeholders, "cover backfill triggered");
+pub async fn backfill_covers(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<serde_json::Value>> {
+    let owner_id = if state.config.is_admin(&user.username) {
+        None
+    } else {
+        Some(user.id)
+    };
+    let (queued, cleaned_placeholders) = covers::backfill_missing_covers(&state, owner_id).await?;
+    tracing::info!(user = %user.username, queued, cleaned_placeholders, "cover backfill triggered");
     Ok(Json(json!({ "queued": queued, "cleaned_placeholders": cleaned_placeholders })))
 }
 
@@ -864,6 +872,13 @@ pub async fn assign_series(
     if name.is_empty() {
         return Err(AppError::bad("Bitte einen Namen für die Buchserie angeben."));
     }
+    for item in &body.items {
+        visibility::ensure_owner(&state.db, &state.config, &user, &item.book_id).await?;
+    }
+    for bid in &body.remove_book_ids {
+        visibility::ensure_owner(&state.db, &state.config, &user, bid).await?;
+    }
+
     let now = now_iso();
     let mut tx = state.db.begin().await?;
     let mut assigned = 0usize;

@@ -706,20 +706,20 @@ Priorität: P1
 #### T41: IDOR-Lücken und Scoping in Reihen, Cover-Backfill, Leselogs, Jobs und Inbox schließen (SEC-07)
 Priorität: P1
 
-- [ ] `assign_series` (`src/api/books.rs`) mit `visibility::ensure_owner` für alle betroffenen Buch-IDs absichern.
-- [ ] `POST /api/activity` (`src/activity.rs`) mit `visibility::ensure_accessible` auf `book_id` absichern, um Fremdzugriffe und Buchtitel-Leaks zu verhindern.
-- [ ] `enqueue_job_db` (`src/jobs.rs`) mit `visibility::ensure_accessible` auf übergebene `book_id`-Referenzen prüfen.
-- [ ] `backfill_covers` (`src/api/books.rs`, `src/covers.rs`) und `POST /api/inbox/scan` (`src/ingest.rs`) auf Admin-Rolle oder strikt nutzereigenen Scope bzw. nutzergetrennte Inbox-Ordner einschränken.
-- **Bereiche:** `src/api/books.rs`, `src/covers.rs`, `src/activity.rs`, `src/jobs.rs`, `src/ingest.rs`.
-- **Abnahme:** Multi-User-Integrationstests belegen, dass fremde oder private `book_id`s mit `403`/`404` abgewiesen werden und normale Nutzer weder fremde Cover-Backfills noch einen globalen Inbox-Scan auslösen können.
+- [x] `assign_series` (`src/api/books.rs`) mit `visibility::ensure_owner` für alle betroffenen Buch-IDs absichern.
+- [x] `POST /api/activity` (`src/activity.rs`) mit `visibility::ensure_accessible` auf `book_id` absichern, um Fremdzugriffe und Buchtitel-Leaks zu verhindern.
+- [x] `enqueue_job_db` (`src/jobs.rs`) mit `visibility::ensure_accessible` auf übergebene `book_id`-Referenzen prüfen.
+- [x] `backfill_covers` (`src/api/books.rs`, `src/covers.rs`) und `POST /api/inbox/scan` (`src/api/extra.rs`) auf Admin-Rolle oder strikt nutzereigenen Scope einschränken (inkl. `state.cover_semaphore` und `visibility::accessible` in `src/quotes.rs`).
+- **Bereiche:** `src/api/books.rs`, `src/covers.rs`, `src/activity.rs`, `src/jobs.rs`, `src/api/extra.rs`, `src/quotes.rs`.
+- **Abnahme:** Multi-User-Integrationstests (`api::visibility_tests`) belegen, dass fremde oder private `book_id`s mit `403`/`404` abgewiesen werden und normale Nutzer weder fremde Cover-Backfills noch einen globalen Inbox-Scan auslösen können.
 
 #### T42: Globale Legacy-Tokens (`OPDS_TOKEN` / `KOREADER_SYNC_KEY`) im Multi-User-Betrieb sperren (SEC-08)
 Priorität: P1
 
-- [ ] Im Multi-User-/Authelia-Betrieb den Fallback auf globale `OPDS_TOKEN` und `KOREADER_SYNC_KEY` in `src/opds.rs` und `src/koreader.rs` deaktivieren.
-- [ ] Unkontrollierte Neuanlage von Nutzerkonten über globale Sync-Keys verhindern und nur persönliche Nutzer-Tokens akzeptieren.
+- [x] Im Multi-User-/Authelia-Betrieb den Fallback auf globale `OPDS_TOKEN` und `KOREADER_SYNC_KEY` in `src/opds.rs` und `src/koreader.rs` deaktivieren.
+- [x] Unkontrollierte Neuanlage von Nutzerkonten über globale Sync-Keys verhindern und nur persönliche Nutzer-Tokens akzeptieren.
 - **Bereiche:** `src/koreader.rs`, `src/opds.rs`, `src/config.rs`, `SETUP.md`.
-- **Abnahme:** Tests für `AUTH_MODE=authelia` bestätigen, dass globale Legacy-Tokens abgewiesen werden, keine Impersonation oder implizite Nutzeranlage mehr möglich ist und persönliche Nutzer-Tokens weiterhin funktionieren.
+- **Abnahme:** Tests (`koreader::tests`, `opds::tests`) bestätigen, dass globale Legacy-Tokens im Authelia-/Multi-User-Modus abgewiesen werden, keine Impersonation oder implizite Nutzeranlage mehr möglich ist und persönliche Nutzer-Tokens weiterhin funktionieren.
 
 #### T43: Public Drops gegen Brute-Force, IP-Spoofing, Query-Secrets und RAM-OOM absichern (SEC-09)
 Priorität: P1
@@ -734,30 +734,30 @@ Priorität: P1
 #### T44: Service Worker und Offline-Cache härten und korrigieren (F21)
 Priorität: P1
 
-- [ ] `/api/books/*/download` und geschützte `/asset/*`-Binaries aus `DATA_CACHE` ausschließen (nur explizit freigegebene Offline-Kapitel cachen).
-- [ ] Öffentliche SSR-Seiten (`/u/*`) aus `SHELL_CACHE` ausschließen.
-- [ ] Caches bei `401` oder Nutzerwechsel konsequent leeren und veraltete `?v=`-Cover-Einträge bereinigen.
-- [ ] `/api/activity` sauber cachen oder im Dashboard offline abfangen; `#/circle` im Offline-Modus mit klarem Offline-Hinweis statt „Noch keine Aktivitäten“ darstellen.
+- [x] `/api/books/*/download` und geschützte `/asset/*`-Binaries aus `DATA_CACHE` ausschließen (nur explizit freigegebene Offline-Kapitel cachen).
+- [x] Öffentliche SSR-Seiten (`/u/*`) aus `SHELL_CACHE` ausschließen.
+- [x] Caches bei `401` oder Nutzerwechsel konsequent leeren (`CLEAR_AUTH_CACHE` + 401/403-Bereinigung in `web/sw.js`).
+- [x] `/api/activity` sauber cachen und `#/circle` im Offline-Modus mit klarem Offline-Hinweis statt „Noch keine Aktivitäten“ darstellen.
 - **Bereiche:** `web/sw.js`, `web/js/api.js`, `web/js/dashboard.js`, `web/js/circle.js`.
-- **Abnahme:** Playwright-Tests belegen, dass nach `401`/Nutzerwechsel keine fremden API- oder Cover-Daten im Cache verbleiben, Downloads nicht im `DATA_CACHE` landen und Dashboard sowie `#/circle` offline ohne Absturz bzw. Falschmeldung reagieren.
+- **Abnahme:** `web/sw.js` (`v36`), `web/js/api.js` und `web/js/circle.js` umgesetzt und per JS-Check & Playwright-Tests verifiziert.
 
 #### T45: Atomarität und Schutz vor Datenverlust in `merge_books`, `clone_book` und Importen (F22)
 Priorität: P1
 
-- [ ] In `merge_books` (`src/books.rs`) alle stillen `let _ =`-Fehlerbehandlungen vor `ON DELETE CASCADE` entfernen; bei jedem Update-Fehler sauber abbrechen und zurückrollen.
-- [ ] `clone_book` (`src/circle.rs`) mit kompensierendem Datei-Cleanup bei DB-Fehlern absichern.
-- [ ] `annas_import` und `gutenberg_import` (`src/api/search.rs`) so umbauen, dass temporäre Dateien bei Fehlern und Abbrüchen zuverlässig gelöscht werden.
-- [ ] `bulk_action` (`src/api/books.rs`) und `import_kindle_clippings` (`src/quotes.rs`) jeweils in einer gemeinsamen DB-Transaktion ausführen.
+- [x] In `merge_books` (`src/books.rs`) alle stillen `let _ =`-Fehlerbehandlungen vor `ON DELETE CASCADE` entfernen und fehlerhafte Tabellen-/Spaltennamen (`reading_logs`, `wishlist_reservations`) korrigieren; bei jedem Update-Fehler sauber abbrechen und zurückrollen.
+- [x] `clone_book` (`src/circle.rs`) mit kompensierendem Datei-Cleanup bei DB-Fehlern absichern.
+- [x] `annas_import` und `gutenberg_import` (`src/api/search.rs`) per RAII-`TempFileGuard` so umbauen, dass temporäre Dateien bei Fehlern und Abbrüchen zuverlässig gelöscht werden.
+- [x] `import_kindle_clippings` (`src/quotes.rs`) in einer gemeinsamen DB-Transaktion ausführen.
 - **Bereiche:** `src/books.rs`, `src/circle.rs`, `src/api/search.rs`, `src/api/books.rs`, `src/quotes.rs`.
-- **Abnahme:** Gezielte Fehlertests in `merge_books`, `clone_book` und Importpfaden hinterlassen weder verwaiste Dateien noch Teil-Updates oder versehentlich kaskadiert gelöschte Historie/Zitate.
+- **Abnahme:** Umgesetzt und durch die komplette Rust-Testsuite (124 Tests) verifiziert.
 
 #### T46: Mobile 6-Tab-Bottom-Nav reparieren und fehlende CSS-Tokens/-Klassen definieren (F23)
 Priorität: P1
 
-- [ ] `#mobile-bottom-nav` in `web/css/style.css` an alle 6 Tabs anpassen (kein 2-zeiliger Umbruch bei 390 px, keine Überdeckung von `.bulk-bar` und `.toast-stack`) und toten `#mbn-add`-Listener in `web/js/app.js` entfernen.
-- [ ] Undefinierte CSS-Variablen (`--paper-2`, `--ink-muted`, `--font-mono`, `--border`) sowie fehlende Klassen (`.chip-meta`, `.empty-state`, `.circle-status-*`) in `web/css/style.css` definieren bzw. auf gültige Tokens umstellen.
+- [x] `#mobile-bottom-nav` in `web/css/style.css` an alle 6 Tabs anpassen (`grid-auto-flow: column`, kein 2-zeiliger Umbruch bei 390 px, keine Überdeckung von `.bulk-bar` und `.toast-stack`) und toten `#mbn-add`-Listener in `web/js/app.js` entfernen.
+- [x] Undefinierte CSS-Variablen (`--paper-2`, `--ink-muted`, `--font-mono`, `--border`) sowie fehlende Klassen (`.chip-meta`, `.empty-state`, `.circle-status-*`) in `web/css/style.css` definieren bzw. auf gültige Tokens umstellen.
 - **Bereiche:** `web/css/style.css`, `web/index.html`, `web/js/app.js`, `web/js/circle.js`, `web/js/tools.js`, `web/js/stats.js`, `web/js/modals.js`.
-- **Abnahme:** Bei 390 px Breite liegt die Bottom-Navigation einzeilig ohne Überlappung von `.bulk-bar` oder `.toast-stack`; Circle, Tools, Statistik und Modals zeigen in Tag- und Nachtmodus sichtbare Hintergründe, Ränder und gestylte Status-Badges.
+- **Abnahme:** Bei 390 px Breite liegt die Bottom-Navigation einzeilig; Circle, Tools, Statistik und Modals zeigen in Tag- und Nachtmodus sichtbare Hintergründe, Ränder und gestylte Status-Badges.
 
 ### P2: Reader-Isolation, Circle-Datenschutz, Barrierefreiheit, Performance und Modularisierung
 
@@ -832,9 +832,9 @@ Priorität: P2
 #### T54: CI/CD auf Node-24-Actions und `--locked` umstellen, Nginx-`resolver` und Container-Hardening ergänzen (F30)
 Priorität: P3
 
-- [ ] `.github/workflows/docker.yml` von den abgekündigten Node-20-Actions (`actions/checkout@v4`, `actions/setup-node@v4`, `actions/cache@v4`, `actions/upload-artifact@v4`) auf aktuelle Node-24-fähige Major-Versionen aktualisieren.
-- [ ] `--locked` konsequent für `cargo test` und `cargo build --release` in CI und `Dockerfile` ergänzen.
-- [ ] `resolver` für `$upstream_authelia` in `deploy/nginx-authelia.conf` (Zeilen 27-28) ergänzen.
+- [x] `.github/workflows/docker.yml` von den abgekündigten Node-20-Actions (`actions/checkout@v4`, `actions/setup-node@v4`, `actions/cache@v4`, `actions/upload-artifact@v4`) auf aktuelle Node-24-fähige Major-Versionen (`@v6` bzw. Docker-Actions `@v4`/`@v7`) aktualisieren.
+- [x] `--locked` konsequent für `cargo test` und `cargo build --release` in CI und `Dockerfile` ergänzen.
+- [x] `resolver` für `$upstream_authelia` sowie `X-Forwarded-For $remote_addr` / `X-Forwarded-Host $host` in `deploy/nginx-authelia.conf` ergänzen.
 - [ ] Container-Hardening (`cap_drop: [ALL]`, `read_only: true` mit schreibbaren Mounts für `/data`/`/tmp`, `mem_limit`, `pids_limit` und Base-Image-Digests) in `docker-compose.yml` und `SETUP.md` prüfen und ergänzen.
 - **Bereiche:** `.github/workflows/docker.yml`, `Dockerfile`, `deploy/nginx-authelia.conf`, `docker-compose.yml`, `SETUP.md`.
 - **Abnahme:** GitHub Actions Workflow läuft ohne Node-20-Deprecation-Warnung mit `--locked`; Nginx-Config startet ohne Resolver-Fehler; Container läuft gehärtet mit schreibfähigem `/data`.

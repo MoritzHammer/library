@@ -296,3 +296,131 @@ async fn same_file_may_exist_for_different_users() {
     assert!(ins(b, "f2").await.is_ok(), "gleiche Datei bei anderem Nutzer muss erlaubt sein");
     assert!(ins(a, "f3").await.is_err(), "dieselbe Datei am selben Buch bleibt verboten");
 }
+
+#[tokio::test]
+async fn assign_series_rejects_foreign_books_atomically() {
+    let d = duo("vis_series_assign").await;
+    let anna_book = add_book(&d.state.db, d.anna.id, "Annas Buch", None).await;
+    let ben_book = add_book(&d.state.db, d.ben.id, "Bens Buch", None).await;
+
+    // 1. Privates fremdes Buch in items: 404, eigenes Buch bleibt unverändert.
+    let res = api_books::assign_series(
+        State(d.state.clone()),
+        ext(&d.ben),
+        Json(api_books::SeriesAssignBody {
+            series_name: "Trilogie".into(),
+            items: vec![
+                api_books::SeriesAssignItem { book_id: ben_book.clone(), series_index: Some(1.0) },
+                api_books::SeriesAssignItem { book_id: anna_book.clone(), series_index: Some(2.0) },
+            ],
+            remove_book_ids: vec![],
+        }),
+    )
+    .await;
+    assert!(matches!(res, Err(AppError::NotFound)));
+    let ben_series: Option<String> = sqlx::query_scalar("SELECT series FROM books WHERE id = ?")
+        .bind(&ben_book)
+        .fetch_one(&d.state.db)
+        .await
+        .unwrap();
+    assert!(ben_series.is_none(), "Transaktion darf bei Fehler nichts ändern");
+
+    // 2. Freigegebenes fremdes Buch in items oder remove_book_ids: 403.
+    sqlx::query("UPDATE books SET shared = 1 WHERE id = ?")
+        .bind(&anna_book)
+        .execute(&d.state.db)
+        .await
+        .unwrap();
+    let res = api_books::assign_series(
+        State(d.state.clone()),
+        ext(&d.ben),
+        Json(api_books::SeriesAssignBody {
+            series_name: "Trilogie".into(),
+            items: vec![],
+            remove_book_ids: vec![anna_book.clone()],
+        }),
+    )
+    .await;
+    assert!(matches!(res, Err(AppError::Forbidden(_))));
+
+    // 3. Nur eigene Bücher: erfolgreich.
+    let Json(ok) = api_books::assign_series(
+        State(d.state.clone()),
+        ext(&d.ben),
+        Json(api_books::SeriesAssignBody {
+            series_name: "Bens Reihe".into(),
+            items: vec![api_books::SeriesAssignItem { book_id: ben_book.clone(), series_index: Some(1.0) }],
+            remove_book_ids: vec![],
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(ok["assigned"], 1);
+}
+
+#[tokio::test]
+async fn log_reading_rejects_inaccessible_foreign_book() {
+    let d = duo("vis_log_reading").await;
+    let anna_book = add_book(&d.state.db, d.anna.id, "Geheimes Tagebuch", None).await;
+
+    let res = crate::activity::log_reading(
+        &d.state.db,
+        d.ben.id,
+        crate::activity::ReadingLogInput {
+            book_id: Some(anna_book.clone()),
+            log_date: None,
+            pages_read: 25,
+            minutes_read: 30,
+            note: None,
+            update_book_progress: true,
+        },
+        "manual",
+    )
+    .await;
+    assert!(matches!(res, Err(AppError::NotFound)));
+
+    let logs_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM reading_logs WHERE user_id = ?")
+        .bind(d.ben.id)
+        .fetch_one(&d.state.db)
+        .await
+        .unwrap();
+    assert_eq!(logs_count, 0);
+}
+
+#[tokio::test]
+async fn enqueue_job_rejects_inaccessible_foreign_book() {
+    let d = duo("vis_enqueue_job").await;
+    let anna_book = add_book(&d.state.db, d.anna.id, "Geheimer Titel", Some("9783518366820")).await;
+
+    let res = crate::jobs::enqueue_job_db(
+        &d.state.db,
+        d.ben.id,
+        false,
+        true,
+        crate::jobs::EnqueueJobBody {
+            kind: "annas_to_library".into(),
+            book_id: Some(anna_book),
+            request_id: None,
+            query_title: None,
+            query_author: None,
+            query_isbn: None,
+            preferred_format: None,
+        },
+    )
+    .await;
+    assert!(matches!(res, Err(AppError::NotFound)));
+
+    let job_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nightly_jobs")
+        .fetch_one(&d.state.db)
+        .await
+        .unwrap();
+    assert_eq!(job_count, 0);
+}
+
+#[tokio::test]
+async fn scan_inbox_rejects_non_admin() {
+    let d = duo("vis_scan_inbox").await;
+    let res = super::extra::scan_inbox(State(d.state.clone()), ext(&d.ben)).await;
+    assert!(matches!(res, Err(AppError::Forbidden(_))));
+}
+

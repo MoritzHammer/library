@@ -243,11 +243,24 @@ pub async fn resolve_and_store_cover(
 /// Cleans up any stored Google Books "image not available" placeholders and queues
 /// background cover downloads for every book currently lacking a real cover.
 /// Returns `(queued, cleaned_placeholders)`.
-pub async fn backfill_missing_covers(state: &AppState) -> AppResult<(usize, usize)> {
+pub async fn backfill_missing_covers(
+    state: &AppState,
+    owner_id: Option<i64>,
+) -> AppResult<(usize, usize)> {
     // 1. Scan existing local covers and remove any Google "image not available" placeholders.
-    let existing_ids: Vec<String> = sqlx::query_scalar("SELECT id FROM books WHERE has_cover = 1")
-        .fetch_all(&state.db)
-        .await?;
+    let existing_ids: Vec<String> = match owner_id {
+        Some(uid) => {
+            sqlx::query_scalar("SELECT id FROM books WHERE has_cover = 1 AND added_by = ?")
+                .bind(uid)
+                .fetch_all(&state.db)
+                .await?
+        }
+        None => {
+            sqlx::query_scalar("SELECT id FROM books WHERE has_cover = 1")
+                .fetch_all(&state.db)
+                .await?
+        }
+    };
     let mut cleaned_placeholders = 0usize;
     for book_id in existing_ids {
         let thumb_path = cover_path(state, &book_id, true);
@@ -276,11 +289,23 @@ pub async fn backfill_missing_covers(state: &AppState) -> AppResult<(usize, usiz
     }
 
     // 2. Queue background resolution for every book without a valid cover.
-    let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, title, authors, isbn13 FROM books WHERE has_cover = 0 ORDER BY created_at DESC",
-    )
-    .fetch_all(&state.db)
-    .await?;
+    let rows: Vec<(String, String, String, Option<String>)> = match owner_id {
+        Some(uid) => {
+            sqlx::query_as(
+                "SELECT id, title, authors, isbn13 FROM books WHERE has_cover = 0 AND added_by = ? ORDER BY created_at DESC",
+            )
+            .bind(uid)
+            .fetch_all(&state.db)
+            .await?
+        }
+        None => {
+            sqlx::query_as(
+                "SELECT id, title, authors, isbn13 FROM books WHERE has_cover = 0 ORDER BY created_at DESC",
+            )
+            .fetch_all(&state.db)
+            .await?
+        }
+    };
 
     let queued = rows.len();
     if queued == 0 {
@@ -289,7 +314,7 @@ pub async fn backfill_missing_covers(state: &AppState) -> AppResult<(usize, usiz
 
     let st = state.clone();
     tokio::spawn(async move {
-        let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
+        let sem = st.cover_semaphore.clone();
         let mut handles = Vec::new();
         for (book_id, title, authors_json, isbn13) in rows {
             let st2 = st.clone();

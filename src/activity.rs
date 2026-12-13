@@ -167,6 +167,10 @@ pub async fn log_reading(
         return Err(AppError::bad("Bitte mindestens gelesene Seiten, Minuten oder eine Notiz angeben."));
     }
 
+    if let Some(ref bid) = book_id {
+        crate::visibility::ensure_accessible(db, user_id, bid).await?;
+    }
+
     let id = new_id();
     let now = now_iso();
     sqlx::query(

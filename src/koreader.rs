@@ -74,9 +74,19 @@ fn matches_key(provided: &str, expected: &str) -> bool {
         || crate::util::constant_time_eq(prov_low.as_bytes(), md5_hex.as_bytes())
 }
 
+async fn allow_global_legacy_token(state: &AppState) -> AppResult<bool> {
+    if state.config.auth_mode == crate::config::AuthMode::Authelia {
+        return Ok(false);
+    }
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(&state.db)
+        .await?;
+    Ok(count <= 1)
+}
+
 /// KOReader sends `x-auth-user` and `x-auth-key` (MD5 hex of the user's password).
 /// Authenticates against the user's personal `users.sync_token` first, with fallback
-/// to the legacy global `KOREADER_SYNC_KEY` / `OPDS_TOKEN`.
+/// to the legacy global `KOREADER_SYNC_KEY` / `OPDS_TOKEN` only in single-user mode (`AUTH_MODE=none`).
 async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppResult<i64> {
     let user = headers
         .get("x-auth-user")
@@ -105,9 +115,14 @@ async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppResult<i64> {
         }
     }
 
-    // 2. Fallback to legacy global KOREADER_SYNC_KEY / OPDS_TOKEN
+    // 2. Fallback to legacy global KOREADER_SYNC_KEY / OPDS_TOKEN (single-user AUTH_MODE=none only)
     if let Some(secret) = expected_sync_secret(state) {
         if matches_key(key, secret) {
+            if !allow_global_legacy_token(state).await? {
+                return Err(AppError::Forbidden(
+                    "Globaler KOReader Sync-Key ist im Multi-User-/Authelia-Betrieb deaktiviert. Bitte persönlichen Sync-Token verwenden.".into(),
+                ));
+            }
             let id: i64 = sqlx::query_scalar(
                 "INSERT INTO users (username) VALUES (?)
                  ON CONFLICT(username) DO UPDATE SET username = excluded.username
@@ -148,10 +163,18 @@ async fn users_create(
     let valid_personal = existing
         .as_ref()
         .and_then(|(_, tok)| tok.as_deref())
-        .is_some_and(|t| matches_key(&body.password, t));
-    let valid_global = expected_sync_secret(&state).is_some_and(|s| matches_key(&body.password, s));
-    if !valid_personal && !valid_global {
-        return Err(AppError::Unauthorized("Ungültiger KOReader Sync-Key.".into()));
+        .is_some_and(|t| !t.trim().is_empty() && matches_key(&body.password, t));
+    let matches_global = expected_sync_secret(&state).is_some_and(|s| matches_key(&body.password, s));
+    if !valid_personal {
+        if matches_global {
+            if !allow_global_legacy_token(&state).await? {
+                return Err(AppError::Forbidden(
+                    "Globaler KOReader Sync-Key ist im Multi-User-/Authelia-Betrieb deaktiviert. Bitte persönlichen Sync-Token verwenden.".into(),
+                ));
+            }
+        } else {
+            return Err(AppError::Unauthorized("Ungültiger KOReader Sync-Key.".into()));
+        }
     }
     sqlx::query("INSERT INTO users (username) VALUES (?) ON CONFLICT(username) DO NOTHING")
         .bind(username)
@@ -603,5 +626,49 @@ mod tests {
         assert_eq!(res.sessions[0].pages_delta, 70);
         assert_eq!(res.sessions[1].duration_minutes, 37);
         assert_eq!(res.sessions[1].pages_delta, 40);
+    }
+
+    #[tokio::test]
+    async fn koreader_rejects_global_key_in_authelia_and_multiuser_mode() {
+        let (mut state, uid) = crate::test_support::test_state("kosync_sec").await;
+        let personal_tok = crate::activity::ensure_user_sync_token(&state.db, uid).await.unwrap();
+
+        let mut cfg = (*state.config).clone();
+        cfg.auth_mode = crate::config::AuthMode::Authelia;
+        cfg.koreader_sync_key = Some("global-secret".into());
+        state.config = std::sync::Arc::new(cfg);
+
+        // 1. Authelia-Modus: globaler Sync-Key wird abgelehnt (403), persönlicher Token klappt.
+        let mut hdr_global = HeaderMap::new();
+        hdr_global.insert("x-auth-user", "moritz".parse().unwrap());
+        hdr_global.insert("x-auth-key", "global-secret".parse().unwrap());
+        let res = authenticate(&state, &hdr_global).await;
+        assert!(matches!(res, Err(AppError::Forbidden(_))));
+
+        let res_create = users_create(
+            State(state.clone()),
+            Json(CreateUserBody { username: "attacker".into(), password: "global-secret".into() }),
+        )
+        .await;
+        assert!(matches!(res_create, Err(AppError::Forbidden(_))));
+
+        let mut hdr_personal = HeaderMap::new();
+        hdr_personal.insert("x-auth-user", "moritz".parse().unwrap());
+        hdr_personal.insert("x-auth-key", personal_tok.parse().unwrap());
+        assert_eq!(authenticate(&state, &hdr_personal).await.unwrap(), uid);
+
+        // 2. AuthMode::None + Single-User (1 Nutzer): globaler Key weiterhin erlaubt.
+        let mut cfg_none = (*state.config).clone();
+        cfg_none.auth_mode = crate::config::AuthMode::None;
+        state.config = std::sync::Arc::new(cfg_none);
+        assert_eq!(authenticate(&state, &hdr_global).await.unwrap(), uid);
+
+        // 3. AuthMode::None + Multi-User (> 1 Nutzer): globaler Key wird abgelehnt.
+        sqlx::query("INSERT INTO users (username, display_name) VALUES ('ben', 'Ben')")
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let res_multi = authenticate(&state, &hdr_global).await;
+        assert!(matches!(res_multi, Err(AppError::Forbidden(_))));
     }
 }
