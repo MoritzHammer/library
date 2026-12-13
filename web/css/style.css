@@ -1073,7 +1073,7 @@ body.is-night .rh-delta--down { background: rgba(242, 92, 92, 0.16); }
 body.is-night .bulk-bar .btn--outline { border-color: rgba(16, 17, 19, 0.35); }
 .bulk-bar .select { background: var(--paper); color: var(--ink); min-width: 140px; min-height: 44px; }
 
-/* ─── OFFLINE BANNER ─── */
+/* ─── OFFLINE & SESSION BANNERS ─── */
 .offline-banner {
   background: var(--yellow);
   color: #111111;
@@ -1082,6 +1082,36 @@ body.is-night .bulk-bar .btn--outline { border-color: rgba(16, 17, 19, 0.35); }
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.03em;
+}
+.session-banner {
+  background: var(--red);
+  color: #FFFFFF;
+  border-bottom: 1px solid rgba(17, 17, 17, 0.25);
+  padding-block: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+body.is-night .session-banner {
+  color: #101113;
+}
+.session-banner-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.session-banner-btn {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--paper);
+}
+@media (hover: hover) {
+  .session-banner-btn:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
 }
 
 /* ─── LENT BADGE & WISHLIST RESERVATION ─── */

@@ -19,6 +19,12 @@ async function request(url, opts = {}) {
   const data = ct.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
     let msg = (data && typeof data === 'object' && data.message) ? data.message : '';
+    if (res.status === 401 && !url.startsWith('/api/public/')) {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('bibliothek:unauthorized', { detail: { url } }));
+      }
+      if (!msg) msg = 'Sitzung abgelaufen. Bitte neu anmelden.';
+    }
     if (!msg) {
       if (res.status === 413) msg = 'Datei überschreitet das Upload-Limit des Servers/Reverse-Proxys (HTTP 413).';
       else if (res.status === 504 || res.status === 502) msg = `Zeitüberschreitung beim Server/Reverse-Proxy (HTTP ${res.status}).`;

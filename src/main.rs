@@ -32,7 +32,7 @@ mod test_support;
 use std::{io::IsTerminal, net::SocketAddr, time::{Duration, Instant}};
 
 use axum::{
-    extract::Request,
+    extract::{Request, State},
     http::{header, HeaderValue},
     middleware::{self, Next},
     response::Response,
@@ -140,7 +140,7 @@ async fn main() -> anyhow::Result<()> {
         .fallback(assets::serve)
         .layer(middleware::from_fn(security_headers))
         .layer(CompressionLayer::new())
-        .layer(middleware::from_fn(request_logger))
+        .layer(middleware::from_fn_with_state(state.clone(), request_logger))
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(bind).await?;
@@ -153,13 +153,15 @@ async fn main() -> anyhow::Result<()> {
 }
 
 /// Logs HTTP traffic cleanly to stdout for `docker logs`, skipping noisy static asset 200s.
-async fn request_logger(req: Request, next: Next) -> Response {
+async fn request_logger(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_string();
     let user = req
         .headers()
-        .get("remote-user")
+        .get(&state.config.header_user)
         .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
         .unwrap_or("-")
         .to_string();
     let start = Instant::now();

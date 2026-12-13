@@ -5075,6 +5075,31 @@ async function route() {
   }
 }
 
+let sessionAuthHandlerWired = false;
+let sessionExpiredShown = false;
+
+function initSessionAuthHandler() {
+  if (sessionAuthHandlerWired) return;
+  sessionAuthHandlerWired = true;
+
+  const relogin = () => {
+    window.location.assign('/app');
+  };
+
+  const banner = $('#session-banner');
+  $('#session-relogin-btn')?.addEventListener('click', relogin);
+
+  window.addEventListener('bibliothek:unauthorized', () => {
+    if (sessionExpiredShown) return;
+    sessionExpiredShown = true;
+    if (banner) {
+      banner.hidden = false;
+      return;
+    }
+    toast('Sitzung abgelaufen. Bitte neu anmelden.', 'error');
+  });
+}
+
 function initOfflineSupport() {
   const banner = $('#offline-banner');
   const syncOnline = () => {
@@ -5198,6 +5223,7 @@ async function boot() {
     return;
   }
 
+  initSessionAuthHandler();
   initGlobalDrop();
   startProgressSync();
 
@@ -5263,13 +5289,18 @@ async function boot() {
     $('#footer-status').textContent = `AUTH: ${me.auth_mode.toUpperCase()} · USER: ${me.username.toUpperCase()}`;
     await route();
   } catch (err) {
+    const isUnauth = err instanceof ApiError && err.status === 401;
     viewRoot.innerHTML = `
       <div class="alert-box">
-        <strong>Verbindung fehlgeschlagen</strong>
+        <strong>${isUnauth ? 'Sitzung abgelaufen' : 'Verbindung fehlgeschlagen'}</strong>
         <span>${esc(err.message)}</span>
-        <button type="button" class="btn btn--outline btn--sm" id="boot-retry" style="align-self:flex-start;">Erneut versuchen</button>
+        <button type="button" class="btn btn--outline btn--sm" id="${isUnauth ? 'boot-relogin' : 'boot-retry'}" style="align-self:flex-start;">${isUnauth ? 'Neu anmelden' : 'Erneut versuchen'}</button>
       </div>`;
-    $('#boot-retry')?.addEventListener('click', boot);
+    if (isUnauth) {
+      $('#boot-relogin')?.addEventListener('click', () => window.location.assign('/app'));
+    } else {
+      $('#boot-retry')?.addEventListener('click', boot);
+    }
   }
 }
 
