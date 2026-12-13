@@ -849,7 +849,7 @@ Priorität: P1 (als Nächstes, Homelab / Branding)
 Die hochgeladenen neuen Icons sind außerhalb von `web/` unter `design/icons/services/` archiviert (werden nicht ins Rust-Binary eingebettet).
 
 **Vorhandene neue Icons integrieren:**
-- [ ] **Dashboard (Homepage):** `dashboard-icon-light.svg`, `dashboard-icon-dark.svg` einbinden (inkl. Favicon/Logo und bei Bedarf PNG-Export für PWA/Apple-Touch-Icon).
+- [x] **Dashboard (`MoritzHammer/server-dashboard`):** `dashboard-icon-light.svg`, `dashboard-icon-dark.svg`, neu gerenderte Favicons (`favicon-32.png`, `favicon.ico`, `apple-touch-icon.png`), dynamischer Favicon-/Header-Wechsel im Tag-/Nachtmodus sowie Dienst-Icons in der `services-matrix` eingebunden (`d5d8bef`).
 - [ ] **Documents (Paperless-ngx):** `documents-dark-icon.svg`, `documents-white-icon.svg`, `documents-dark-icon.png`, `documents-light-icon.png` im Dienst sowie im Homepage-Dashboard hinterlegen.
 - [ ] **Library (Bibliothek):** Mit aktuellem Icon-Stand aus T30 abgleichen (`library-dark-icon.svg`, `library-dark-icon.png`, `library-light-icon.png`; `homepage.icon`-Label in `docker-compose.yml` von `mdi-bookshelf` auf das eigene Icon umstellen; fehlendes `library-light-icon.svg` bei Bedarf ergänzen).
 - [x] **Authelia:** `authelia-light-icon.png`, `authelia-dark-icon.png` (sowie vorhandene SVGs/Favicons aus `authelia-assets.zip`) im Authelia-Portal (`/config/assets/`) und im Homepage-Dashboard einbinden.
