@@ -653,20 +653,20 @@ Die Oberfläche fügt sich in die bestehende, per rust-embed eingebettete Web-Ap
 
 Meilenstein 1: Fundament & Read-Only-Kreis
 
-⚬ SQLite-Migration für user_sharing_settings, user_follows und books.internal_visibility.
-⚬ API + UI für Sharing-Einstellungen und Folgen/Entfolgen.
-⚬ Ansicht fremder, freigegebener Kataloge inkl. aktuellem Lesestatus und Bewertungen.
+- [x] SQLite-Migration (`migrations/0018_circle_sharing.sql`) für `user_sharing_settings`, `user_follows`, `books.internal_visibility`, `cloned_from_*`, `book_quotes.is_shared`, `internal_requests`, `activity_events` und `notifications`.
+- [x] API (`src/circle.rs`, `src/api/circle.rs`) + UI (`web/js/circle.js`, Einstellungen in `web/js/app.js`) für Sharing-Einstellungen und Folgen/Entfolgen.
+- [x] Ansicht fremder, freigegebener Kataloge inkl. aktuellem Lesestatus, Bewertungen und Buchdetail-Peers („Auch im Kreis bei ...“).
 
 Meilenstein 2: Buch-Übernahme & Anfragesystem
 
-⚬ Klon-Logik im Backend (Metadaten-Kopie + Hardlink-Dateihandling unter /data/books/ und /data/covers/ + SHA-256-Duplikatprüfung).
-⚬ internal_requests-Tabelle, API und Anfragen-Inbox im Frontend (E-Book-Kopie & physische Ausleihe).
+- [x] Klon-Logik im Backend (Metadaten-Kopie + Hardlink-/Copy-Dateihandling unter `/data/books/` und `/data/covers/` + SHA-256-/ISBN-Duplikatprüfung).
+- [x] `internal_requests`-Tabelle, API und Anfragen-Inbox im Frontend (E-Book-Kopie mit automatischem Klonen & physische Ausleihe inkl. `lent_to` und Rückgabe-Button).
 
 Meilenstein 3: Activity-Feed, Zitate & Live-SSE
 
-⚬ activity_events- & notifications-Tabellen samt Event-Emission bei Status-/Bewertungs-/Zitat-Änderungen.
-⚬ SSE-Stream (/api/circle/stream) mit automatischem Reconnect im Frontend.
-⚬ E2E-Tests unter tests/e2e, die zwei Nutzer über unterschiedliche Remote-User-Header simulieren (Prüfung auf Sichtbarkeitsgrenzen, Klonen und unabhängiges Löschen).
+- [x] `activity_events`- & `notifications`-Tabellen samt Event-Emission bei Buch-Anlage, Status-/Bewertungs- und Zitat-Teilen-Änderungen (inkl. nachträglichem Widerruf per serverseitigem Feed-Filter).
+- [x] SSE-Stream (`/api/circle/stream`) über `tokio::sync::broadcast` + `tokio_util::io::ReaderStream` ohne zusätzliche Crates.
+- [x] Rust-Integrationstests in `src/circle.rs` für Sichtbarkeitsgrenzen (`403 Forbidden`), Klonen & unabhängiges Löschen, Feed/Widerruf, interne Anfragen und Nutzer-Isolation.
 
 Wenn du möchtest, können wir als nächsten Schritt direkt in eines der Details einsteigen – zum Beispiel die konkrete Rust/Axum-Modulstruktur entwerfen oder eine fertige TODO.md- / Issue-Checkliste für dein Repository erstellen.
 Weitere Todos:

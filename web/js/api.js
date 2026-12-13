@@ -549,4 +549,40 @@ export const api = {
   proxyCoverUrl: (url) => `/api/covers/proxy?url=${encodeURIComponent(url)}`,
   fileDownloadUrl: (bookId, fileId) =>
     `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/download`,
+  // Interne Bibliotheks-Kreise (#/circle)
+  circleSettings: () => request('/api/circle/settings'),
+  updateCircleSettings: (payload) => request('/api/circle/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  setBookInternalVisibility: (id, internalVisibility) => request(`/api/books/${encodeURIComponent(id)}/internal-visibility`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ internal_visibility: internalVisibility }),
+  }),
+  circleMembers: () => request('/api/circle/members'),
+  circleFollow: (userId) => request(`/api/circle/follow/${encodeURIComponent(userId)}`, { method: 'POST' }),
+  circleUnfollow: (userId) => request(`/api/circle/follow/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+  circleMemberBooks: (userId, q = '') => {
+    const qs = q && q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+    return request(`/api/circle/members/${encodeURIComponent(userId)}/books${qs}`);
+  },
+  circleCloneBook: (bookId) => request(`/api/circle/books/${encodeURIComponent(bookId)}/clone`, { method: 'POST' }),
+  circleBookPeers: (bookId) => request(`/api/circle/books/${encodeURIComponent(bookId)}/peers`),
+  circleCoverUrl: (bookId, coverVersion = 0, thumb = true) =>
+    `/api/circle/covers/${encodeURIComponent(bookId)}?v=${coverVersion || 0}${thumb ? '&thumb=1' : ''}`,
+  circleRequests: () => request('/api/circle/requests'),
+  circleCreateRequest: (payload) => request('/api/circle/requests', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  circleRespondRequest: (id, action) => request(`/api/circle/requests/${encodeURIComponent(id)}/respond`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action }),
+  }),
+  circleMarkNotificationsRead: () => request('/api/circle/notifications/read', { method: 'POST' }),
+  circleFeed: (cursor = null) => request(`/api/circle/feed${cursor != null ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
 };

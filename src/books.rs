@@ -221,6 +221,7 @@ pub struct BookDetail {
     pub sessions: Vec<ReadingSession>,
     pub quotes: Vec<crate::quotes::BookQuote>,
     pub suggested_by: Vec<BookSuggestionOrigin>,
+    pub internal_visibility: String,
 }
 
 #[derive(FromRow)]
@@ -231,6 +232,7 @@ struct DetailExtra {
     annas_md5: Option<String>,
     notes: Option<String>,
     updated_at: String,
+    internal_visibility: String,
 }
 
 /// Metadata as sent by the UI (create and full update).
@@ -380,7 +382,7 @@ pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookS
 pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDetail> {
     let summary = summary(db, user_id, id).await?;
     let extra: DetailExtra = sqlx::query_as(
-        "SELECT b.description, b.publisher, b.isbn10, b.annas_md5, rs.notes, b.updated_at
+        "SELECT b.description, b.publisher, b.isbn10, b.annas_md5, rs.notes, b.updated_at, b.internal_visibility
          FROM books b LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
          WHERE b.id = ?",
     )
@@ -468,6 +470,7 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
         sessions,
         quotes,
         suggested_by,
+        internal_visibility: extra.internal_visibility,
     })
 }
 
@@ -2537,6 +2540,7 @@ mod tests {
             user_cache: Arc::default(),
             suggestion_limiter: Arc::default(),
             cover_semaphore: Arc::new(Semaphore::new(2)),
+            circle_tx: tokio::sync::broadcast::channel(16).0,
         };
 
         let mut tx = db.begin().await.unwrap();

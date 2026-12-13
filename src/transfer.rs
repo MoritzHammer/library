@@ -1192,6 +1192,7 @@ mod tests {
             user_cache: Arc::default(),
             suggestion_limiter: Arc::default(),
             cover_semaphore: Arc::new(Semaphore::new(2)),
+            circle_tx: tokio::sync::broadcast::channel(16).0,
         };
 
         let bb_csv = "\u{feff}Title,Subtitle,Series,Volume,Author,Publisher,Date Published,Genre,Summary,Number of Pages,Language,ISBN,Rating,Status,Date Started,Date Finished,Current Page,Tags,Category,Notes,Favorites,Wish List,Up Next,Physical Location\r\n\
@@ -1279,6 +1280,7 @@ Dune,,Dune Chronicles,1,Frank Herbert,Chilton,1965,Science-Fiction,Arrakis.,688,
             user_cache: Arc::default(),
             suggestion_limiter: Arc::default(),
             cover_semaphore: Arc::new(Semaphore::new(2)),
+            circle_tx: tokio::sync::broadcast::channel(16).0,
         };
 
         let bb_csv = "\u{feff}Title,Author,Status,Tags,Wish List\r\n\

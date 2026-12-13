@@ -5,6 +5,7 @@ mod audit_tests;
 #[cfg(test)]
 mod visibility_tests;
 mod books;
+mod circle;
 mod extra;
 mod search;
 mod stats;
@@ -68,6 +69,19 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/upload", post(books::upload_many).layer(DefaultBodyLimit::max(max_body)))
         .route("/books/{id}", get(books::get_one).put(books::update).delete(books::delete_one))
         .route("/books/{id}/sharing", put(books::set_sharing))
+        .route("/books/{id}/internal-visibility", put(circle::set_book_internal_visibility))
+        .route("/circle/settings", get(circle::get_settings).put(circle::put_settings))
+        .route("/circle/members", get(circle::list_members))
+        .route("/circle/follow/{user_id}", post(circle::follow).delete(circle::unfollow))
+        .route("/circle/members/{user_id}/books", get(circle::member_books))
+        .route("/circle/books/{book_id}/clone", post(circle::clone_book))
+        .route("/circle/books/{book_id}/peers", get(circle::book_peers))
+        .route("/circle/covers/{book_id}", get(circle::get_circle_cover))
+        .route("/circle/requests", get(circle::list_requests).post(circle::create_request))
+        .route("/circle/requests/{id}/respond", post(circle::respond_request))
+        .route("/circle/notifications/read", post(circle::mark_notifications_read))
+        .route("/circle/feed", get(circle::list_feed))
+        .route("/circle/stream", get(circle::stream))
         .route("/books/{id}/enrichment", get(search::book_enrichment))
         .route("/books/{id}/sync-history", get(extra::book_sync_history))
         .route("/books/{id}/reading", put(books::update_reading))
@@ -235,6 +249,12 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
 
     let kosync_connected = last_kosync_at.is_some() || !ko_devices.is_empty();
     let opds_connected = last_opds_at.is_some();
+    let circle_enabled = state.config.auth_mode != AuthMode::None;
+    let circle_unread: i64 = if circle_enabled {
+        crate::circle::unread_notification_count(&state.db, user.id).await
+    } else {
+        0
+    };
 
     Json(json!({
         "username": user.username,
@@ -245,6 +265,7 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "accept_suggestions": accept_suggestions,
         "pending_suggestions": pending_suggestions,
         "open_public_requests": open_public_requests,
+        "circle_unread": circle_unread,
         "wishlist_shelf_id": wishlist_shelf_id,
         "sync_token": sync_token,
         "sync_status": {
@@ -265,6 +286,7 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
             AuthMode::None => "none",
         },
         "features": {
+            "circle": circle_enabled,
             "annas_search": state.config.annas_enabled,
             "annas_download": state.config.annas_enabled && state.config.annas_secret_key.is_some(),
             "annas_legacy_config": state.config.annas_legacy_config(),

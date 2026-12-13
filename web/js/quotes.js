@@ -25,7 +25,7 @@ const quotesState = {
   loaded: false,
 };
 
-export async function renderQuotesView({ viewRoot, books, toast, onQuotesChanged }) {
+export async function renderQuotesView({ viewRoot, books, me, toast, onQuotesChanged }) {
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
@@ -54,10 +54,11 @@ export async function renderQuotesView({ viewRoot, books, toast, onQuotesChanged
     return;
   }
 
-  paint({ viewRoot, books, toast, onQuotesChanged });
+  paint({ viewRoot, books, me, toast, onQuotesChanged });
 }
 
-function paint({ viewRoot, books, toast, onQuotesChanged }) {
+function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
+  const circleEnabled = Boolean(me && me.auth_mode !== 'none');
   const favCount = quotesState.items.filter((i) => i.is_favorite).length;
   const qNorm = quotesState.q.trim().toLowerCase();
   const visible = quotesState.items.filter((item) => {
@@ -122,6 +123,12 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
               <input type="checkbox" id="qa-fav" checked />
               <span>Als Lieblingszitat (★) markieren</span>
             </label>
+            ${circleEnabled ? `
+              <label class="checkbox-row">
+                <input type="checkbox" id="qa-shared" />
+                <span>Im Kreis teilen</span>
+              </label>
+            ` : ''}
           </div>
           <div class="form-actions">
             <button type="submit" class="btn btn--primary btn--sm">Zitat speichern</button>
@@ -149,9 +156,16 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
                 <strong>${esc(q.book_title)}</strong>
                 ${q.book_authors?.length ? `<span class="meta-label">${esc(q.book_authors.join(', '))}</span>` : ''}
               </a>
-              <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-fav-quote="${esc(q.id)}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
-                ${q.is_favorite ? '★' : '☆'}<span class="btn-lbl"> ${q.is_favorite ? 'Favorit' : 'Merken'}</span>
-              </button>
+              <div style="display:flex;gap:6px;align-items:center;">
+                ${circleEnabled ? `
+                  <button type="button" class="btn ${q.is_shared ? 'btn--primary' : 'btn--outline'} btn--sm" data-share-quote="${esc(q.id)}" aria-pressed="${q.is_shared ? 'true' : 'false'}" title="${q.is_shared ? 'Im Kreis geteilt (klicken zum Zurückziehen)' : 'Im Kreis teilen'}">
+                    ${q.is_shared ? 'Im Kreis ✓' : 'Im Kreis teilen'}
+                  </button>
+                ` : ''}
+                <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-fav-quote="${esc(q.id)}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
+                  ${q.is_favorite ? '★' : '☆'}<span class="btn-lbl"> ${q.is_favorite ? 'Favorit' : 'Merken'}</span>
+                </button>
+              </div>
             </div>
             <blockquote class="quote-blockquote">„${esc(q.quote_text)}“</blockquote>
             ${q.note ? `<p class="quote-note">${esc(q.note)}</p>` : ''}
@@ -187,11 +201,12 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
         page_ref: $('#qa-page', viewRoot).value.trim() || null,
         note: $('#qa-note', viewRoot).value.trim() || null,
         is_favorite: $('#qa-fav', viewRoot).checked,
+        is_shared: Boolean($('#qa-shared', viewRoot)?.checked),
       });
       quotesState.items.unshift(created);
       onQuotesChanged?.(quotesState.items);
       toast('Zitat gespeichert.', 'ok');
-      paint({ viewRoot, books, toast, onQuotesChanged });
+      paint({ viewRoot, books, me, toast, onQuotesChanged });
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -211,7 +226,7 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
       toast(msg, 'ok');
       quotesState.items = await api.listQuotes();
       onQuotesChanged?.(quotesState.items);
-      paint({ viewRoot, books, toast, onQuotesChanged });
+      paint({ viewRoot, books, me, toast, onQuotesChanged });
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -222,7 +237,7 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
     searchEl.addEventListener('input', (e) => {
       const pos = e.target.selectionStart;
       quotesState.q = e.target.value;
-      paint({ viewRoot, books, toast, onQuotesChanged });
+      paint({ viewRoot, books, me, toast, onQuotesChanged });
       const again = $('#quotes-search', viewRoot);
       if (again) {
         again.focus();
@@ -234,7 +249,7 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
   viewRoot.querySelectorAll('[data-qfilter]').forEach((btn) => {
     btn.addEventListener('click', () => {
       quotesState.favoritesOnly = btn.dataset.qfilter === 'fav';
-      paint({ viewRoot, books, toast, onQuotesChanged });
+      paint({ viewRoot, books, me, toast, onQuotesChanged });
     });
   });
 
@@ -247,7 +262,24 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
         const updated = await api.updateQuote(id, { is_favorite: !cur.is_favorite });
         quotesState.items = quotesState.items.map((x) => (x.id === id ? updated : x));
         onQuotesChanged?.(quotesState.items);
-        paint({ viewRoot, books, toast, onQuotesChanged });
+        paint({ viewRoot, books, me, toast, onQuotesChanged });
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  });
+
+  viewRoot.querySelectorAll('[data-share-quote]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.shareQuote;
+      const cur = quotesState.items.find((x) => x.id === id);
+      if (!cur) return;
+      try {
+        const updated = await api.updateQuote(id, { is_shared: !cur.is_shared });
+        quotesState.items = quotesState.items.map((x) => (x.id === id ? updated : x));
+        onQuotesChanged?.(quotesState.items);
+        toast(updated.is_shared ? 'Zitat im Kreis geteilt.' : 'Zitat nicht mehr im Kreis geteilt.', 'ok');
+        paint({ viewRoot, books, me, toast, onQuotesChanged });
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -263,7 +295,7 @@ function paint({ viewRoot, books, toast, onQuotesChanged }) {
         quotesState.items = quotesState.items.filter((x) => x.id !== id);
         onQuotesChanged?.(quotesState.items);
         toast('Zitat gelöscht.', 'ok');
-        paint({ viewRoot, books, toast, onQuotesChanged });
+        paint({ viewRoot, books, me, toast, onQuotesChanged });
       } catch (err) {
         toast(err.message, 'error');
       }

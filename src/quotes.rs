@@ -22,6 +22,7 @@ pub struct BookQuote {
     pub page_ref: Option<String>,
     pub note: Option<String>,
     pub is_favorite: bool,
+    pub is_shared: bool,
     pub created_at: String,
 }
 
@@ -37,6 +38,7 @@ struct QuoteRow {
     page_ref: Option<String>,
     note: Option<String>,
     is_favorite: bool,
+    is_shared: bool,
     created_at: String,
 }
 
@@ -54,6 +56,7 @@ impl From<QuoteRow> for BookQuote {
             page_ref: r.page_ref,
             note: r.note,
             is_favorite: r.is_favorite,
+            is_shared: r.is_shared,
             created_at: r.created_at,
         }
     }
@@ -68,6 +71,8 @@ pub struct QuoteInput {
     pub note: Option<String>,
     #[serde(default)]
     pub is_favorite: bool,
+    #[serde(default)]
+    pub is_shared: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -80,6 +85,8 @@ pub struct QuotePatch {
     pub note: Option<String>,
     #[serde(default)]
     pub is_favorite: Option<bool>,
+    #[serde(default)]
+    pub is_shared: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -103,7 +110,7 @@ pub async fn list_quotes(
         r#"
         SELECT q.id, q.book_id, b.title AS book_title, b.authors AS book_authors,
                b.has_cover, b.cover_version,
-               q.quote_text, q.page_ref, q.note, q.is_favorite, q.created_at
+               q.quote_text, q.page_ref, q.note, q.is_favorite, q.is_shared, q.created_at
         FROM book_quotes q
         JOIN books b ON b.id = q.book_id
         WHERE q.user_id = ?
@@ -167,8 +174,8 @@ pub async fn create_quote(
     let now = now_iso();
 
     sqlx::query(
-        "INSERT INTO book_quotes (id, user_id, book_id, quote_text, page_ref, note, is_favorite, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO book_quotes (id, user_id, book_id, quote_text, page_ref, note, is_favorite, is_shared, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(user_id)
@@ -177,6 +184,7 @@ pub async fn create_quote(
     .bind(&page_ref)
     .bind(&note)
     .bind(input.is_favorite)
+    .bind(input.is_shared)
     .bind(&now)
     .execute(db)
     .await?;
@@ -189,7 +197,7 @@ pub async fn get_quote(db: &SqlitePool, user_id: i64, quote_id: &str) -> AppResu
         r#"
         SELECT q.id, q.book_id, b.title AS book_title, b.authors AS book_authors,
                b.has_cover, b.cover_version,
-               q.quote_text, q.page_ref, q.note, q.is_favorite, q.created_at
+               q.quote_text, q.page_ref, q.note, q.is_favorite, q.is_shared, q.created_at
         FROM book_quotes q
         JOIN books b ON b.id = q.book_id
         WHERE q.user_id = ? AND q.id = ? AND (b.added_by = q.user_id OR b.shared = 1)
@@ -232,15 +240,17 @@ pub async fn update_quote(
         None => cur.note,
     };
     let next_fav = patch.is_favorite.unwrap_or(cur.is_favorite);
+    let next_shared = patch.is_shared.unwrap_or(cur.is_shared);
 
     sqlx::query(
-        "UPDATE book_quotes SET quote_text = ?, page_ref = ?, note = ?, is_favorite = ?
+        "UPDATE book_quotes SET quote_text = ?, page_ref = ?, note = ?, is_favorite = ?, is_shared = ?
          WHERE id = ? AND user_id = ?",
     )
     .bind(&next_text)
     .bind(&next_page)
     .bind(&next_note)
     .bind(next_fav)
+    .bind(next_shared)
     .bind(quote_id)
     .bind(user_id)
     .execute(db)

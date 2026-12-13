@@ -1124,6 +1124,7 @@ mod tests {
             user_cache: Arc::default(),
             suggestion_limiter: Arc::default(),
             cover_semaphore: Arc::new(tokio::sync::Semaphore::new(2)),
+            circle_tx: tokio::sync::broadcast::channel(16).0,
         };
         (state, u1, u2)
     }

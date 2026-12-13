@@ -4,6 +4,7 @@ import { renderDiscoverView } from './discover.js';
 import { createFeatureModals } from './modals.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
+import { renderCircleView } from './circle.js';
 import { mountReader } from './reader.js';
 import { createScanner } from './scanner.js';
 import { renderStatsView } from './stats.js';
@@ -2121,8 +2122,18 @@ async function renderBookDetail(bookId) {
               <label class="checkbox-row">
                 <input type="checkbox" id="input-shared" ${book.is_shared ? 'checked' : ''} />
                 <span>Für andere Nutzer freigeben (sonst sieht nur du dieses Buch)</span>
-              </label>`}
+              </label>
+              ${state.me?.auth_mode && state.me.auth_mode !== 'none' ? `
+              <div class="field">
+                <label for="input-internal-vis">Sichtbarkeit im Kreis</label>
+                <select id="input-internal-vis" class="select" style="width:100%;">
+                  <option value="inherit" ${(book.internal_visibility || 'inherit') === 'inherit' ? 'selected' : ''}>Wie globale Kreis-Einstellung</option>
+                  <option value="private" ${book.internal_visibility === 'private' ? 'selected' : ''}>Privat (im Kreis verbergen)</option>
+                  <option value="internal" ${book.internal_visibility === 'internal' ? 'selected' : ''}>Im Kreis sichtbar</option>
+                </select>
+              </div>` : ''}`}
             </div>
+            <div id="detail-circle-peers" class="circle-peers-row" hidden></div>
 
             <div class="reading-grid" id="detail-library-due-wrap" ${draftOwnership === 'library' || book.library_due_at ? '' : 'hidden'} style="align-items:end;">
               <div class="field">
@@ -2721,6 +2732,38 @@ async function renderBookDetail(bookId) {
     }
   });
 
+  $('#input-internal-vis')?.addEventListener('change', async (e) => {
+    const sel = e.target;
+    const prev = book.internal_visibility || 'inherit';
+    const next = sel.value;
+    sel.disabled = true;
+    try {
+      await api.setBookInternalVisibility(book.id, next);
+      book.internal_visibility = next;
+      toast('Kreis-Sichtbarkeit gespeichert.', 'ok');
+    } catch (err) {
+      sel.value = prev;
+      toast(err.message, 'error');
+    } finally {
+      sel.disabled = false;
+    }
+  });
+
+  if (state.me?.auth_mode && state.me.auth_mode !== 'none') {
+    const peersBox = $('#detail-circle-peers');
+    if (peersBox) {
+      api.circleBookPeers(book.id).then((peers) => {
+        if (!Array.isArray(peers) || !peers.length) return;
+        peersBox.hidden = false;
+        peersBox.innerHTML = `<span class="meta-label">Auch im Kreis bei</span>` + peers.map((p) => {
+          const name = (p.display_name && p.display_name.trim()) ? p.display_name.trim() : p.username;
+          const stars = p.rating ? ` (${fmtStars(p.rating)})` : '';
+          return `<a href="#/circle" class="chip-meta">${esc(name)}${esc(stars)}</a>`;
+        }).join('');
+      }).catch(() => {});
+    }
+  }
+
   $('#reading-form').addEventListener('submit', (e) => {
     e.preventDefault();
     saveReadingState(false, false);
@@ -3302,6 +3345,41 @@ function openToolsModal() {
                 <button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res">Reservierungen leeren</button>
               </div>
             </form>
+            ${state.me?.auth_mode && state.me.auth_mode !== 'none' ? `
+              <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />
+              <h4 class="shelf-title" style="font-size:15px;margin-bottom:8px;">Internes Sharing (Kreis)</h4>
+              <form id="circle-settings-form" style="display:flex;flex-direction:column;gap:10px;">
+                <div class="field">
+                  <label for="circle-catalog-mode">Katalog-Freigabe</label>
+                  <select id="circle-catalog-mode" class="select" style="width:100%;">
+                    <option value="private">Aus (Katalog privat)</option>
+                    <option value="metadata">Nur Metadaten (Übernahme auf Anfrage)</option>
+                    <option value="direct_clone">Metadaten + E-Book-Direktübernahme</option>
+                  </select>
+                </div>
+                <div class="tools-check-row">
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="circle-share-status" />
+                    <span>Lesestatus &amp; Fortschritt teilen</span>
+                  </label>
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="circle-share-ratings" />
+                    <span>Bewertungen &amp; Notizen teilen</span>
+                  </label>
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="circle-share-quotes" />
+                    <span>Geteilte Zitate im Kreis anzeigen</span>
+                  </label>
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="circle-share-wishlist" />
+                    <span>Wunschliste im Kreis anzeigen</span>
+                  </label>
+                </div>
+                <div class="form-actions" style="justify-content:flex-start;">
+                  <button type="submit" class="btn btn--primary btn--sm">Kreis-Einstellungen speichern</button>
+                </div>
+              </form>
+            ` : ''}
           </div>
         </details>
 
@@ -3578,6 +3656,43 @@ function openToolsModal() {
         if (btn) btn.disabled = false;
       }
     });
+
+    const circleForm = $('#circle-settings-form', body);
+    if (circleForm) {
+      api.circleSettings().then((s) => {
+        if (!s) return;
+        const modeEl = $('#circle-catalog-mode', body);
+        if (modeEl) modeEl.value = s.catalog_mode || 'private';
+        const stEl = $('#circle-share-status', body);
+        if (stEl) stEl.checked = Boolean(s.share_reading_status);
+        const rtEl = $('#circle-share-ratings', body);
+        if (rtEl) rtEl.checked = Boolean(s.share_ratings);
+        const qtEl = $('#circle-share-quotes', body);
+        if (qtEl) qtEl.checked = Boolean(s.share_quotes);
+        const wlEl = $('#circle-share-wishlist', body);
+        if (wlEl) wlEl.checked = Boolean(s.share_wishlist);
+      }).catch(() => {});
+
+      circleForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          await api.updateCircleSettings({
+            catalog_mode: $('#circle-catalog-mode', body).value,
+            share_reading_status: $('#circle-share-status', body).checked,
+            share_ratings: $('#circle-share-ratings', body).checked,
+            share_quotes: $('#circle-share-quotes', body).checked,
+            share_wishlist: $('#circle-share-wishlist', body).checked,
+          });
+          toast('Kreis-Einstellungen gespeichert.', 'ok');
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
 
     $('#btn-backfill-covers', body)?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
@@ -4974,6 +5089,16 @@ async function refreshLibrary() {
   state.quotes = quotes;
 }
 
+function updateCircleBadges(count) {
+  const n = Number(count) || 0;
+  ['#circle-badge', '#circle-badge-desk', '#circle-badge-mob'].forEach((sel) => {
+    const el = $(sel);
+    if (!el) return;
+    el.hidden = n <= 0;
+    if (sel !== '#circle-badge') el.textContent = n > 0 ? String(n) : '';
+  });
+}
+
 function updateNavActive(tab) {
   document.querySelectorAll('[data-tab]').forEach((a) => {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
@@ -5058,8 +5183,22 @@ async function route() {
     await renderQuotesView({
       viewRoot,
       books: state.books,
+      me: state.me,
       toast,
       onQuotesChanged: (items) => { state.quotes = items; },
+    });
+  } else if (hash.startsWith('#/circle')) {
+    if (!state.me || state.me.auth_mode === 'none') {
+      location.replace('#/');
+      return;
+    }
+    updateNavActive('circle');
+    state.cleanupView = await renderCircleView({
+      viewRoot,
+      me: state.me,
+      toast,
+      onRefreshLibrary: refreshLibrary,
+      onUnreadChange: updateCircleBadges,
     });
   } else if (hash.startsWith('#/feeds')) {
     // T23: Feeds-Bereich entfernt. Alte Links und Lesezeichen führen zu Entdecken.
@@ -5296,6 +5435,10 @@ async function boot() {
       };
     }
     $('#footer-status').textContent = `AUTH: ${me.auth_mode.toUpperCase()} · USER: ${me.username.toUpperCase()}`;
+    if (me.auth_mode !== 'none') {
+      document.querySelectorAll('[data-circle-nav]').forEach((el) => { el.hidden = false; });
+      updateCircleBadges(me.circle_unread || 0);
+    }
     await route();
   } catch (err) {
     const isUnauth = err instanceof ApiError && err.status === 401;

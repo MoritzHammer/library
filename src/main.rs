@@ -5,6 +5,7 @@ mod audit;
 mod auth;
 mod backup_verify;
 mod books;
+mod circle;
 mod config;
 mod covers;
 mod discover;

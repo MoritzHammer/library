@@ -122,6 +122,18 @@ pub async fn create(
     .await;
 
     let detail = books::detail(&state.db, user.id, &id).await?;
+    let _ = crate::circle::record_event(
+        &state,
+        user.id,
+        "added",
+        Some(&id),
+        None,
+        json!({
+            "title": detail.summary.title,
+            "authors": detail.summary.authors,
+        }),
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(detail)))
 }
 
@@ -165,7 +177,69 @@ pub async fn update_reading(
     Json(input): Json<ReadingInput>,
 ) -> AppResult<Json<ReadingState>> {
     visibility::ensure_accessible(&state.db, user.id, &id).await?;
+    let prev: Option<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT status, rating FROM reading_states WHERE user_id = ? AND book_id = ?",
+    )
+    .bind(user.id)
+    .bind(&id)
+    .fetch_optional(&state.db)
+    .await?;
+    let (prev_status, prev_rating) = prev.unwrap_or_else(|| ("unread".to_string(), None));
+
     let saved = books::save_reading(&state.db, user.id, &id, input).await?;
+
+    if !saved.is_private {
+        let book_meta: Option<(String, String)> =
+            sqlx::query_as("SELECT title, authors FROM books WHERE id = ?")
+                .bind(&id)
+                .fetch_optional(&state.db)
+                .await
+                .ok()
+                .flatten();
+        if let Some((title, authors_json)) = book_meta {
+            let authors: Vec<String> = serde_json::from_str(&authors_json).unwrap_or_default();
+            if saved.status == "reading" && prev_status != "reading" {
+                let _ = crate::circle::record_event(
+                    &state,
+                    user.id,
+                    "started",
+                    Some(&id),
+                    None,
+                    json!({ "title": title, "authors": authors }),
+                )
+                .await;
+            } else if saved.status == "read" && prev_status != "read" {
+                let mut payload = json!({ "title": title, "authors": authors });
+                if let Some(r) = saved.rating {
+                    payload["rating"] = json!(r);
+                }
+                let _ = crate::circle::record_event(
+                    &state,
+                    user.id,
+                    "finished",
+                    Some(&id),
+                    None,
+                    payload,
+                )
+                .await;
+            } else if saved.rating.is_some() && saved.rating != prev_rating {
+                let _ = crate::circle::record_event(
+                    &state,
+                    user.id,
+                    "rated",
+                    Some(&id),
+                    None,
+                    json!({
+                        "title": title,
+                        "authors": authors,
+                        "rating": saved.rating,
+                    }),
+                )
+                .await;
+            }
+        }
+    }
+
     Ok(Json(saved))
 }
 

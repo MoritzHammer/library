@@ -451,6 +451,23 @@ pub async fn create_quote(
     Json(input): Json<crate::quotes::QuoteInput>,
 ) -> AppResult<(StatusCode, Json<crate::quotes::BookQuote>)> {
     let created = crate::quotes::create_quote(&state.db, user.id, &book_id, input).await?;
+    if created.is_shared {
+        let excerpt: String = created.quote_text.chars().take(280).collect();
+        let _ = crate::circle::record_event(
+            &state,
+            user.id,
+            "quoted",
+            Some(&created.book_id),
+            Some(&created.id),
+            json!({
+                "title": created.book_title,
+                "authors": created.book_authors,
+                "quote_text": excerpt,
+                "page_ref": created.page_ref,
+            }),
+        )
+        .await;
+    }
     Ok((StatusCode::CREATED, Json(created)))
 }
 
@@ -460,7 +477,28 @@ pub async fn update_quote(
     Path(quote_id): Path<String>,
     Json(patch): Json<crate::quotes::QuotePatch>,
 ) -> AppResult<Json<crate::quotes::BookQuote>> {
+    let was_shared = crate::quotes::get_quote(&state.db, user.id, &quote_id)
+        .await
+        .map(|q| q.is_shared)
+        .unwrap_or(false);
     let updated = crate::quotes::update_quote(&state.db, user.id, &quote_id, patch).await?;
+    if updated.is_shared && !was_shared {
+        let excerpt: String = updated.quote_text.chars().take(280).collect();
+        let _ = crate::circle::record_event(
+            &state,
+            user.id,
+            "quoted",
+            Some(&updated.book_id),
+            Some(&updated.id),
+            json!({
+                "title": updated.book_title,
+                "authors": updated.book_authors,
+                "quote_text": excerpt,
+                "page_ref": updated.page_ref,
+            }),
+        )
+        .await;
+    }
     Ok(Json(updated))
 }
 

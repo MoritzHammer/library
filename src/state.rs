@@ -20,6 +20,8 @@ pub struct AppState {
     pub suggestion_limiter: Arc<RwLock<HashMap<String, Vec<Instant>>>>,
     /// bounds concurrent background cover downloads & image resizing to avoid OOM spikes on large ZIP imports
     pub cover_semaphore: Arc<Semaphore>,
+    /// broadcast channel for internal circle SSE live events
+    pub circle_tx: tokio::sync::broadcast::Sender<crate::circle::CircleBroadcastEvent>,
 }
 
 impl AppState {
@@ -129,6 +131,8 @@ impl AppState {
             .redirect(crate::net::redirect_policy())
             .build()?;
 
+        let (circle_tx, _) = tokio::sync::broadcast::channel(128);
+
         Ok(Self {
             db,
             config: Arc::new(config),
@@ -136,6 +140,7 @@ impl AppState {
             user_cache: Arc::default(),
             suggestion_limiter: Arc::default(),
             cover_semaphore: Arc::new(Semaphore::new(3)),
+            circle_tx,
         })
     }
 }
