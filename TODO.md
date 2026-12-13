@@ -670,24 +670,16 @@ Meilenstein 3: Activity-Feed, Zitate & Live-SSE
 - [x] SSE-Stream (`/api/circle/stream`) über `tokio::sync::broadcast` + `tokio_util::io::ReaderStream` ohne zusätzliche Crates.
 - [x] Rust-Integrationstests in `src/circle.rs` für Sichtbarkeitsgrenzen (`403 Forbidden`), Klonen & unabhängiges Löschen, Feed/Widerruf, interne Anfragen und Nutzer-Isolation.
 
-Wenn du möchtest, können wir als nächsten Schritt direkt in eines der Details einsteigen – zum Beispiel die konkrete Rust/Axum-Modulstruktur entwerfen oder eine fertige TODO.md- / Issue-Checkliste für dein Repository erstellen.
-Weitere Todos:
-Authelia: SMTP & Passwort-Änderung
+#### T57: Authelia SMTP & Self-Service-Passwort-Änderung (unabhängig vom Admin)
+Priorität: P1 (als Nächstes)
 
-SMTP-Zugangsdaten bzw. App-Passwort erstellen
-Server, Port (587 STARTTLS oder 465 TLS), Benutzername und App-Passwort bereitlegen
-
-SMTP-Notifier in configuration.yaml eintragen
-filesystem-Block auskommentieren, smtp-Block inkl. identifier: 'moritzhammer.org' ergänzen
-
-Schreibrechte auf users_database.yml prüfen
-Sicherstellen, dass das Config-Volume in docker-compose.yml nicht als :ro gemountet ist
-
-Authelia-Konfiguration validieren und Mail-Versand testen
-validate-config ausführen, Container neu starten und Passwort-Reset-Mail auslösen
-
-Zugangsdaten an Patricia übergeben
-Sie ändert ihr Startpasswort über das Authelia-Portal (Einstellungen oder Passwort-Reset)
+- [ ] SMTP-Zugangsdaten bzw. App-Passwort erstellen (Server, Port `587` STARTTLS oder `465` TLS, Benutzername und App-Passwort bereitlegen).
+- [ ] SMTP-Notifier in Authelia `configuration.yaml` eintragen (`filesystem`-Block auskommentieren, `smtp`-Block inkl. `identifier: 'moritzhammer.org'`, `sender` und `address` ergänzen).
+- [ ] Schreibrechte auf `users_database.yml` prüfen (sicherstellen, dass das Config-Volume in `docker-compose.yml` nicht als `:ro` gemountet ist und Authelia-UID Schreibrechte besitzt).
+- [ ] Self-Service-Passwort-Änderung und Passwort-Reset in `configuration.yaml` prüfen (`authentication_backend.file.password_reset` / `password_change.disable: false`, Standard aktiv).
+- [ ] `authelia validate-config` ausführen, Container neu starten und Passwort-Reset-Mail sowie Passwort-Änderung im Portal testen.
+- [ ] Zugangsdaten an Patricia übergeben; sie ändert ihr Startpasswort selbstständig über das Authelia-Portal (Einstellungen oder Passwort-Reset).
+- **Abnahme:** Nutzer können ihr Passwort ohne Eingriff des Admins über das Authelia-Portal ändern oder per E-Mail zurücksetzen; Änderungen bleiben über Container-Neustarts hinweg in `users_database.yml` erhalten.
 
 ## Stand: 13.12.2026 (Tiefen-Audit aus 3 unabhängigen Reviews)
 
@@ -852,7 +844,7 @@ Priorität: P3
 - **Abnahme:** Einheitliche deutsche Begrifflichkeit über alle Ansichten; Zitate lassen sich im Frontend bearbeiten; bereits verliehene physische Bücher verhindern bzw. kennzeichnen parallele Leihanfragen.
 
 #### T56: Einheitliche Dienst-Icons in alle Homelab-Dienste integrieren
-Priorität: P3 (Homelab / Branding)
+Priorität: P1 (als Nächstes, Homelab / Branding)
 
 Die hochgeladenen neuen Icons sind außerhalb von `web/` unter `design/icons/services/` archiviert (werden nicht ins Rust-Binary eingebettet).
 
@@ -869,8 +861,20 @@ Die hochgeladenen neuen Icons sind außerhalb von `web/` unter `design/icons/ser
 - [ ] **Proxmox VE:** Neues passendes Icon (Light + Dark, SVG/PNG) erstellen und im Homepage-Dashboard hinterlegen.
 - [ ] **Nginx Proxy Manager (NPM):** Neues passendes Icon (Light + Dark, SVG/PNG) erstellen und im Homepage-Dashboard hinterlegen.
 - [ ] **Info-Webseite (`MoritzHammer/info`):** Passendes Icon im einheitlichen Stil erstellen und mit dem Portfolio-Favicon abgleichen.
+- [ ] **Gitea / Forgejo (sobald aus T58 eingerichtet):** Passendes Icon (Light + Dark, SVG/PNG) ergänzen.
 - [ ] **WUD (What's Up Docker) / weitere Homelab-Dienste:** Fehlende Dienste prüfen und passende Icons im einheitlichen Design ergänzen.
 
 - **Bereiche:** `design/icons/services/`, `docker-compose.yml` (`homepage.icon`), externe Dienst-Konfigurationen (Homepage, Authelia, Paperless, Home Assistant, Immich).
 - **Abnahme:** Alle aktiven Homelab-Dienste nutzen ein einheitliches Tag-/Nacht-Icon-Set im Homepage-Dashboard und (wo unterstützt) als eigenes Web-Favicon/Logo; fehlende Dienste sind nachgezogen.
+
+#### T58: Zentrales GitOps-/Konfigurations-Repo (Forgejo / Gitea) für alle Homelab-Dienste
+Priorität: P2 (Infrastruktur / Automatisierung)
+
+- [ ] Leichtgewichtigen zentralen Git-Dienst im Homelab auswählen und einrichten (z. B. **Forgejo** oder **Gitea** mit SQLite auf der Docker-VM, geringem RAM-Bedarf und `mem_limit`, optional geschützt über Authelia/OIDC).
+- [ ] Zentrale Repository-Struktur für alle Dienste anlegen (`stacks/<dienst>/docker-compose.yml`, Konfigurationsdateien wie Authelia `configuration.yaml`, Homepage `services.yaml`/`settings.yaml`, Nginx-Snippets und gemeinsame Icon-Assets).
+- [ ] Klare Trennung von Konfiguration und Secrets festlegen: niemals Klartext-Passwörter, API-Keys oder `users_database.yml` ins Repo committen (Secrets über Portainer-Environment-Variablen, `.env`-Dateien auf dem Host oder SOPS/age halten).
+- [ ] Automatisierte Auslieferung anbinden (Portainer GitOps-Stacks per Webhook/Auto-Update aus dem lokalen Forgejo/Gitea-Repo oder zentraler Sync-Job für Dienst-Konfigurationen).
+- [ ] Backup des Git-Repos (inkl. SQLite-DB) in den bestehenden Backup-Plan aufnehmen.
+- **Abnahme:** Alle `docker-compose.yml`- und Dienst-Konfigurationen liegen versioniert an einer zentralen Stelle; Änderungen werden per Git-Push nachvollziehbar ausgerollt, ohne dass Secrets im Repository landen.
+
 
