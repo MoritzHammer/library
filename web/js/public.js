@@ -600,7 +600,10 @@ export async function bootPublicView({ viewRoot, toast }) {
     }
   }
 
+  const DEFAULT_PUBLIC_TITLE = 'Bibliothek · E-Book-Archiv & Lesestatistik';
+
   function renderUserPicker() {
+    document.title = DEFAULT_PUBLIC_TITLE;
     const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
     const q = pubState.userSearch.trim().toLowerCase();
     const visible = q
@@ -898,7 +901,10 @@ export async function bootPublicView({ viewRoot, toast }) {
   }
 
   function renderPublicBookDetail(book) {
-    const authors = (book.authors || []).join(', ') || 'Unbekannter Autor';
+    const rawAuthors = (book.authors || []).map((a) => String(a || '').trim()).filter(Boolean);
+    const titleAuthors = rawAuthors.join(', ');
+    document.title = [book.title, titleAuthors, book.user.display_name, 'Bibliothek'].filter(Boolean).join(' · ');
+    const authors = titleAuthors || 'Unbekannter Autor';
     const coverHtml = book.has_cover
       ? `<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" />`
       : `<div class="cover-fallback" data-accent="${accentFor(book.title)}">
@@ -1098,6 +1104,8 @@ export async function bootPublicView({ viewRoot, toast }) {
       renderPublicBookDetail(pubState.bookDetail);
       return;
     }
+
+    document.title = d.user?.display_name ? `${d.user.display_name} · Bibliothek` : DEFAULT_PUBLIC_TITLE;
 
     const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
     const filtered = filteredLibrary();

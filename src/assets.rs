@@ -11,6 +11,10 @@ use rust_embed::Embed;
 #[folder = "web/"]
 struct WebAssets;
 
+pub fn index_html_template() -> Option<String> {
+    WebAssets::get("index.html").and_then(|file| String::from_utf8(file.data.into_owned()).ok())
+}
+
 pub async fn serve(uri: Uri) -> Response {
     let raw = uri.path().trim_start_matches('/');
     let path = if raw.is_empty() { "index.html" } else { raw };

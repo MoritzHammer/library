@@ -113,7 +113,7 @@ Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 
 ### T13: Öffentliche Buchlinks mit passenden Vorschauen (F12)
 
-- [ ] Titel, Beschreibung, Canonical-Link sowie Open-Graph-Titel, -Beschreibung und -Cover pro freigegebenem Buch ausliefern.
+- [x] Titel, Beschreibung, Canonical-Link sowie Open-Graph-Titel, -Beschreibung und -Cover pro freigegebenem Buch ausliefern. (`serve_public_book_page` & `load_public_book_detail` in `src/public.rs`, Route `/u/{username}/book/{book_id}` in `src/main.rs`, `META_HEAD` in `web/index.html`, `document.title`-Sync in `web/js/public.js`, Eigentümer-Prüfung in `get_public_cover` gehärtet; Tests in `public::tests`)
 - **Abnahme:** Metadaten sind bereits im initialen HTML ohne JavaScript verfügbar. Direktaufruf und Neuladen funktionieren; private oder nicht freigegebene Bücher geben keine Buchdaten oder Cover preis. Fallback für fehlende Cover vorhanden.
 
 ### T14: CSP-Konflikt im Deployment auflösen (F13)

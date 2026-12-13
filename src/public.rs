@@ -289,16 +289,17 @@ pub struct PublicBookDetail {
     pub series_books: Vec<PublicBook>,
 }
 
-pub async fn get_public_book(
-    State(state): State<AppState>,
-    Path((username, book_id)): Path<(String, String)>,
-) -> AppResult<Json<PublicBookDetail>> {
+pub async fn load_public_book_detail(
+    db: &SqlitePool,
+    username: &str,
+    book_id: &str,
+) -> AppResult<PublicBookDetail> {
     let user: UserRow = sqlx::query_as(
         "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
          FROM users WHERE username = ? COLLATE NOCASE",
     )
     .bind(username.trim())
-    .fetch_optional(&state.db)
+    .fetch_optional(db)
     .await?
     .ok_or(AppError::NotFound)?;
 
@@ -306,7 +307,7 @@ pub async fn get_public_book(
         return Err(AppError::NotFound);
     }
 
-    let (raw_reading, raw_library, raw_wishlist) = partition_user_catalog(&state.db, user.id).await?;
+    let (raw_reading, raw_library, raw_wishlist) = partition_user_catalog(db, user.id).await?;
     let currently_reading = if user.public_profile { raw_reading } else { Vec::new() };
     let library = if user.public_profile { raw_library } else { Vec::new() };
     let wishlist = if user.public_wishlist { raw_wishlist } else { Vec::new() };
@@ -332,8 +333,8 @@ pub async fn get_public_book(
     let extra: BookExtra = sqlx::query_as(
         "SELECT description, publisher, language FROM books WHERE id = ?",
     )
-    .bind(&book_id)
-    .fetch_optional(&state.db)
+    .bind(book_id)
+    .fetch_optional(db)
     .await?
     .ok_or(AppError::NotFound)?;
 
@@ -371,7 +372,7 @@ pub async fn get_public_book(
         wishlist_count: wishlist.len(),
     };
 
-    Ok(Json(PublicBookDetail {
+    Ok(PublicBookDetail {
         user: summary,
         id: pub_book.id,
         title: pub_book.title,
@@ -397,7 +398,271 @@ pub async fn get_public_book(
         has_cover: pub_book.has_cover,
         cover_version: pub_book.cover_version,
         series_books,
-    }))
+    })
+}
+
+pub async fn get_public_book(
+    State(state): State<AppState>,
+    Path((username, book_id)): Path<(String, String)>,
+) -> AppResult<Json<PublicBookDetail>> {
+    Ok(Json(load_public_book_detail(&state.db, &username, &book_id).await?))
+}
+
+const META_HEAD_START: &str = "<!-- META_HEAD_START -->";
+const META_HEAD_END: &str = "<!-- META_HEAD_END -->";
+
+fn valid_host(raw: &str) -> Option<&str> {
+    let host = raw.trim();
+    if host.is_empty() || host.len() > 253 {
+        return None;
+    }
+    if !host
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'))
+    {
+        return None;
+    }
+    if host.starts_with(['.', ':', '-']) || host.ends_with(['.', ':']) || host.contains("..") {
+        return None;
+    }
+    if let Some((name, port)) = host.split_once(':') {
+        if name.is_empty() || port.is_empty() || !port.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+    }
+    Some(host)
+}
+
+fn derive_origin(headers: &HeaderMap) -> Option<String> {
+    let raw_host = if let Some(xfh) = headers.get("x-forwarded-host") {
+        xfh.to_str().ok()?
+    } else {
+        headers.get(header::HOST)?.to_str().ok()?
+    };
+    let host = valid_host(raw_host)?;
+    let proto = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(str::trim)
+        .map(str::to_ascii_lowercase);
+    let scheme = match proto.as_deref() {
+        Some("https") => "https",
+        _ => "http",
+    };
+    Some(format!("{scheme}://{host}"))
+}
+
+fn escape_html(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn encode_path_segment(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for b in raw.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn truncate_meta_text(raw: &str, max_chars: usize) -> String {
+    if raw.chars().count() <= max_chars {
+        return raw.to_string();
+    }
+    let target = max_chars.saturating_sub(3);
+    let mut end_byte = raw.len();
+    for (idx, (byte_idx, _)) in raw.char_indices().enumerate() {
+        if idx == target {
+            end_byte = byte_idx;
+            break;
+        }
+    }
+    let slice = &raw[..end_byte];
+    let cut = match slice.rfind(char::is_whitespace) {
+        Some(ws) if ws >= end_byte / 2 => slice[..ws].trim_end(),
+        _ => slice.trim_end(),
+    };
+    format!("{cut}...")
+}
+
+fn build_book_meta_head(book: &PublicBookDetail, origin: Option<&str>) -> String {
+    let authors = book
+        .authors
+        .iter()
+        .map(|a| a.trim())
+        .filter(|a| !a.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let title_tag = if authors.is_empty() {
+        format!("{} · {} · Bibliothek", book.title, book.user.display_name)
+    } else {
+        format!(
+            "{} · {} · {} · Bibliothek",
+            book.title, authors, book.user.display_name
+        )
+    };
+
+    let og_title = if authors.is_empty() {
+        book.title.clone()
+    } else {
+        format!("{} · {}", book.title, authors)
+    };
+
+    let fallback_desc = if authors.is_empty() {
+        format!(
+            "{} in der öffentlichen Bibliothek von {}.",
+            book.title, book.user.display_name
+        )
+    } else {
+        format!(
+            "{} von {} in der öffentlichen Bibliothek von {}.",
+            book.title, authors, book.user.display_name
+        )
+    };
+
+    let clean_desc = book
+        .description
+        .as_deref()
+        .map(crate::util::strip_html)
+        .filter(|s| !s.is_empty())
+        .map(|s| truncate_meta_text(&s, 200))
+        .unwrap_or_else(|| truncate_meta_text(&fallback_desc, 200));
+
+    let encoded_user = encode_path_segment(&book.user.username);
+    let encoded_book = encode_path_segment(&book.id);
+    let prefix = origin.unwrap_or("");
+    let canonical_url = format!("{prefix}/u/{encoded_user}/book/{encoded_book}");
+    let og_image_url = if book.has_cover {
+        format!(
+            "{prefix}/api/public/covers/{encoded_book}?v={}&size=full",
+            book.cover_version
+        )
+    } else {
+        format!("{prefix}/icons/icon-512.png")
+    };
+    let twitter_card = if book.has_cover {
+        "summary_large_image"
+    } else {
+        "summary"
+    };
+    let image_alt = format!("Cover von {}", book.title);
+
+    [
+        format!("  <title>{}</title>", escape_html(&title_tag)),
+        format!(
+            "  <meta name=\"description\" content=\"{}\" />",
+            escape_html(&clean_desc)
+        ),
+        format!(
+            "  <link rel=\"canonical\" href=\"{}\" />",
+            escape_html(&canonical_url)
+        ),
+        "  <meta property=\"og:type\" content=\"book\" />".to_string(),
+        "  <meta property=\"og:site_name\" content=\"Bibliothek\" />".to_string(),
+        format!(
+            "  <meta property=\"og:title\" content=\"{}\" />",
+            escape_html(&og_title)
+        ),
+        format!(
+            "  <meta property=\"og:description\" content=\"{}\" />",
+            escape_html(&clean_desc)
+        ),
+        format!(
+            "  <meta property=\"og:url\" content=\"{}\" />",
+            escape_html(&canonical_url)
+        ),
+        format!(
+            "  <meta property=\"og:image\" content=\"{}\" />",
+            escape_html(&og_image_url)
+        ),
+        format!(
+            "  <meta property=\"og:image:alt\" content=\"{}\" />",
+            escape_html(&image_alt)
+        ),
+        format!(
+            "  <meta name=\"twitter:card\" content=\"{}\" />",
+            twitter_card
+        ),
+    ]
+    .join("\n")
+}
+
+fn render_html_with_meta(template: &str, replacement: Option<&str>) -> String {
+    if let (Some(start), Some(end)) = (template.find(META_HEAD_START), template.find(META_HEAD_END)) {
+        if start < end {
+            let after_end = end + META_HEAD_END.len();
+            match replacement {
+                Some(meta_html) => {
+                    let line_start = template[..start]
+                        .rfind('\n')
+                        .map(|idx| idx + 1)
+                        .unwrap_or(start);
+                    return format!(
+                        "{}{}{}",
+                        &template[..line_start],
+                        meta_html,
+                        &template[after_end..]
+                    );
+                }
+                None => {
+                    return template
+                        .replace("  <!-- META_HEAD_START -->\r\n", "")
+                        .replace("  <!-- META_HEAD_END -->\r\n", "")
+                        .replace("  <!-- META_HEAD_START -->\n", "")
+                        .replace("  <!-- META_HEAD_END -->\n", "")
+                        .replace(META_HEAD_START, "")
+                        .replace(META_HEAD_END, "");
+                }
+            }
+        }
+    }
+    template.to_string()
+}
+
+pub async fn serve_public_book_page(
+    State(state): State<AppState>,
+    Path((username, book_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(template) = crate::assets::index_html_template() else {
+        return Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+            .body(Body::from("Not Found"))
+            .unwrap();
+    };
+
+    let html = match load_public_book_detail(&state.db, &username, &book_id).await {
+        Ok(book) => {
+            let origin = derive_origin(&headers);
+            let meta_head = build_book_meta_head(&book, origin.as_deref());
+            render_html_with_meta(&template, Some(&meta_head))
+        }
+        Err(_) => render_html_with_meta(&template, None),
+    };
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .header(header::CACHE_CONTROL, "no-cache")
+        .body(Body::from(html))
+        .unwrap()
 }
 
 #[derive(Deserialize, Default)]
@@ -410,11 +675,8 @@ pub async fn get_public_cover(
     Path(book_id): Path<String>,
     Query(q): Query<PublicCoverQuery>,
 ) -> AppResult<Response> {
-    // Only serve cover publicly if:
-    // 1. No user has explicitly marked the book private, OR at least one user publicly
-    //    displays this specific book on their public profile / public wishlist with is_private = 0,
-    // 2. And specifically: it must actually appear on a public profile (owned/reading/has files)
-    //    or on a public wishlist shelf (not just exist in the DB).
+    // Only serve cover publicly if the book belongs to a user (`b.added_by = u.id`),
+    // has `is_private = 0`, and actually appears on that user's public profile or public wishlist.
     let visible: Option<i64> = sqlx::query_scalar(
         "SELECT 1 FROM books b
          WHERE b.id = ? AND b.has_cover = 1
@@ -427,17 +689,24 @@ pub async fn get_public_cover(
                    SELECT 1 FROM users u
                    LEFT JOIN reading_states rs ON rs.user_id = u.id AND rs.book_id = b.id
                    WHERE u.public_profile = 1
+                     AND b.added_by = u.id
                      AND COALESCE(rs.is_private, 0) = 0
                      AND (
-                         b.added_by = u.id
-                         OR COALESCE(rs.ownership, 'none') != 'none'
-                         OR COALESCE(rs.status, 'unread') != 'unread'
-                         OR rs.rating IS NOT NULL
+                         u.public_wishlist = 1
+                         OR COALESCE(rs.status, 'unread') = 'reading'
+                         OR COALESCE(rs.ownership, 'none') IN ('physical', 'digital', 'both', 'library')
                          OR EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)
                          OR EXISTS (
                              SELECT 1 FROM shelf_books sb
                              JOIN shelves s ON s.id = sb.shelf_id
                              WHERE sb.book_id = b.id AND s.user_id = u.id
+                               AND LOWER(TRIM(s.name)) = 'kindle'
+                         )
+                         OR NOT EXISTS (
+                             SELECT 1 FROM shelf_books sb
+                             JOIN shelves s ON s.id = sb.shelf_id
+                             WHERE sb.book_id = b.id AND s.user_id = u.id
+                               AND (s.is_default = 1 OR LOWER(TRIM(s.name)) = 'wunschliste')
                          )
                      )
                )
@@ -448,6 +717,7 @@ pub async fn get_public_cover(
                    JOIN shelf_books sb ON sb.shelf_id = s.id AND sb.book_id = b.id
                    LEFT JOIN reading_states rs ON rs.user_id = u.id AND rs.book_id = b.id
                    WHERE u.public_wishlist = 1
+                     AND b.added_by = u.id
                      AND COALESCE(rs.is_private, 0) = 0
                )
            )
@@ -1093,7 +1363,7 @@ mod tests {
 
         let cfg = crate::config::Config {
             bind_addr: "127.0.0.1:0".into(),
-            data_dir: std::env::temp_dir().join("lib_pub_unit_test"),
+            data_dir: std::env::temp_dir().join(format!("lib_pub_unit_test_{}", new_id())),
             database_url: "sqlite::memory:".into(),
             auth_mode: crate::config::AuthMode::None,
             header_user: axum::http::HeaderName::from_static("remote-user"),
@@ -1304,6 +1574,355 @@ mod tests {
         )
         .await;
         assert!(matches!(r_hidden, Err(AppError::NotFound)));
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    async fn response_html(resp: Response) -> String {
+        let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    async fn insert_test_book(
+        db: &SqlitePool,
+        owner_id: i64,
+        title: &str,
+        authors: &[&str],
+        description: Option<&str>,
+        has_cover: bool,
+    ) -> String {
+        let id = new_id();
+        let now = now_iso();
+        let authors_json = serde_json::to_string(authors).unwrap();
+        sqlx::query(
+            "INSERT INTO books (id, title, authors, description, has_cover, cover_version, added_by, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)",
+        )
+        .bind(&id)
+        .bind(title)
+        .bind(authors_json)
+        .bind(description)
+        .bind(has_cover as i64)
+        .bind(owner_id)
+        .bind(&now)
+        .bind(&now)
+        .execute(db)
+        .await
+        .unwrap();
+        id
+    }
+
+    #[tokio::test]
+    async fn public_cover_does_not_leak_other_users_book_files() {
+        let (state, u1, _u2) = test_state().await;
+        std::fs::create_dir_all(state.config.covers_dir()).unwrap();
+        let now = now_iso();
+
+        // u1 has NO public profile and NO public wishlist; u2 (anna) still has public_profile=1.
+        sqlx::query("UPDATE users SET public_profile = 0, public_wishlist = 0 WHERE id = ?")
+            .bind(u1)
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+        let b_u1_file = insert_test_book(&state.db, u1, "Geheimes E-Book", &["Autor"], None, true).await;
+        std::fs::write(covers::cover_path(&state, &b_u1_file, true), b"\xff\xd8\xff\xd9").unwrap();
+        sqlx::query(
+            "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256, uploaded_at)
+             VALUES (?, ?, 'epub', 'x.epub', 'x.epub', 100, 'abc', ?)",
+        )
+        .bind(new_id())
+        .bind(&b_u1_file)
+        .bind(&now)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+        let res = get_public_cover(
+            State(state.clone()),
+            Path(b_u1_file),
+            Query(PublicCoverQuery::default()),
+        )
+        .await;
+        assert!(matches!(res, Err(AppError::NotFound)));
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn public_book_page_renders_meta_with_cover_and_forwarded_origin() {
+        let (state, u1, _u2) = test_state().await;
+        let bid = insert_test_book(
+            &state.db,
+            u1,
+            "Der Wüstenplanet",
+            &["Frank Herbert"],
+            Some("<p>Ein Klassiker über <b>Arrakis</b> &amp; Gewürz.</p><script>bad()</script>"),
+            true,
+        )
+        .await;
+
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-proto", "https".parse().unwrap());
+        headers.insert(header::HOST, "bib.example.org".parse().unwrap());
+
+        let resp = serve_public_book_page(
+            State(state.clone()),
+            Path(("moritz".into(), bid.clone())),
+            headers,
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            resp.headers().get(header::CONTENT_TYPE).unwrap().to_str().unwrap(),
+            "text/html; charset=utf-8"
+        );
+        assert_eq!(
+            resp.headers().get(header::CACHE_CONTROL).unwrap().to_str().unwrap(),
+            "no-cache"
+        );
+
+        let html = response_html(resp).await;
+        assert!(html.contains("<title>Der Wüstenplanet · Frank Herbert · Moritz · Bibliothek</title>"));
+        assert!(html.contains("<meta name=\"description\" content=\"Ein Klassiker über Arrakis &amp; Gewürz.\" />"));
+        assert!(html.contains(&format!(
+            "<link rel=\"canonical\" href=\"https://bib.example.org/u/moritz/book/{bid}\" />"
+        )));
+        assert!(html.contains("<meta property=\"og:type\" content=\"book\" />"));
+        assert!(html.contains("<meta property=\"og:site_name\" content=\"Bibliothek\" />"));
+        assert!(html.contains("<meta property=\"og:title\" content=\"Der Wüstenplanet · Frank Herbert\" />"));
+        assert!(html.contains("<meta property=\"og:description\" content=\"Ein Klassiker über Arrakis &amp; Gewürz.\" />"));
+        assert!(html.contains(&format!(
+            "<meta property=\"og:url\" content=\"https://bib.example.org/u/moritz/book/{bid}\" />"
+        )));
+        assert!(html.contains(&format!(
+            "<meta property=\"og:image\" content=\"https://bib.example.org/api/public/covers/{bid}?v=1&amp;size=full\" />"
+        )));
+        assert!(html.contains("<meta property=\"og:image:alt\" content=\"Cover von Der Wüstenplanet\" />"));
+        assert!(html.contains("<meta name=\"twitter:card\" content=\"summary_large_image\" />"));
+        assert!(html.contains("<meta name=\"robots\" content=\"noindex, nofollow\" />"));
+        assert!(!html.contains("META_HEAD_START"));
+        assert!(!html.contains("META_HEAD_END"));
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn public_book_page_cover_fallback_and_description_truncation() {
+        let (state, u1, _u2) = test_state().await;
+        let long_desc = "Wort ".repeat(60);
+        let bid = insert_test_book(
+            &state.db,
+            u1,
+            "Ohne Cover",
+            &[],
+            Some(&long_desc),
+            false,
+        )
+        .await;
+
+        let resp = serve_public_book_page(
+            State(state.clone()),
+            Path(("moritz".into(), bid.clone())),
+            HeaderMap::new(),
+        )
+        .await;
+        let html = response_html(resp).await;
+
+        assert!(html.contains("<title>Ohne Cover · Moritz · Bibliothek</title>"));
+        assert!(html.contains("<meta property=\"og:title\" content=\"Ohne Cover\" />"));
+        assert!(html.contains("<meta property=\"og:image\" content=\"/icons/icon-512.png\" />"));
+        assert!(html.contains(&format!("<link rel=\"canonical\" href=\"/u/moritz/book/{bid}\" />")));
+        assert!(html.contains("<meta name=\"twitter:card\" content=\"summary\" />"));
+        assert!(html.contains("...\" />"));
+
+        // Book without description uses fallback sentence.
+        let bid_nodesc = insert_test_book(&state.db, u1, "Kurz", &["A. Autor"], None, false).await;
+        let resp2 = serve_public_book_page(
+            State(state.clone()),
+            Path(("moritz".into(), bid_nodesc)),
+            HeaderMap::new(),
+        )
+        .await;
+        let html2 = response_html(resp2).await;
+        assert!(html2.contains(
+            "<meta name=\"description\" content=\"Kurz von A. Autor in der öffentlichen Bibliothek von Moritz.\" />"
+        ));
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn public_book_page_hides_private_unshared_and_cross_user_books() {
+        let (state, u1, u2) = test_state().await;
+        let now = now_iso();
+
+        let b_priv = insert_test_book(
+            &state.db,
+            u1,
+            "Geheimes Tagebuch",
+            &["Privat Autor"],
+            Some("Geheime Beschreibung"),
+            true,
+        )
+        .await;
+        sqlx::query(
+            "INSERT INTO reading_states (user_id, book_id, status, is_private, updated_at)
+             VALUES (?, ?, 'read', 1, ?)",
+        )
+        .bind(u1)
+        .bind(&b_priv)
+        .bind(&now)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+        let b_nonwish = insert_test_book(
+            &state.db,
+            u2,
+            "Annas Bestandsbuch",
+            &["Anna Autor"],
+            Some("Nur im Bestand"),
+            true,
+        )
+        .await;
+        let b_wish = insert_test_book(
+            &state.db,
+            u2,
+            "Annas Wunschbuch",
+            &["Wunsch Autor"],
+            Some("Auf Wunschliste"),
+            false,
+        )
+        .await;
+        let wl_u2 = shelves::ensure_default_wishlist(&state.db, u2).await.unwrap();
+        sqlx::query("INSERT INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
+            .bind(&wl_u2)
+            .bind(&b_wish)
+            .bind(&now)
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+        // Private book of u1 -> generic HTML, zero leak.
+        let html_priv = response_html(
+            serve_public_book_page(
+                State(state.clone()),
+                Path(("moritz".into(), b_priv.clone())),
+                HeaderMap::new(),
+            )
+            .await,
+        )
+        .await;
+        assert!(!html_priv.contains("Geheimes Tagebuch"));
+        assert!(!html_priv.contains("Privat Autor"));
+        assert!(!html_priv.contains("Geheime Beschreibung"));
+        assert!(!html_priv.contains(&b_priv));
+        assert!(!html_priv.contains("og:image"));
+        assert!(html_priv.contains("<title>Bibliothek · E-Book-Archiv & Lesestatistik</title>"));
+
+        // Cross-user access: u2's book under u1's URL -> generic HTML, zero leak.
+        let html_cross = response_html(
+            serve_public_book_page(
+                State(state.clone()),
+                Path(("moritz".into(), b_nonwish.clone())),
+                HeaderMap::new(),
+            )
+            .await,
+        )
+        .await;
+        assert!(!html_cross.contains("Annas Bestandsbuch"));
+        assert!(!html_cross.contains(&b_nonwish));
+
+        // u2 with only public_wishlist=1, public_profile=0: non-wishlist book is hidden, wishlist book is visible.
+        sqlx::query("UPDATE users SET public_profile = 0, public_wishlist = 1 WHERE id = ?")
+            .bind(u2)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let html_nonwish = response_html(
+            serve_public_book_page(
+                State(state.clone()),
+                Path(("anna".into(), b_nonwish.clone())),
+                HeaderMap::new(),
+            )
+            .await,
+        )
+        .await;
+        assert!(!html_nonwish.contains("Annas Bestandsbuch"));
+        assert!(!html_nonwish.contains(&b_nonwish));
+
+        let html_wish = response_html(
+            serve_public_book_page(
+                State(state.clone()),
+                Path(("anna".into(), b_wish.clone())),
+                HeaderMap::new(),
+            )
+            .await,
+        )
+        .await;
+        assert!(html_wish.contains("Annas Wunschbuch"));
+
+        // Completely unshared user (public_profile=0, public_wishlist=0) -> wishlist book hidden too.
+        sqlx::query("UPDATE users SET public_profile = 0, public_wishlist = 0 WHERE id = ?")
+            .bind(u2)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let html_unshared = response_html(
+            serve_public_book_page(
+                State(state.clone()),
+                Path(("anna".into(), b_wish.clone())),
+                HeaderMap::new(),
+            )
+            .await,
+        )
+        .await;
+        assert!(!html_unshared.contains("Annas Wunschbuch"));
+        assert!(!html_unshared.contains(&b_wish));
+        assert!(!html_unshared.contains("og:title"));
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn public_book_page_escapes_xss_and_rejects_malicious_host() {
+        let (state, u1, _u2) = test_state().await;
+        let bid = insert_test_book(
+            &state.db,
+            u1,
+            "Test \"<script>alert(1)</script>\" & 'Mehr'",
+            &["A\"<B>&'C'"],
+            Some("Text mit \"Anführungszeichen\" & <img src=x onerror=alert(1)> 'Test'"),
+            true,
+        )
+        .await;
+
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "evil.com\" onmouseover=\"alert(1)".parse().unwrap());
+        headers.insert("x-forwarded-proto", "https".parse().unwrap());
+
+        let html = response_html(
+            serve_public_book_page(
+                State(state.clone()),
+                Path(("moritz".into(), bid.clone())),
+                headers,
+            )
+            .await,
+        )
+        .await;
+
+        assert!(!html.contains("evil.com"));
+        assert!(!html.contains("onmouseover"));
+        assert!(!html.contains("<script>alert(1)</script>"));
+        assert!(!html.contains("<img src=x"));
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(html.contains("&quot;"));
+        assert!(html.contains("&#39;"));
+        assert!(html.contains(&format!("<link rel=\"canonical\" href=\"/u/moritz/book/{bid}\" />")));
+        assert!(html.contains(&format!(
+            "<meta property=\"og:image\" content=\"/api/public/covers/{bid}?v=1&amp;size=full\" />"
+        )));
 
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }

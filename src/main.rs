@@ -138,6 +138,7 @@ async fn main() -> anyhow::Result<()> {
         .nest("/api", api::router(state.clone()))
         .nest("/opds", opds::router())
         .nest("/koreader", koreader::router(state.config.max_upload_bytes))
+        .route("/u/{username}/book/{book_id}", axum::routing::get(public::serve_public_book_page))
         .fallback(assets::serve)
         .layer(middleware::from_fn(security_headers))
         .layer(CompressionLayer::new())
