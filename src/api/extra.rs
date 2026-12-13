@@ -428,10 +428,16 @@ pub async fn start_reread(
 pub struct QuotesQuery {
     #[serde(default)]
     pub book_id: Option<String>,
-    #[serde(default)]
+    #[serde(default, alias = "favorites")]
     pub favorite: Option<bool>,
     #[serde(default)]
     pub q: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub min_rating: Option<i64>,
+    #[serde(default)]
+    pub sort: Option<String>,
 }
 
 pub async fn list_quotes(
@@ -445,9 +451,20 @@ pub async fn list_quotes(
         q.book_id.as_deref(),
         q.favorite.unwrap_or(false),
         q.q.as_deref(),
+        q.category.as_deref(),
+        q.min_rating,
+        q.sort.as_deref(),
     )
     .await?;
     Ok(Json(items))
+}
+
+pub async fn list_quote_categories(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<Vec<String>>> {
+    let cats = crate::quotes::list_quote_categories(&state.db, user.id).await?;
+    Ok(Json(cats))
 }
 
 pub async fn create_quote(
@@ -544,6 +561,80 @@ pub async fn import_clippings(
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let report = crate::quotes::import_kindle_clippings(&state.db, user.id, &text, create_missing).await?;
     Ok(Json(report))
+}
+
+pub async fn import_koreader_quotes(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    mut multipart: Multipart,
+) -> AppResult<Json<crate::quotes::ClippingsImportReport>> {
+    let mut file_bytes: Option<Vec<u8>> = None;
+    let mut filename = String::from("koreader-highlights.json");
+    let mut create_missing = false;
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| AppError::bad("KOReader-Upload fehlgeschlagen."))?
+    {
+        let name = field.name().unwrap_or("").to_string();
+        let fname = field.file_name().map(ToString::to_string);
+        let data = field
+            .bytes()
+            .await
+            .map_err(|_| AppError::bad("Datei konnte nicht gelesen werden."))?;
+        if name == "create_missing" {
+            create_missing = matches!(String::from_utf8_lossy(&data).trim(), "1" | "true" | "on");
+        } else if !data.is_empty() && file_bytes.is_none() {
+            if let Some(f) = fname {
+                if !f.trim().is_empty() {
+                    filename = f;
+                }
+            }
+            file_bytes = Some(data.to_vec());
+        }
+    }
+    let bytes = file_bytes.ok_or_else(|| AppError::bad("Keine KOReader-Datei (.json oder .lua) ausgewählt."))?;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let report = crate::quotes::import_koreader_file(&state.db, user.id, &filename, &text, create_missing).await?;
+    Ok(Json(report))
+}
+
+pub async fn download_koreader_plugin_zip() -> AppResult<Response> {
+    use std::io::{Cursor, Write};
+    use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+
+    const META_LUA: &str = include_str!("../../deploy/koreader/library-highlights.koplugin/_meta.lua");
+    const MAIN_LUA: &str = include_str!("../../deploy/koreader/library-highlights.koplugin/main.lua");
+    const README_MD: &str = include_str!("../../deploy/koreader/library-highlights.koplugin/README.md");
+
+    let mut cursor = Cursor::new(Vec::new());
+    {
+        let mut zip = ZipWriter::new(&mut cursor);
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        for (path, content) in [
+            ("library-highlights.koplugin/_meta.lua", META_LUA),
+            ("library-highlights.koplugin/main.lua", MAIN_LUA),
+            ("library-highlights.koplugin/README.md", README_MD),
+        ] {
+            zip.start_file(path, opts)
+                .map_err(|e| AppError::Internal(anyhow::anyhow!("ZIP-Erstellung fehlgeschlagen: {e}")))?;
+            zip.write_all(content.as_bytes())
+                .map_err(|e| AppError::Internal(anyhow::anyhow!("ZIP-Schreiben fehlgeschlagen: {e}")))?;
+        }
+        zip.finish()
+            .map_err(|e| AppError::Internal(anyhow::anyhow!("ZIP-Abschluss fehlgeschlagen: {e}")))?;
+    }
+
+    Ok(Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/zip")
+        .header(
+            header::CONTENT_DISPOSITION,
+            "attachment; filename=\"library-highlights.koplugin.zip\"",
+        )
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .body(Body::from(cursor.into_inner()))
+        .unwrap())
 }
 
 // ─── PERSONAL OPDS/KOSYNC TOKEN & READING ACTIVITY ───

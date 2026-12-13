@@ -110,11 +110,17 @@ pub fn router(state: AppState) -> Router<AppState> {
                 .layer(DefaultBodyLimit::max(crate::covers::MAX_COVER_BYTES + 1024 * 1024)),
         )
         .route("/quotes", get(extra::list_quotes))
+        .route("/quotes/categories", get(extra::list_quote_categories))
         .route("/quotes/{id}", patch(extra::update_quote).delete(extra::delete_quote))
         .route(
             "/quotes/import-clippings",
             post(extra::import_clippings).layer(DefaultBodyLimit::max(15 * 1024 * 1024)),
         )
+        .route(
+            "/quotes/import-koreader",
+            post(extra::import_koreader_quotes).layer(DefaultBodyLimit::max(15 * 1024 * 1024)),
+        )
+        .route("/koreader/plugin.zip", get(extra::download_koreader_plugin_zip))
         .route("/shelves", get(extra::list_shelves).post(extra::create_shelf))
         .route("/shelves/{id}", delete(extra::delete_shelf))
         .route("/shelves/{id}/pin", put(extra::pin_shelf))

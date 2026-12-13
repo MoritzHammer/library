@@ -173,6 +173,15 @@ export function createToolsModule({
                   <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key">Kopieren</button>
                 </div>
                 <div class="continent-chips" id="tools-ko-devices" style="margin-top:10px;" hidden></div>
+                <div class="ko-plugin-box" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
+                  <div class="panel-head" style="margin-bottom:6px;">
+                    <strong style="font-size:13px;">KOReader Markierungen automatisch syncen</strong>
+                    <a href="${esc(api.koreaderPluginZipUrl())}" download="library-highlights.koplugin.zip" class="btn btn--primary btn--sm">Plugin (.zip)</a>
+                  </div>
+                  <p class="meta-label" style="margin:0;line-height:1.45;">
+                    ZIP entpacken, Ordner <code>library-highlights.koplugin</code> nach <code>koreader/plugins/</code> kopieren und KOReader neu starten. Nutzt automatisch deine KOSync-Verbindung.
+                  </p>
+                </div>
               </div>
             </div>
           </details>

@@ -456,9 +456,13 @@ export const api = {
     if (params.book_id) p.set('book_id', params.book_id);
     if (params.favorite) p.set('favorite', 'true');
     if (params.q) p.set('q', params.q);
+    if (params.category) p.set('category', params.category);
+    if (params.min_rating) p.set('min_rating', String(params.min_rating));
+    if (params.sort) p.set('sort', params.sort);
     const qs = p.toString();
     return request(`/api/quotes${qs ? `?${qs}` : ''}`);
   },
+  listQuoteCategories: () => request('/api/quotes/categories'),
   createQuote: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/quotes`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -476,6 +480,13 @@ export const api = {
     fd.append('create_missing', createMissing ? 'true' : 'false');
     return request('/api/quotes/import-clippings', { method: 'POST', body: fd });
   },
+  importKoreaderHighlights: (file, createMissing = false) => {
+    const fd = new FormData();
+    fd.append('file', file, file.name);
+    fd.append('create_missing', createMissing ? 'true' : 'false');
+    return request('/api/quotes/import-koreader', { method: 'POST', body: fd });
+  },
+  koreaderPluginZipUrl: () => '/api/koreader/plugin.zip',
   annasStatus: (refresh = false) => request(`/api/search/annas/status${refresh ? '?refresh=true' : ''}`),
   listJobs: () => request('/api/jobs'),
   saveJobSettings: (payload) => request('/api/jobs/settings', {

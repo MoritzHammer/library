@@ -37,6 +37,7 @@ pub fn router(_max_upload_bytes: usize) -> Router<AppState> {
         .route("/users/auth", get(users_auth))
         .route("/syncs/progress", put(put_progress))
         .route("/syncs/progress/{document}", get(get_progress))
+        .route("/syncs/highlights", post(post_highlights))
 }
 
 /// Computes KOReader's exact partial MD5 hash of an e-book file:
@@ -386,6 +387,42 @@ async fn get_progress(
     }))
 }
 
+#[derive(Deserialize)]
+struct HighlightsPost {
+    #[serde(default)]
+    document: String,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    authors: Option<String>,
+    #[serde(default)]
+    device: Option<String>,
+    #[serde(default)]
+    highlights: Vec<crate::quotes::KoreaderHighlightInput>,
+}
+
+async fn post_highlights(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<HighlightsPost>,
+) -> AppResult<Json<crate::quotes::KoreaderHighlightsReport>> {
+    let user_id = authenticate(&state, &headers).await?;
+    record_kosync_ping(&state, user_id, body.device.as_deref()).await;
+    if body.document.trim().is_empty() && body.title.as_deref().map(str::trim).unwrap_or("").is_empty() {
+        return Err(AppError::bad("Document-Hash oder Buchtitel erforderlich."));
+    }
+    let report = crate::quotes::sync_koreader_highlights(
+        &state.db,
+        user_id,
+        &body.document,
+        body.title.as_deref(),
+        body.authors.as_deref(),
+        &body.highlights,
+    )
+    .await?;
+    Ok(Json(report))
+}
+
 // ─── PAKET 6: MULTI-DEVICE HISTORY, AUTO READING SESSIONS & LAST ACTIVE DEVICE ───
 
 #[derive(Debug, Clone, Serialize)]
@@ -670,5 +707,105 @@ mod tests {
             .unwrap();
         let res_multi = authenticate(&state, &hdr_global).await;
         assert!(matches!(res_multi, Err(AppError::Forbidden(_))));
+    }
+
+    #[tokio::test]
+    async fn koreader_highlights_endpoint_authenticates_with_personal_sync_token() {
+        let (state, uid) = crate::test_support::test_state("kosync_hl_api").await;
+        let personal_tok = crate::activity::ensure_user_sync_token(&state.db, uid).await.unwrap();
+        let md5_tok = hex::encode(Md5::digest(personal_tok.as_bytes()));
+
+        let mut tx = state.db.begin().await.unwrap();
+        let book_id = crate::books::insert(
+            &mut tx,
+            &crate::books::BookInput { title: "Der Steppenwolf".into(), ..Default::default() }
+                .normalized()
+                .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256, koreader_hash, uploaded_at)
+             VALUES (?, ?, 'epub', 'steppenwolf.epub', 'steppenwolf.epub', 512, 'sha2', 'deadbeef1234', ?)",
+        )
+        .bind(crate::util::new_id())
+        .bind(&book_id)
+        .bind(now_iso())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let app = Router::new()
+            .nest("/koreader", router(state.config.max_upload_bytes))
+            .with_state(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let client = reqwest::Client::new();
+        let url = format!("http://{addr}/koreader/syncs/highlights");
+        let payload = json!({
+            "document": "deadbeef1234",
+            "device": "Kobo Libra",
+            "highlights": [
+                {
+                    "text": "Nur für Verrückte.",
+                    "note": "Eintritt kostet den Verstand",
+                    "chapter": "Tractat",
+                    "page": 88,
+                    "external_id": "hl-88"
+                }
+            ]
+        });
+
+        // 1. Missing auth -> 401
+        let r_unauth = client.post(&url).json(&payload).send().await.unwrap();
+        assert_eq!(r_unauth.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        // 2. Valid personal sync_token (MD5 hex, just like KOReader sends) -> 200 OK
+        let r_ok = client
+            .post(&url)
+            .header("x-auth-user", "moritz")
+            .header("x-auth-key", &md5_tok)
+            .json(&payload)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_ok.status(), reqwest::StatusCode::OK);
+        let body: Value = r_ok.json().await.unwrap();
+        assert_eq!(body["ok"], true);
+        assert_eq!(body["book_id"], book_id);
+        assert_eq!(body["imported"], 1);
+        assert_eq!(body["updated"], 0);
+        assert_eq!(body["skipped"], 0);
+
+        // 3. Second identical POST -> idempotent skip
+        let r_dup = client
+            .post(&url)
+            .header("x-auth-user", "moritz")
+            .header("x-auth-key", &md5_tok)
+            .json(&payload)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_dup.status(), reqwest::StatusCode::OK);
+        let body2: Value = r_dup.json().await.unwrap();
+        assert_eq!(body2["imported"], 0);
+        assert_eq!(body2["skipped"], 1);
+
+        // 4. last_kosync_device was updated
+        let last_dev: Option<String> =
+            sqlx::query_scalar("SELECT last_kosync_device FROM users WHERE id = ?")
+                .bind(uid)
+                .fetch_one(&state.db)
+                .await
+                .unwrap();
+        assert_eq!(last_dev.as_deref(), Some("Kobo Libra"));
+
+        srv.abort();
     }
 }

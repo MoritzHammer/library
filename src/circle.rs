@@ -2054,6 +2054,8 @@ mod tests {
                 note: None,
                 is_favorite: true,
                 is_shared: true,
+                category: None,
+                rating: None,
             },
         )
         .await
@@ -2236,6 +2238,8 @@ mod tests {
                 note: None,
                 is_favorite: false,
                 is_shared: true,
+                category: None,
+                rating: None,
             },
         )
         .await

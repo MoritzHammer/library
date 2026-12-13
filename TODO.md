@@ -877,4 +877,14 @@ Priorität: P2 (Infrastruktur / Automatisierung)
 - [ ] Backup des Git-Repos (inkl. SQLite-DB) in den bestehenden Backup-Plan aufnehmen.
 - **Abnahme:** Alle `docker-compose.yml`- und Dienst-Konfigurationen liegen versioniert an einer zentralen Stelle; Änderungen werden per Git-Push nachvollziehbar ausgerollt, ohne dass Secrets im Repository landen.
 
+#### T59: KOReader-Markierungen automatisch beim Sync als Zitate extrahieren + Zitate kategorisieren & von 1–10 bewerten
+Priorität: P1
+
+- [x] SQLite-Migration `migrations/0019_quote_categories_rating_koreader.sql` mit `category`, `rating` (`1..=10`), `source`, `external_id` sowie Indizes angelegt.
+- [x] Zitate-Backend (`src/quotes.rs`, `src/api/extra.rs`, `src/api/mod.rs`) um Kategorien, 1-10-Bewertung, Filter (`category`, `min_rating`), Sortierung (`newest`, `rating`, `category`, `book`), `GET /api/quotes/categories`, idempotenten KOReader-Highlight-Sync (`sync_koreader_highlights`) sowie `.json`- und `.sdr/.lua`-Import (`POST /api/quotes/import-koreader`) erweitert.
+- [x] KOSync-Endpunkt `POST /koreader/syncs/highlights` (`src/koreader.rs`) mit persönlichem `sync_token` und Multi-User-Isolation ergänzt; gebrauchsfertiges KOReader-Plugin unter `deploy/koreader/library-highlights.koplugin/` samt Download-Endpunkt `GET /api/koreader/plugin.zip` bereitgestellt.
+- [x] Frontend (`web/js/quotes.js`, `web/js/book-detail.js`, `web/js/tools.js`, `web/js/api.js`, `web/css/style.css`, `web/sw.js` `v39`) um Kategorie-Filterleiste, Mindestbewertung, Sortierung, Bearbeiten-Dialog, 1-10-Bewertung, KOReader-Dateiimport und Plugin-Download erweitert.
+- **Stand 13.12.2026:** Vollständig umgesetzt und mit Rust-Unit-/Integrationstests (`quotes::tests`, `koreader::tests`) sowie JS-Checks abgesichert.
+
+
 

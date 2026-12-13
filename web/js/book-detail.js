@@ -555,6 +555,37 @@ export function createBookDetailModule({
                   <input type="text" id="dq-page" class="input" placeholder="z. B. S. 84" maxlength="64" />
                 </div>
                 <div class="field">
+                  <label for="dq-category">Kategorie (optional)</label>
+                  <input type="text" id="dq-category" class="input" list="dq-category-list" placeholder="z. B. Weisheit, Stil …" maxlength="48" />
+                  <datalist id="dq-category-list">
+                    <option value="Weisheit"></option>
+                    <option value="Stil"></option>
+                    <option value="Charakter"></option>
+                    <option value="Weltbau"></option>
+                    <option value="Humor"></option>
+                    <option value="Merksatz"></option>
+                    <option value="Kritik"></option>
+                  </datalist>
+                </div>
+                <div class="field">
+                  <label for="dq-rating">Bewertung (1 bis 10)</label>
+                  <select id="dq-rating" class="select" style="width:100%;">
+                    <option value="">Keine Bewertung</option>
+                    <option value="10">10/10</option>
+                    <option value="9">9/10</option>
+                    <option value="8">8/10</option>
+                    <option value="7">7/10</option>
+                    <option value="6">6/10</option>
+                    <option value="5">5/10</option>
+                    <option value="4">4/10</option>
+                    <option value="3">3/10</option>
+                    <option value="2">2/10</option>
+                    <option value="1">1/10</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-grid" style="align-items:end;">
+                <div class="field">
                   <label for="dq-note">Notiz (optional)</label>
                   <input type="text" id="dq-note" class="input" placeholder="Kontext oder Gedanke …" />
                 </div>
@@ -571,10 +602,16 @@ export function createBookDetailModule({
               <div class="detail-quotes-list">
                 ${book.quotes.map((q) => `
                   <article class="quote-card${q.is_favorite ? ' is-favorite' : ''}">
+                    ${(q.category || q.rating != null) ? `
+                      <div class="quote-meta-badges">
+                        ${q.rating != null ? `<span class="quote-rating-badge" title="Bewertung ${q.rating} von 10">${q.rating}/10</span>` : ''}
+                        ${q.category ? `<span class="quote-cat-chip">${esc(q.category)}</span>` : ''}
+                      </div>
+                    ` : ''}
                     <blockquote class="quote-blockquote">„${esc(q.quote_text)}“</blockquote>
                     ${q.note ? `<p class="quote-note">${esc(q.note)}</p>` : ''}
                     <div class="quote-card-foot">
-                      <span class="meta-label">${[q.page_ref, fmtDateDe(q.created_at)].filter(Boolean).join(' · ')}</span>
+                      <span class="meta-label">${[q.page_ref, q.source === 'koreader' ? 'KOReader' : (q.source === 'kindle' ? 'Kindle' : ''), fmtDateDe(q.created_at)].filter(Boolean).join(' · ')}</span>
                       <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-detail-fav-quote="${esc(q.id)}" data-cur-fav="${q.is_favorite ? '1' : '0'}" aria-pressed="${q.is_favorite ? 'true' : 'false'}">
                           ${q.is_favorite ? '★ Lieblingszitat' : '☆ Favorit'}
@@ -937,11 +974,15 @@ export function createBookDetailModule({
       e.preventDefault();
       const txt = $('#dq-text').value.trim();
       if (!txt) return;
+      const ratingRaw = $('#dq-rating')?.value || '';
+      const ratingNum = ratingRaw ? Number(ratingRaw) : null;
       try {
         await api.createQuote(book.id, {
           quote_text: txt,
           page_ref: $('#dq-page').value.trim() || null,
           note: $('#dq-note').value.trim() || null,
+          category: $('#dq-category')?.value.trim() || null,
+          rating: Number.isInteger(ratingNum) && ratingNum >= 1 && ratingNum <= 10 ? ratingNum : null,
           is_favorite: $('#dq-fav').checked,
         });
         toast('Zitat gespeichert.', 'ok');

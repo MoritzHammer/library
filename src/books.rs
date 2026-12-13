@@ -2975,7 +2975,7 @@ mod bench_tests {
         let _ = list_own(&env.db, env.uid).await.unwrap();
         let _ = list(&env.db, env.uid, crate::visibility::Scope::All, None).await.unwrap();
         let _ = crate::stats::compute(&env.db, env.uid, None, crate::stats::PageMode::Finished).await.unwrap();
-        let _ = crate::quotes::list_quotes(&env.db, env.uid, None, false, None).await.unwrap();
+        let _ = crate::quotes::list_quotes(&env.db, env.uid, None, false, None, None, None, None).await.unwrap();
         let _ = crate::public::benchmark_partition_catalog(&env.db, env.uid).await.unwrap();
 
         let mut t_own = Vec::with_capacity(runs);
@@ -3015,7 +3015,7 @@ mod bench_tests {
             t_stats.push(s.elapsed());
 
             let s = Instant::now();
-            let q = crate::quotes::list_quotes(&env.db, env.uid, None, false, None).await.unwrap();
+            let q = crate::quotes::list_quotes(&env.db, env.uid, None, false, None, None, None, None).await.unwrap();
             t_quotes.push(s.elapsed());
             quotes_len = q.len();
             quotes_payload_bytes = serde_json::to_vec(&q).unwrap().len();
@@ -3064,7 +3064,7 @@ mod bench_tests {
         assert_eq!(own.len(), 350);
         let acc = list(&env.db, env.uid, crate::visibility::Scope::All, None).await.unwrap();
         assert_eq!(acc.len(), 360);
-        let q = crate::quotes::list_quotes(&env.db, env.uid, None, false, None).await.unwrap();
+        let q = crate::quotes::list_quotes(&env.db, env.uid, None, false, None, None, None, None).await.unwrap();
         assert_eq!(q.len(), 70);
         let st = crate::stats::compute(&env.db, env.uid, None, crate::stats::PageMode::Finished).await.unwrap();
         assert_eq!(st.totals.total_books, 350);

@@ -1290,6 +1290,96 @@ body.is-night .badge--lent { color: #101113; }
   color: #111111;
   border-color: var(--yellow);
 }
+.quotes-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+.quote-cat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.quotes-filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.quote-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.quote-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+span.quote-cat-chip {
+  cursor: default;
+}
+.quote-cat-chip.is-active,
+.quote-cat-chip[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+@media (hover: hover) {
+  button.quote-cat-chip:hover:not(.is-active) {
+    border-color: var(--ink);
+  }
+}
+.quote-rating-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--blue);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.quote-rating-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.quote-rating-picker button {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+.quote-rating-picker button[aria-pressed="true"] {
+  background: var(--blue);
+  color: #ffffff;
+  border-color: var(--blue);
+}
+@media (max-width: 640px) {
+  .quote-cat-bar .quote-cat-chip {
+    min-height: 44px;
+    padding: 6px 12px;
+  }
+}
 
 /* ─── SERIES TRACKER VIEW ─── */
 .series-tracker-list {
