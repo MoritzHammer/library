@@ -1,20 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <style>.s{fill:#F4F2EC}</style>
   <rect width="512" height="512" fill="#131416"/>
-  <g stroke="#F5F2EC" stroke-opacity=".06" stroke-width="2">
-    <line x1="183" y1="42" x2="183" y2="470"/>
-    <line x1="329" y1="42" x2="329" y2="470"/>
-    <line x1="42" y1="183" x2="470" y2="183"/>
-    <line x1="42" y1="329" x2="470" y2="329"/>
-  </g>
-  <rect x="42" y="42" width="136" height="136" fill="#0A58EA"/>
-  <circle cx="256" cy="110" r="51" fill="none" stroke="#FBBF00" stroke-width="34"/>
-  <rect x="334" y="42" width="68" height="136" fill="#E6231C"/>
-  <path d="M42 198L110 219V318L42 297Z" fill="#F5F2EC"/>
-  <path d="M110 219L178 198V297L110 318Z" fill="#EAE7DF"/>
-  <circle cx="256" cy="256" r="51" fill="none" stroke="#0A58EA" stroke-width="34"/>
-  <path d="M334 188A136 136 0 0 1 470 324H334Z" fill="#E6231C"/>
-  <rect x="42" y="388" width="136" height="68" fill="#FBBF00"/>
-  <path d="M188 334H324V456L256 422L188 456Z" fill="#E6231C"/>
-  <rect x="335.5" y="335.5" width="133" height="133" fill="none" stroke="#F5F2EC" stroke-opacity=".38" stroke-width="3"/>
-  <path d="M402 334H470V470H334V388H402Z" fill="#F5F2EC"/>
+  <rect x="52" y="52" width="88" height="408" class="s"/>
+  <path d="M168 52H251A95 95 0 0 1 251 242H168Z" fill="#FBBF00"/>
+  <path d="M168 276A184 184 0 0 1 352 460H168Z" fill="#0A58EA"/>
+  <path d="M374 52H460V242L417 198L374 242Z" fill="#E6231C"/>
 </svg>
