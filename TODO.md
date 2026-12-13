@@ -1,8 +1,8 @@
 # Projekt-Aufgaben (TODO)
 
-Stand: 10.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
+Stand: 13.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
 
-Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
+Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 
 ## Priorisierung und Leitplanken
 
@@ -15,12 +15,8 @@ Alle folgenden Aufgaben sind offen. Eine Checkbox erst nach Umsetzung und Prüfu
 - 
 ## 🔴 Hohe Priorität: Bugs & Multi-User-Isolation
 
-- [ ] **Userübergreifendes Teilen standardmäßig deaktivieren (Strict Isolation / Opt-in)**
-  - **Problem:** Bücher werden aktuell userübergreifend angezeigt/geteilt, was im Multi-User-Betrieb verwirrend ist.
-  - **Soll-Zustand:** Standardmäßig sieht jeder Nutzer (`Remote-User`) ausschließlich seine eigenen Bücher. Bücher anderer Nutzer werden erst sichtbar, wenn der Besitzer sie explizit freigibt.
-  - **Backend:** Alle Lese-Abfragen (Bibliothek, Suche, Statistiken, Empfehlungen, OPDS) strikt auf den aktuellen Nutzer einschränken; fremde Bücher nur bei explizitem Opt-in und entsprechender Filter-Option ausliefern.
-  - **Frontend:** Filter in der Bibliotheksansicht ergänzen (*Nur meine Bücher* als Standard, optional *Geteilte Bücher* bzw. nach Besitzer filterbar) und geteilte Bücher optisch klar kennzeichnen.
-  - **Tests:** Multi-User-Test in `tests/e2e` ergänzen, der verifiziert, dass neu angelegte Bücher ohne explizite Freigabe für andere Accounts unsichtbar bleiben.
+- [x] **Userübergreifendes Teilen standardmäßig deaktivieren (Strict Isolation / Opt-in)**
+  - **Stand 13.12.2026:** Vollständig umgesetzt in **T36** (`migrations/0017_book_visibility.sql`, `src/visibility.rs`, `src/api/visibility_tests.rs`, Bestandsfilter im Frontend, `tests/e2e/isolation.multiuser.mjs`).
 
 ## P1: Fehler beheben und Betrieb absichern
 
@@ -358,10 +354,6 @@ Freunde und Tester sollen die Anwendung über einen eigenen Zugang (`testuser`) 
 
 Priorität: P3. Vorhandenen Kamera-, Foto- und Serien-Scan um einen Fallback erweitern.
 
-### T30: Diverses
-Priorität: P1
-Zudem noch folgendes: die git heatmap ist falschrum. Mehr lesen sollte heller sein als wenig lesen. Weiteres: irgendwie meine markierten zeilen aus meinem kindle (bei jedem buch) als zitate extrahieren - mit zeilen, titel und halt alles was ein zitat ausmacht. Bei jedem user ist Zitate, entdecken und statistik per 401 gesperrt.
-
 #### Ziel
 
 Der Kamera-Scanner (`web/js/scanner.js`) soll EAN-13/ISBN-Barcodes zuverlässig auf allen gängigen Browsern erkennen, ohne externe CDNs oder einen Build-Step zu verwenden.
@@ -417,8 +409,9 @@ Priorität: P1
 Priorität: P2
 
 - [ ] Tests für Proxy-Vertrauen und Header-Auth (`src/auth.rs`), inklusive leerer und zu breiter `TRUSTED_PROXIES`.
-- [ ] Handler-Tests für Berechtigungen mit mindestens zwei Nutzern (F19, SEC-03).
-- [ ] Fehlerpfade aus T03, T05 und T07 zusammen mit diesen Aufgaben abdecken, nicht nachträglich.
+- [x] Handler-Tests für Berechtigungen mit mindestens zwei Nutzern (F19, SEC-03). (`src/api/visibility_tests.rs`, `src/api/audit_tests.rs`, `src/opds.rs`, `src/public.rs`, `tests/e2e/isolation.multiuser.mjs`)
+- [x] Fehlerpfade aus T03, T05 und T07 zusammen mit diesen Aufgaben abdecken, nicht nachträglich. (`src/jobs.rs`, `src/ingest.rs`, `src/books.rs`, `tests/e2e/reader.spec.mjs`)
+- **Stand 13.12.2026:** 79 Rust-Tests und 54 Playwright-E2E-Tests aktiv; `src/auth.rs` hat noch keine eigenen Unit-Tests.
 - **Abnahme:** Jeder behobene P1-Befund und jede SEC-Maßnahme hat mindestens einen Regressionstest, der vor dem Fix scheitert. Tests nutzen isolierte Fixtures; `cargo test` bleibt in der CI Pflicht.
 
 ### T33: Icon-Rohdateien aus dem Auslieferungsordner entfernen (F18)
@@ -443,7 +436,9 @@ Priorität: P3
 
 - [ ] Änderungen über Branch und Pull Request mit grüner CI nach `main` bringen; Branch-Schutz für `main` aktivieren.
 - [ ] Commits thematisch getrennt halten, ein Feature oder Fix pro Commit.
-- [ ] Versionierte Image-Tags veröffentlichen; Compose auf festen Tag oder Digest statt `latest` mit `pull_policy: always` umstellen.
+- [x] Versionierte Image-Tags veröffentlichen (`.github/workflows/docker.yml` baut Images nur noch bei Releases `vX.Y.Z` oder manuellem Workflow-Start, nicht bei jedem Push auf `main`).
+- [ ] `docker-compose.yml` standardmäßig auf festen Tag oder Digest statt `latest` mit `pull_policy: always` umstellen (aktuell nur als Kommentar empfohlen).
+- **Stand 13.12.2026:** Update- und Rollback-Ablauf inklusive Backup (T06) ist in `SETUP.md` (Abschnitt 7) beschrieben.
 - **Abnahme:** Ein Push auf `main` ändert die Produktion nicht ohne bewusstes Update. Update- und Rollback-Ablauf inklusive Backup (T06) ist in `SETUP.md` beschrieben.
 ### T36: Strikte Nutzer-Isolation, Teilen nur per Opt-in
 Priorität: P1
@@ -474,8 +469,6 @@ Priorität: P2
 Priorität: P1
 
 - [ ] Ursache klären. Im Backend laufen alle drei Routen hinter demselben `require_user` wie die Bibliothek; `tests/e2e/isolation.multiuser.mjs` bestätigt 200 mit gültigem `Remote-User` und 401 nur ohne Header. Das 401 kommt also vermutlich vom Reverse Proxy oder von der Authelia-Sitzung (Antwort-Body und `Server`-Header der 401-Antwort prüfen).
-
-- zwischen darkmode/lightmode (auch bei pwa das appicon) die icons wechseln
 
 # Feature Priorität P1
 Hier ist eine ausgearbeitete Feature-Spezifikation (PRD & Technisches Konzept) für ein internes Sharing- und Social-Reading-System, zugeschnitten auf die bestehende Architektur der Anwendung (Rust/Axum, SQLite im WAL-Modus, Docker mit Authelia ForwardAuth für ≤ 5 Nutzer, Mobile-First PWA im Bauhaus-/Swiss-Grid-Design).

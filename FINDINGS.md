@@ -1,13 +1,13 @@
 # Findings aus Produkt-, Code- und Browserreview
 
-Stand: 10.12.2026. Aufgaben und Abnahmekriterien stehen in [TODO.md](TODO.md).
+Stand: 13.12.2026 (ursprüngliche Prüfung: 10.12.2026). Aufgaben und Abnahmekriterien stehen in [TODO.md](TODO.md).
 
 ## Umfang und Einordnung
 
 - Öffentliche Website und nach Anmeldung Dashboard, Statistik, Empfehlungen, Buchdetails und Einstellungen mit Playwright angesehen.
 - Desktop und Mobilansicht mit 390 px Breite geprüft. Keine Daten verändert, Anfragen abgesendet, Reservierungen angelegt oder E-Books heruntergeladen.
-- Repräsentative Quellcodeprüfung; zentrale Codebefunde im Checkout `5c5f373c4341a42ebcfdf1632194e5f7d9f4709d` erneut abgeglichen.
-- Keine vollständige Sicherheitsprüfung, Rust-Testausführung, Lastmessung oder Wiederherstellungsprobe.
+- Repräsentative Quellcodeprüfung; zentrale Codebefunde im Checkout `5c5f373c4341a42ebcfdf1632194e5f7d9f4709d` erneut abgeglichen, Umsetzungsstand am 13.12.2026 aktualisiert.
+- Keine vollständige Sicherheitsprüfung, Lastmessung oder Wiederherstellungsprobe auf der Live-Instanz.
 - Bestandszahlen und Pixelwerte sind Momentaufnahmen der Live-Instanz, keine fest einzubauenden Sollwerte.
 
 **Prioritäten:** P1 = Korrektheit und Zuverlässigkeit zuerst; P2 = Bedienung, Wartbarkeit und gezielter Ausbau; P3 = größere optionale Erweiterungen. Die Prioritäten sind keine Sicherheits-Schweregrade.
@@ -20,28 +20,28 @@ Bereits vorhanden und nicht als neue Features zu planen: Dublettenprüfung und M
 
 ## Übersicht
 
-| ID  | Priorität | Befund                                                                                             | Evidenz                                               | Aufgabe  |
-| --- | --------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | -------- |
-| F01 | P1        | Dashboard verwendet Gesamtzahl für Jahresziel                                                      | Browser und Code                                      | T01      |
-| F02 | P1        | Öffentliche Such-Trefferzahl bleibt unverändert                                                    | Browser und Code                                      | T02      |
-| F03 | P1        | Nachtlauf kann ausfallen und vorzeitig als gelaufen gelten                                         | Codepfad, nicht live provoziert                       | T03      |
-| F04 | P1        | JavaScript-CI prüft nicht alle übergebenen Dateien                                                 | Workflow und Node-Verhalten                           | T04      |
-| F05 | P1        | Import kann bei Teilfehlern Datensätze/Dateien zurücklassen                                        | Codepfad, nicht live provoziert                       | T05      |
-| F06 | P1        | Vorhandene DB-Backups belegen keine vollständige Wiederherstellbarkeit                             | Code, Tests und Betriebsdokumentation                 | T06      |
-| F07 | P1        | Reader koppelt Abruf an unbestätigte Fortschrittsspeicherung                                       | Codepfad, nicht offline reproduziert                  | T07      |
-| F08 | P2        | Mobile Bestandsuche liegt hinter langer Wunschliste                                                | Browsermessung                                        | T08      |
-| F09 | P2        | Reihenempfehlung berücksichtigt Bandreihenfolge nicht                                              | Browser und Code                                      | T09      |
-| F10 | P2        | Platzhalter und auffällige Metadaten beeinträchtigen Folgefunktionen                               | Browserbeobachtung                                    | T10      |
-| F11 | P2        | Große Frontend-Zentrale und vollständiges Nachladen erschweren Wachstum                            | Code; keine Lastmessung                               | T11, T12 |
-| F12 | P2        | Öffentliche Buchlinks haben generische Vorschau-Metadaten                                          | Browser                                               | T13      |
-| F13 | P2        | Cloudflare-Skripte werden durch die aktive CSP blockiert                                           | Browserkonsole; Ursache nicht abschließend zugeordnet | T14      |
-| F14 | P2        | Architektur- und Betriebsdokumentation weichen vom Implementierungsstand ab                        | Dokumentationsabgleich                                | T15      |
-| F15 | P2        | Datenfelder haben eine falsche Formattierung. Das muss nach deutschen standards formattiert werden | Dokumentationsabgleich                                | T15      |
-| F16 | P1        | Offene öffentliche Ablage und Anna's-Archive-Anbindung bergen ein Urheberrechtsrisiko              | Code und Konfiguration; keine juristische Prüfung     | T31      |
-| F17 | P2        | Testabdeckung steht in keinem Verhältnis zum Funktionsumfang                                       | Code                                                  | T32      |
-| F18 | P2        | Rohbilder unter `web/icons/new/` werden ins Binary eingebettet und öffentlich ausgeliefert         | Code und Repository                                   | T33, T30 |
-| F19 | P2        | Jeder angemeldete Nutzer kann jedes Buch ändern, zusammenführen und löschen                        | Code; Absicht nicht geklärt                           | T34      |
-| F20 | P3        | Sehr große Direkt-Commits auf `main` ohne Review-Schritt, Deployment über `latest`                 | Git-Verlauf und Compose                               | T35      |
+| ID  | Priorität | Befund                                                                                             | Evidenz                                               | Aufgabe  | Status    |
+| --- | --------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | -------- | --------- |
+| F01 | P1        | Dashboard verwendet Gesamtzahl für Jahresziel                                                      | Browser und Code                                      | T01      | Erledigt  |
+| F02 | P1        | Öffentliche Such-Trefferzahl bleibt unverändert                                                    | Browser und Code                                      | T02      | Erledigt  |
+| F03 | P1        | Nachtlauf kann ausfallen und vorzeitig als gelaufen gelten                                         | Codepfad, nicht live provoziert                       | T03      | Erledigt  |
+| F04 | P1        | JavaScript-CI prüft nicht alle übergebenen Dateien                                                 | Workflow und Node-Verhalten                           | T04      | Erledigt  |
+| F05 | P1        | Import kann bei Teilfehlern Datensätze/Dateien zurücklassen                                        | Codepfad, nicht live provoziert                       | T05      | Erledigt  |
+| F06 | P1        | Vorhandene DB-Backups belegen keine vollständige Wiederherstellbarkeit                             | Code, Tests und Betriebsdokumentation                 | T06      | Erledigt  |
+| F07 | P1        | Reader koppelt Abruf an unbestätigte Fortschrittsspeicherung                                       | Codepfad, nicht offline reproduziert                  | T07      | Erledigt  |
+| F08 | P2        | Mobile Bestandsuche liegt hinter langer Wunschliste                                                | Browsermessung                                        | T08      | Erledigt  |
+| F09 | P2        | Reihenempfehlung berücksichtigt Bandreihenfolge nicht                                              | Browser und Code                                      | T09      | Erledigt  |
+| F10 | P2        | Platzhalter und auffällige Metadaten beeinträchtigen Folgefunktionen                               | Browserbeobachtung                                    | T10      | Offen     |
+| F11 | P2        | Große Frontend-Zentrale und vollständiges Nachladen erschweren Wachstum                            | Code; keine Lastmessung                               | T11, T12 | Offen     |
+| F12 | P2        | Öffentliche Buchlinks haben generische Vorschau-Metadaten                                          | Browser                                               | T13      | Offen     |
+| F13 | P2        | Cloudflare-Skripte werden durch die aktive CSP blockiert                                           | Browserkonsole; Ursache nicht abschließend zugeordnet | T14      | Offen     |
+| F14 | P2        | Architektur- und Betriebsdokumentation weichen vom Implementierungsstand ab                        | Dokumentationsabgleich                                | T15      | Erledigt  |
+| F15 | P2        | Datenfelder haben eine falsche Formattierung. Das muss nach deutschen standards formattiert werden | Dokumentationsabgleich                                | T20      | Teilweise |
+| F16 | P1        | Offene öffentliche Ablage und Anna's-Archive-Anbindung bergen ein Urheberrechtsrisiko              | Code und Konfiguration; keine juristische Prüfung     | T31      | Offen     |
+| F17 | P2        | Testabdeckung steht in keinem Verhältnis zum Funktionsumfang                                       | Code                                                  | T32      | Teilweise |
+| F18 | P2        | Rohbilder unter `web/icons/new/` werden ins Binary eingebettet und öffentlich ausgeliefert         | Code und Repository                                   | T33, T30 | Erledigt  |
+| F19 | P2        | Jeder angemeldete Nutzer kann jedes Buch ändern, zusammenführen und löschen                        | Code; Absicht nicht geklärt                           | T34, T36 | Erledigt  |
+| F20 | P3        | Sehr große Direkt-Commits auf `main` ohne Review-Schritt, Deployment über `latest`                 | Git-Verlauf und Compose                               | T35      | Teilweise |
 
 
 ## Details und erwartetes Ergebnis
@@ -144,13 +144,13 @@ aktuelle Dependency-Advisories und Verhalten unter Last.
 
 ## Übersicht
 
-| # | Severity | File | Lines | Vulnerability | Confidence |
-|---|----------|------|-------|---------------|------------|
-| 1 | 🟠 HIGH | src/reader.rs; src/api/extra.rs | 333; 145 | Aktive EPUB-Assets unter dem App-Origin | 10/10 |
-| 2 | 🟠 HIGH | src/auth.rs; docker-compose.yml | 44; 23 | Bedingter Auth-Bypass bei direktem Backend-Zugriff | 10/10* |
-| 3 | 🟡 MEDIUM | src/public.rs; src/books.rs | 119; 291 | Private Buchmetadaten über anderes öffentliches Profil sichtbar | 10/10 |
-| 4 | 🟡 MEDIUM | src/net.rs | 36 | Redirects umgehen initialen SSRF-Schutz | 9/10 |
-| 5 | 🟡 MEDIUM | src/providers/annas.rs | 139 | Automatisch ermittelte Mirror-Hosts erhalten Mitgliedsschlüssel | 9/10 |
+| # | Severity | File | Lines | Vulnerability | Confidence | Status |
+|---|----------|------|-------|---------------|------------|--------|
+| 1 | 🟠 HIGH | src/reader.rs; src/api/extra.rs | 333; 145 | Aktive EPUB-Assets unter dem App-Origin | 10/10 | Offen |
+| 2 | 🟠 HIGH | src/auth.rs; docker-compose.yml | 44; 23 | Bedingter Auth-Bypass bei direktem Backend-Zugriff | 10/10* | Offen |
+| 3 | 🟡 MEDIUM | src/public.rs; src/books.rs | 119; 291 | Private Buchmetadaten über anderes öffentliches Profil sichtbar | 10/10 | Teilweise (T36 umgesetzt) |
+| 4 | 🟡 MEDIUM | src/net.rs | 36 | Redirects umgehen initialen SSRF-Schutz | 9/10 | Offen |
+| 5 | 🟡 MEDIUM | src/providers/annas.rs | 139 | Automatisch ermittelte Mirror-Hosts erhalten Mitgliedsschlüssel | 9/10 | Offen |
 
 *Konfidenz bezieht sich auf den beschriebenen Konfigurationsfall.
 Eine entsprechende Erreichbarkeit des produktiven Backends wurde nicht nachgewiesen.
@@ -295,6 +295,8 @@ Es handelt sich um eine rechtliche Einordnung, nicht um eine technische Schwachs
 
 Der geprüfte Stand enthält 39 Rust-Testfunktionen (`#[test]`, `#[tokio::test]`) in 19 Modulen bei rund 36.000 Zeilen Rust, JavaScript, CSS und SQL. Die HTTP-Handler unter `src/api/` und [auth.rs](src/auth.rs) haben keine eigenen Tests; Frontend-Tests fehlen (siehe T04). Mehrere P1-Befunde (F03, F05, F07) und SEC-02/SEC-03 liegen genau in ungetesteten Fehler- und Berechtigungspfaden. Die Codebasis entstand im Wesentlichen zwischen dem 06.12. und 10.12.2026; die Tests haben mit diesem Tempo nicht Schritt gehalten.
 
+**Stand 13.12.2026:** Inzwischen sind 79 Rust-Tests und 54 Playwright-E2E-Tests (inkl. `src/api/visibility_tests.rs`, `src/api/audit_tests.rs`, `tests/e2e/isolation.multiuser.mjs` und Fehlerpfaden für T03/T05/T07) vorhanden. Direkte Unit-Tests für `src/auth.rs` fehlen noch (siehe T32).
+
 **Erwartung:** Tests risikogeleitet ergänzen, zuerst für Authentifizierung und Proxy-Vertrauen, Rollen (F19), Sichtbarkeit über mehrere Nutzer, Import-Teilfehler und Nachtlauf. Keine Abdeckungsquote als Selbstzweck; neue Features nur zusammen mit Tests für ihre Fehlerpfade.
 
 ### F18: Rohbilder im ausgelieferten Binary
@@ -307,11 +309,15 @@ Unter `web/icons/new/` liegen zwei generierte PNG-Rohbilder (zusammen etwa 6,9 M
 
 `update`, `delete_one`, `delete_file` und die Sammelaktion `delete` in `bulk_action` ([books.rs](src/api/books.rs)) sowie `merge_duplicates` ([extra.rs](src/api/extra.rs)) prüfen keine Rolle. Bücher und Dateien gehören zum globalen Bestand (siehe SEC-03). Jeder angemeldete Nutzer kann daher Bücher anderer Nutzer samt Dateien ändern, zusammenführen oder endgültig löschen. `require_admin` wird nur in [jobs.rs](src/jobs.rs) und [public_drops.rs](src/public_drops.rs) verwendet. Für eine Familienbibliothek kann das gewollt sein; eine dokumentierte Entscheidung dazu fehlt.
 
+**Stand 13.12.2026:** Entschieden und umgesetzt in T34/T36 (`visibility::ensure_owner` + `audit_log`).
+
 **Erwartung:** Rollenmodell ausdrücklich festlegen. Falls nicht alle Nutzer gleichberechtigt sein sollen: Löschen und Zusammenführen an Admin oder hinzufügenden Nutzer binden. In jedem Fall Löschungen protokollieren und mit T24 wiederherstellbar machen; Regressionstest mit mindestens zwei Nutzern.
 
 ### F20: Änderungs- und Auslieferungsprozess
 
 Der Verlauf enthält 48 Commits ohne Merge-Commits; Änderungen gehen direkt auf `main`. Nach dem Initial-Commit fügen einzelne Commits 3.000 bis 4.000 Zeilen auf einmal hinzu (`b1c00aa`, `5074a05`) und bündeln dabei mehrere unabhängige Features, etwa Nachtjob-Queue, Anna's-API, Backups und UI-Umbau in einem Commit. Jeder Push auf `main` baut und veröffentlicht `ghcr.io/moritzhammer/library:latest` ([docker.yml](.github/workflows/docker.yml)); [docker-compose.yml](docker-compose.yml) nutzt `latest` mit `pull_policy: always`. Damit kommt jeder Stand von `main` beim nächsten Neustart oder Stack-Update ungeprüft in Produktion, obwohl `wud.watch=false` unkontrollierte Updates gerade vermeiden soll.
+
+**Stand 13.12.2026:** `.github/workflows/docker.yml` veröffentlicht Images inzwischen nur noch bei GitHub-Releases (`vX.Y.Z`) oder manuellem Start (`sha-<commit>`), nicht mehr bei jedem Push auf `main`. Update- und Rollback-Ablauf stehen in `SETUP.md` (Abschnitt 7); Branch-Schutz auf `main` und Standard-Tag in `docker-compose.yml` sind noch offen (T35).
 
 **Erwartung:** Kleine, thematisch getrennte Commits; Änderungen über Branch und Pull Request mit grüner CI. Versionierte Image-Tags veröffentlichen und im Compose einen festen Tag oder Digest verwenden; Updates bewusst nach Backup (T06) einspielen.
 
