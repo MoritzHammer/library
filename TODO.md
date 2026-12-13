@@ -100,7 +100,8 @@ Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 
 ### T11: Frontend-Verantwortlichkeiten aufteilen (F11)
 
-- [ ] Buchdetails, Tools und Hinzufügen/Import schrittweise aus `web/js/app.js` in ES-Module auslagern.
+- [x] Buchdetails, Tools und Hinzufügen/Import schrittweise aus `web/js/app.js` in ES-Module auslagern.
+- **Stand 13.12.2026:** Ausgelagert in `web/js/ui.js` (457 Zeilen, gemeinsame DOM-/Format-/Modal-/Formular-Helfer), `web/js/book-detail.js` (1.300 Zeilen, Buchdetails inkl. Cover-/Metadaten-/Abgleich-Dialoge), `web/js/tools.js` (632 Zeilen, Tools & Einstellungen) und `web/js/add-book.js` (778 Zeilen, Hinzufügen/Upload/Scanner/Suche/Gutenberg/Anna's/Manuell). `web/js/app.js` von 5.459 auf 2.458 Zeilen reduziert (-3.001 Zeilen). Service-Worker-Cache auf `v34` erhöht; 0 zyklische Imports; T04-Smoke-Tests vor und nach dem Split grün (49/49).
 - **Abnahme:** Bestehende Routen, Events, Dialoge und Tastaturaktionen bleiben funktional. Gemeinsame Helfer wiederverwenden; kein Frameworkwechsel und keine zyklischen Imports. T04-Smoke-Tests vor und nach dem Split ausführen.
 
 ### T12: Katalogwachstum messen und gezielt optimieren (F11)
