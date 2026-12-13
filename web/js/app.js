@@ -2368,7 +2368,7 @@ const { openToolsModal } = createToolsModule({
   openImportManualModal,
 });
 
-// ─── READING GOAL MODAL (MULTI-GOALS: BOOKS, PAGES, AUTHORS, GENRES, CONTINENTS) ───
+// ─── READING GOAL MODAL (MULTI-GOALS) ───
 function openGoalModal(year, existing) {
   openModal(`Leseziele ${year}`, (body) => {
     body.innerHTML = `
@@ -2381,6 +2381,30 @@ function openGoalModal(year, existing) {
           <div class="field">
             <label for="goal-pages">Seiten (${year})</label>
             <input type="number" id="goal-pages" class="input" min="0" max="1000000" value="${esc(existing?.target_pages ?? '')}" placeholder="z. B. 8000" />
+          </div>
+          <div class="field">
+            <label for="goal-pages-day">Seiten pro Tag</label>
+            <input type="number" id="goal-pages-day" class="input" min="0" max="5000" value="${esc(existing?.target_pages_per_day ?? '')}" placeholder="z. B. 30" />
+          </div>
+          <div class="field">
+            <label for="goal-pages-month">Seiten pro Monat</label>
+            <input type="number" id="goal-pages-month" class="input" min="0" max="100000" value="${esc(existing?.target_pages_per_month ?? '')}" placeholder="z. B. 800" />
+          </div>
+          <div class="field">
+            <label for="goal-streak">Lesestreak (Tage)</label>
+            <input type="number" id="goal-streak" class="input" min="0" max="3660" value="${esc(existing?.target_streak ?? '')}" placeholder="z. B. 14" />
+          </div>
+          <div class="field">
+            <label for="goal-series">Serien beendet</label>
+            <input type="number" id="goal-series" class="input" min="0" max="500" value="${esc(existing?.target_series ?? '')}" placeholder="z. B. 3" />
+          </div>
+          <div class="field">
+            <label for="goal-backlog">Backlog abgearbeitet (Bücher)</label>
+            <input type="number" id="goal-backlog" class="input" min="0" max="5000" value="${esc(existing?.target_backlog ?? '')}" placeholder="z. B. 5" />
+          </div>
+          <div class="field">
+            <label for="goal-high-rated">Bücher über 4 Sterne</label>
+            <input type="number" id="goal-high-rated" class="input" min="0" max="5000" value="${esc(existing?.target_high_rated ?? '')}" placeholder="z. B. 6" />
           </div>
           <div class="field">
             <label for="goal-authors">Verschiedene Autoren</label>
@@ -2411,6 +2435,12 @@ function openGoalModal(year, existing) {
         await api.saveGoal(year, {
           target_books: numOrNull('#goal-books'),
           target_pages: numOrNull('#goal-pages'),
+          target_pages_per_day: numOrNull('#goal-pages-day'),
+          target_pages_per_month: numOrNull('#goal-pages-month'),
+          target_streak: numOrNull('#goal-streak'),
+          target_series: numOrNull('#goal-series'),
+          target_backlog: numOrNull('#goal-backlog'),
+          target_high_rated: numOrNull('#goal-high-rated'),
           target_authors: numOrNull('#goal-authors'),
           target_genres: numOrNull('#goal-genres'),
           target_continents: numOrNull('#goal-continents'),

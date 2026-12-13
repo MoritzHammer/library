@@ -46,6 +46,13 @@ pub struct GoalProgress {
     pub year: i32,
     pub books_read: i64,
     pub pages_read: i64,
+    pub pages_today: i64,
+    pub pages_this_month: i64,
+    pub current_streak: i64,
+    pub max_streak: i64,
+    pub series_completed: i64,
+    pub backlog_cleared: i64,
+    pub high_rated_read: i64,
 }
 
 /// Zählt gelesene Bücher und Seiten, deren Abschlussdatum im Zieljahr liegt.
@@ -192,6 +199,8 @@ struct BookStatRow {
     published_date: Option<String>,
     has_cover: bool,
     cover_version: i64,
+    series: Option<String>,
+    added_at: String,
     file_count: i64,
     status: String,
     rating: Option<i64>,
@@ -204,24 +213,64 @@ fn normalize_author_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
-fn extract_year_from_pub(raw: Option<&str>) -> Option<i32> {
+fn extract_year_prefix(raw: Option<&str>) -> Option<i32> {
     let s = raw?.trim();
     if s.len() < 4 {
         return None;
     }
     let prefix = &s[..4];
     if prefix.chars().all(|c| c.is_ascii_digit()) {
-        let y: i32 = prefix.parse().ok()?;
-        if (1400..=2100).contains(&y) {
-            return Some(y);
+        prefix.parse().ok()
+    } else {
+        None
+    }
+}
+
+fn extract_year_from_pub(raw: Option<&str>) -> Option<i32> {
+    extract_year_prefix(raw).filter(|y| (1400..=2100).contains(y))
+}
+
+fn compute_book_goal_metrics(rows: &[BookStatRow], goal_year: i32) -> (i64, i64, i64) {
+    let mut series_status: HashMap<String, bool> = HashMap::new();
+    let mut backlog_cleared = 0i64;
+    let mut high_rated_read = 0i64;
+
+    for r in rows {
+        if let Some(ser) = r.series.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let entry = series_status.entry(ser.to_lowercase()).or_insert(true);
+            if r.status != "read" {
+                *entry = false;
+            }
+        }
+
+        if r.status != "read" {
+            continue;
+        }
+        let in_goal_year = r
+            .finished_at
+            .as_deref()
+            .and_then(parse_date)
+            .is_some_and(|d| d.year() == goal_year);
+        if !in_goal_year {
+            continue;
+        }
+        if extract_year_prefix(Some(r.added_at.as_str())).is_some_and(|added_y| added_y < goal_year) {
+            backlog_cleared += 1;
+        }
+        if r.rating.is_some_and(|rt| rt > 8) {
+            high_rated_read += 1;
         }
     }
-    None
+
+    let series_completed = series_status.values().filter(|&&all_read| all_read).count() as i64;
+    (series_completed, backlog_cleared, high_rated_read)
 }
 
 pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: PageMode) -> AppResult<StatsResponse> {
-    let rows: Vec<BookStatRow> = sqlx::query_as(
+    let own_cond = crate::visibility::own("b", user_id);
+    let sql = format!(
         "SELECT b.id, b.title, b.authors, b.page_count, b.published_date, b.has_cover, b.cover_version,
+                b.series, COALESCE(NULLIF(TRIM(b.added_at), ''), substr(b.created_at, 1, 10)) AS added_at,
                 (SELECT COUNT(*) FROM book_files f WHERE f.book_id = b.id) AS file_count,
                 COALESCE(rs.status, 'unread') AS status,
                 rs.rating, rs.started_at, rs.finished_at,
@@ -229,12 +278,12 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
                    JOIN genres g ON g.id = bg.genre_id WHERE bg.book_id = b.id) AS genres
          FROM books b
          LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
-         WHERE b.added_by = ?",
-    )
-    .bind(user_id)
-    .bind(user_id)
-    .fetch_all(db)
-    .await?;
+         WHERE {own_cond}"
+    );
+    let rows: Vec<BookStatRow> = sqlx::query_as(&sql)
+        .bind(user_id)
+        .fetch_all(db)
+        .await?;
 
     let geo_rows: Vec<(String, Option<String>)> = sqlx::query_as(
         "SELECT author_key, continent FROM author_geo",
@@ -609,11 +658,38 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
 
     let goal_year = year.unwrap_or(current_year);
     let goal = crate::shelves::get_goal(db, user_id, goal_year).await?;
-    let goal_progress = goal_progress_for(
+    let mut goal_progress = goal_progress_for(
         rows.iter()
             .map(|r| (r.status.as_str(), r.finished_at.as_deref(), r.page_count)),
         goal_year,
     );
+    let now_local = chrono::Local::now();
+    let today_str = now_local.format("%Y-%m-%d").to_string();
+    let month_prefix = format!("{}-%", now_local.format("%Y-%m"));
+    let pages_today: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(pages_read), 0) FROM reading_logs WHERE user_id = ? AND log_date = ?",
+    )
+    .bind(user_id)
+    .bind(&today_str)
+    .fetch_one(db)
+    .await?;
+    let pages_this_month: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(pages_read), 0) FROM reading_logs WHERE user_id = ? AND log_date LIKE ?",
+    )
+    .bind(user_id)
+    .bind(&month_prefix)
+    .fetch_one(db)
+    .await?;
+    let activity = crate::activity::get_summary(db, user_id, 365, None).await?;
+    let (series_completed, backlog_cleared, high_rated_read) =
+        compute_book_goal_metrics(&rows, goal_year);
+    goal_progress.pages_today = pages_today;
+    goal_progress.pages_this_month = pages_this_month;
+    goal_progress.current_streak = activity.current_streak;
+    goal_progress.max_streak = activity.longest_streak;
+    goal_progress.series_completed = series_completed;
+    goal_progress.backlog_cleared = backlog_cleared;
+    goal_progress.high_rated_read = high_rated_read;
 
     Ok(StatsResponse {
         year,
@@ -966,6 +1042,7 @@ mod tests {
                 target_authors: Some(10),
                 target_genres: Some(4),
                 target_continents: Some(3),
+                ..Default::default()
             },
         )
         .await
@@ -1020,6 +1097,7 @@ mod tests {
         assert_eq!(res.totals.distinct_continents_read, 2);
         assert_eq!(res.continents.len(), 2);
         assert_eq!(res.goal.as_ref().unwrap().target_continents, Some(3));
+        assert_eq!(res.goal_progress.high_rated_read, 1);
         assert_eq!(res.reading_dna.archetype, "Epos-Verschlinger");
         assert_eq!(res.reading_dna.top_genres.len(), 2);
         assert_eq!(res.reading_dna.length_buckets[3].count, 1); // Dune 720p -> Epos
@@ -1037,11 +1115,20 @@ mod tests {
             ("read", Some("kein datum"), Some(100)),
         ];
         let p2026 = goal_progress_for(rows.iter().copied(), 2026);
-        assert_eq!(p2026, GoalProgress { year: 2026, books_read: 2, pages_read: 200 });
+        assert_eq!(
+            p2026,
+            GoalProgress { year: 2026, books_read: 2, pages_read: 200, ..GoalProgress::default() }
+        );
         let p2025 = goal_progress_for(rows.iter().copied(), 2025);
-        assert_eq!(p2025, GoalProgress { year: 2025, books_read: 1, pages_read: 300 });
+        assert_eq!(
+            p2025,
+            GoalProgress { year: 2025, books_read: 1, pages_read: 300, ..GoalProgress::default() }
+        );
         let empty = goal_progress_for(rows.iter().copied(), 2024);
-        assert_eq!(empty, GoalProgress { year: 2024, books_read: 0, pages_read: 0 });
+        assert_eq!(
+            empty,
+            GoalProgress { year: 2024, books_read: 0, pages_read: 0, ..GoalProgress::default() }
+        );
     }
 
     #[tokio::test]
@@ -1089,15 +1176,160 @@ mod tests {
         let res = compute(&db, uid, Some(2026), PageMode::Finished).await.unwrap();
         assert!(res.goal.is_none());
         assert_eq!(res.totals.read_books, 3);
-        assert_eq!(res.goal_progress, GoalProgress { year: 2026, books_read: 1, pages_read: 300 });
+        assert_eq!(
+            res.goal_progress,
+            GoalProgress { year: 2026, books_read: 1, pages_read: 300, max_streak: 10, ..GoalProgress::default() }
+        );
         assert_eq!(res.goal_progress.books_read, res.totals.period_books_read);
 
         let res = compute(&db, uid, Some(2025), PageMode::Finished).await.unwrap();
-        assert_eq!(res.goal_progress, GoalProgress { year: 2025, books_read: 2, pages_read: 300 });
+        assert_eq!(
+            res.goal_progress,
+            GoalProgress { year: 2025, books_read: 2, pages_read: 300, max_streak: 10, ..GoalProgress::default() }
+        );
 
         // Jahr ohne Abschlüsse.
         let res = compute(&db, uid, Some(2024), PageMode::Finished).await.unwrap();
         assert_eq!(res.goal_progress.books_read, 0);
         assert_eq!(res.totals.read_books, 3);
+    }
+
+    #[tokio::test]
+    async fn extra_goal_progress_metrics_and_isolation() {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let u1: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('u1') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let u2: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('u2') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+
+        let today_date = chrono::Local::now().date_naive();
+        let today_str = today_date.format("%Y-%m-%d").to_string();
+        let other_day_in_month = if today_date.day() > 10 {
+            NaiveDate::from_ymd_opt(today_date.year(), today_date.month(), 1).unwrap()
+        } else {
+            NaiveDate::from_ymd_opt(today_date.year(), today_date.month(), 20).unwrap()
+        };
+        let other_day_str = other_day_in_month.format("%Y-%m-%d").to_string();
+        let prev_month_str = if today_date.month() == 1 {
+            format!("{:04}-12-15", today_date.year() - 1)
+        } else {
+            format!("{:04}-{:02}-15", today_date.year(), today_date.month() - 1)
+        };
+
+        // Logs for pages_today, pages_this_month, current_streak (3 days), max_streak (4 days).
+        let yest_str = (today_date - Duration::days(1)).format("%Y-%m-%d").to_string();
+        let two_days_ago_str = (today_date - Duration::days(2)).format("%Y-%m-%d").to_string();
+        let log_entries = [
+            ("l1", u1, today_str.as_str(), 25i64),
+            ("l2", u1, today_str.as_str(), 15),
+            ("l3", u1, other_day_str.as_str(), 40),
+            ("l4", u1, prev_month_str.as_str(), 100),
+            ("l5", u1, yest_str.as_str(), 10),
+            ("l6", u1, two_days_ago_str.as_str(), 10),
+            ("l7", u1, "2025-01-01", 20),
+            ("l8", u1, "2025-01-02", 20),
+            ("l9", u1, "2025-01-03", 20),
+            ("l10", u1, "2025-01-04", 20),
+            // Another user's log today must not leak into u1.
+            ("l11", u2, today_str.as_str(), 500),
+        ];
+        for (id, uid, d, pages) in log_entries {
+            sqlx::query(
+                "INSERT INTO reading_logs (id, user_id, log_date, pages_read, minutes_read, source, created_at)
+                 VALUES (?, ?, ?, ?, 0, 'manual', '2026-01-01T00:00:00Z')",
+            )
+            .bind(id)
+            .bind(uid)
+            .bind(d)
+            .bind(pages)
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+
+        // Books for series_completed, backlog_cleared, high_rated_read.
+        let books_seed = [
+            // Series "Alpha" (2 own books, both read) -> completed
+            ("s1", "Alpha 1", u1, 0, Some("Alpha"), "2024-05-01", "read", Some(9), Some("2026-04-01")),
+            ("s2", "Alpha 2", u1, 0, Some("Alpha"), "2026-01-10", "read", Some(8), Some("2026-05-01")),
+            // Series "Beta" (1 read, 1 unread) -> not completed
+            ("s3", "Beta 1", u1, 0, Some("Beta"), "2025-06-01", "read", Some(10), Some("2026-06-01")),
+            ("s4", "Beta 2", u1, 0, Some("Beta"), "2026-02-01", "unread", None, None),
+            // Series "Gamma" (own book read; u2's shared book unread) -> completed for u1 (visibility::own)
+            ("s5", "Gamma 1", u1, 0, Some("Gamma"), "2026-01-01", "read", Some(6), Some("2026-03-01")),
+            ("s6", "Gamma 2", u2, 1, Some("Gamma"), "2024-01-01", "unread", None, None),
+            // Previous year finish with rating 10 -> does not count toward 2026 high_rated_read or backlog_cleared
+            ("s7", "Old High", u1, 0, None, "2024-01-01", "read", Some(10), Some("2025-12-31")),
+        ];
+        for (id, title, owner, shared, series, added_at, status, rating, finished_at) in books_seed {
+            sqlx::query(
+                "INSERT INTO books (id, title, authors, page_count, series, added_by, shared, added_at, created_at, updated_at)
+                 VALUES (?, ?, '[\"Autor\"]', 250, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(id)
+            .bind(title)
+            .bind(series)
+            .bind(owner)
+            .bind(shared)
+            .bind(added_at)
+            .bind(added_at)
+            .bind(added_at)
+            .execute(&db)
+            .await
+            .unwrap();
+
+            if status != "unread" {
+                sqlx::query(
+                    "INSERT INTO reading_states (user_id, book_id, status, rating, finished_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, '2026-06-01')",
+                )
+                .bind(owner)
+                .bind(id)
+                .bind(status)
+                .bind(rating)
+                .bind(finished_at)
+                .execute(&db)
+                .await
+                .unwrap();
+            }
+        }
+
+        let res = compute(&db, u1, Some(2026), PageMode::Finished).await.unwrap();
+        let gp = &res.goal_progress;
+
+        // pages_today: 25 + 15 = 40
+        assert_eq!(gp.pages_today, 40);
+        // pages_this_month: today (40) + other_day_in_month (40) + any streak days that fell in current month
+        let mut expected_month_pages = 40 + 40;
+        if (today_date - Duration::days(1)).month() == today_date.month()
+            && (today_date - Duration::days(1)).year() == today_date.year()
+        {
+            expected_month_pages += 10;
+        }
+        if (today_date - Duration::days(2)).month() == today_date.month()
+            && (today_date - Duration::days(2)).year() == today_date.year()
+        {
+            expected_month_pages += 10;
+        }
+        assert_eq!(gp.pages_this_month, expected_month_pages);
+
+        assert_eq!(gp.current_streak, 3);
+        assert_eq!(gp.max_streak, 4);
+        // Alpha and Gamma completed
+        assert_eq!(gp.series_completed, 2);
+        // s1 (added 2024, finished 2026) and s3 (added 2025, finished 2026)
+        assert_eq!(gp.backlog_cleared, 2);
+        // s1 (rating 9) and s3 (rating 10); s2 has rating 8 (4.0 stars, not > 8)
+        assert_eq!(gp.high_rated_read, 2);
     }
 }

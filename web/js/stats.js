@@ -273,6 +273,7 @@ function renderGoalSection(data, selectedYear) {
   const progress = goalProgress(data, selectedYear && selectedYear !== 'all' ? Number(selectedYear) : nowYear);
   const goalYear = progress.year;
   const g = data.goal;
+  const p = data.goal_progress || {};
   const t = data.totals;
   const readInYear = progress.booksRead;
   const pagesInYear = progress.pagesRead;
@@ -307,6 +308,60 @@ function renderGoalSection(data, selectedYear) {
       target: g.target_pages,
       cls: 'bar-fill--blue',
       extra: paceText(pagesInYear, g.target_pages, 'Seiten'),
+    });
+  }
+  if (g?.target_pages_per_day) {
+    goals.push({
+      label: 'Seiten / Tag (heute)',
+      current: p.pages_today || 0,
+      target: g.target_pages_per_day,
+      cls: 'bar-fill--yellow',
+      extra: '',
+    });
+  }
+  if (g?.target_pages_per_month) {
+    goals.push({
+      label: 'Seiten / Monat',
+      current: p.pages_this_month || 0,
+      target: g.target_pages_per_month,
+      cls: 'bar-fill--blue',
+      extra: '',
+    });
+  }
+  if (g?.target_streak) {
+    goals.push({
+      label: 'Lesestreak (Tage)',
+      current: p.current_streak || 0,
+      target: g.target_streak,
+      cls: 'bar-fill--red',
+      extra: ` · Rekord: ${p.max_streak || 0} T.`,
+    });
+  }
+  if (g?.target_series) {
+    goals.push({
+      label: 'Serien beendet',
+      current: p.series_completed || 0,
+      target: g.target_series,
+      cls: 'bar-fill--yellow',
+      extra: '',
+    });
+  }
+  if (g?.target_backlog) {
+    goals.push({
+      label: 'Backlog abgearbeitet',
+      current: p.backlog_cleared || 0,
+      target: g.target_backlog,
+      cls: 'bar-fill--blue',
+      extra: '',
+    });
+  }
+  if (g?.target_high_rated) {
+    goals.push({
+      label: 'Bücher > 4 Sterne',
+      current: p.high_rated_read || 0,
+      target: g.target_high_rated,
+      cls: 'bar-fill--red',
+      extra: '',
     });
   }
   if (g?.target_authors) {
@@ -345,7 +400,7 @@ function renderGoalSection(data, selectedYear) {
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Leseziele ${goalYear}</h2>
-          <span class="meta-label">${goals.length ? `${goals.length} aktive Ziele` : 'Bücher, Seiten, Autoren, Genres & Kontinente'}</span>
+          <span class="meta-label">${goals.length ? `${goals.length} aktive Ziele` : 'Bücher, Seiten, Tag/Monat, Streak, Serien, Backlog, >4★, Vielfalt'}</span>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${uncached > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-enrich-continents" title="Fragt Herkunft von bis zu 15 Autoren per Wikidata ab">Kontinente prüfen (${uncached})</button>` : ''}
@@ -368,7 +423,7 @@ function renderGoalSection(data, selectedYear) {
             `;
           }).join('')}
         </div>
-      ` : '<p class="body-copy">Setze dir Ziele für Bücher, Seiten, Autoren, Genres oder gelesene Kontinente.</p>'}
+      ` : '<p class="body-copy">Setze dir Ziele für Bücher, Seiten (Jahr/Monat/Tag), Lesestreak, Serien, Backlog, Bücher über 4 Sterne, Autoren, Genres oder Kontinente.</p>'}
 
       ${continents.length ? `
         <div class="continent-chips" aria-label="Gelesene Kontinente">

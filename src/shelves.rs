@@ -371,7 +371,7 @@ pub async fn ensure_and_attach(
 
 // ─── YEARLY READING GOALS ───
 
-#[derive(Debug, Serialize, Deserialize, FromRow, Clone)]
+#[derive(Debug, Serialize, Deserialize, FromRow, Clone, PartialEq, Eq)]
 pub struct ReadingGoal {
     pub year: i32,
     pub target_books: Option<i64>,
@@ -379,6 +379,12 @@ pub struct ReadingGoal {
     pub target_authors: Option<i64>,
     pub target_genres: Option<i64>,
     pub target_continents: Option<i64>,
+    pub target_pages_per_day: Option<i64>,
+    pub target_streak: Option<i64>,
+    pub target_series: Option<i64>,
+    pub target_backlog: Option<i64>,
+    pub target_pages_per_month: Option<i64>,
+    pub target_high_rated: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -393,11 +399,25 @@ pub struct GoalInput {
     pub target_genres: Option<i64>,
     #[serde(default)]
     pub target_continents: Option<i64>,
+    #[serde(default)]
+    pub target_pages_per_day: Option<i64>,
+    #[serde(default)]
+    pub target_streak: Option<i64>,
+    #[serde(default)]
+    pub target_series: Option<i64>,
+    #[serde(default)]
+    pub target_backlog: Option<i64>,
+    #[serde(default)]
+    pub target_pages_per_month: Option<i64>,
+    #[serde(default)]
+    pub target_high_rated: Option<i64>,
 }
 
 pub async fn get_goal(db: &SqlitePool, user_id: i64, year: i32) -> AppResult<Option<ReadingGoal>> {
     let row = sqlx::query_as::<_, ReadingGoal>(
-        "SELECT year, target_books, target_pages, target_authors, target_genres, target_continents
+        "SELECT year, target_books, target_pages, target_authors, target_genres, target_continents,
+                target_pages_per_day, target_streak, target_series, target_backlog,
+                target_pages_per_month, target_high_rated
          FROM reading_goals WHERE user_id = ? AND year = ?",
     )
     .bind(user_id)
@@ -416,7 +436,24 @@ pub async fn save_goal(db: &SqlitePool, user_id: i64, year: i32, input: GoalInpu
     let ta = input.target_authors.filter(|&v| v > 0);
     let tg = input.target_genres.filter(|&v| v > 0);
     let tc = input.target_continents.filter(|&v| v > 0);
-    if tb.is_none() && tp.is_none() && ta.is_none() && tg.is_none() && tc.is_none() {
+    let tppd = input.target_pages_per_day.filter(|&v| v > 0);
+    let ts = input.target_streak.filter(|&v| v > 0);
+    let tser = input.target_series.filter(|&v| v > 0);
+    let tback = input.target_backlog.filter(|&v| v > 0);
+    let tppm = input.target_pages_per_month.filter(|&v| v > 0);
+    let thr = input.target_high_rated.filter(|&v| v > 0);
+    if tb.is_none()
+        && tp.is_none()
+        && ta.is_none()
+        && tg.is_none()
+        && tc.is_none()
+        && tppd.is_none()
+        && ts.is_none()
+        && tser.is_none()
+        && tback.is_none()
+        && tppm.is_none()
+        && thr.is_none()
+    {
         sqlx::query("DELETE FROM reading_goals WHERE user_id = ? AND year = ?")
             .bind(user_id)
             .bind(year)
@@ -429,18 +466,32 @@ pub async fn save_goal(db: &SqlitePool, user_id: i64, year: i32, input: GoalInpu
             target_authors: None,
             target_genres: None,
             target_continents: None,
+            target_pages_per_day: None,
+            target_streak: None,
+            target_series: None,
+            target_backlog: None,
+            target_pages_per_month: None,
+            target_high_rated: None,
         });
     }
     sqlx::query(
         "INSERT INTO reading_goals
-            (user_id, year, target_books, target_pages, target_authors, target_genres, target_continents, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (user_id, year, target_books, target_pages, target_authors, target_genres, target_continents,
+             target_pages_per_day, target_streak, target_series, target_backlog, target_pages_per_month,
+             target_high_rated, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id, year) DO UPDATE SET
             target_books = excluded.target_books,
             target_pages = excluded.target_pages,
             target_authors = excluded.target_authors,
             target_genres = excluded.target_genres,
             target_continents = excluded.target_continents,
+            target_pages_per_day = excluded.target_pages_per_day,
+            target_streak = excluded.target_streak,
+            target_series = excluded.target_series,
+            target_backlog = excluded.target_backlog,
+            target_pages_per_month = excluded.target_pages_per_month,
+            target_high_rated = excluded.target_high_rated,
             updated_at = excluded.updated_at",
     )
     .bind(user_id)
@@ -450,6 +501,12 @@ pub async fn save_goal(db: &SqlitePool, user_id: i64, year: i32, input: GoalInpu
     .bind(ta)
     .bind(tg)
     .bind(tc)
+    .bind(tppd)
+    .bind(ts)
+    .bind(tser)
+    .bind(tback)
+    .bind(tppm)
+    .bind(thr)
     .bind(now_iso())
     .execute(db)
     .await?;
@@ -460,5 +517,84 @@ pub async fn save_goal(db: &SqlitePool, user_id: i64, year: i32, input: GoalInpu
         target_authors: ta,
         target_genres: tg,
         target_continents: tc,
+        target_pages_per_day: tppd,
+        target_streak: ts,
+        target_series: tser,
+        target_backlog: tback,
+        target_pages_per_month: tppm,
+        target_high_rated: thr,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    #[tokio::test]
+    async fn save_and_get_extra_goal_targets() {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('goaluser') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+
+        let saved = save_goal(
+            &db,
+            uid,
+            2026,
+            GoalInput {
+                target_books: Some(24),
+                target_pages: Some(0),
+                target_authors: None,
+                target_genres: Some(-3),
+                target_continents: Some(2),
+                target_pages_per_day: Some(35),
+                target_streak: Some(30),
+                target_series: Some(3),
+                target_backlog: Some(5),
+                target_pages_per_month: Some(900),
+                target_high_rated: Some(8),
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(saved.target_books, Some(24));
+        assert_eq!(saved.target_pages, None);
+        assert_eq!(saved.target_genres, None);
+        assert_eq!(saved.target_continents, Some(2));
+        assert_eq!(saved.target_pages_per_day, Some(35));
+        assert_eq!(saved.target_streak, Some(30));
+        assert_eq!(saved.target_series, Some(3));
+        assert_eq!(saved.target_backlog, Some(5));
+        assert_eq!(saved.target_pages_per_month, Some(900));
+        assert_eq!(saved.target_high_rated, Some(8));
+
+        let loaded = get_goal(&db, uid, 2026).await.unwrap().expect("goal should exist");
+        assert_eq!(loaded, saved);
+
+        // Clearing all targets deletes the row.
+        let cleared = save_goal(
+            &db,
+            uid,
+            2026,
+            GoalInput {
+                target_pages_per_day: Some(0),
+                target_streak: Some(-1),
+                ..GoalInput::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(cleared.target_pages_per_day, None);
+        assert_eq!(cleared.target_streak, None);
+        assert!(get_goal(&db, uid, 2026).await.unwrap().is_none());
+    }
 }
