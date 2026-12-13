@@ -408,10 +408,10 @@ Priorität: P1
 ### T32: Risikogeleitete Tests für Auth, Rollen und Fehlerpfade (F17)
 Priorität: P2
 
-- [ ] Tests für Proxy-Vertrauen und Header-Auth (`src/auth.rs`), inklusive leerer und zu breiter `TRUSTED_PROXIES`.
+- [x] Tests für Proxy-Vertrauen und Header-Auth (`src/auth.rs`), inklusive leerer und zu breiter `TRUSTED_PROXIES`.
 - [x] Handler-Tests für Berechtigungen mit mindestens zwei Nutzern (F19, SEC-03). (`src/api/visibility_tests.rs`, `src/api/audit_tests.rs`, `src/opds.rs`, `src/public.rs`, `tests/e2e/isolation.multiuser.mjs`)
 - [x] Fehlerpfade aus T03, T05 und T07 zusammen mit diesen Aufgaben abdecken, nicht nachträglich. (`src/jobs.rs`, `src/ingest.rs`, `src/books.rs`, `tests/e2e/reader.spec.mjs`)
-- **Stand 13.12.2026:** 79 Rust-Tests und 54 Playwright-E2E-Tests aktiv; `src/auth.rs` hat noch keine eigenen Unit-Tests.
+- **Stand 13.12.2026:** 11 Unit-Tests für Proxy-Vertrauen, IPv4/IPv6-Kanonisierung, Header-Auth und Single-User-Modus in `src/auth.rs` ergänzt.
 - **Abnahme:** Jeder behobene P1-Befund und jede SEC-Maßnahme hat mindestens einen Regressionstest, der vor dem Fix scheitert. Tests nutzen isolierte Fixtures; `cargo test` bleibt in der CI Pflicht.
 
 ### T33: Icon-Rohdateien aus dem Auslieferungsordner entfernen (F18)
@@ -465,10 +465,11 @@ Priorität: P2
 - [x] Option „Fehlende Bücher anlegen“: Bücher aus der Datei, die noch nicht in der Bibliothek stehen, werden mit Titel und Autor angelegt.
 - [ ] Direkter Abruf vom Kindle (ohne Datei) ist nicht umgesetzt. Amazon bietet dafür keine offene Schnittstelle; der Weg läuft über `documents/My Clippings.txt` vom Gerät.
 
-### T39: 401 bei Zitate, Entdecken und Statistik (Ursache offen)
+### T39: 401 bei Zitate, Entdecken und Statistik
 Priorität: P1
 
-- [ ] Ursache klären. Im Backend laufen alle drei Routen hinter demselben `require_user` wie die Bibliothek; `tests/e2e/isolation.multiuser.mjs` bestätigt 200 mit gültigem `Remote-User` und 401 nur ohne Header. Das 401 kommt also vermutlich vom Reverse Proxy oder von der Authelia-Sitzung (Antwort-Body und `Server`-Header der 401-Antwort prüfen).
+- [x] Ursache geklärt und behoben. Die SPA lädt beim Start (`boot()`) den Buchbestand (`#/`) in den Speicher, sodass die Übersicht nach Ablauf der Authelia-Sitzung weiter ohne Netzwerkanfrage arbeitet. `#/quotes`, `#/discover` und `#/stats` senden hingegen bei jedem Tab-Wechsel frische `/api/*`-`fetch`-Anfragen, die bei abgelaufener Sitzung von Nginx/Authelia direkt mit `401` ohne Redirect beantwortet werden.
+- [x] Recovery umgesetzt in `web/js/api.js` (bei `401` auf nicht-öffentlichen Endpunkten Event `bibliothek:unauthorized` + deutsche Fehlermeldung) und `web/js/app.js` / `web/index.html` / `web/css/style.css` (idempotentes Sitzungsbanner mit „Neu anmelden“-Button, der `/app` neu lädt und damit den Login-Redirect über Nginx/Authelia auslöst; `boot()` behandelt 401 ebenfalls mit „Neu anmelden“). `request_logger` in `src/main.rs` protokolliert zudem den konfigurierten `AUTH_HEADER_USER`.
 
 # Feature Priorität P1
 Hier ist eine ausgearbeitete Feature-Spezifikation (PRD & Technisches Konzept) für ein internes Sharing- und Social-Reading-System, zugeschnitten auf die bestehende Architektur der Anwendung (Rust/Axum, SQLite im WAL-Modus, Docker mit Authelia ForwardAuth für ≤ 5 Nutzer, Mobile-First PWA im Bauhaus-/Swiss-Grid-Design).
