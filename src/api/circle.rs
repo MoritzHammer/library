@@ -1,6 +1,10 @@
 //! HTTP-Handler für Interne Bibliotheks-Kreise & Sharing (#/circle).
 
-use std::time::Duration;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use axum::{
     body::Body,
@@ -246,6 +250,40 @@ pub async fn list_feed(
     Ok(Json(resp))
 }
 
+const MAX_SSE_PER_USER: usize = 4;
+const MAX_SSE_LIFETIME: Duration = Duration::from_secs(20 * 60);
+
+struct SseSlotGuard {
+    counts: Arc<Mutex<HashMap<i64, usize>>>,
+    user_id: i64,
+}
+
+impl SseSlotGuard {
+    fn acquire(counts: Arc<Mutex<HashMap<i64, usize>>>, user_id: i64, limit: usize) -> Option<Self> {
+        let mut map = counts.lock().unwrap_or_else(|e| e.into_inner());
+        let entry = map.entry(user_id).or_insert(0);
+        if *entry >= limit {
+            return None;
+        }
+        *entry += 1;
+        drop(map);
+        Some(Self { counts, user_id })
+    }
+}
+
+impl Drop for SseSlotGuard {
+    fn drop(&mut self) {
+        let mut map = self.counts.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(count) = map.get_mut(&self.user_id) {
+            if *count <= 1 {
+                map.remove(&self.user_id);
+            } else {
+                *count -= 1;
+            }
+        }
+    }
+}
+
 /// Server-Sent Events (SSE) Stream fuer Live-Aktivitaeten und Benachrichtigungen.
 /// Nutzt `tokio::io::duplex` + `tokio_util::io::ReaderStream` ohne zusaetzliche Crates.
 pub async fn stream(
@@ -254,12 +292,25 @@ pub async fn stream(
 ) -> AppResult<Response> {
     ensure_multi_user(&state)?;
 
+    let sse_guard = SseSlotGuard::acquire(
+        state.circle_sse_counts.clone(),
+        user.id,
+        MAX_SSE_PER_USER,
+    )
+    .ok_or_else(|| {
+        AppError::TooManyRequests(
+            "Zu viele gleichzeitige Live-Verbindungen (maximal 4). Bitte schließe nicht benötigte Tabs."
+                .into(),
+        )
+    })?;
+
     let (mut writer, reader) = tokio::io::duplex(8192);
     let mut rx = state.circle_tx.subscribe();
     let db = state.db.clone();
     let viewer_id = user.id;
 
     tokio::spawn(async move {
+        let _guard = sse_guard;
         if writer.write_all(b": connected\n\n").await.is_err() {
             return;
         }
@@ -268,8 +319,16 @@ pub async fn stream(
         // Consume immediate first tick.
         heartbeat.tick().await;
 
+        let lifetime = tokio::time::sleep(MAX_SSE_LIFETIME);
+        tokio::pin!(lifetime);
+
         loop {
             tokio::select! {
+                _ = &mut lifetime => {
+                    // Cleanly close after max lifetime so EventSource reconnects through Authelia ForwardAuth.
+                    let _ = writer.write_all(b": reconnect\n\n").await;
+                    break;
+                }
                 _ = heartbeat.tick() => {
                     if writer.write_all(b": keep-alive\n\n").await.is_err() {
                         break;
@@ -294,6 +353,9 @@ pub async fn stream(
                         }
                         Ok(CircleBroadcastEvent::Activity { event_id, actor_id }) => {
                             if actor_id == viewer_id {
+                                continue;
+                            }
+                            if !circle::is_following(&db, viewer_id, actor_id).await {
                                 continue;
                             }
                             if let Ok(Some(item)) = circle::get_feed_item_for_viewer(&db, viewer_id, event_id).await {
@@ -324,4 +386,38 @@ pub async fn stream(
         .header("x-accel-buffering", "no")
         .body(body)
         .unwrap())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sse_slot_guard_enforces_limit_and_releases_on_drop() {
+        let counts: Arc<Mutex<HashMap<i64, usize>>> = Arc::default();
+        let g1 = SseSlotGuard::acquire(counts.clone(), 1, MAX_SSE_PER_USER).expect("slot 1");
+        let g2 = SseSlotGuard::acquire(counts.clone(), 1, MAX_SSE_PER_USER).expect("slot 2");
+        let g3 = SseSlotGuard::acquire(counts.clone(), 1, MAX_SSE_PER_USER).expect("slot 3");
+        let g4 = SseSlotGuard::acquire(counts.clone(), 1, MAX_SSE_PER_USER).expect("slot 4");
+
+        // 5th concurrent stream for the same user must be rejected.
+        assert!(SseSlotGuard::acquire(counts.clone(), 1, MAX_SSE_PER_USER).is_none());
+
+        // A different user still has their own quota.
+        let other = SseSlotGuard::acquire(counts.clone(), 2, MAX_SSE_PER_USER).expect("user 2 slot 1");
+
+        // Dropping one slot frees capacity for user 1.
+        drop(g2);
+        let g5 = SseSlotGuard::acquire(counts.clone(), 1, MAX_SSE_PER_USER).expect("slot after drop");
+        assert!(SseSlotGuard::acquire(counts.clone(), 1, MAX_SSE_PER_USER).is_none());
+
+        // Dropping all guards cleans up keys completely.
+        drop(g1);
+        drop(g3);
+        drop(g4);
+        drop(g5);
+        drop(other);
+        let map = counts.lock().unwrap();
+        assert!(map.is_empty(), "all user entries must be removed when count reaches 0");
+    }
 }

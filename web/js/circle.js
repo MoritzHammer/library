@@ -80,9 +80,10 @@ const circleState = {
   feed: [],
   nextCursor: null,
   requests: { incoming: [], outgoing: [], unread_count: 0 },
+  mySettings: null,
 };
 
-export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, onUnreadChange }) {
+export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, onUnreadChange, onOpenSettings }) {
   let disposed = false;
   let sse = null;
 
@@ -97,15 +98,17 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
   `;
 
   async function loadInitial() {
-    const [feedRes, membersRes, reqRes] = await Promise.all([
+    const [feedRes, membersRes, reqRes, settingsRes] = await Promise.all([
       api.circleFeed(),
       api.circleMembers(),
       api.circleRequests(),
+      api.circleSettings().catch(() => null),
     ]);
     circleState.feed = feedRes.items || [];
     circleState.nextCursor = feedRes.next_cursor ?? null;
     circleState.members = membersRes || [];
     circleState.requests = reqRes || { incoming: [], outgoing: [], unread_count: 0 };
+    circleState.mySettings = settingsRes;
     if (typeof onUnreadChange === 'function') {
       onUnreadChange(circleState.requests.unread_count || 0);
     }
@@ -346,7 +349,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                         ${b.rating ? `<span class="circle-stars">${esc(fmtStars(b.rating))}</span>` : ''}
                         ${b.formats?.length ? `<span class="chip-meta">${esc(b.formats.join(' / ').toUpperCase())}</span>` : ''}
                         ${b.ownership === 'physical' || b.ownership === 'both' ? '<span class="chip-meta">Physisch</span>' : ''}
-                        ${b.lent_to ? `<span class="chip-meta">Ausgeliehen</span>` : ''}
+                        ${b.is_lent ? '<span class="chip-meta">Aktuell verliehen</span>' : ''}
                       </div>
                       ${b.notes ? `<p class="quote-note">${esc(b.notes)}</p>` : ''}
                     </div>
@@ -354,7 +357,9 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                   <div class="circle-card-actions">
                     ${b.can_direct_clone ? `<button type="button" class="btn btn--primary btn--sm circle-touch-btn" data-clone-book="${esc(b.id)}" data-book-title="${esc(b.title)}">Übernehmen</button>` : ''}
                     ${b.can_request_ebook ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(b.id)}" data-book-title="${esc(b.title)}">E-Book anfragen</button>` : ''}
-                    ${b.can_request_loan ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(b.id)}" data-book-title="${esc(b.title)}">Ausleihe anfragen</button>` : ''}
+                    ${b.can_request_loan ? (b.is_lent
+                      ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Dieses Buch ist aktuell verliehen">Aktuell verliehen</button>'
+                      : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(b.id)}" data-book-title="${esc(b.title)}">Ausleihe anfragen</button>`) : ''}
                     ${!b.already_owned ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(b.title)}" data-wl-authors="${esc(JSON.stringify(b.authors || []))}" data-wl-isbn="${esc(b.isbn13 || '')}">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
                   </div>
                 </article>
@@ -473,20 +478,31 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
   function paint() {
     if (disposed) return;
     const pendingIn = (circleState.requests.incoming || []).filter((r) => r.status === 'pending').length;
+    const isPrivateCatalog = circleState.mySettings?.catalog_mode === 'private';
     viewRoot.innerHTML = `
       <div class="page-head">
         <div>
           <span class="meta-label">Internes Sharing</span>
           <h1 class="section-title">Bibliotheks-Kreis</h1>
         </div>
-        <div class="seg-group" role="tablist" aria-label="Kreis-Ansichten">
-          <button type="button" role="tab" data-circle-tab="feed" aria-selected="${circleState.tab === 'feed'}" aria-pressed="${circleState.tab === 'feed'}">Feed</button>
-          <button type="button" role="tab" data-circle-tab="members" aria-selected="${circleState.tab === 'members'}" aria-pressed="${circleState.tab === 'members'}">Kreis (${circleState.members.length})</button>
-          <button type="button" role="tab" data-circle-tab="requests" aria-selected="${circleState.tab === 'requests'}" aria-pressed="${circleState.tab === 'requests'}">
-            Anfragen <span class="nav-badge" id="circle-subtab-req-badge" ${pendingIn > 0 ? '' : 'hidden'}>${pendingIn > 0 ? pendingIn : ''}</span>
-          </button>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div class="seg-group" role="tablist" aria-label="Kreis-Ansichten">
+            <button type="button" role="tab" data-circle-tab="feed" aria-selected="${circleState.tab === 'feed'}" aria-pressed="${circleState.tab === 'feed'}">Feed</button>
+            <button type="button" role="tab" data-circle-tab="members" aria-selected="${circleState.tab === 'members'}" aria-pressed="${circleState.tab === 'members'}">Kreis (${circleState.members.length})</button>
+            <button type="button" role="tab" data-circle-tab="requests" aria-selected="${circleState.tab === 'requests'}" aria-pressed="${circleState.tab === 'requests'}">
+              Anfragen <span class="nav-badge" id="circle-subtab-req-badge" ${pendingIn > 0 ? '' : 'hidden'}>${pendingIn > 0 ? pendingIn : ''}</span>
+            </button>
+          </div>
+          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-open-settings" data-circle-open-settings>Einstellungen</button>' : ''}
         </div>
       </div>
+
+      ${isPrivateCatalog ? `
+        <div class="circle-privacy-hint" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:16px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);">
+          <span class="meta-label">Dein eigener Katalog ist im Kreis auf <strong>Privat</strong> gestellt. Andere sehen deine Bücher erst nach Freigabe.</span>
+          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm" data-circle-open-settings>Freigabe anpassen</button>' : ''}
+        </div>
+      ` : ''}
 
       <div id="circle-body">
         ${circleState.tab === 'feed' ? renderFeedHtml() : ''}
@@ -494,6 +510,18 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         ${circleState.tab === 'requests' ? renderRequestsHtml() : ''}
       </div>
     `;
+
+    viewRoot.querySelectorAll('[data-circle-open-settings]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (typeof onOpenSettings === 'function') {
+          onOpenSettings((saved) => {
+            if (disposed) return;
+            circleState.mySettings = saved;
+            paint();
+          });
+        }
+      });
+    });
 
     // Bind sub-tabs
     viewRoot.querySelectorAll('[data-circle-tab]').forEach((btn) => {

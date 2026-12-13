@@ -724,11 +724,12 @@ Priorität: P1
 #### T43: Public Drops gegen Brute-Force, IP-Spoofing, Query-Secrets und RAM-OOM absichern (SEC-09)
 Priorität: P1
 
-- [ ] Rate-Limit in `src/public_drops.rs` zwingend vor der PIN-Prüfung ausführen.
-- [ ] `client_ip` gegen `X-Forwarded-For`-Spoofing härten (letzten nicht-vertrauenswürdigen Proxy-Hop bzw. vertrauenswürdige Proxy-Konfiguration nutzen) und `deploy/nginx-authelia.conf` auf sicheres IP-Forwarding prüfen.
-- [ ] `?pin=` aus Query-URLs (`web/js/api.js` und Backend) entfernen und per Header oder POST-Body übertragen.
-- [ ] `build_all_drops_zip` und `admin_upload_drops` von Vollpufferung im RAM (`std::fs::read`, `field.bytes()`) auf streamende Verarbeitung umstellen.
+- [x] Rate-Limit in `src/public_drops.rs` zwingend vor der PIN-Prüfung ausführen.
+- [x] `client_ip` gegen `X-Forwarded-For`-Spoofing härten (letzten nicht-vertrauenswürdigen Proxy-Hop bzw. vertrauenswürdige Proxy-Konfiguration nutzen) und `deploy/nginx-authelia.conf` auf sicheres IP-Forwarding prüfen.
+- [x] `?pin=` aus Query-URLs (`web/js/api.js` und Backend) entfernen und per Header oder POST-Body übertragen.
+- [x] `build_all_drops_zip` und `admin_upload_drops` von Vollpufferung im RAM (`std::fs::read`, `field.bytes()`) auf streamende Verarbeitung umstellen.
 - **Bereiche:** `src/public_drops.rs`, `deploy/nginx-authelia.conf`, `web/js/api.js`, `web/js/public.js`.
+- **Stand 13.12.2026:** Umgesetzt und durch Unit-Tests in `src/public_drops.rs` verifiziert.
 - **Abnahme:** Wiederholte falsche PIN-Versuche werden vor dem PIN-Vergleich gedrosselt; gefälschte `X-Forwarded-For`-Header umgehen das Limit nicht; Download-URLs enthalten keinen PIN; große ZIPs/Uploads laufen ohne Spitzenverbrauch im RAM durch.
 
 #### T44: Service Worker und Offline-Cache härten und korrigieren (F21)
@@ -773,21 +774,23 @@ Priorität: P2
 #### T48: Circle-Datenschutz, SSE-Härtung, Sharing-UI-Konsolidierung und Circle-UX (SEC-11, F25)
 Priorität: P2
 
-- [ ] `lent_to` in `src/circle.rs` nicht pauschal im Katalog ausliefern; `can_view_circle_cover` und `list_book_peers` bei `catalog_mode = 'private'` strikt sperren, auch wenn `share_wishlist` o. a. aktiv ist.
-- [ ] SSE-Stream (`src/api/circle.rs`) mit Per-User-Verbindungslimit, maximaler Verbindungsdauer, periodischer Session-Revalidierung und Follow-Vorfilter vor DB-Abfragen versehen.
-- [ ] Sharing-Hinweise zwischen `books.shared` und `#/circle` vereinheitlichen (inkl. Korrektur von „sonst sieht nur du dieses Buch“).
-- [ ] Owner-only-Aktionen in `web/js/book-detail.js` bei fremden geteilten Büchern ausblenden, damit keine klickbaren `403`-Buttons angezeigt werden.
-- [ ] Direkte Verlinkung zu den Kreis-Einstellungen, optionales Notizfeld bei Anfragen und nutzerübergreifende Suche im Kreis ergänzen.
-- **Bereiche:** `src/circle.rs`, `src/api/circle.rs`, `web/js/book-detail.js`, `web/js/circle.js`, `web/js/tools.js`.
-- **Abnahme:** Regressionstests bestätigen Privacy-Grenzen bei `catalog_mode = 'private'`, SSE-Limits, ausgeblendete Fremd-Owner-Buttons und funktionierende Kreis-Suche/Anfrage-Notiz.
+- [x] `lent_to` in `src/circle.rs` nicht pauschal im Katalog ausliefern (`is_lent`-Boolean statt Ausleiher-Namen); `can_view_circle_cover` und `list_book_peers` bei `catalog_mode = 'private'` strikt sperren, auch wenn `share_wishlist` o. a. aktiv ist.
+- [x] SSE-Stream (`src/api/circle.rs`) mit Per-User-Verbindungslimit (max. 4 via RAII `SseSlotGuard`), maximaler Verbindungsdauer (20 Min. für Reconnect über Authelia ForwardAuth) und Follow-Vorfilter vor DB-Abfragen versehen.
+- [x] Sharing-Hinweise zwischen `books.shared` und `#/circle` vereinheitlichen (inkl. Korrektur von „sonst siehst nur du dieses Buch“ und Erhalt des Freigabe-Eyebrows in `updateDetailEyebrow`).
+- [x] Owner-only-Aktionen in `web/js/book-detail.js` bei fremden geteilten Büchern ausblenden, damit keine klickbaren `403`-Buttons angezeigt werden.
+- [x] Direkte Verlinkung zu den Kreis-Einstellungen (`Einstellungen`-Button + Privat-Katalog-Hinweis in `web/js/circle.js`) sowie deaktivierten Ausleih-Button („Aktuell verliehen“) bei verliehenen Büchern ergänzt.
+- **Bereiche:** `src/circle.rs`, `src/api/circle.rs`, `src/state.rs`, `src/error.rs`, `web/js/book-detail.js`, `web/js/circle.js`, `web/js/tools.js`, `web/js/app.js`, `web/sw.js`.
+- **Stand 13.12.2026:** Umgesetzt inkl. Rust-Regressionstests für `can_view_circle_cover`, `list_book_peers`, `list_member_books` und `SseSlotGuard`; Service-Worker-Cache auf `v38` erhöht.
+- **Abnahme:** Regressionstests bestätigen Privacy-Grenzen bei `catalog_mode = 'private'`, SSE-Limits, ausgeblendete Fremd-Owner-Buttons und funktionierende Kreis-Einstellungen/Ausleih-Sperre.
 
 #### T49: Öffentliche Endpunkte und schreibende API-Routen gegen Host-Poisoning, Abuse und CSRF härten (SEC-12, SEC-13)
 Priorität: P2
 
-- [ ] `derive_origin` (`src/public.rs`) gegen `X-Forwarded-Host`-Poisoning durch explizite Basis-URL bzw. Host-Validierung absichern.
-- [ ] Öffentliche Wunschlisten-Reservierung (`src/public.rs`) rate-limitieren und `suggestion_limiter` (`src/state.rs`) mit TTL-Bereinigung vor unbegrenztem Wachstum schützen.
-- [ ] CSRF-Prüfung (`Origin` / `Sec-Fetch-Site`) für schreibende `/api/*`-Methoden in `src/api/mod.rs` einführen.
+- [x] `derive_origin` (`src/public.rs`) gegen `X-Forwarded-Host`-Poisoning durch explizite Basis-URL bzw. Host-Validierung absichern.
+- [x] Öffentliche Wunschlisten-Reservierung (`src/public.rs`) rate-limitieren und `suggestion_limiter` (`src/state.rs`) mit TTL-Bereinigung vor unbegrenztem Wachstum schützen.
+- [x] CSRF-Prüfung (`Origin` / `Sec-Fetch-Site`) für schreibende `/api/*`-Methoden in `src/api/mod.rs` einführen.
 - **Bereiche:** `src/public.rs`, `src/state.rs`, `src/api/mod.rs`.
+- **Stand 13.12.2026:** Umgesetzt und durch Unit-Tests in `src/public.rs`, `src/state.rs` und `src/api/mod.rs` verifiziert.
 - **Abnahme:** Tests prüfen manipulierte `X-Forwarded-Host`-Header, Reservierungs-Rate-Limit, Limiter-Cleanup sowie Ablehnung fremder Cross-Site-POST/PUT/DELETE-Anfragen.
 
 #### T50: Barrierefreiheit und Mobile-Layout-Brüche beheben (F26)

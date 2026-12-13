@@ -426,7 +426,7 @@ export function createBookDetailModule({
                 ${book.is_mine === false ? '' : `
                 <label class="checkbox-row">
                   <input type="checkbox" id="input-shared" ${book.is_shared ? 'checked' : ''} />
-                  <span>Für andere Nutzer freigeben (sonst sieht nur du dieses Buch)</span>
+                  <span>Direkt in der Bibliothek teilen (sonst siehst nur du dieses Buch; getrennt vom Kreis)</span>
                 </label>
                 ${state.me?.auth_mode && state.me.auth_mode !== 'none' ? `
                 <div class="field">
@@ -621,25 +621,27 @@ export function createBookDetailModule({
             <div id="detail-enrichment-body"><p class="meta-label">Lade Community-Score &amp; Wikidata …</p></div>
           </section>
 
+          ${book.is_mine === false ? '' : `
           <section class="panel" aria-label="Buchaktionen">
             <div class="panel-head"><h2 class="shelf-title">Verwaltung</h2></div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;">
               <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-book-discover-series" aria-label="Serie prüfen" title="Serie per API prüfen">${ICO.search}<span class="btn-lbl">Serie prüfen</span></button>
-              ${book.is_mine === false ? '' : `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-book-assign-series" aria-label="Serie zuordnen" title="Bücher zur Serie auswählen">${ICO.layers}<span class="btn-lbl">Serie wählen</span></button>`}
-              ${book.is_mine === false ? '' : `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-enrich-meta" aria-label="Metadaten abgleichen" title="Metadaten aus Web abgleichen">${ICO.refresh}<span class="btn-lbl">Abgleichen</span></button>`}
-              ${book.is_mine === false ? '' : `<button type="button" class="btn btn--danger btn--sm btn-icon-mob" id="btn-delete-book" aria-label="Buch löschen" title="Buch löschen">${ICO.trash}<span class="btn-lbl">Löschen</span></button>`}
+              <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-book-assign-series" aria-label="Serie zuordnen" title="Bücher zur Serie auswählen">${ICO.layers}<span class="btn-lbl">Serie wählen</span></button>
+              <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-enrich-meta" aria-label="Metadaten abgleichen" title="Metadaten aus Web abgleichen">${ICO.refresh}<span class="btn-lbl">Abgleichen</span></button>
+              <button type="button" class="btn btn--danger btn--sm btn-icon-mob" id="btn-delete-book" aria-label="Buch löschen" title="Buch löschen">${ICO.trash}<span class="btn-lbl">Löschen</span></button>
             </div>
-          </section>
+          </section>`}
         </div>
 
         <aside class="detail-aside">
           <div class="detail-cover-wrap">
             <div class="book-cover-frame">${renderCoverMarkup(book, false)}</div>
           </div>
+          ${book.is_mine === false ? '' : `
           <div class="detail-cover-actions">
             <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-change-cover" aria-label="Cover ändern" title="Cover ändern">${ICO.image}<span class="btn-lbl">Cover</span></button>
-            ${book.is_mine === false ? '' : `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-edit-meta" aria-label="Metadaten bearbeiten" title="Metadaten">${ICO.edit}<span class="btn-lbl">Metadaten</span></button>`}
-          </div>
+            <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-edit-meta" aria-label="Metadaten bearbeiten" title="Metadaten">${ICO.edit}<span class="btn-lbl">Metadaten</span></button>
+          </div>`}
 
           <section class="panel" aria-label="E-Book-Dateien">
             <div class="panel-head">
@@ -657,7 +659,7 @@ export function createBookDetailModule({
                     <div class="file-row-actions">
                       ${f.format === 'epub' ? `<a class="btn btn--primary btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}">Lesen</a>` : ''}
                       <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}">DL</a>
-                      <button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen">✕</button>
+                      ${book.is_mine === false ? '' : `<button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen">✕</button>`}
                     </div>
                   </div>
                 `).join('')}
@@ -666,12 +668,14 @@ export function createBookDetailModule({
               <p class="meta-label" style="margin-bottom:10px;">Keine Datei hinterlegt.</p>
             `}
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
-              <label class="btn btn--outline btn--sm btn-icon-mob" for="attach-file-input" aria-label="Datei hochladen" title="Datei hochladen">${ICO.upload}<span class="btn-lbl">Datei</span></label>
-              <input type="file" id="attach-file-input" multiple hidden />
-              ${state.me?.features?.annas_search ? `
-                <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-find-annas" aria-label="Auf Anna's Archive suchen" title="Anna's Archive">${ICO.search}<span class="btn-lbl">Anna's Archive</span></button>
-                ${!book.files.length ? `<button type="button" class="btn btn--outline btn--sm" id="btn-queue-annas-book" title="Über Nacht automatisch via Anna's Archive herunterladen">Nacht-Queue (Anna's)</button>` : ''}
-              ` : ''}
+              ${book.is_mine === false ? '' : `
+                <label class="btn btn--outline btn--sm btn-icon-mob" for="attach-file-input" aria-label="Datei hochladen" title="Datei hochladen">${ICO.upload}<span class="btn-lbl">Datei</span></label>
+                <input type="file" id="attach-file-input" multiple hidden />
+                ${state.me?.features?.annas_search ? `
+                  <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-find-annas" aria-label="Auf Anna's Archive suchen" title="Anna's Archive">${ICO.search}<span class="btn-lbl">Anna's Archive</span></button>
+                  ${!book.files.length ? `<button type="button" class="btn btn--outline btn--sm" id="btn-queue-annas-book" title="Über Nacht automatisch via Anna's Archive herunterladen">Nacht-Queue (Anna's)</button>` : ''}
+                ` : ''}
+              `}
               ${(state.me?.is_admin && book.files.some((f) => f.format === 'epub' || f.format === 'mobi'))
                 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-queue-drop-book" title="Über Nacht als .mobi in die öffentliche Ablage konvertieren">Ablage (.mobi Queue)</button>`
                 : ''}
@@ -730,6 +734,11 @@ export function createBookDetailModule({
       if (!eyebrowEl) return;
       const parts = [statusLabel(draftStatus)];
       if (draftPrivate) parts.push('Privat');
+      if (book.is_mine === false) {
+        parts.push(`Geteilt von ${book.owner_name || 'anderem Nutzer'}`);
+      } else if (book.is_shared) {
+        parts.push('Für andere freigegeben');
+      }
       if (book.series) parts.push(`Reihe: ${book.series}${book.series_index ? ' #' + book.series_index : ''}`);
       eyebrowEl.textContent = parts.join(' · ');
       if (rereadBtn) rereadBtn.hidden = draftStatus !== 'read';
@@ -1028,6 +1037,7 @@ export function createBookDetailModule({
       try {
         const saved = await api.setBookSharing(book.id, want);
         book.is_shared = Boolean(saved.is_shared);
+        updateDetailEyebrow();
         toast(book.is_shared ? 'Buch für andere Nutzer freigegeben.' : 'Buch ist wieder nur für dich sichtbar.', 'ok');
       } catch (err) {
         box.checked = !want;
@@ -1210,7 +1220,7 @@ export function createBookDetailModule({
         .catch(() => {});
     }
 
-    $('#attach-file-input').addEventListener('change', async (e) => {
+    $('#attach-file-input')?.addEventListener('change', async (e) => {
       const files = [...(e.target.files || [])];
       if (!files.length) return;
       try {
@@ -1240,7 +1250,7 @@ export function createBookDetailModule({
       });
     });
 
-    $('#btn-change-cover').addEventListener('click', () => openCoverModal(book));
+    $('#btn-change-cover')?.addEventListener('click', () => openCoverModal(book));
     $('#btn-edit-meta')?.addEventListener('click', () => openEditMetaModal(book));
     $('#btn-book-discover-series')?.addEventListener('click', () => openBookSeriesDiscoverModal(book));
     $('#btn-book-assign-series')?.addEventListener('click', () => openSeriesAssignModal(book.series || ''));

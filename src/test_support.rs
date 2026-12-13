@@ -61,6 +61,7 @@ pub async fn test_state(tag: &str) -> (AppState, i64) {
         // laufen in Tests nie los. Tests bleiben so offline und deterministisch.
         cover_semaphore: Arc::new(Semaphore::new(0)),
         circle_tx: tokio::sync::broadcast::channel(64).0,
+        circle_sse_counts: Arc::default(),
     };
     for d in [
         state.config.books_dir(),

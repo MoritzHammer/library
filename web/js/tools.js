@@ -13,7 +13,8 @@ export function createToolsModule({
   openDuplicatesModal,
   openImportManualModal,
 }) {
-  function openToolsModal() {
+  function openToolsModal(opts = {}) {
+    const focusCircle = Boolean(opts && opts.focusCircle);
     openModal('Tools & Einstellungen', (body) => {
       const syncToken = state.me?.sync_token || '';
       const opdsUrl = syncToken
@@ -27,7 +28,7 @@ export function createToolsModule({
       body.innerHTML = `
         <div class="tools-accordion">
           ${state.me?.is_admin ? `
-            <details class="tools-section" id="tools-sec-drops" ${hasOpenReqs ? 'open' : ''}>
+            <details class="tools-section" id="tools-sec-drops" ${!focusCircle && hasOpenReqs ? 'open' : ''}>
               <summary class="tools-section-head">
                 <span class="tools-section-title">Öffentliche E-Book-Ablage &amp; Anfragen</span>
                 <span class="tools-section-meta">
@@ -38,7 +39,7 @@ export function createToolsModule({
             </details>
           ` : ''}
 
-          <details class="tools-section" id="tools-sec-jobs" open>
+          <details class="tools-section" id="tools-sec-jobs" ${focusCircle ? '' : 'open'}>
             <summary class="tools-section-head">
               <span class="tools-section-title">Nacht-Jobs, EPUB-&gt;MOBI &amp; SQLite-Backups</span>
               <span class="tools-section-meta">Zeitplan · Konverter · Queue · Backups</span>
@@ -56,7 +57,7 @@ export function createToolsModule({
             </details>
           ` : ''}
 
-          <details class="tools-section" id="tools-sec-profile">
+          <details class="tools-section" id="tools-sec-profile" ${focusCircle ? 'open' : ''}>
             <summary class="tools-section-head">
               <span class="tools-section-title">Profil &amp; Öffentliche Ansicht</span>
               <span class="tools-section-meta">${state.me?.active_users || 1} User · Freigaben</span>
@@ -408,6 +409,9 @@ export function createToolsModule({
 
       const circleForm = $('#circle-settings-form', body);
       if (circleForm) {
+        if (focusCircle) {
+          requestAnimationFrame(() => circleForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+        }
         api.circleSettings().then((s) => {
           if (!s) return;
           const modeEl = $('#circle-catalog-mode', body);
@@ -427,7 +431,7 @@ export function createToolsModule({
           const btn = e.target.querySelector('button[type="submit"]');
           if (btn) btn.disabled = true;
           try {
-            await api.updateCircleSettings({
+            const saved = await api.updateCircleSettings({
               catalog_mode: $('#circle-catalog-mode', body).value,
               share_reading_status: $('#circle-share-status', body).checked,
               share_ratings: $('#circle-share-ratings', body).checked,
@@ -435,6 +439,9 @@ export function createToolsModule({
               share_wishlist: $('#circle-share-wishlist', body).checked,
             });
             toast('Kreis-Einstellungen gespeichert.', 'ok');
+            if (typeof opts?.onCircleSettingsSaved === 'function') {
+              opts.onCircleSettingsSaved(saved);
+            }
           } catch (err) {
             toast(err.message, 'error');
           } finally {

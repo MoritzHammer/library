@@ -22,6 +22,8 @@ pub struct AppState {
     pub cover_semaphore: Arc<Semaphore>,
     /// broadcast channel for internal circle SSE live events
     pub circle_tx: tokio::sync::broadcast::Sender<crate::circle::CircleBroadcastEvent>,
+    /// user_id -> active SSE stream count (bounded per user)
+    pub circle_sse_counts: Arc<std::sync::Mutex<HashMap<i64, usize>>>,
 }
 
 impl AppState {
@@ -145,6 +147,7 @@ impl AppState {
             suggestion_limiter: Arc::default(),
             cover_semaphore: Arc::new(Semaphore::new(3)),
             circle_tx,
+            circle_sse_counts: Arc::default(),
         })
     }
 

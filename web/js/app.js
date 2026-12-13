@@ -2332,6 +2332,7 @@ async function route() {
       toast,
       onRefreshLibrary: refreshLibrary,
       onUnreadChange: updateCircleBadges,
+      onOpenSettings: (onSaved) => openToolsModal({ focusCircle: true, onCircleSettingsSaved: onSaved }),
     });
   } else if (hash.startsWith('#/feeds')) {
     // T23: Feeds-Bereich entfernt. Alte Links und Lesezeichen führen zu Entdecken.

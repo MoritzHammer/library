@@ -378,6 +378,20 @@ pub async fn unfollow_user(db: &SqlitePool, follower_id: i64, followee_id: i64) 
     Ok(())
 }
 
+/// Schnelle Einzelabfrage fuer den SSE-Follow-Vorfilter.
+pub async fn is_following(db: &SqlitePool, follower_id: i64, followee_id: i64) -> bool {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT 1 FROM user_follows WHERE follower_id = ? AND followee_id = ? LIMIT 1",
+    )
+    .bind(follower_id)
+    .bind(followee_id)
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten()
+    .is_some()
+}
+
 // ─── MEMBER CATALOG ───
 
 #[derive(Debug, Serialize, Clone)]
@@ -398,7 +412,7 @@ pub struct CircleBookItem {
     pub progress_percent: Option<i64>,
     pub rating: Option<i64>,
     pub notes: Option<String>,
-    pub lent_to: Option<String>,
+    pub is_lent: bool,
     pub on_wishlist: bool,
     pub can_direct_clone: bool,
     pub can_request_ebook: bool,
@@ -623,7 +637,7 @@ pub async fn list_member_books(
             },
             rating: if settings.share_ratings { r.rating } else { None },
             notes: if settings.share_ratings { r.notes } else { None },
-            lent_to: r.lent_to,
+            is_lent: r.lent_to.as_deref().is_some_and(|s| !s.trim().is_empty()),
             on_wishlist: r.on_wishlist,
             can_direct_clone,
             can_request_ebook,
@@ -710,7 +724,7 @@ pub async fn list_book_peers(db: &SqlitePool, viewer_id: i64, book_id: &str) -> 
         WHERE b.added_by != ?
           AND b.internal_visibility != 'private'
           AND COALESCE(rs.is_private, 0) = 0
-          AND (s.catalog_mode != 'private' OR s.share_ratings = 1 OR s.share_reading_status = 1)
+          AND s.catalog_mode != 'private'
         "#,
     )
     .bind(viewer_id)
@@ -767,9 +781,9 @@ pub async fn list_book_peers(db: &SqlitePool, viewer_id: i64, book_id: &str) -> 
 
 /// Prueft, ob ein Buch-Cover fuer den Betrachter im Kreis sichtbar ist.
 pub async fn can_view_circle_cover(db: &SqlitePool, viewer_id: i64, book_id: &str) -> AppResult<bool> {
-    let row: Option<(Option<i64>, String, bool)> = sqlx::query_as(
+    let row: Option<(Option<i64>, String, bool, Option<String>)> = sqlx::query_as(
         r#"
-        SELECT b.added_by, b.internal_visibility, COALESCE(rs.is_private, 0) AS is_private
+        SELECT b.added_by, b.internal_visibility, COALESCE(rs.is_private, 0) AS is_private, rs.status
         FROM books b
         LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = b.added_by
         WHERE b.id = ?
@@ -779,7 +793,7 @@ pub async fn can_view_circle_cover(db: &SqlitePool, viewer_id: i64, book_id: &st
     .fetch_optional(db)
     .await?;
 
-    let Some((owner_id, internal_vis, is_private)) = row else {
+    let Some((owner_id, internal_vis, is_private, status)) = row else {
         return Ok(false);
     };
     if owner_id == Some(viewer_id) {
@@ -792,11 +806,48 @@ pub async fn can_view_circle_cover(db: &SqlitePool, viewer_id: i64, book_id: &st
         return Ok(false);
     };
     let s = get_settings(db, oid).await?;
-    Ok(s.catalog_mode != "private"
-        || s.share_reading_status
-        || s.share_ratings
-        || s.share_quotes
-        || s.share_wishlist)
+    if s.catalog_mode != "private" {
+        return Ok(true);
+    }
+    if s.share_reading_status && status.as_deref() == Some("reading") {
+        return Ok(true);
+    }
+    if s.share_wishlist {
+        let on_wishlist: bool = sqlx::query_scalar(
+            "SELECT EXISTS(
+                SELECT 1
+                FROM shelf_books sb
+                JOIN shelves sh ON sh.id = sb.shelf_id
+                WHERE sb.book_id = ? AND sh.user_id = ? AND LOWER(sh.name) = 'wunschliste'
+            )",
+        )
+        .bind(book_id)
+        .bind(oid)
+        .fetch_one(db)
+        .await
+        .unwrap_or(false);
+        if on_wishlist {
+            return Ok(true);
+        }
+    }
+    if s.share_quotes {
+        let has_shared_quote: bool = sqlx::query_scalar(
+            "SELECT EXISTS(
+                SELECT 1
+                FROM book_quotes
+                WHERE book_id = ? AND user_id = ? AND is_shared = 1
+            )",
+        )
+        .bind(book_id)
+        .bind(oid)
+        .fetch_one(db)
+        .await
+        .unwrap_or(false);
+        if has_shared_quote {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 // ─── 1-CLICK CLONING (HARDLINK + COPY FALLBACK) ───
@@ -2144,5 +2195,208 @@ mod tests {
         .await
         .unwrap();
         assert!(lent_after.is_none());
+    }
+
+    #[tokio::test]
+    async fn can_view_circle_cover_respects_private_catalog_boundaries() {
+        let (state, alice_id) = test_state("circle_cover_priv").await;
+        let bob_id = create_user(&state.db, "bob", "Bob").await;
+
+        let regular_book = add_book_with_file(&state, alice_id, "Geheimes Buch", None, "digital", false).await;
+        let wishlist_book = add_book_with_file(&state, alice_id, "Wunschbuch", None, "none", false).await;
+        let reading_book = add_book_with_file(&state, alice_id, "Aktuelle Lektuere", None, "digital", false).await;
+        let quoted_book = add_book_with_file(&state, alice_id, "Zitiertes Buch", None, "digital", false).await;
+
+        let wl_shelf = crate::shelves::ensure_default_wishlist(&state.db, alice_id)
+            .await
+            .unwrap();
+        crate::shelves::set_book_shelves(&state.db, alice_id, &wishlist_book, &[wl_shelf])
+            .await
+            .unwrap();
+
+        books::save_reading(
+            &state.db,
+            alice_id,
+            &reading_book,
+            ReadingInput {
+                status: "reading".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        crate::quotes::create_quote(
+            &state.db,
+            alice_id,
+            &quoted_book,
+            QuoteInput {
+                quote_text: "Geteiltes Zitat".into(),
+                page_ref: None,
+                note: None,
+                is_favorite: false,
+                is_shared: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        // Catalog stays private, only share_wishlist enabled.
+        save_settings(
+            &state.db,
+            alice_id,
+            SharingSettingsInput {
+                catalog_mode: "private".into(),
+                share_reading_status: false,
+                share_ratings: true,
+                share_quotes: false,
+                share_wishlist: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert!(
+            !can_view_circle_cover(&state.db, bob_id, &regular_book).await.unwrap(),
+            "non-wishlist book cover must be denied when catalog_mode is private"
+        );
+        assert!(
+            can_view_circle_cover(&state.db, bob_id, &wishlist_book).await.unwrap(),
+            "wishlist book cover must be allowed when share_wishlist is true"
+        );
+        assert!(
+            !can_view_circle_cover(&state.db, bob_id, &reading_book).await.unwrap(),
+            "reading book cover must be denied while share_reading_status is false"
+        );
+        assert!(
+            !can_view_circle_cover(&state.db, bob_id, &quoted_book).await.unwrap(),
+            "quoted book cover must be denied while share_quotes is false"
+        );
+
+        // Enable share_reading_status and share_quotes, still private catalog.
+        save_settings(
+            &state.db,
+            alice_id,
+            SharingSettingsInput {
+                catalog_mode: "private".into(),
+                share_reading_status: true,
+                share_ratings: true,
+                share_quotes: true,
+                share_wishlist: false,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert!(
+            !can_view_circle_cover(&state.db, bob_id, &regular_book).await.unwrap(),
+            "regular unread book without shared quote must stay denied"
+        );
+        assert!(
+            !can_view_circle_cover(&state.db, bob_id, &wishlist_book).await.unwrap(),
+            "wishlist book must be denied once share_wishlist is turned off"
+        );
+        assert!(
+            can_view_circle_cover(&state.db, bob_id, &reading_book).await.unwrap(),
+            "currently reading book cover must be allowed when share_reading_status is true"
+        );
+        assert!(
+            can_view_circle_cover(&state.db, bob_id, &quoted_book).await.unwrap(),
+            "book with shared quote must be allowed when share_quotes is true"
+        );
+    }
+
+    #[tokio::test]
+    async fn list_book_peers_excludes_private_catalog_users() {
+        let (state, alice_id) = test_state("circle_peers_priv").await;
+        let bob_id = create_user(&state.db, "bob", "Bob").await;
+        let carol_id = create_user(&state.db, "carol", "Carol").await;
+
+        let alice_book = add_book_with_file(&state, alice_id, "Dune", Some("9780441172719"), "digital", false).await;
+        let _bob_book = add_book_with_file(&state, bob_id, "Dune", Some("9780441172719"), "digital", false).await;
+        let _carol_book = add_book_with_file(&state, carol_id, "Dune", Some("9780441172719"), "digital", false).await;
+
+        // Bob keeps catalog private, even though share_ratings and share_reading_status are on.
+        save_settings(
+            &state.db,
+            bob_id,
+            SharingSettingsInput {
+                catalog_mode: "private".into(),
+                share_reading_status: true,
+                share_ratings: true,
+                share_quotes: false,
+                share_wishlist: false,
+            },
+        )
+        .await
+        .unwrap();
+
+        // Carol shares metadata catalog.
+        save_settings(
+            &state.db,
+            carol_id,
+            SharingSettingsInput {
+                catalog_mode: "metadata".into(),
+                share_reading_status: true,
+                share_ratings: true,
+                share_quotes: false,
+                share_wishlist: false,
+            },
+        )
+        .await
+        .unwrap();
+
+        let peers = list_book_peers(&state.db, alice_id, &alice_book).await.unwrap();
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0].user_id, carol_id);
+    }
+
+    #[tokio::test]
+    async fn list_member_books_exposes_is_lent_without_borrower_name() {
+        let (state, alice_id) = test_state("circle_lent_priv").await;
+        let bob_id = create_user(&state.db, "bob", "Bob").await;
+
+        save_settings(
+            &state.db,
+            alice_id,
+            SharingSettingsInput {
+                catalog_mode: "metadata".into(),
+                share_reading_status: true,
+                share_ratings: false,
+                share_quotes: false,
+                share_wishlist: false,
+            },
+        )
+        .await
+        .unwrap();
+
+        let lent_book = add_book_with_file(&state, alice_id, "Verliehenes Buch", None, "physical", false).await;
+        let free_book = add_book_with_file(&state, alice_id, "Freies Buch", None, "physical", false).await;
+
+        books::save_reading(
+            &state.db,
+            alice_id,
+            &lent_book,
+            ReadingInput {
+                status: "read".into(),
+                ownership: Some("physical".into()),
+                lent_to: Some(Some("Onkel Klaus".into())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let cat = list_member_books(&state.db, bob_id, alice_id, None).await.unwrap();
+        let json_str = serde_json::to_string(&cat).unwrap();
+        assert!(
+            !json_str.contains("Onkel Klaus") && !json_str.contains("lent_to"),
+            "borrower name and lent_to field must never leak to other users: {json_str}"
+        );
+
+        let lent_item = cat.books.iter().find(|b| b.id == lent_book).unwrap();
+        let free_item = cat.books.iter().find(|b| b.id == free_book).unwrap();
+        assert!(lent_item.is_lent);
+        assert!(!free_item.is_lent);
     }
 }
