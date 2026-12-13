@@ -74,3 +74,49 @@ pub async fn test_state(tag: &str) -> (AppState, i64) {
     }
     (state, uid)
 }
+
+/// Vollständige isolierte Test-App mit echtem Axum-Router, HTTP-Client und eigener SQLite-DB.
+pub struct IsolatedApp {
+    pub state: AppState,
+    pub uid: i64,
+    pub base_url: String,
+    pub client: reqwest::Client,
+    server: tokio::task::JoinHandle<()>,
+}
+
+impl IsolatedApp {
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{}", self.base_url, path)
+    }
+}
+
+impl Drop for IsolatedApp {
+    fn drop(&mut self) {
+        self.server.abort();
+        let _ = std::fs::remove_dir_all(&self.state.config.data_dir);
+    }
+}
+
+pub async fn isolated_app(tag: &str) -> IsolatedApp {
+    let (state, uid) = test_state(tag).await;
+    let app = axum::Router::new()
+        .nest("/api", crate::api::router(state.clone()))
+        .with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await;
+    });
+    IsolatedApp {
+        state,
+        uid,
+        base_url: format!("http://{addr}"),
+        client: reqwest::Client::new(),
+        server,
+    }
+}
+

@@ -70,13 +70,26 @@ pub async fn ensure_accessible(db: &SqlitePool, user_id: i64, book_id: &str) -> 
 
 /// Behält nur die IDs, die der Nutzer öffnen darf (Reihenfolge bleibt erhalten).
 pub async fn filter_accessible(db: &SqlitePool, user_id: i64, ids: &[String]) -> AppResult<Vec<String>> {
-    let mut out = Vec::with_capacity(ids.len());
-    for id in ids {
-        if ensure_accessible(db, user_id, id).await.is_ok() {
-            out.push(id.clone());
-        }
+    if ids.is_empty() {
+        return Ok(Vec::new());
     }
-    Ok(out)
+    let mut allowed = std::collections::HashSet::with_capacity(ids.len());
+    let cond = accessible("b", user_id);
+    for chunk in ids.chunks(400) {
+        let placeholders = vec!["?"; chunk.len()].join(", ");
+        let sql = format!("SELECT b.id FROM books b WHERE b.id IN ({placeholders}) AND {cond}");
+        let mut q = sqlx::query_scalar::<_, String>(&sql);
+        for id in chunk {
+            q = q.bind(id);
+        }
+        let rows: Vec<String> = q.fetch_all(db).await?;
+        allowed.extend(rows);
+    }
+    Ok(ids
+        .iter()
+        .filter(|id| allowed.contains(id.as_str()))
+        .cloned()
+        .collect())
 }
 
 /// Wirft 404, wenn das Buch für den Nutzer unsichtbar ist, und 403, wenn es sichtbar,
@@ -108,4 +121,61 @@ pub async fn set_shared(db: &SqlitePool, cfg: &Config, user: &CurrentUser, book_
         .execute(db)
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::test_state;
+
+    #[tokio::test]
+    async fn filter_accessible_batches_and_preserves_order() {
+        let (state, u1) = test_state("vis_filter_batch").await;
+        let u2: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('anna') RETURNING id")
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        let now = crate::util::now_iso();
+
+        for (id, owner, shared) in [
+            ("b_own", u1, 0),
+            ("b_other_priv", u2, 0),
+            ("b_other_shared", u2, 1),
+        ] {
+            sqlx::query(
+                "INSERT INTO books (id, title, added_by, shared, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            .bind(id)
+            .bind(id)
+            .bind(owner)
+            .bind(shared)
+            .bind(&now)
+            .bind(&now)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        }
+
+        assert!(filter_accessible(&state.db, u1, &[]).await.unwrap().is_empty());
+
+        let input = vec![
+            "b_other_priv".to_string(),
+            "b_other_shared".to_string(),
+            "missing_id".to_string(),
+            "b_own".to_string(),
+            "b_other_shared".to_string(),
+        ];
+        let out = filter_accessible(&state.db, u1, &input).await.unwrap();
+        assert_eq!(
+            out,
+            vec![
+                "b_other_shared".to_string(),
+                "b_own".to_string(),
+                "b_other_shared".to_string(),
+            ]
+        );
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
 }

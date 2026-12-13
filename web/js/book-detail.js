@@ -2,12 +2,19 @@
 
 import { api } from './api.js';
 import {
+  flushPending,
+  onProgressStatus,
+  pendingFor,
+  resolveConflict,
+} from './progress-sync.js';
+import {
   $,
   ICO,
   bookAgeLabel,
   closeModal,
   esc,
   fmtDateDe,
+  fmtDateTimeDe,
   fmtRelativeAgo,
   fmtSize,
   fmtStars,
@@ -37,6 +44,71 @@ export function createBookDetailModule({
   openAuthorModal,
   openAddModal,
 }) {
+  let activeDetailToken = 0;
+  let activeDetailCleanup = null;
+
+  function ownershipLabel(own) {
+    if (own === 'physical') return 'Physisch';
+    if (own === 'digital') return 'Digital';
+    if (own === 'both') return 'Beides';
+    if (own === 'library') return 'Bücherei';
+    return 'Ohne';
+  }
+
+  function syncBookInState(freshBook) {
+    if (!freshBook || !freshBook.id || !Array.isArray(state.books)) return;
+    const idx = state.books.findIndex((b) => b.id === freshBook.id);
+    if (idx < 0) return;
+    const prevShelves = new Set(state.books[idx].shelf_ids || []);
+    const nextShelves = new Set(freshBook.shelf_ids || []);
+    if (Array.isArray(state.shelves)) {
+      for (const sh of state.shelves) {
+        const had = prevShelves.has(sh.id);
+        const has = nextShelves.has(sh.id);
+        if (!had && has) sh.book_count = (sh.book_count || 0) + 1;
+        else if (had && !has) sh.book_count = Math.max(0, (sh.book_count || 0) - 1);
+      }
+    }
+    state.books[idx] = {
+      ...state.books[idx],
+      title: freshBook.title,
+      subtitle: freshBook.subtitle,
+      authors: freshBook.authors || [],
+      genres: freshBook.genres || [],
+      page_count: freshBook.page_count,
+      page_count_source: freshBook.page_count_source,
+      isbn13: freshBook.isbn13,
+      published_date: freshBook.published_date,
+      language: freshBook.language,
+      series: freshBook.series,
+      series_index: freshBook.series_index,
+      added_at: freshBook.added_at,
+      created_at: freshBook.created_at,
+      status: freshBook.status,
+      ownership: freshBook.ownership,
+      rating: freshBook.rating,
+      current_page: freshBook.current_page,
+      current_chapter: freshBook.current_chapter,
+      started_at: freshBook.started_at,
+      finished_at: freshBook.finished_at,
+      is_private: freshBook.is_private,
+      is_shared: freshBook.is_shared,
+      is_mine: freshBook.is_mine,
+      owner_id: freshBook.owner_id,
+      owner_name: freshBook.owner_name,
+      wishlist_rank: freshBook.wishlist_rank,
+      library_due_at: freshBook.library_due_at,
+      lent_to: freshBook.lent_to,
+      lent_at: freshBook.lent_at,
+      has_cover: freshBook.has_cover,
+      cover_version: freshBook.cover_version,
+      formats: freshBook.formats || [],
+      file_count: freshBook.file_count ?? (freshBook.files ? freshBook.files.length : 0),
+      shelf_ids: freshBook.shelf_ids || [],
+      read_count: freshBook.read_count ?? 0,
+    };
+  }
+
   // ─── COVER CHANGER MODAL (WEB SEARCH, UPLOAD, URL, REMOVE) ───
   function openCoverModal(book) {
     openModal('Cover ändern', (body) => {
@@ -101,7 +173,6 @@ export function createBookDetailModule({
                     await api.setCoverUrl(book.id, chosen.url);
                     toast('Cover übernommen.', 'ok');
                     closeModal();
-                    await refreshLibrary();
                     renderBookDetail(book.id);
                   } catch (err) {
                     btn.disabled = false;
@@ -130,7 +201,6 @@ export function createBookDetailModule({
               await api.uploadCover(book.id, file);
               toast('Cover hochgeladen.', 'ok');
               closeModal();
-              await refreshLibrary();
               renderBookDetail(book.id);
             } catch (err) {
               toast(err.message, 'error');
@@ -149,7 +219,6 @@ export function createBookDetailModule({
               await api.setCoverUrl(book.id, $('#curl-input', panel).value);
               toast('Cover gespeichert.', 'ok');
               closeModal();
-              await refreshLibrary();
               renderBookDetail(book.id);
             } catch (err) {
               toast(err.message, 'error');
@@ -165,7 +234,6 @@ export function createBookDetailModule({
           await api.deleteCover(book.id);
           toast('Cover entfernt.', 'ok');
           closeModal();
-          await refreshLibrary();
           renderBookDetail(book.id);
         } catch (err) {
           toast(err.message, 'error');
@@ -183,10 +251,10 @@ export function createBookDetailModule({
         e.preventDefault();
         try {
           const payload = readBookForm(e.target);
-          await api.updateBook(book.id, payload);
+          const updated = await api.updateBook(book.id, payload);
+          syncBookInState(updated);
           toast('Metadaten gespeichert.', 'ok');
           closeModal();
-          await refreshLibrary();
           renderBookDetail(book.id);
         } catch (err) {
           toast(err.message, 'error');
@@ -225,7 +293,7 @@ export function createBookDetailModule({
             btn.addEventListener('click', async () => {
               const c = list[Number(btn.dataset.midx)];
               try {
-                await api.updateBook(book.id, {
+                const updated = await api.updateBook(book.id, {
                   title: c.title || book.title,
                   subtitle: c.subtitle || book.subtitle,
                   authors: c.authors.length ? c.authors : book.authors,
@@ -241,12 +309,12 @@ export function createBookDetailModule({
                   series_index: book.series_index,
                   genres: c.genres.length ? c.genres : book.genres,
                 });
+                syncBookInState(updated);
                 if (!book.has_cover && c.cover_url) {
                   try { await api.setCoverUrl(book.id, c.cover_url); } catch {}
                 }
                 toast('Metadaten übernommen.', 'ok');
                 closeModal();
-                await refreshLibrary();
                 renderBookDetail(book.id);
               } catch (err) {
                 toast(err.message, 'error');
@@ -264,11 +332,27 @@ export function createBookDetailModule({
 
   // ─── BOOK DETAIL PAGE ───
   async function renderBookDetail(bookId) {
+    if (activeDetailCleanup) {
+      activeDetailCleanup();
+      activeDetailCleanup = null;
+    }
+    const navToken = ++activeDetailToken;
+    let offProgress = null;
+    const cleanup = () => {
+      if (navToken === activeDetailToken) activeDetailToken += 1;
+      if (offProgress) {
+        offProgress();
+        offProgress = null;
+      }
+    };
+    activeDetailCleanup = cleanup;
+
     viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade Buchdetails …</p></div>';
     let book;
     try {
       book = await api.getBook(bookId);
     } catch (err) {
+      if (navToken !== activeDetailToken) return cleanup;
       viewRoot.innerHTML = `
         <div class="state-box">
           <h1 class="serif-heading">Buch nicht gefunden.</h1>
@@ -279,8 +363,10 @@ export function createBookDetailModule({
           </div>
         </div>`;
       $('#detail-retry')?.addEventListener('click', () => renderBookDetail(bookId));
-      return;
+      return cleanup;
     }
+    if (navToken !== activeDetailToken) return cleanup;
+    syncBookInState(book);
 
     let draftStatus = book.status;
     let draftOwnership = book.ownership || 'none';
@@ -476,6 +562,8 @@ export function createBookDetailModule({
               </div>
             </form>
 
+            <div class="alert-box" id="detail-undo-alert" role="alert" hidden style="margin-top:12px;"></div>
+
             <div class="rating-history-block">
               <h3 class="meta-label">Bewertungsverlauf</h3>
               <div id="rating-history-box">${renderRatingHistoryHtml(book.rating_history)}</div>
@@ -642,6 +730,17 @@ export function createBookDetailModule({
             </section>
           ` : ''}
 
+          <section class="panel" id="detail-sync-diag-panel" ${((book.files && book.files.length > 0) || ['digital', 'both'].includes(draftOwnership) || ['reading', 'read'].includes(draftStatus) || Boolean(pendingFor(book.id))) ? '' : 'hidden'} aria-label="Sync-Diagnose">
+            <div class="panel-head">
+              <h2 class="shelf-title">Sync-Diagnose</h2>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span id="detail-sync-diag-badge"></span>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-diag" title="Sync-Diagnose aktualisieren">↻</button>
+              </div>
+            </div>
+            <div id="detail-sync-diag-body"><p class="meta-label">Lade Sync-Diagnose …</p></div>
+          </section>
+
           <section class="panel" id="detail-kosync-panel" hidden aria-label="KOReader Geräte und Lesesessionen">
             <div class="panel-head">
               <h2 class="shelf-title">Geräte &amp; KOReader-Sessionen</h2>
@@ -708,7 +807,7 @@ export function createBookDetailModule({
             `}
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
               ${book.is_mine === false ? '' : `
-                <label class="btn btn--outline btn--sm btn-icon-mob" for="attach-file-input" aria-label="Datei hochladen" title="Datei hochladen">${ICO.upload}<span class="btn-lbl">Datei</span></label>
+                <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-attach-file" aria-label="Datei hochladen" title="Datei hochladen">${ICO.upload}<span class="btn-lbl">Datei</span></button>
                 <input type="file" id="attach-file-input" multiple hidden />
                 ${state.me?.features?.annas_search ? `
                   <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-find-annas" aria-label="Auf Anna's Archive suchen" title="Anna's Archive">${ICO.search}<span class="btn-lbl">Anna's Archive</span></button>
@@ -759,8 +858,83 @@ export function createBookDetailModule({
     const eyebrowEl = $('#detail-status-eyebrow');
     const rereadBtn = $('#btn-start-reread');
     const sessionsBox = $('#sessions-list-box');
+    const undoAlertEl = $('#detail-undo-alert');
+    const readingFormEl = $('#reading-form');
     const nowDate = new Date();
     const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
+
+    const isMounted = () => navToken === activeDetailToken && Boolean(readingFormEl) && document.body.contains(readingFormEl);
+
+    let lastSavedState = {
+      status: book.status,
+      ownership: book.ownership || 'none',
+      current_page: book.current_page ?? null,
+    };
+
+    function clearUndoAlert() {
+      if (!undoAlertEl) return;
+      undoAlertEl.hidden = true;
+      undoAlertEl.innerHTML = '';
+    }
+
+    function showUndoAlert(message) {
+      if (!undoAlertEl || !isMounted()) return;
+      undoAlertEl.hidden = false;
+      undoAlertEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;width:100%;">
+          <div>
+            <strong>Rückgängig nicht möglich</strong>
+            <div class="meta-label" style="margin-top:4px;text-transform:none;letter-spacing:0;">${esc(message)}</div>
+          </div>
+          <button type="button" class="icon-btn" id="btn-close-undo-alert" aria-label="Hinweis schließen" title="Hinweis schließen">✕</button>
+        </div>`;
+      $('#btn-close-undo-alert', undoAlertEl)?.addEventListener('click', clearUndoAlert);
+    }
+
+    function showUndoToast(message) {
+      toast(message, {
+        kind: 'ok',
+        actionLabel: 'Rückgängig',
+        actionTitle: 'Letzte Änderung rückgängig machen',
+        onAction: async () => {
+          clearUndoAlert();
+          try {
+            const rep = await api.undoBooks();
+            if (rep?.conflicts && rep.conflicts.length > 0) {
+              const conflictText = rep.conflicts
+                .map((c) => `${c.title ? `${c.title}: ` : ''}${c.reason}`)
+                .join(' · ');
+              if (isMounted()) showUndoAlert(conflictText);
+              toast(`Rückgängig blockiert: ${conflictText}`, 'error', { duration: 8000 });
+              return;
+            }
+            if (!rep || rep.restored_count === 0) {
+              toast('Keine Änderung zum Rückgängigmachen gefunden.', 'info');
+              return;
+            }
+            toast('Änderung rückgängig gemacht.', 'ok');
+            if (isMounted()) {
+              await renderBookDetail(book.id);
+            }
+          } catch (err) {
+            const errMsg = err?.message || 'Rückgängig fehlgeschlagen.';
+            if (isMounted()) showUndoAlert(errMsg);
+            toast(errMsg, 'error', { duration: 8000 });
+          }
+        },
+      });
+    }
+
+    function shouldShowSyncDiag() {
+      return Boolean(
+        (book.files && book.files.length > 0)
+        || draftOwnership === 'digital'
+        || draftOwnership === 'both'
+        || draftStatus === 'reading'
+        || draftStatus === 'read'
+        || pendingFor(book.id),
+      );
+    }
 
     function syncDetailPriorityUi() {
       const cfg = priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId)));
@@ -810,8 +984,7 @@ export function createBookDetailModule({
           try {
             await api.deleteSession(book.id, btn.dataset.delSession);
             toast('Lesedurchgang entfernt.', 'ok');
-            await refreshLibrary();
-            await renderBookDetail(book.id);
+            if (isMounted()) await renderBookDetail(book.id);
           } catch (err) {
             toast(err.message, 'error');
           }
@@ -826,8 +999,270 @@ export function createBookDetailModule({
       if (returnLentBtn) returnLentBtn.hidden = !lentToEl?.value.trim();
     }
 
+    // ─── T25: SYNC-DIAGNOSE & EXPLIZITE KONFLIKTAUFLÖSUNG ───
+    const syncDiagPanel = $('#detail-sync-diag-panel');
+    const syncDiagBadge = $('#detail-sync-diag-badge');
+    const syncDiagBody = $('#detail-sync-diag-body');
+
+    function syncSourceLabel(source) {
+      if (source === 'kosync_progress') return 'KOSync Live-Stand';
+      if (source === 'kosync_history') return 'KOSync Verlauf';
+      if (source === 'reading_state' || source === 'reader' || source === 'manual') return 'Bibliothek / Reader';
+      return source || 'Unbekannt';
+    }
+
+    function applyResolvedReadingToForm(freshBook, rs) {
+      if (!isMounted()) return;
+      if (freshBook) {
+        syncBookInState(freshBook);
+        draftStatus = freshBook.status;
+        draftOwnership = freshBook.ownership || 'none';
+        startedEl.value = freshBook.started_at || '';
+        finishedEl.value = freshBook.finished_at || '';
+        curPageEl.value = freshBook.current_page ?? '';
+        renderSessionsBox(freshBook.sessions);
+      } else if (rs) {
+        draftStatus = rs.status || draftStatus;
+        curPageEl.value = rs.current_page ?? '';
+      }
+      lastSavedState = {
+        status: draftStatus,
+        ownership: draftOwnership,
+        current_page: curPageEl.value.trim() ? Number(curPageEl.value.trim()) : null,
+      };
+      $('#status-seg')?.querySelectorAll('[data-st]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.st === draftStatus));
+      });
+      syncOwnershipSubfields();
+      updateDetailEyebrow();
+      syncDetailPriorityUi();
+    }
+
+    function renderSyncDiagnosis(diag) {
+      if (!syncDiagPanel || !syncDiagBody || !isMounted()) return;
+      const pending = pendingFor(book.id);
+      if (syncDiagBadge) {
+        if (pending?.conflict || diag?.has_conflict) {
+          syncDiagBadge.innerHTML = '<span class="badge badge--abandoned">Sync-Konflikt</span>';
+        } else if (pending) {
+          syncDiagBadge.innerHTML = '<span class="badge badge--reading">Offline vorgemerkt</span>';
+        } else if (diag?.entries?.length) {
+          syncDiagBadge.innerHTML = '<span class="badge badge--read">Synchron</span>';
+        } else {
+          syncDiagBadge.innerHTML = '';
+        }
+      }
+
+      const pendingHtml = pending ? (pending.conflict ? `
+        <div class="alert-box" role="alert" style="margin-bottom:12px;">
+          <strong>Offline-Konflikt im Browser-Reader</strong>
+          <span>Lokal vorgemerkt: Kapitel ${pending.chapter + 1}${pending.totalChapters ? ` / ${pending.totalChapters}` : ''} (${esc(fmtDateTimeDe(pending.clientUpdatedAt))}).${Number.isInteger(pending.conflict.current_chapter) ? ` Server: Kapitel ${pending.conflict.current_chapter + 1}.` : ''}</span>
+          <div class="form-actions" style="margin-top:6px;">
+            <button type="button" class="btn btn--primary btn--sm" id="btn-diag-offline-keep" title="Vorgemerkte lokale Reader-Position auf dem Server übernehmen">Position übernehmen</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-diag-offline-server" title="Lokalen Offline-Stand verwerfen und Serverstand behalten">Serverstand behalten</button>
+          </div>
+        </div>
+      ` : `
+        <div class="alert-box alert-box--info" role="status" style="margin-bottom:12px;">
+          <strong>Ausstehendes Offline-Update (Browser-Reader)</strong>
+          <span>Kapitel ${pending.chapter + 1}${pending.totalChapters ? ` / ${pending.totalChapters}` : ''} vorgemerkt am ${esc(fmtDateTimeDe(pending.clientUpdatedAt))}, wartet auf Übertragung.</span>
+          <div class="form-actions" style="margin-top:6px;">
+            <button type="button" class="btn btn--outline btn--sm" id="btn-diag-offline-flush" title="Ausstehendes Offline-Update jetzt an den Server senden">Jetzt synchronisieren</button>
+          </div>
+        </div>
+      `) : '';
+
+      const rs = diag?.reading_state || {
+        status: draftStatus,
+        current_page: book.current_page ?? null,
+        current_chapter: book.current_chapter ?? null,
+        updated_at: book.updated_at || null,
+        last_device: null,
+      };
+      const hasRsPos = rs.current_page != null || rs.current_chapter != null;
+      const rsHtml = `
+        <div class="sync-diag-summary">
+          <div class="meta-strip" style="margin:0;">
+            <div class="meta-cell">
+              <span class="meta-label">Aktueller Stand</span>
+              <strong>${esc(statusLabel(rs.status))}</strong>
+            </div>
+            <div class="meta-cell">
+              <span class="meta-label">Seite</span>
+              <strong>${rs.current_page != null ? `${rs.current_page}${diag?.page_count ? ` / ${diag.page_count}` : ''} S.` : '–'}</strong>
+            </div>
+            <div class="meta-cell">
+              <span class="meta-label">Kapitel</span>
+              <strong>${rs.current_chapter != null ? `Kap. ${rs.current_chapter + 1}${diag?.total_chapters ? ` / ${diag.total_chapters}` : ''}` : '–'}</strong>
+            </div>
+            <div class="meta-cell">
+              <span class="meta-label">Aktualisiert</span>
+              <strong>${rs.updated_at ? esc(fmtDateTimeDe(rs.updated_at)) : '–'}</strong>
+            </div>
+            <div class="meta-cell">
+              <span class="meta-label">Letztes Gerät</span>
+              <strong>${esc(rs.last_device || '–')}</strong>
+            </div>
+          </div>
+          ${(diag?.has_conflict && hasRsPos) ? `
+            <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+              <button type="button" class="btn btn--outline btn--sm" id="btn-diag-keep-rs" title="Aktuellen Lesestand der Bibliothek bestätigen und mit KOSync abgleichen">Position übernehmen (aktueller Stand)</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      const entries = diag?.entries || [];
+      const entriesHtml = entries.length ? `
+        <div class="sync-diag-list">
+          ${entries.map((entry, idx) => {
+            const pct = Math.round((entry.percentage || 0) * 100);
+            const whenIso = entry.timestamp ? new Date(entry.timestamp * 1000).toISOString() : '';
+            const whenText = entry.timestamp
+              ? `${fmtDateTimeDe(whenIso)} (${fmtRelativeAgo(entry.timestamp)})`
+              : '–';
+            const estBits = [
+              `${pct}%`,
+              entry.page_estimate != null ? `ca. S. ${entry.page_estimate}` : null,
+              entry.chapter_estimate != null ? `ca. Kap. ${entry.chapter_estimate + 1}` : null,
+            ].filter(Boolean).join(' · ');
+            return `
+              <div class="file-row sync-diag-row">
+                <div class="file-row-info">
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                    <strong class="file-row-name">${esc(entry.device)}</strong>
+                    <span class="badge ${entry.confirmed ? 'badge--read' : 'badge--abandoned'}">${entry.confirmed ? 'Bestätigt' : 'Unbestätigt'}</span>
+                  </div>
+                  <span class="meta-label">${esc(syncSourceLabel(entry.source))} · ${esc(whenText)}</span>
+                  <span class="meta-label">Schätzung: ${esc(estBits)}</span>
+                </div>
+                <div class="file-row-actions">
+                  <button type="button" class="btn btn--outline btn--sm" data-sync-resolve-idx="${idx}" title="Position dieses Geräts als aktuellen Lesestand übernehmen">Position übernehmen</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : '<p class="meta-label" style="margin-top:10px;">Noch keine externen Sync-Geräte für dieses Buch protokolliert.</p>';
+
+      syncDiagBody.innerHTML = pendingHtml + rsHtml + entriesHtml;
+
+      $('#btn-diag-offline-keep', syncDiagBody)?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          const outcome = await resolveConflict(book.id, 'keep-local');
+          if (outcome === 'saved') {
+            toast('Lokale Reader-Position übernommen.', 'ok');
+            const freshBook = await api.getBook(book.id).catch(() => null);
+            if (freshBook) applyResolvedReadingToForm(freshBook, null);
+          }
+          await loadSyncDiagnosis();
+        } catch (err) {
+          toast(err?.message || 'Übernahme fehlgeschlagen.', 'error');
+          btn.disabled = false;
+        }
+      });
+
+      $('#btn-diag-offline-server', syncDiagBody)?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          await resolveConflict(book.id, 'use-server');
+          toast('Lokales Offline-Update verworfen.', 'ok');
+          await loadSyncDiagnosis();
+        } catch (err) {
+          toast(err?.message || 'Aktion fehlgeschlagen.', 'error');
+          btn.disabled = false;
+        }
+      });
+
+      $('#btn-diag-offline-flush', syncDiagBody)?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          await flushPending();
+          const freshBook = await api.getBook(book.id).catch(() => null);
+          if (freshBook) applyResolvedReadingToForm(freshBook, null);
+          await loadSyncDiagnosis();
+        } catch (err) {
+          toast(err?.message || 'Synchronisation fehlgeschlagen.', 'error');
+          btn.disabled = false;
+        }
+      });
+
+      $('#btn-diag-keep-rs', syncDiagBody)?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          const resolved = await api.syncResolve(book.id, {
+            target_source: 'reading_state',
+            current_page: rs.current_page ?? null,
+            current_chapter: rs.current_chapter ?? null,
+          });
+          if (!isMounted()) return;
+          toast('Aktueller Lesestand bestätigt.', 'ok');
+          renderSyncDiagnosis(resolved);
+        } catch (err) {
+          toast(err?.message || 'Bestätigung fehlgeschlagen.', 'error');
+          btn.disabled = false;
+        }
+      });
+
+      syncDiagBody.querySelectorAll('[data-sync-resolve-idx]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const entry = entries[Number(btn.dataset.syncResolveIdx)];
+          if (!entry) return;
+          btn.disabled = true;
+          try {
+            const resolved = await api.syncResolve(book.id, {
+              target_source: entry.source,
+              percentage: entry.percentage,
+              current_page: entry.page_estimate ?? null,
+              current_chapter: entry.chapter_estimate ?? null,
+            });
+            if (!isMounted()) return;
+            const freshBook = await api.getBook(book.id).catch(() => null);
+            applyResolvedReadingToForm(freshBook, resolved?.reading_state);
+            toast(`Position von ${entry.device} übernommen.`, 'ok');
+            renderSyncDiagnosis(resolved);
+          } catch (err) {
+            toast(err?.message || 'Position konnte nicht übernommen werden.', 'error');
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
+    async function loadSyncDiagnosis() {
+      if (!syncDiagPanel || !syncDiagBody || !isMounted()) return;
+      if (!shouldShowSyncDiag()) {
+        syncDiagPanel.hidden = true;
+        return;
+      }
+      syncDiagPanel.hidden = false;
+      try {
+        const diag = await api.syncDiagnosis(book.id);
+        if (!isMounted()) return;
+        renderSyncDiagnosis(diag);
+      } catch (err) {
+        if (!isMounted()) return;
+        syncDiagBody.innerHTML = `<div class="alert-box">${esc(err?.message || 'Sync-Diagnose konnte nicht geladen werden.')}</div>`;
+      }
+    }
+
+    if (shouldShowSyncDiag()) {
+      loadSyncDiagnosis();
+    }
+    $('#btn-refresh-sync-diag')?.addEventListener('click', () => loadSyncDiagnosis());
+    offProgress = onProgressStatus((id) => {
+      if (id === book.id && isMounted()) loadSyncDiagnosis();
+    });
+
     async function saveReadingState(silent = true, ratingChanged = false, statusChanged = false) {
+      if (!isMounted()) return;
       hintEl.textContent = 'Speichert …';
+      clearUndoAlert();
       try {
         const cpRaw = curPageEl.value.trim();
         const saved = await api.updateReading(book.id, {
@@ -844,7 +1279,19 @@ export function createBookDetailModule({
           lent_to: lentToEl?.value.trim() || null,
           lent_at: lentAtEl?.value || null,
         });
+        if (!isMounted()) return;
+
+        const didStatusChange = saved.status !== lastSavedState.status;
+        const didOwnershipChange = (saved.ownership || 'none') !== lastSavedState.ownership;
+        const didPageChange = (saved.current_page ?? null) !== lastSavedState.current_page;
+        lastSavedState = {
+          status: saved.status,
+          ownership: saved.ownership || 'none',
+          current_page: saved.current_page ?? null,
+        };
+
         draftStatus = saved.status;
+        draftOwnership = saved.ownership || draftOwnership;
         draftPrivate = Boolean(saved.is_private);
         startedEl.value = saved.started_at || '';
         finishedEl.value = saved.finished_at || '';
@@ -856,27 +1303,58 @@ export function createBookDetailModule({
         updateDetailEyebrow();
         syncDetailPriorityUi();
         hintEl.textContent = 'Gespeichert ✓';
-        if (!silent) toast('Gespeichert.', 'ok');
-        await refreshLibrary();
 
-        // Sync shelves (e.g. automatic wishlist removal when marked physical/digital/both), rating history & sessions.
-        const freshSummary = state.books.find((x) => x.id === book.id);
-        if (freshSummary) {
-          assignedShelves = new Set(freshSummary.shelf_ids || []);
-          viewRoot.querySelectorAll('[data-sid]').forEach((b) => {
-            b.setAttribute('aria-pressed', String(assignedShelves.has(b.dataset.sid)));
-          });
-          syncDetailPriorityUi();
+        const stateBookIdx = (state.books || []).findIndex((x) => x.id === book.id);
+        if (stateBookIdx >= 0) {
+          state.books[stateBookIdx] = {
+            ...state.books[stateBookIdx],
+            status: saved.status,
+            ownership: saved.ownership,
+            rating: saved.rating,
+            current_page: saved.current_page,
+            current_chapter: saved.current_chapter,
+            started_at: saved.started_at,
+            finished_at: saved.finished_at,
+            is_private: saved.is_private,
+            wishlist_rank: saved.wishlist_rank,
+            library_due_at: saved.library_due_at,
+            lent_to: saved.lent_to,
+            lent_at: saved.lent_at,
+          };
         }
-        if (ratingChanged || statusChanged) {
+
+        if (didStatusChange || didOwnershipChange || didPageChange) {
+          const undoMsg = didStatusChange
+            ? `Status auf „${statusLabel(saved.status)}“ geändert.`
+            : didOwnershipChange
+              ? `Besitzart auf „${ownershipLabel(saved.ownership)}“ geändert.`
+              : `Lesefortschritt gespeichert${saved.current_page != null ? ` (S. ${saved.current_page})` : ''}.`;
+          showUndoToast(undoMsg);
+        } else if (!silent) {
+          toast('Gespeichert.', 'ok');
+        }
+
+        if (ratingChanged || statusChanged || didStatusChange || didOwnershipChange) {
           try {
             const freshDetail = await api.getBook(book.id);
+            if (!isMounted()) return;
+            syncBookInState(freshDetail);
+            assignedShelves = new Set(freshDetail.shelf_ids || []);
+            viewRoot.querySelectorAll('[data-sid]').forEach((b) => {
+              b.setAttribute('aria-pressed', String(assignedShelves.has(b.dataset.sid)));
+            });
+            syncDetailPriorityUi();
             const histBox = $('#rating-history-box');
             if (histBox) histBox.innerHTML = renderRatingHistoryHtml(freshDetail.rating_history);
             renderSessionsBox(freshDetail.sessions);
           } catch { /* ignore detail refresh error */ }
         }
+
+        if (shouldShowSyncDiag()) {
+          loadSyncDiagnosis();
+        }
       } catch (err) {
+        if (!isMounted()) return;
         hintEl.textContent = 'Fehler';
         toast(err.message, 'error');
       }
@@ -930,8 +1408,7 @@ export function createBookDetailModule({
       try {
         await api.startReread(book.id);
         toast('Neuer Lesedurchgang gestartet.', 'ok');
-        await refreshLibrary();
-        await renderBookDetail(book.id);
+        if (isMounted()) await renderBookDetail(book.id);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -951,8 +1428,7 @@ export function createBookDetailModule({
           notes: $('#ses-notes').value.trim() || null,
         });
         toast('Lesedurchgang gespeichert.', 'ok');
-        await refreshLibrary();
-        await renderBookDetail(book.id);
+        if (isMounted()) await renderBookDetail(book.id);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -963,8 +1439,7 @@ export function createBookDetailModule({
         try {
           await api.deleteSession(book.id, btn.dataset.delSession);
           toast('Lesedurchgang entfernt.', 'ok');
-          await refreshLibrary();
-          await renderBookDetail(book.id);
+          if (isMounted()) await renderBookDetail(book.id);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -979,7 +1454,7 @@ export function createBookDetailModule({
       const ratingRaw = $('#dq-rating')?.value || '';
       const ratingNum = ratingRaw ? Number(ratingRaw) : null;
       try {
-        await api.createQuote(book.id, {
+        const created = await api.createQuote(book.id, {
           quote_text: txt,
           page_ref: $('#dq-page').value.trim() || null,
           note: $('#dq-note').value.trim() || null,
@@ -987,9 +1462,15 @@ export function createBookDetailModule({
           rating: Number.isInteger(ratingNum) && ratingNum >= 1 && ratingNum <= 10 ? ratingNum : null,
           is_favorite: $('#dq-fav').checked,
         });
+        if (Array.isArray(state.quotes) && created) {
+          state.quotes.unshift({
+            ...created,
+            book_title: book.title,
+            book_authors: book.authors || [],
+          });
+        }
         toast('Zitat gespeichert.', 'ok');
-        await refreshLibrary();
-        await renderBookDetail(book.id);
+        if (isMounted()) await renderBookDetail(book.id);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -999,9 +1480,12 @@ export function createBookDetailModule({
         const qid = btn.dataset.detailFavQuote;
         const nextFav = btn.dataset.curFav !== '1';
         try {
-          await api.updateQuote(qid, { is_favorite: nextFav });
-          await refreshLibrary();
-          await renderBookDetail(book.id);
+          const updated = await api.updateQuote(qid, { is_favorite: nextFav });
+          if (Array.isArray(state.quotes) && updated) {
+            const qi = state.quotes.findIndex((q) => q.id === qid);
+            if (qi >= 0) state.quotes[qi] = { ...state.quotes[qi], ...updated };
+          }
+          if (isMounted()) await renderBookDetail(book.id);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -1010,11 +1494,14 @@ export function createBookDetailModule({
     viewRoot.querySelectorAll('[data-detail-del-quote]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!confirm('Dieses Zitat löschen?')) return;
+        const qid = btn.dataset.detailDelQuote;
         try {
-          await api.deleteQuote(btn.dataset.detailDelQuote);
+          await api.deleteQuote(qid);
+          if (Array.isArray(state.quotes)) {
+            state.quotes = state.quotes.filter((q) => q.id !== qid);
+          }
           toast('Zitat gelöscht.', 'ok');
-          await refreshLibrary();
-          await renderBookDetail(book.id);
+          if (isMounted()) await renderBookDetail(book.id);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -1079,6 +1566,7 @@ export function createBookDetailModule({
       box.disabled = true;
       try {
         const saved = await api.setBookSharing(book.id, want);
+        if (!isMounted()) return;
         book.is_shared = Boolean(saved.is_shared);
         updateDetailEyebrow();
         toast(book.is_shared ? 'Buch für andere Nutzer freigegeben.' : 'Buch ist wieder nur für dich sichtbar.', 'ok');
@@ -1097,6 +1585,7 @@ export function createBookDetailModule({
       sel.disabled = true;
       try {
         await api.setBookInternalVisibility(book.id, next);
+        if (!isMounted()) return;
         book.internal_visibility = next;
         toast('Kreis-Sichtbarkeit gespeichert.', 'ok');
       } catch (err) {
@@ -1111,7 +1600,7 @@ export function createBookDetailModule({
       const peersBox = $('#detail-circle-peers');
       if (peersBox) {
         api.circleBookPeers(book.id).then((peers) => {
-          if (!Array.isArray(peers) || !peers.length) return;
+          if (!isMounted() || !Array.isArray(peers) || !peers.length) return;
           peersBox.hidden = false;
           peersBox.innerHTML = `<span class="meta-label">Auch im Kreis bei</span>` + peers.map((p) => {
             const name = (p.display_name && p.display_name.trim()) ? p.display_name.trim() : p.username;
@@ -1131,14 +1620,38 @@ export function createBookDetailModule({
     viewRoot.querySelectorAll('[data-sid]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const sid = btn.dataset.sid;
+        const prevIds = new Set(assignedShelves);
         if (assignedShelves.has(sid)) assignedShelves.delete(sid);
         else assignedShelves.add(sid);
         btn.setAttribute('aria-pressed', String(assignedShelves.has(sid)));
         syncDetailPriorityUi();
+        clearUndoAlert();
         try {
-          await api.setBookShelves(book.id, [...assignedShelves]);
-          await refreshLibrary();
+          const applied = await api.setBookShelves(book.id, [...assignedShelves]);
+          if (!isMounted()) return;
+          assignedShelves = new Set(Array.isArray(applied) ? applied : [...assignedShelves]);
+          viewRoot.querySelectorAll('[data-sid]').forEach((b) => {
+            b.setAttribute('aria-pressed', String(assignedShelves.has(b.dataset.sid)));
+          });
+          const freshDetail = await api.getBook(book.id).catch(() => null);
+          if (!isMounted()) return;
+          if (freshDetail) {
+            syncBookInState(freshDetail);
+            draftOwnership = freshDetail.ownership || draftOwnership;
+            lastSavedState.ownership = draftOwnership;
+            $('#ownership-seg')?.querySelectorAll('[data-own]').forEach((b) => {
+              b.setAttribute('aria-pressed', String(b.dataset.own === draftOwnership));
+            });
+            syncOwnershipSubfields();
+          } else {
+            syncBookInState({ ...book, shelf_ids: [...assignedShelves] });
+          }
+          syncDetailPriorityUi();
+          showUndoToast('Regal-Zuordnung geändert.');
         } catch (err) {
+          assignedShelves = prevIds;
+          btn.setAttribute('aria-pressed', String(assignedShelves.has(sid)));
+          syncDetailPriorityUi();
           toast(err.message, 'error');
         }
       });
@@ -1149,11 +1662,11 @@ export function createBookDetailModule({
     // Lazy-load cached Community Score & Wikidata Enrichment (awards, adaptations, original title, pseudonyms)
     const enrichBody = $('#detail-enrichment-body');
     async function loadEnrichment(refresh = false) {
-      if (!enrichBody) return;
+      if (!enrichBody || !isMounted()) return;
       if (refresh) enrichBody.innerHTML = '<p class="meta-label">Aktualisiere über OpenLibrary &amp; Wikidata …</p>';
       try {
         const en = await api.bookEnrichment(book.id, refresh);
-        if (!document.body.contains(enrichBody)) return;
+        if (!isMounted() || !document.body.contains(enrichBody)) return;
         const parts = [];
         if (en.score_avg) {
           const avgStr = en.score_avg.toFixed(2).replace('.', ',');
@@ -1208,7 +1721,7 @@ export function createBookDetailModule({
           enrichBody.innerHTML = parts.join('');
         }
       } catch {
-        if (document.body.contains(enrichBody)) {
+        if (isMounted() && document.body.contains(enrichBody)) {
           enrichBody.innerHTML = '<p class="meta-label">Externe Daten derzeit nicht erreichbar.</p>';
         }
       }
@@ -1223,7 +1736,7 @@ export function createBookDetailModule({
     if (koPanel && koBody) {
       api.bookSyncHistory(book.id)
         .then((hist) => {
-          if (!document.body.contains(koPanel) || !hist?.last_device) return;
+          if (!isMounted() || !document.body.contains(koPanel) || !hist?.last_device) return;
           koPanel.hidden = false;
           const ago = fmtRelativeAgo(hist.last_synced_at);
           if (koLast) {
@@ -1263,8 +1776,12 @@ export function createBookDetailModule({
         .catch(() => {});
     }
 
+    $('#btn-attach-file')?.addEventListener('click', () => {
+      $('#attach-file-input')?.click();
+    });
     $('#attach-file-input')?.addEventListener('change', async (e) => {
       const files = [...(e.target.files || [])];
+      e.target.value = '';
       if (!files.length) return;
       try {
         const res = await api.uploadBooks(files, book.id);
@@ -1272,8 +1789,7 @@ export function createBookDetailModule({
         const errors = res.filter((r) => !r.ok).map((r) => `${r.filename}: ${r.error}`);
         if (okCount) toast(`${okCount} Datei(en) hinzugefügt.`, 'ok');
         if (errors.length) toast(errors.join(' | '), 'error');
-        await refreshLibrary();
-        renderBookDetail(book.id);
+        if (isMounted()) renderBookDetail(book.id);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -1285,8 +1801,7 @@ export function createBookDetailModule({
         try {
           await api.deleteFile(book.id, btn.dataset.delFile);
           toast('Datei entfernt.', 'ok');
-          await refreshLibrary();
-          renderBookDetail(book.id);
+          if (isMounted()) renderBookDetail(book.id);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -1347,6 +1862,8 @@ export function createBookDetailModule({
         toast(err.message, 'error');
       }
     });
+
+    return cleanup;
   }
 
   return { renderBookDetail };

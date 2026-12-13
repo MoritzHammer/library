@@ -19,6 +19,7 @@ mod opds;
 mod providers;
 mod public;
 mod public_drops;
+mod quality;
 mod quotes;
 mod reader;
 mod shelves;

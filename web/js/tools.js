@@ -11,6 +11,7 @@ export function createToolsModule({
   renderJobsBackupPanel,
   renderAnnasStatusPanel,
   openDuplicatesModal,
+  openQualityInboxModal,
   openImportManualModal,
 }) {
   function openToolsModal(opts = {}) {
@@ -189,15 +190,24 @@ export function createToolsModule({
           <details class="tools-section" id="tools-sec-maint">
             <summary class="tools-section-head">
               <span class="tools-section-title"><span class="tools-section-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span>Bibliothek &amp; Wartung</span>
-              <span class="tools-section-meta">Duplikate · ${missingCovers} ohne Cover · Inbox</span>
+              <span class="tools-section-meta" id="tools-maint-meta">Duplikate · Qualität · ${missingCovers} ohne Cover · Inbox</span>
             </summary>
-            <div class="tools-section-body tools-three-col">
+            <div class="tools-section-body tools-two-col">
               <div class="tools-subcard">
                 <div class="panel-head" style="margin-bottom:8px;">
                   <h4 class="shelf-title" style="font-size:15px;">Duplikate erkennen</h4>
                 </div>
                 <p class="meta-label" style="margin:0 0 10px;">Lockerer Titel-Vergleich mit „Kein Duplikat“ &amp; Zusammenführen.</p>
                 <button type="button" class="btn btn--primary btn--sm" id="btn-tools-duplicates" title="Mögliche doppelte Bücher suchen und zusammenführen">Duplikate erkennen</button>
+              </div>
+
+              <div class="tools-subcard">
+                <div class="panel-head" style="margin-bottom:8px;">
+                  <h4 class="shelf-title" style="font-size:15px;">Metadaten-Qualität</h4>
+                  <span class="meta-label" id="tools-quality-count">Prüfe …</span>
+                </div>
+                <p class="meta-label" style="margin:0 0 10px;">Platzhalter, Autoren-Varianten, Seitenzahlen &amp; Reihenkonflikte prüfen.</p>
+                <button type="button" class="btn btn--primary btn--sm" id="btn-tools-quality" title="Metadaten-Qualitätsinbox öffnen">Metadaten-Qualität (<span id="tools-quality-btn-count">…</span>)</button>
               </div>
 
               <div class="tools-subcard">
@@ -305,6 +315,30 @@ export function createToolsModule({
       }
 
       $('#btn-tools-duplicates', body)?.addEventListener('click', () => openDuplicatesModal());
+
+      function updateQualityCount(count) {
+        if (!document.body.contains(body)) return;
+        const n = Number.isFinite(count) ? count : null;
+        const labelEl = $('#tools-quality-count', body);
+        const btnCountEl = $('#tools-quality-btn-count', body);
+        const metaEl = $('#tools-maint-meta', body);
+        if (labelEl) labelEl.textContent = n == null ? 'Fehler' : `${n} offen`;
+        if (btnCountEl) btnCountEl.textContent = n == null ? '?' : String(n);
+        if (metaEl && n != null) {
+          metaEl.textContent = `Duplikate · ${n} Qualität · ${missingCovers} ohne Cover · Inbox`;
+        }
+      }
+
+      api.qualityIssues()
+        .then((list) => updateQualityCount(Array.isArray(list) ? list.length : 0))
+        .catch(() => updateQualityCount(null));
+
+      $('#btn-tools-quality', body)?.addEventListener('click', () => {
+        if (typeof openQualityInboxModal === 'function') {
+          openQualityInboxModal({ onCountChange: updateQualityCount });
+        }
+      });
+
       syncVisibilitySummary();
 
       function fmtIsoAgo(iso) {

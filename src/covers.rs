@@ -240,81 +240,127 @@ pub async fn resolve_and_store_cover(
     false
 }
 
-/// Cleans up any stored Google Books "image not available" placeholders and queues
-/// background cover downloads for every book currently lacking a real cover.
-/// Returns `(queued, cleaned_placeholders)`.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct BackfillStartReport {
+    pub queued: usize,
+    pub checking_existing: usize,
+}
+
+/// Starts a background task that cleans up stored Google Books "image not available"
+/// placeholders and downloads missing covers via `state.cover_semaphore`.
+/// Returns immediately with the counts of missing and existing covers scheduled for inspection.
 pub async fn backfill_missing_covers(
     state: &AppState,
     owner_id: Option<i64>,
-) -> AppResult<(usize, usize)> {
-    // 1. Scan existing local covers and remove any Google "image not available" placeholders.
-    let existing_ids: Vec<String> = match owner_id {
+) -> AppResult<BackfillStartReport> {
+    let checking_existing: i64 = match owner_id {
         Some(uid) => {
-            sqlx::query_scalar("SELECT id FROM books WHERE has_cover = 1 AND added_by = ?")
+            sqlx::query_scalar("SELECT COUNT(*) FROM books WHERE has_cover = 1 AND added_by = ?")
                 .bind(uid)
-                .fetch_all(&state.db)
+                .fetch_one(&state.db)
                 .await?
         }
         None => {
-            sqlx::query_scalar("SELECT id FROM books WHERE has_cover = 1")
-                .fetch_all(&state.db)
+            sqlx::query_scalar("SELECT COUNT(*) FROM books WHERE has_cover = 1")
+                .fetch_one(&state.db)
                 .await?
         }
     };
-    let mut cleaned_placeholders = 0usize;
-    for book_id in existing_ids {
-        let thumb_path = cover_path(state, &book_id, true);
-        let full_path = cover_path(state, &book_id, false);
-        let path_to_check = if thumb_path.exists() { thumb_path } else { full_path };
-        if let Ok(bytes) = tokio::fs::read(&path_to_check).await {
-            let is_bad = tokio::task::spawn_blocking(move || {
-                image::load_from_memory(&bytes)
-                    .map(|img| is_placeholder_image(&img))
-                    .unwrap_or(true)
-            })
-            .await
-            .unwrap_or(false);
-            if is_bad {
-                remove_cover_files(state, &book_id).await;
-                let _ = sqlx::query(
-                    "UPDATE books SET has_cover = 0, cover_version = cover_version + 1, updated_at = ? WHERE id = ?",
-                )
-                .bind(now_iso())
-                .bind(&book_id)
-                .execute(&state.db)
-                .await;
-                cleaned_placeholders += 1;
-            }
-        }
-    }
-
-    // 2. Queue background resolution for every book without a valid cover.
-    let rows: Vec<(String, String, String, Option<String>)> = match owner_id {
+    let queued: i64 = match owner_id {
         Some(uid) => {
-            sqlx::query_as(
-                "SELECT id, title, authors, isbn13 FROM books WHERE has_cover = 0 AND added_by = ? ORDER BY created_at DESC",
-            )
-            .bind(uid)
-            .fetch_all(&state.db)
-            .await?
+            sqlx::query_scalar("SELECT COUNT(*) FROM books WHERE has_cover = 0 AND added_by = ?")
+                .bind(uid)
+                .fetch_one(&state.db)
+                .await?
         }
         None => {
-            sqlx::query_as(
-                "SELECT id, title, authors, isbn13 FROM books WHERE has_cover = 0 ORDER BY created_at DESC",
-            )
-            .fetch_all(&state.db)
-            .await?
+            sqlx::query_scalar("SELECT COUNT(*) FROM books WHERE has_cover = 0")
+                .fetch_one(&state.db)
+                .await?
         }
     };
 
-    let queued = rows.len();
-    if queued == 0 {
-        return Ok((0, cleaned_placeholders));
+    let report = BackfillStartReport {
+        queued: queued.max(0) as usize,
+        checking_existing: checking_existing.max(0) as usize,
+    };
+    if report.queued == 0 && report.checking_existing == 0 {
+        return Ok(report);
     }
 
     let st = state.clone();
     tokio::spawn(async move {
         let sem = st.cover_semaphore.clone();
+
+        // 1. Scan existing local covers and remove any Google "image not available" placeholders.
+        let existing_ids: Vec<String> = match owner_id {
+            Some(uid) => {
+                sqlx::query_scalar("SELECT id FROM books WHERE has_cover = 1 AND added_by = ?")
+                    .bind(uid)
+                    .fetch_all(&st.db)
+                    .await
+                    .unwrap_or_default()
+            }
+            None => {
+                sqlx::query_scalar("SELECT id FROM books WHERE has_cover = 1")
+                    .fetch_all(&st.db)
+                    .await
+                    .unwrap_or_default()
+            }
+        };
+
+        let mut cleaned_placeholders = 0usize;
+        for book_id in existing_ids {
+            let Ok(_permit) = sem.acquire().await else {
+                return;
+            };
+            let thumb_path = cover_path(&st, &book_id, true);
+            let full_path = cover_path(&st, &book_id, false);
+            let path_to_check = if thumb_path.exists() { thumb_path } else { full_path };
+            if let Ok(bytes) = tokio::fs::read(&path_to_check).await {
+                let is_bad = tokio::task::spawn_blocking(move || {
+                    image::load_from_memory(&bytes)
+                        .map(|img| is_placeholder_image(&img))
+                        .unwrap_or(true)
+                })
+                .await
+                .unwrap_or(false);
+                if is_bad {
+                    remove_cover_files(&st, &book_id).await;
+                    let _ = sqlx::query(
+                        "UPDATE books SET has_cover = 0, cover_version = cover_version + 1, updated_at = ? WHERE id = ?",
+                    )
+                    .bind(now_iso())
+                    .bind(&book_id)
+                    .execute(&st.db)
+                    .await;
+                    cleaned_placeholders += 1;
+                }
+            }
+        }
+
+        // 2. Queue background resolution for every book without a valid cover (including cleaned placeholders).
+        let rows: Vec<(String, String, String, Option<String>)> = match owner_id {
+            Some(uid) => {
+                sqlx::query_as(
+                    "SELECT id, title, authors, isbn13 FROM books WHERE has_cover = 0 AND added_by = ? ORDER BY created_at DESC",
+                )
+                .bind(uid)
+                .fetch_all(&st.db)
+                .await
+                .unwrap_or_default()
+            }
+            None => {
+                sqlx::query_as(
+                    "SELECT id, title, authors, isbn13 FROM books WHERE has_cover = 0 ORDER BY created_at DESC",
+                )
+                .fetch_all(&st.db)
+                .await
+                .unwrap_or_default()
+            }
+        };
+
+        let attempts = rows.len();
         let mut handles = Vec::new();
         for (book_id, title, authors_json, isbn13) in rows {
             let st2 = st.clone();
@@ -341,9 +387,15 @@ pub async fn backfill_missing_covers(
         for h in handles {
             let _ = h.await;
         }
+        tracing::info!(
+            owner_id = ?owner_id,
+            cleaned_placeholders,
+            resolved_attempts = attempts,
+            "background cover backfill finished"
+        );
     });
 
-    Ok((queued, cleaned_placeholders))
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -372,5 +424,84 @@ mod tests {
             }
         }
         assert!(!is_placeholder_image(&DynamicImage::ImageRgb8(bw)));
+    }
+
+    #[tokio::test]
+    async fn backfill_missing_covers_returns_immediately_and_cleans_placeholders_async() {
+        let (state, uid) = crate::test_support::test_state("covers_async_backfill").await;
+        let now = now_iso();
+
+        // Book 1: has_cover = 1 with a synthetic Google placeholder file on disk.
+        let b_ph = crate::util::new_id();
+        sqlx::query(
+            "INSERT INTO books (id, title, has_cover, cover_version, added_by, created_at, updated_at)
+             VALUES (?, 'Platzhalterbuch', 1, 1, ?, ?, ?)",
+        )
+        .bind(&b_ph)
+        .bind(uid)
+        .bind(&now)
+        .bind(&now)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+        let mut ph = RgbImage::from_pixel(128, 192, Rgb([252, 252, 252]));
+        for y in 60..130 {
+            for x in 25..100 {
+                if (x + y) % 5 == 0 {
+                    ph.put_pixel(x, y, Rgb([175, 175, 175]));
+                }
+            }
+        }
+        let ph_bytes = encode(&DynamicImage::ImageRgb8(ph), 360, 560).unwrap();
+        tokio::fs::write(cover_path(&state, &b_ph, true), &ph_bytes)
+            .await
+            .unwrap();
+
+        // Book 2: has_cover = 0 (missing).
+        let b_miss = crate::util::new_id();
+        sqlx::query(
+            "INSERT INTO books (id, title, has_cover, cover_version, added_by, created_at, updated_at)
+             VALUES (?, 'Ohne Cover', 0, 0, ?, ?, ?)",
+        )
+        .bind(&b_miss)
+        .bind(uid)
+        .bind(&now)
+        .bind(&now)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+        // With Semaphore(0) from test_state, trigger returns immediately without running background work.
+        let report = backfill_missing_covers(&state, Some(uid)).await.unwrap();
+        assert_eq!(report.queued, 1);
+        assert_eq!(report.checking_existing, 1);
+
+        // With a live semaphore (no network calls needed for placeholder cleanup when only placeholder book exists):
+        sqlx::query("DELETE FROM books WHERE id = ?").bind(&b_miss).execute(&state.db).await.unwrap();
+        let mut live_state = state.clone();
+        live_state.cover_semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(2));
+        let report2 = backfill_missing_covers(&live_state, Some(uid)).await.unwrap();
+        assert_eq!(report2.queued, 0);
+        assert_eq!(report2.checking_existing, 1);
+
+        // Poll briefly for background placeholder cleanup.
+        let mut cleaned = false;
+        for _ in 0..40 {
+            let hc: i64 = sqlx::query_scalar("SELECT has_cover FROM books WHERE id = ?")
+                .bind(&b_ph)
+                .fetch_one(&live_state.db)
+                .await
+                .unwrap();
+            if hc == 0 {
+                cleaned = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        assert!(cleaned, "placeholder cover should be cleaned asynchronously");
+        assert!(!cover_path(&live_state, &b_ph, true).exists());
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 }

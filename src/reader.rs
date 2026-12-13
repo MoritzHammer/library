@@ -188,110 +188,305 @@ fn infer_chapter_title(html: &str, idx: usize) -> String {
     format!("Kapitel {}", idx + 1)
 }
 
-/// Extracts a safe subset of readable HTML from an EPUB XHTML chapter and
-/// rewrites relative `<img src>` URLs to the authenticated asset endpoint.
+const HTML_NS: &str = "http://www.w3.org/1999/xhtml";
+
+const ALLOWED_TAGS: &[&str] = &[
+    "p", "div", "span",
+    "h1", "h2", "h3", "h4", "h5", "h6",
+    "em", "strong", "b", "i", "u", "s", "sub", "sup",
+    "blockquote", "pre", "code",
+    "ul", "ol", "li", "dl", "dt", "dd",
+    "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption",
+    "colgroup", "col",
+    "figure", "figcaption", "img", "a", "br", "hr",
+    "section", "article", "aside", "header", "footer", "nav",
+    "small", "abbr", "cite", "q", "mark", "ruby", "rt", "rp",
+    "del", "ins", "kbd", "samp", "var", "wbr", "dfn", "time",
+];
+
+const VOID_TAGS: &[&str] = &["br", "hr", "img", "col", "wbr"];
+
+const DROP_SUBTREE_TAGS: &[&str] = &[
+    "script", "style", "iframe", "frame", "frameset",
+    "object", "embed", "applet", "svg", "math",
+    "noscript", "noembed", "noframes", "template",
+    "textarea", "title", "head", "meta", "base", "link",
+    "form", "input", "button", "select", "option", "optgroup",
+    "datalist", "fieldset", "legend", "label", "output",
+    "canvas", "audio", "video", "source", "track",
+    "map", "area", "portal", "slot", "xmp", "plaintext",
+];
+
+const ALLOWED_GLOBAL_ATTRS: &[&str] = &["id", "class", "lang", "dir", "title"];
+
+fn is_allowed_tag(tag: &str) -> bool {
+    ALLOWED_TAGS.contains(&tag)
+}
+
+fn is_void_tag(tag: &str) -> bool {
+    VOID_TAGS.contains(&tag)
+}
+
+fn should_drop_subtree(el: &scraper::node::Element) -> bool {
+    el.name.ns.as_ref() != HTML_NS || DROP_SUBTREE_TAGS.contains(&el.name())
+}
+
+fn is_allowed_attr(tag: &str, attr_name: &str) -> bool {
+    if ALLOWED_GLOBAL_ATTRS.contains(&attr_name) {
+        return true;
+    }
+    match tag {
+        "img" => matches!(attr_name, "src" | "alt"),
+        "a" => attr_name == "href",
+        "td" | "th" => matches!(attr_name, "colspan" | "rowspan" | "scope" | "headers"),
+        _ => false,
+    }
+}
+
+fn sanitize_safe_data_image_uri(trimmed: &str) -> Option<String> {
+    if trimmed
+        .bytes()
+        .any(|b| (b < 0x20 && b != b'\r' && b != b'\n' && b != b'\t') || b == 0x7f)
+    {
+        return None;
+    }
+
+    let (raw_header, raw_payload) = trimmed.split_once(',')?;
+    if raw_header.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return None;
+    }
+
+    let header: String = raw_header
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .collect::<String>()
+        .to_ascii_lowercase();
+
+    let canonical_header = match header.as_str() {
+        "data:image/png;base64" => "data:image/png;base64",
+        "data:image/jpeg;base64" => "data:image/jpeg;base64",
+        "data:image/jpg;base64" => "data:image/jpg;base64",
+        "data:image/gif;base64" => "data:image/gif;base64",
+        "data:image/webp;base64" => "data:image/webp;base64",
+        _ => return None,
+    };
+
+    let payload: String = raw_payload
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .collect();
+    if payload.is_empty()
+        || !payload
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
+    {
+        return None;
+    }
+
+    Some(format!("{canonical_header},{payload}"))
+}
+
+fn sanitize_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let compact: String = trimmed
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace() && !c.is_ascii_control())
+        .collect();
+    let lower = compact.to_ascii_lowercase();
+
+    if lower.starts_with("data:") {
+        return sanitize_safe_data_image_uri(trimmed);
+    }
+
+    // Reject control characters and backslashes in non-data URLs.
+    if trimmed.bytes().any(|b| b < 0x20 || b == 0x7f) || trimmed.contains('\\') {
+        return None;
+    }
+
+    // Reject protocol-relative URLs (//evil.com, /\evil.com).
+    if compact.starts_with("//") || compact.starts_with("/\\") {
+        return None;
+    }
+
+    // Block any explicit URI scheme (javascript:, vbscript:, http:, https:, file:, etc.).
+    // Only relative/EPUB-internal paths (and fragments) are allowed here.
+    let before_delim = compact.split(['/', '?', '#']).next().unwrap_or(&compact);
+    if before_delim.contains(':') {
+        return None;
+    }
+
+    Some(trimmed.to_string())
+}
+
+fn push_escaped_text(out: &mut String, s: &str) {
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => out.push(ch),
+        }
+    }
+}
+
+fn push_escaped_attr(out: &mut String, s: &str) {
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+}
+
+fn emit_open_tag(
+    out: &mut String,
+    el: &scraper::node::Element,
+    chapter_dir: &str,
+    asset_prefix: &str,
+) {
+    let tag = el.name();
+    out.push('<');
+    out.push_str(tag);
+
+    for (raw_name, raw_val) in el.attrs() {
+        let attr_name = raw_name.to_ascii_lowercase();
+        if !is_allowed_attr(tag, &attr_name) {
+            continue;
+        }
+
+        let clean_val: String = match (tag, attr_name.as_str()) {
+            ("img", "src") => {
+                let Some(safe) = sanitize_url(raw_val) else {
+                    continue;
+                };
+                if safe.starts_with("data:") {
+                    safe
+                } else {
+                    if safe.starts_with('#') || safe.starts_with('?') {
+                        continue;
+                    }
+                    let resolved = resolve_rel(chapter_dir, &safe);
+                    if resolved.is_empty() {
+                        continue;
+                    }
+                    format!("{asset_prefix}{resolved}")
+                }
+            }
+            ("a", "href") => {
+                let Some(safe) = sanitize_url(raw_val) else {
+                    continue;
+                };
+                safe
+            }
+            _ => raw_val.to_string(),
+        };
+
+        out.push(' ');
+        out.push_str(&attr_name);
+        out.push_str("=\"");
+        push_escaped_attr(out, &clean_val);
+        out.push('"');
+    }
+
+    out.push('>');
+}
+
+/// Extracts a safe subset of readable HTML from an EPUB XHTML chapter via a strict
+/// tag/attribute allowlist and rewrites relative `<img src>` URLs to the asset endpoint.
 fn sanitize_chapter_html(raw: &str, chapter_dir: &str, asset_prefix: &str) -> String {
     let doc = Html::parse_document(raw);
     let body_sel = Selector::parse("body").unwrap();
-    let root = doc.select(&body_sel).next().map(|b| b.inner_html()).unwrap_or_else(|| raw.to_string());
+    let root_node = doc
+        .select(&body_sel)
+        .next()
+        .map(|b| *b)
+        .unwrap_or_else(|| doc.tree.root());
 
-    // Strip script, style, iframe, object, embed, form tags completely.
-    let mut cleaned = strip_tag_blocks(&root, &["script", "style", "iframe", "object", "embed", "svg"]);
-    // Remove inline event handlers (on*="..." / on*='...') and javascript: URLs.
-    cleaned = strip_unsafe_attrs(&cleaned);
-    // Rewrite relative image src attributes to point at our asset endpoint.
-    rewrite_img_srcs(&cleaned, chapter_dir, asset_prefix)
-}
+    let mut out = String::with_capacity(raw.len().min(64 * 1024));
+    let Some(mut cur) = root_node.first_child() else {
+        return out;
+    };
 
-fn strip_tag_blocks(input: &str, tags: &[&str]) -> String {
-    let mut s = input.to_string();
-    for tag in tags {
-        let open = format!("<{tag}");
-        let close = format!("</{tag}>");
+    loop {
+        let mut descend = false;
+        match cur.value() {
+            scraper::Node::Text(t) => {
+                push_escaped_text(&mut out, t);
+            }
+            scraper::Node::Element(el) => {
+                if !should_drop_subtree(el) {
+                    let tag = el.name();
+                    if is_allowed_tag(tag) {
+                        emit_open_tag(&mut out, el, chapter_dir, asset_prefix);
+                        if !is_void_tag(tag) {
+                            if cur.first_child().is_some() {
+                                descend = true;
+                            } else {
+                                out.push_str("</");
+                                out.push_str(tag);
+                                out.push('>');
+                            }
+                        }
+                    } else if cur.first_child().is_some() {
+                        descend = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        if descend {
+            if let Some(child) = cur.first_child() {
+                cur = child;
+                continue;
+            }
+        }
+
+        let mut finished = false;
         loop {
-            let low = s.to_ascii_lowercase();
-            let Some(start) = low.find(&open) else { break };
-            let end = low[start..]
-                .find(&close)
-                .map(|p| start + p + close.len())
-                .or_else(|| low[start..].find('>').map(|p| start + p + 1))
-                .unwrap_or(s.len());
-            s.replace_range(start..end, "");
-        }
-    }
-    s
-}
-
-fn strip_unsafe_attrs(input: &str) -> String {
-    // Simple state machine over tags: drops `on...=` attributes and `javascript:` values.
-    let mut out = String::with_capacity(input.len());
-    let mut rest = input;
-    while let Some(lt) = rest.find('<') {
-        out.push_str(&rest[..lt]);
-        let tail = &rest[lt..];
-        let Some(gt) = tail.find('>') else {
-            out.push_str(tail);
-            return out;
-        };
-        let tag = &tail[..=gt];
-        if tag.to_ascii_lowercase().contains(" on") || tag.to_ascii_lowercase().contains("javascript:") {
-            // Rebuild opening tag name without unsafe attributes.
-            let name: String = tag[1..]
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || *c == '/' || *c == '-')
-                .collect();
-            out.push('<');
-            out.push_str(&name);
-            out.push('>');
-        } else {
-            out.push_str(tag);
-        }
-        rest = &tail[gt + 1..];
-    }
-    out.push_str(rest);
-    out
-}
-
-fn rewrite_img_srcs(input: &str, chapter_dir: &str, asset_prefix: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut rest = input;
-    while let Some(pos) = rest.to_ascii_lowercase().find("<img") {
-        out.push_str(&rest[..pos]);
-        let tail = &rest[pos..];
-        let Some(gt) = tail.find('>') else {
-            out.push_str(tail);
-            return out;
-        };
-        let tag = &tail[..=gt];
-        let rewritten = replace_src_attr(tag, chapter_dir, asset_prefix);
-        out.push_str(&rewritten);
-        rest = &tail[gt + 1..];
-    }
-    out.push_str(rest);
-    out
-}
-
-fn replace_src_attr(tag: &str, chapter_dir: &str, asset_prefix: &str) -> String {
-    for quote in ['"', '\''] {
-        let needle = format!("src={quote}");
-        if let Some(p) = tag.to_ascii_lowercase().find(&needle) {
-            let val_start = p + needle.len();
-            if let Some(val_end_rel) = tag[val_start..].find(quote) {
-                let val_end = val_start + val_end_rel;
-                let src = &tag[val_start..val_end];
-                if !src.starts_with("http://") && !src.starts_with("https://") && !src.starts_with("data:") {
-                    let resolved = resolve_rel(chapter_dir, src);
-                    let mut out = String::new();
-                    out.push_str(&tag[..val_start]);
-                    out.push_str(asset_prefix);
-                    out.push_str(&resolved);
-                    out.push_str(&tag[val_end..]);
-                    return out;
+            if let Some(sib) = cur.next_sibling() {
+                cur = sib;
+                break;
+            }
+            match cur.parent() {
+                Some(parent) if parent.id() != root_node.id() => {
+                    if let Some(el) = parent.value().as_element() {
+                        let tag = el.name();
+                        if !should_drop_subtree(el) && is_allowed_tag(tag) && !is_void_tag(tag) {
+                            out.push_str("</");
+                            out.push_str(tag);
+                            out.push('>');
+                        }
+                    }
+                    cur = parent;
+                }
+                _ => {
+                    finished = true;
+                    break;
                 }
             }
         }
+        if finished {
+            break;
+        }
     }
-    tag.to_string()
+
+    out
+}
+
+pub fn epub_chapter_count(path: &Path) -> anyhow::Result<usize> {
+    let file = File::open(path)?;
+    let mut zip = ZipArchive::new(file)?;
+    let (_, spine) = parse_spine(&mut zip)?;
+    Ok(spine.len())
 }
 
 pub fn load_toc(path: &Path) -> anyhow::Result<ReaderToc> {
@@ -612,4 +807,197 @@ mod tests {
         assert!(!lower.contains("onerror="));
         assert!(sanitized.contains("<p>Text</p>"));
     }
+
+    #[test]
+    fn sanitize_chapter_html_blocks_xss_payloads_and_dangerous_elements() {
+        let raw = r#"<html>
+        <head>
+            <meta http-equiv="refresh" content="0;url=javascript:alert(0)">
+            <base href="https://evil.example/">
+            <script>alert('head')</script>
+        </head>
+        <body>
+            <p>Valider Anfang</p>
+            <script>alert(1)</script>
+            <scr<script>ipt>alert(2)</scr</script>ipt>
+            <img src="pic.png" onerror="alert(3)" onload="alert(4)" style="width:expression(alert(5));background:url(javascript:alert(6))">
+            <img/src="pic2.png"/onerror="alert(7)">
+            <a href="javascript:alert(8)" onclick="alert(9)">Link1</a>
+            <a href="  JaVaScRiPt:alert(10)">Link2</a>
+            <a href="java&#x09;script:alert(11)">Link3</a>
+            <a href="vbscript:msgbox(12)">Link4</a>
+            <iframe src="https://evil.example/frame" srcdoc="<script>alert(13)</script>">Fallback</iframe>
+            <svg onload="alert(14)"><circle cx="10" cy="10" r="5"/><script>alert(15)</script><text>SvgText</text></svg>
+            <object data="evil.swf"><param name="x" value="y"></object>
+            <embed src="evil.swf">
+            <form action="https://evil.example"><input type="password" value="pw"><button>Send</button></form>
+            <style>body { background: url(javascript:alert(16)); }</style>
+            <math><mtext><style><!--</style><img title="--><img src=1 onerror=alert(17)>"></mtext></math>
+            <noscript><img src="x" onerror="alert(18)"></noscript>
+            <!-- <script>alert(19)</script> -->
+            <p>Valides Ende</p>
+        </body></html>"#;
+
+        let sanitized = sanitize_chapter_html(raw, "OEBPS/ch", "/api/books/1/files/2/asset/");
+        let lower = sanitized.to_ascii_lowercase();
+
+        for forbidden in [
+            "<script",
+            "<iframe",
+            "<svg",
+            "<object",
+            "<embed",
+            "<form",
+            "<input",
+            "<button",
+            "<meta",
+            "<base",
+            "<style",
+            "<math",
+            "<noscript",
+            "onerror",
+            "onload",
+            "onclick",
+            "expression(",
+            "javascript:",
+            "vbscript:",
+            "alert(1)",
+            "alert('head')",
+            "alert(3)",
+            "alert(8)",
+            "alert(14)",
+            "alert(16)",
+            "alert(17)",
+            "alert(18)",
+            "alert(19)",
+            "msgbox(",
+            "svgtext",
+            "fallback",
+            "srcdoc",
+            "<!--",
+        ] {
+            assert!(
+                !lower.contains(forbidden),
+                "forbidden payload `{forbidden}` leaked into output: {sanitized}"
+            );
+        }
+
+        assert!(sanitized.contains("<p>Valider Anfang</p>"));
+        assert!(sanitized.contains("<p>Valides Ende</p>"));
+        assert!(sanitized.contains("<a>Link1</a>"));
+        assert!(sanitized.contains("<a>Link2</a>"));
+        assert!(sanitized.contains("<a>Link3</a>"));
+        assert!(sanitized.contains("<a>Link4</a>"));
+        assert!(sanitized.contains(r#"<img src="/api/books/1/files/2/asset/OEBPS/ch/pic.png">"#));
+    }
+
+    #[test]
+    fn sanitize_chapter_html_validates_href_and_src_urls() {
+        let raw = r##"<html><body>
+            <img src="../images/cover.png" alt="Cover">
+            <img src="data:image/png;base64,iVBORw0KGgo=" alt="Png">
+            <img src="data:image/jpeg;base64,/9j/4AAQ" alt="Jpg">
+            <img src="data:image/jpg;base64,AAAA" alt="Jpg2">
+            <img src="data:image/gif;base64,R0lGODlh" alt="Gif">
+            <img src="data:image/webp;base64,UklGRg==" alt="Webp">
+            <img src="data:image/svg+xml;base64,PHN2Zz4=" alt="SvgData">
+            <img src="data:image/png,<svg onload=alert(1)>" alt="NonB64">
+            <img src="data:text/html,<script>alert(1)</script>" alt="HtmlData">
+            <img src="https://evil.example/tracker.png" alt="Remote">
+            <img src="//evil.example/proto.png" alt="ProtoRel">
+            <a href="#fn1">Fussnote</a>
+            <a href="chapter2.xhtml#sec1">Weiter</a>
+            <a href="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==">BadDataLink</a>
+            <a href="https://evil.example/phish">ExternalLink</a>
+        </body></html>"##;
+
+        let sanitized = sanitize_chapter_html(raw, "OEBPS/text", "/api/books/1/files/2/asset/");
+
+        assert!(sanitized.contains(
+            r#"<img alt="Cover" src="/api/books/1/files/2/asset/OEBPS/images/cover.png">"#
+        ));
+        assert!(sanitized.contains(r#"<img alt="Png" src="data:image/png;base64,iVBORw0KGgo=">"#));
+        assert!(sanitized.contains(r#"<img alt="Jpg" src="data:image/jpeg;base64,/9j/4AAQ">"#));
+        assert!(sanitized.contains(r#"<img alt="Jpg2" src="data:image/jpg;base64,AAAA">"#));
+        assert!(sanitized.contains(r#"<img alt="Gif" src="data:image/gif;base64,R0lGODlh">"#));
+        assert!(sanitized.contains(r#"<img alt="Webp" src="data:image/webp;base64,UklGRg==">"#));
+
+        assert!(sanitized.contains(r#"<img alt="SvgData">"#));
+        assert!(sanitized.contains(r#"<img alt="NonB64">"#));
+        assert!(sanitized.contains(r#"<img alt="HtmlData">"#));
+        assert!(sanitized.contains(r#"<img alt="Remote">"#));
+        assert!(sanitized.contains(r#"<img alt="ProtoRel">"#));
+        assert!(!sanitized.contains("evil.example"));
+        assert!(!sanitized.contains("svg+xml"));
+        assert!(!sanitized.contains("text/html"));
+
+        assert!(sanitized.contains(r##"<a href="#fn1">Fussnote</a>"##));
+        assert!(sanitized.contains(r#"<a href="chapter2.xhtml#sec1">Weiter</a>"#));
+        assert!(sanitized.contains("<a>BadDataLink</a>"));
+        assert!(sanitized.contains("<a>ExternalLink</a>"));
+    }
+
+    #[test]
+    fn sanitize_chapter_html_preserves_valid_epub_markup_and_text() {
+        let raw = r#"<html><body>
+            <section id="ch1" class="chapter" lang="de" dir="ltr">
+                <header><h1>Kapitel 1</h1><h2>Untertitel</h2></header>
+                <p>Ein Absatz mit <em>betontem</em>, <strong>starkem</strong>, <b>fettem</b>, <i>kursivem</i>,
+                <u>unterstrichenem</u>, <s>gestrichenem</s>, <sub>tief</sub> und <sup>hoch</sup> Text.</p>
+                <blockquote title="Zitat"><p>Wortlaut <q>innen</q> mit <cite>Quelle</cite>.</p></blockquote>
+                <pre><code>5 &lt; 6 &amp; 7 &gt; 4</code></pre>
+                <ul><li>Eins</li><li>Zwei</li></ul>
+                <ol><li>Erstens</li></ol>
+                <dl><dt>Begriff</dt><dd>Erklaerung</dd></dl>
+                <table>
+                    <caption>Tabelle</caption>
+                    <thead><tr><th scope="col" colspan="2">Kopf</th></tr></thead>
+                    <tbody><tr><td rowspan="1" headers="c1">Wert</td><td><mark>Markiert</mark></td></tr></tbody>
+                    <tfoot><tr><td>Fuss</td><td>Ende</td></tr></tfoot>
+                </table>
+                <figure><figcaption><small>Bildunterschrift</small></figcaption></figure>
+                <p><abbr title="zum Beispiel">z. B.</abbr> <ruby>漢<rt>かん</rt><rp>(</rp></ruby><br></p><hr>
+                <main><font size="4">Entwickelter Wrapper-Text</font></main>
+            </section>
+        </body></html>"#;
+
+        let sanitized = sanitize_chapter_html(raw, "OEBPS", "/api/books/1/files/2/asset/");
+
+        for expected in [
+            r#"<section class="chapter" dir="ltr" id="ch1" lang="de">"#,
+            "<header><h1>Kapitel 1</h1><h2>Untertitel</h2></header>",
+            "<em>betontem</em>",
+            "<strong>starkem</strong>",
+            "<b>fettem</b>",
+            "<i>kursivem</i>",
+            "<u>unterstrichenem</u>",
+            "<s>gestrichenem</s>",
+            "<sub>tief</sub>",
+            "<sup>hoch</sup>",
+            r#"<blockquote title="Zitat"><p>Wortlaut <q>innen</q> mit <cite>Quelle</cite>.</p></blockquote>"#,
+            "<pre><code>5 &lt; 6 &amp; 7 &gt; 4</code></pre>",
+            "<ul><li>Eins</li><li>Zwei</li></ul>",
+            "<ol><li>Erstens</li></ol>",
+            "<dl><dt>Begriff</dt><dd>Erklaerung</dd></dl>",
+            "<caption>Tabelle</caption>",
+            r#"<th colspan="2" scope="col">Kopf</th>"#,
+            r#"<td headers="c1" rowspan="1">Wert</td>"#,
+            "<mark>Markiert</mark>",
+            "<figure><figcaption><small>Bildunterschrift</small></figcaption></figure>",
+            r#"<abbr title="zum Beispiel">z. B.</abbr>"#,
+            "<ruby>漢<rt>かん</rt><rp>(</rp></ruby><br></p><hr>",
+            "Entwickelter Wrapper-Text",
+            "</section>",
+        ] {
+            assert!(
+                sanitized.contains(expected),
+                "expected `{expected}` in sanitized output: {sanitized}"
+            );
+        }
+
+        assert!(!sanitized.contains("<main"));
+        assert!(!sanitized.contains("<font"));
+        assert!(!sanitized.contains("size="));
+    }
 }
+

@@ -3,17 +3,7 @@
 
 import { api } from './api.js';
 import { formatDate } from './dates.js';
-
-const $ = (sel, root = document) => root.querySelector(sel);
-
-function esc(str) {
-  return String(str ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
+import { $, esc, statusLabel } from './ui.js';
 
 function fmtStars(rating) {
   if (!rating) return '';
@@ -31,15 +21,6 @@ function fmtTime(iso) {
 
 function userLabel(displayName, username) {
   return (displayName && displayName.trim()) ? displayName.trim() : (username || 'Nutzer');
-}
-
-function statusLabel(st) {
-  switch (st) {
-    case 'reading': return 'Liest gerade';
-    case 'read': return 'Gelesen';
-    case 'abandoned': return 'Abgebrochen';
-    default: return 'Ungelesen';
-  }
 }
 
 function requestStatusLabel(st) {
@@ -86,6 +67,7 @@ const circleState = {
 export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, onUnreadChange, onOpenSettings }) {
   let disposed = false;
   let sse = null;
+  let searchTimer = null;
 
   viewRoot.innerHTML = `
     <div class="page-head">
@@ -477,6 +459,19 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
 
   function paint() {
     if (disposed) return;
+    const activeEl = document.activeElement;
+    const searchElBefore = $('#circle-catalog-search', viewRoot);
+    const searchWasFocused = Boolean(searchElBefore && activeEl === searchElBefore);
+    let searchSelStart = null;
+    let searchSelEnd = null;
+    if (searchElBefore) {
+      circleState.memberSearch = searchElBefore.value;
+      if (searchWasFocused) {
+        searchSelStart = searchElBefore.selectionStart;
+        searchSelEnd = searchElBefore.selectionEnd;
+      }
+    }
+
     const pendingIn = (circleState.requests.incoming || []).filter((r) => r.status === 'pending').length;
     const isPrivateCatalog = circleState.mySettings?.catalog_mode === 'private';
     viewRoot.innerHTML = `
@@ -570,7 +565,6 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       paint();
     });
 
-    let searchTimer = null;
     $('#circle-catalog-search', viewRoot)?.addEventListener('input', (e) => {
       circleState.memberSearch = e.target.value;
       clearTimeout(searchTimer);
@@ -579,11 +573,6 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         try {
           circleState.catalog = await api.circleMemberBooks(circleState.selectedMemberId, circleState.memberSearch);
           paint();
-          const inp = $('#circle-catalog-search', viewRoot);
-          if (inp) {
-            inp.focus();
-            inp.setSelectionRange(inp.value.length, inp.value.length);
-          }
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -664,6 +653,16 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         }
       });
     });
+
+    if (searchWasFocused) {
+      const searchElAfter = $('#circle-catalog-search', viewRoot);
+      if (searchElAfter) {
+        searchElAfter.focus();
+        if (searchSelStart != null && searchSelEnd != null) {
+          try { searchElAfter.setSelectionRange(searchSelStart, searchSelEnd); } catch { /* ignore */ }
+        }
+      }
+    }
   }
 
   paint();
@@ -671,6 +670,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
 
   return () => {
     disposed = true;
+    clearTimeout(searchTimer);
     if (sse) {
       try { sse.close(); } catch { /* ignore */ }
       sse = null;

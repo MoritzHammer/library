@@ -204,6 +204,7 @@ struct MemberRow {
 
 #[derive(FromRow)]
 struct ReadingNowRow {
+    user_id: i64,
     book_id: String,
     title: String,
     authors: String,
@@ -262,69 +263,107 @@ pub async fn list_members(db: &SqlitePool, viewer_id: i64) -> AppResult<Vec<Circ
     .fetch_all(db)
     .await?;
 
-    let mut out = Vec::with_capacity(rows.len());
-    for r in rows {
-        let book_count: i64 = if r.catalog_mode != "private" {
-            sqlx::query_scalar(
-                r#"
-                SELECT COUNT(*)
-                FROM books b
-                LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
-                WHERE b.added_by = ?
-                  AND b.internal_visibility != 'private'
-                  AND COALESCE(rs.is_private, 0) = 0
-                "#,
-            )
-            .bind(r.user_id)
-            .bind(r.user_id)
-            .fetch_one(db)
-            .await
-            .unwrap_or(0)
-        } else {
-            0
-        };
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
 
-        let currently_reading = if r.share_reading_status {
-            let cur: Option<ReadingNowRow> = sqlx::query_as(
-                r#"
-                SELECT b.id AS book_id,
+    let mut book_counts: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
+    if rows.iter().any(|r| r.catalog_mode != "private") {
+        let count_rows: Vec<(i64, i64)> = sqlx::query_as(
+            r#"
+            SELECT b.added_by AS user_id, COUNT(*) AS cnt
+            FROM books b
+            JOIN user_sharing_settings s ON s.user_id = b.added_by
+            LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = b.added_by
+            WHERE b.added_by != ?
+              AND s.catalog_mode != 'private'
+              AND b.internal_visibility != 'private'
+              AND COALESCE(rs.is_private, 0) = 0
+            GROUP BY b.added_by
+            "#,
+        )
+        .bind(viewer_id)
+        .fetch_all(db)
+        .await?;
+        for (uid, cnt) in count_rows {
+            book_counts.insert(uid, cnt);
+        }
+    }
+
+    let mut reading_now: std::collections::HashMap<i64, CurrentReadingInfo> = std::collections::HashMap::new();
+    if rows.iter().any(|r| r.share_reading_status) {
+        let now_rows: Vec<ReadingNowRow> = sqlx::query_as(
+            r#"
+            WITH ranked AS (
+                SELECT b.added_by AS user_id,
+                       b.id AS book_id,
                        b.title,
                        b.authors,
                        b.has_cover,
                        b.cover_version,
                        rs.current_page,
                        b.page_count,
-                       (
-                           SELECT ks.percentage
-                           FROM koreader_sync_history ks
-                           WHERE ks.user_id = ? AND ks.book_id = b.id
-                           ORDER BY ks.timestamp DESC
-                           LIMIT 1
-                       ) AS ko_pct
+                       ROW_NUMBER() OVER (
+                           PARTITION BY b.added_by
+                           ORDER BY rs.updated_at DESC
+                       ) AS rn
                 FROM books b
-                JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
-                WHERE b.added_by = ?
+                JOIN user_sharing_settings s ON s.user_id = b.added_by
+                JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = b.added_by
+                WHERE b.added_by != ?
+                  AND s.share_reading_status = 1
                   AND rs.status = 'reading'
                   AND b.internal_visibility != 'private'
                   AND COALESCE(rs.is_private, 0) = 0
-                ORDER BY rs.updated_at DESC
-                LIMIT 1
-                "#,
             )
-            .bind(r.user_id)
-            .bind(r.user_id)
-            .bind(r.user_id)
-            .fetch_optional(db)
-            .await?;
+            SELECT r.user_id,
+                   r.book_id,
+                   r.title,
+                   r.authors,
+                   r.has_cover,
+                   r.cover_version,
+                   r.current_page,
+                   r.page_count,
+                   (
+                       SELECT ks.percentage
+                       FROM koreader_sync_history ks
+                       WHERE ks.user_id = r.user_id AND ks.book_id = r.book_id
+                       ORDER BY ks.timestamp DESC
+                       LIMIT 1
+                   ) AS ko_pct
+            FROM ranked r
+            WHERE r.rn = 1
+            "#,
+        )
+        .bind(viewer_id)
+        .fetch_all(db)
+        .await?;
 
-            cur.map(|c| CurrentReadingInfo {
-                book_id: c.book_id,
-                title: c.title,
-                authors: serde_json::from_str(&c.authors).unwrap_or_default(),
-                has_cover: c.has_cover,
-                cover_version: c.cover_version,
-                progress_percent: compute_progress_pct(c.ko_pct, c.current_page, c.page_count),
-            })
+        for c in now_rows {
+            let progress_percent = compute_progress_pct(c.ko_pct, c.current_page, c.page_count);
+            reading_now.insert(
+                c.user_id,
+                CurrentReadingInfo {
+                    book_id: c.book_id,
+                    title: c.title,
+                    authors: serde_json::from_str(&c.authors).unwrap_or_default(),
+                    has_cover: c.has_cover,
+                    cover_version: c.cover_version,
+                    progress_percent,
+                },
+            );
+        }
+    }
+
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        let book_count = if r.catalog_mode != "private" {
+            book_counts.get(&r.user_id).copied().unwrap_or(0)
+        } else {
+            0
+        };
+        let currently_reading = if r.share_reading_status {
+            reading_now.remove(&r.user_id)
         } else {
             None
         };
@@ -686,17 +725,57 @@ struct PeerCandidateRow {
     share_ratings: bool,
 }
 
+/// Extracts an accent- and umlaut-invariant ASCII LIKE pattern from a normalized title
+/// so SQL can safely pre-filter candidate rows without missing umlaut/accent variants.
+fn title_invariant_like_pattern(norm_title: &str) -> Option<String> {
+    let chars: Vec<char> = norm_title
+        .chars()
+        .filter(|c| matches!(
+            *c,
+            'b' | 'd' | 'f' | 'g' | 'h' | 'j' | 'k' | 'l' | 'm' | 'p'
+                | 'q' | 'r' | 't' | 'v' | 'w' | 'x' | 'z' | '0'..='9'
+        ))
+        .take(8)
+        .collect();
+    if chars.len() < 2 {
+        return None;
+    }
+    let mut pat = String::with_capacity(chars.len() * 2 + 1);
+    pat.push('%');
+    for c in chars {
+        pat.push(c);
+        pat.push('%');
+    }
+    Some(pat)
+}
+
 pub async fn list_book_peers(db: &SqlitePool, viewer_id: i64, book_id: &str) -> AppResult<Vec<BookPeer>> {
-    visibility::ensure_accessible(db, viewer_id, book_id).await?;
-    let source: Option<(String, String, Option<String>)> =
-        sqlx::query_as("SELECT title, authors, isbn13 FROM books WHERE id = ?")
+    let source_sql = format!(
+        "SELECT b.title, b.authors, b.isbn13 FROM books b WHERE b.id = ? AND {}",
+        visibility::accessible("b", viewer_id)
+    );
+    let (src_title, src_authors_json, src_isbn13): (String, String, Option<String>) =
+        sqlx::query_as(&source_sql)
             .bind(book_id)
             .fetch_optional(db)
-            .await?;
-    let Some((src_title, src_authors_json, src_isbn13)) = source else {
-        return Ok(Vec::new());
-    };
+            .await?
+            .ok_or(AppError::NotFound)?;
+
+    let clean_isbn = src_isbn13
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let src_norm_title = books::normalize_match_title(&src_title);
+    if clean_isbn.is_none() && src_norm_title.is_empty() {
+        return Ok(Vec::new());
+    }
+    let title_like = if src_norm_title.is_empty() {
+        None
+    } else {
+        title_invariant_like_pattern(&src_norm_title)
+    };
+
     let src_authors: Vec<String> = serde_json::from_str::<Vec<String>>(&src_authors_json)
         .unwrap_or_default()
         .into_iter()
@@ -704,7 +783,7 @@ pub async fn list_book_peers(db: &SqlitePool, viewer_id: i64, book_id: &str) -> 
         .filter(|a| !a.is_empty())
         .collect();
 
-    let candidates: Vec<PeerCandidateRow> = sqlx::query_as(
+    let mut sql = String::from(
         r#"
         SELECT u.id AS user_id,
                u.username,
@@ -726,10 +805,33 @@ pub async fn list_book_peers(db: &SqlitePool, viewer_id: i64, book_id: &str) -> 
           AND COALESCE(rs.is_private, 0) = 0
           AND s.catalog_mode != 'private'
         "#,
-    )
-    .bind(viewer_id)
-    .fetch_all(db)
-    .await?;
+    );
+
+    let mut binds: Vec<String> = Vec::new();
+    match (&clean_isbn, &title_like) {
+        (Some(isbn), Some(pat)) => {
+            sql.push_str(" AND (b.isbn13 = ? OR TRIM(b.isbn13) = ? OR b.title LIKE ?)");
+            binds.push(isbn.clone());
+            binds.push(isbn.clone());
+            binds.push(pat.clone());
+        }
+        (Some(isbn), None) if src_norm_title.is_empty() => {
+            sql.push_str(" AND (b.isbn13 = ? OR TRIM(b.isbn13) = ?)");
+            binds.push(isbn.clone());
+            binds.push(isbn.clone());
+        }
+        (None, Some(pat)) => {
+            sql.push_str(" AND b.title LIKE ?");
+            binds.push(pat.clone());
+        }
+        _ => {}
+    }
+
+    let mut query = sqlx::query_as::<_, PeerCandidateRow>(&sql).bind(viewer_id);
+    for b in &binds {
+        query = query.bind(b);
+    }
+    let candidates = query.fetch_all(db).await?;
 
     let mut seen_users = std::collections::HashSet::new();
     let mut out = Vec::new();
@@ -737,8 +839,8 @@ pub async fn list_book_peers(db: &SqlitePool, viewer_id: i64, book_id: &str) -> 
         if seen_users.contains(&c.user_id) {
             continue;
         }
-        let isbn_match = match (src_isbn13.as_deref(), c.isbn13.as_deref()) {
-            (Some(a), Some(b)) if !a.trim().is_empty() && a.trim() == b.trim() => true,
+        let isbn_match = match (clean_isbn.as_deref(), c.isbn13.as_deref()) {
+            (Some(a), Some(b)) if a == b.trim() => true,
             _ => false,
         };
         let title_author_match = if isbn_match {
@@ -2402,5 +2504,114 @@ mod tests {
         let free_item = cat.books.iter().find(|b| b.id == free_book).unwrap();
         assert!(lent_item.is_lent);
         assert!(!free_item.is_lent);
+    }
+
+    #[tokio::test]
+    async fn list_members_batches_counts_and_reading_status() {
+        let (state, alice_id) = test_state("circle_members_batch").await;
+        let bob_id = create_user(&state.db, "bob", "Bob").await;
+        let carol_id = create_user(&state.db, "carol", "Carol").await;
+
+        save_settings(
+            &state.db,
+            bob_id,
+            SharingSettingsInput {
+                catalog_mode: "metadata".into(),
+                share_reading_status: true,
+                share_ratings: false,
+                share_quotes: false,
+                share_wishlist: false,
+            },
+        )
+        .await
+        .unwrap();
+        save_settings(
+            &state.db,
+            carol_id,
+            SharingSettingsInput {
+                catalog_mode: "private".into(),
+                share_reading_status: true,
+                share_ratings: false,
+                share_quotes: false,
+                share_wishlist: false,
+            },
+        )
+        .await
+        .unwrap();
+
+        let b_pub = add_book_with_file(&state, bob_id, "Bob Liest", None, "digital", false).await;
+        let b_priv = add_book_with_file(&state, bob_id, "Bob Privat", None, "digital", false).await;
+        let c_read = add_book_with_file(&state, carol_id, "Carol Liest", None, "digital", false).await;
+
+        books::save_reading(
+            &state.db,
+            bob_id,
+            &b_pub,
+            ReadingInput { status: "reading".into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        books::save_reading(
+            &state.db,
+            bob_id,
+            &b_priv,
+            ReadingInput { status: "reading".into(), is_private: Some(true), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        books::save_reading(
+            &state.db,
+            carol_id,
+            &c_read,
+            ReadingInput { status: "reading".into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+
+        let members = list_members(&state.db, alice_id).await.unwrap();
+        assert_eq!(members.len(), 2);
+
+        let bob = members.iter().find(|m| m.user_id == bob_id).unwrap();
+        assert_eq!(bob.book_count, 1);
+        assert_eq!(bob.currently_reading.as_ref().map(|c| c.book_id.as_str()), Some(b_pub.as_str()));
+
+        let carol = members.iter().find(|m| m.user_id == carol_id).unwrap();
+        assert_eq!(carol.book_count, 0);
+        assert_eq!(carol.currently_reading.as_ref().map(|c| c.book_id.as_str()), Some(c_read.as_str()));
+    }
+
+    #[tokio::test]
+    async fn list_book_peers_matches_isbn_and_umlaut_titles() {
+        let (state, alice_id) = test_state("circle_peers_umlaut").await;
+        let bob_id = create_user(&state.db, "bob", "Bob").await;
+        let carol_id = create_user(&state.db, "carol", "Carol").await;
+
+        for uid in [bob_id, carol_id] {
+            save_settings(
+                &state.db,
+                uid,
+                SharingSettingsInput {
+                    catalog_mode: "metadata".into(),
+                    share_reading_status: true,
+                    share_ratings: false,
+                    share_quotes: false,
+                    share_wishlist: false,
+                },
+            )
+            .await
+            .unwrap();
+        }
+
+        let alice_book = add_book_with_file(&state, alice_id, "Der Wüstenplanet", Some("9780441172719"), "digital", false).await;
+        // Bob has umlaut-folded variant without ISBN.
+        let _bob_match = add_book_with_file(&state, bob_id, "Der Wuestenplanet (Band 1)", None, "digital", false).await;
+        let _bob_other = add_book_with_file(&state, bob_id, "Ganz Anderes Buch", None, "digital", false).await;
+        // Carol has matching ISBN with an alternate edition title.
+        let _carol_isbn = add_book_with_file(&state, carol_id, "Dune Edition", Some("9780441172719"), "digital", false).await;
+
+        let peers = list_book_peers(&state.db, alice_id, &alice_book).await.unwrap();
+        let peer_ids: std::collections::HashSet<i64> = peers.into_iter().map(|p| p.user_id).collect();
+        assert!(peer_ids.contains(&bob_id), "umlaut variant without ISBN must match");
+        assert!(peer_ids.contains(&carol_id), "ISBN match with different title must match");
     }
 }

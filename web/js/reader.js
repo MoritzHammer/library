@@ -11,188 +11,429 @@ function esc(s) {
   ));
 }
 
-export async function mountReader(container, { bookId, fileId, onProgressSaved }) {
-  container.innerHTML = '<div class="state-box"><p class="meta-label">Öffne EPUB-Reader …</p></div>';
-  // Vor allen Netzwerkzugriffen lesen: Eine parallel laufende Übertragung beim
-  // App-Start darf den lokal jüngsten Stand nicht verdrängen.
-  const pending = pendingFor(bookId);
-
-  let book;
-  let toc;
-  try {
-    [book, toc] = await Promise.all([api.getBook(bookId), api.readerToc(bookId, fileId)]);
-  } catch (err) {
-    container.innerHTML = `
-      <div class="state-box">
-        <h1 class="serif-heading">EPUB konnte nicht geöffnet werden.</h1>
-        <p class="body-copy">${esc(err.message)}</p>
-        <div class="form-actions">
-          <button type="button" class="btn btn--outline" id="reader-retry" title="EPUB erneut laden">Erneut versuchen</button>
-          <a href="#/book/${esc(bookId)}" class="btn btn--primary">Zurück zum Buch</a>
-        </div>
-      </div>`;
-    container.querySelector('#reader-retry')?.addEventListener('click', () => {
-      mountReader(container, { bookId, fileId, onProgressSaved });
-    });
-    return () => {};
-  }
-
-  // Ein vorgemerkter, noch nicht bestätigter Stand dieses Geräts ist der jüngste lokale Stand.
-  const startChapter = pending && pending.fileId === fileId ? pending.chapter : (book.current_chapter || 0);
-  let currentIdx = Math.min(Math.max(0, startChapter), Math.max(0, toc.total_chapters - 1));
-  let fontSize = Number(localStorage.getItem('mh_reader_fs') || '18');
-
-  container.innerHTML = `
-    <div class="reader-shell">
-      <div class="reader-bar">
-        <a href="#/book/${esc(bookId)}" class="btn btn--outline btn--sm"><span aria-hidden="true">←</span> Buchdetails</a>
-        <div class="reader-bar-center">
-          <select id="reader-toc-select" class="select" aria-label="Kapitel auswählen">
-            ${toc.chapters.map((c) => `<option value="${c.index}">${esc(c.title)}</option>`).join('')}
-          </select>
-        </div>
-        <div class="reader-bar-right">
-          <span class="meta-label reader-sync" id="reader-sync" role="status" aria-live="polite"></span>
-          <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern" title="Schriftgröße verkleinern">A−</button>
-          <button type="button" class="icon-btn" id="reader-fs-inc" aria-label="Schrift vergrößern" title="Schriftgröße vergrößern">A+</button>
-        </div>
-      </div>
-
-      <div id="reader-conflict" hidden></div>
-      <article class="reader-page" id="reader-content" style="font-size:${fontSize}px;">
-        <p class="meta-label">Lade Kapitel …</p>
-      </article>
-
-      <div class="reader-foot">
-        <button type="button" class="btn btn--outline" id="reader-prev" title="Zum vorherigen Kapitel blättern"><span aria-hidden="true">←</span> Vorheriges Kapitel</button>
-        <span class="meta-label" id="reader-pos"></span>
-        <button type="button" class="btn btn--primary" id="reader-next" title="Zum nächsten Kapitel blättern">Nächstes Kapitel <span aria-hidden="true">→</span></button>
-      </div>
-    </div>
-  `;
-
-  const contentEl = container.querySelector('#reader-content');
-  const tocSelect = container.querySelector('#reader-toc-select');
-  const prevBtn = container.querySelector('#reader-prev');
-  const nextBtn = container.querySelector('#reader-next');
-  const posEl = container.querySelector('#reader-pos');
-  const syncEl = container.querySelector('#reader-sync');
-  const conflictEl = container.querySelector('#reader-conflict');
-
-  function showSync(text, kind = '') {
-    syncEl.textContent = text;
-    syncEl.dataset.state = kind;
-  }
-
-  function showConflict(server) {
-    const serverCh = Number.isInteger(server?.current_chapter) ? server.current_chapter : null;
-    const when = server?.updated_at ? ` (Stand ${esc(formatDateTime(server.updated_at))})` : '';
-    conflictEl.hidden = false;
-    conflictEl.innerHTML = `
-      <div class="alert-box" role="alert">
-        <strong>Neuerer Lesestand auf einem anderen Gerät</strong>
-        <span>Dort: ${serverCh !== null ? `Kapitel ${serverCh + 1}` : 'unbekannt'}${when}. Hier: Kapitel ${currentIdx + 1}.</span>
-        <div class="form-actions" style="margin-top:6px;">
-          <button type="button" class="btn btn--primary btn--sm" id="reader-keep-local" title="Aktuellen Lesestand dieses Geräts behalten">Hier weiterlesen</button>
-          ${serverCh !== null ? `<button type="button" class="btn btn--outline btn--sm" id="reader-use-server" title="Zum neueren Lesestand des anderen Geräts springen">Zu Kapitel ${serverCh + 1} springen</button>` : ''}
-        </div>
-      </div>`;
-    conflictEl.querySelector('#reader-keep-local')?.addEventListener('click', async () => {
-      conflictEl.hidden = true;
-      showSync('Speichere …', 'pending');
-      await resolveConflict(bookId, 'keep-local');
-    });
-    conflictEl.querySelector('#reader-use-server')?.addEventListener('click', async () => {
-      conflictEl.hidden = true;
-      await resolveConflict(bookId, 'use-server');
-      loadChapter(serverCh, { save: false });
-    });
-  }
-
-  const offStatus = onProgressStatus((id, st) => {
-    if (id !== bookId) return;
-    if (st.state === 'saved') {
-      showSync('Lesestand gespeichert', 'saved');
-      if (onProgressSaved) onProgressSaved();
-    } else if (st.state === 'pending') {
-      showSync(navigator.onLine === false || !st.message
-        ? 'Lesestand vorgemerkt, wird übertragen, sobald du online bist'
-        : 'Lesestand noch nicht gespeichert, neuer Versuch folgt', 'pending');
-    } else if (st.state === 'conflict') {
-      showSync('Lesestand nicht übernommen: Konflikt', 'conflict');
-      showConflict(st.server);
-    } else if (st.state === 'rejected') {
-      showSync(`Lesestand nicht gespeichert: ${st.message || 'Fehler'}`, 'error');
-    }
-  });
-
-  async function loadChapter(idx, { save = true } = {}) {
-    if (idx < 0 || idx >= toc.total_chapters) return;
-    currentIdx = idx;
-    tocSelect.value = String(idx);
-    prevBtn.disabled = idx === 0;
-    nextBtn.disabled = idx >= toc.total_chapters - 1;
-    posEl.textContent = `Kapitel ${idx + 1} / ${toc.total_chapters}`;
-    contentEl.innerHTML = '<p class="meta-label">Lade Kapitel …</p>';
-    try {
-      const ch = await api.readerChapter(bookId, fileId, idx);
-      contentEl.innerHTML = ch.html || '<p class="body-copy">(Leeres Kapitel)</p>';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      if (save) {
-        // Erst vormerken (dauerhaft), dann übertragen. Erfolg meldet erst die Serverbestätigung.
-        if (!queueProgress({ bookId, fileId, chapter: idx, totalChapters: toc.total_chapters })) {
-          showSync('Lesestand kann in diesem Browser nicht vorgemerkt werden', 'error');
-        }
-        flushPending();
+function buildChapterSrcdoc(html, fontSize, night) {
+  const palette = night
+    ? {
+        scheme: 'dark',
+        bg: '#101113',
+        surface: '#181A1F',
+        ink: '#F2EFE9',
+        ink2: '#D5D0C6',
+        muted: '#A39E94',
+        link: '#6CA0FF',
+        line: 'rgba(242, 239, 233, 0.16)',
       }
-    } catch (err) {
-      contentEl.innerHTML = `
-        <div class="alert-box">
-          <span>${esc(err.message)}</span>
-          <button type="button" class="btn btn--outline btn--sm" id="reader-ch-retry" style="align-self:flex-start;" title="Kapitel erneut laden">Erneut versuchen</button>
-        </div>`;
-      contentEl.querySelector('#reader-ch-retry')?.addEventListener('click', () => loadChapter(idx));
+    : {
+        scheme: 'light',
+        bg: '#F5F2EC',
+        surface: '#EAE5DC',
+        ink: '#111111',
+        ink2: '#2B2926',
+        muted: '#54504A',
+        link: '#144DB3',
+        line: 'rgba(17, 17, 17, 0.14)',
+      };
+  const bodyHtml = html && html.trim() ? html : '<p class="reader-empty">(Leeres Kapitel)</p>';
+  return `<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  :root { color-scheme: ${palette.scheme}; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: ${palette.bg};
+    color: ${palette.ink};
+  }
+  body {
+    font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+    font-size: ${fontSize}px;
+    line-height: 1.72;
+    padding: clamp(18px, 4vw, 44px);
+    -webkit-font-smoothing: antialiased;
+  }
+  .reader-doc {
+    max-width: 68ch;
+    margin-inline: auto;
+    overflow-wrap: break-word;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: "Instrument Sans", system-ui, -apple-system, sans-serif;
+    line-height: 1.2;
+    margin: 1.3em 0 0.5em;
+    color: ${palette.ink};
+  }
+  h1 { font-size: 1.55em; }
+  h2 { font-size: 1.3em; }
+  h3 { font-size: 1.15em; }
+  p { margin: 0 0 1em; color: ${palette.ink}; }
+  a { color: ${palette.link}; text-decoration: underline; }
+  img { max-width: 100%; height: auto; display: block; margin: 1.2em auto; }
+  blockquote {
+    margin: 1.2em 0;
+    padding-left: 1em;
+    border-left: 3px solid ${palette.line};
+    color: ${palette.ink2};
+  }
+  pre, code {
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 0.88em;
+    background: ${palette.surface};
+  }
+  pre { padding: 12px; overflow-x: auto; border-radius: 4px; }
+  code { padding: 0.1em 0.3em; border-radius: 3px; }
+  pre code { padding: 0; background: none; }
+  table { border-collapse: collapse; max-width: 100%; overflow-x: auto; display: block; margin: 1em 0; }
+  th, td { border: 1px solid ${palette.line}; padding: 6px 10px; text-align: left; }
+  hr { border: 0; border-top: 1px solid ${palette.line}; margin: 1.6em 0; }
+  .reader-empty { color: ${palette.muted}; }
+</style>
+</head>
+<body><article class="reader-doc">${bodyHtml}</article></body>
+</html>`;
+}
+
+export async function mountReader(container, { bookId, fileId, onProgressSaved }) {
+  let disposed = false;
+  let activeCleanup = null;
+  let retryAbort = null;
+
+  document.body.classList.add('is-reader-mode');
+
+  function scrollStorageKey(idx) {
+    return `mh_reader_scroll:${bookId}:${fileId}:${idx}`;
+  }
+
+  function readSavedScroll(idx) {
+    try {
+      const raw = localStorage.getItem(scrollStorageKey(idx));
+      if (raw == null) return 0;
+      const n = Number(raw);
+      return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+    } catch {
+      return 0;
     }
   }
 
-  tocSelect.addEventListener('change', (e) => loadChapter(Number(e.target.value)));
-  prevBtn.addEventListener('click', () => loadChapter(currentIdx - 1));
-  nextBtn.addEventListener('click', () => loadChapter(currentIdx + 1));
-
-  container.querySelector('#reader-fs-dec').addEventListener('click', () => {
-    fontSize = Math.max(14, fontSize - 2);
-    contentEl.style.fontSize = `${fontSize}px`;
-    try { localStorage.setItem('mh_reader_fs', String(fontSize)); } catch {}
-  });
-  container.querySelector('#reader-fs-inc').addEventListener('click', () => {
-    fontSize = Math.min(28, fontSize + 2);
-    contentEl.style.fontSize = `${fontSize}px`;
-    try { localStorage.setItem('mh_reader_fs', String(fontSize)); } catch {}
-  });
-
-  function onKey(e) {
-    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
-    if (e.key === 'ArrowLeft') loadChapter(currentIdx - 1);
-    else if (e.key === 'ArrowRight') loadChapter(currentIdx + 1);
-  }
-  window.addEventListener('keydown', onKey);
-  // Konflikt kann schon vor dem Öffnen (oder während des Ladens) entstanden sein.
-  const conflictNow = pendingFor(bookId)?.conflict;
-  if (conflictNow) {
-    await loadChapter(currentIdx, { save: false });
-    showSync('Lesestand nicht übernommen: Konflikt', 'conflict');
-    showConflict(conflictNow);
-  } else if (pending && pending.fileId === fileId && pending.chapter === currentIdx) {
-    // Vorgemerkten Stand nicht neu stempeln: Sein Zeitpunkt ist der Moment des Lesens
-    // und entscheidet bei Konflikten mit anderen Geräten.
-    await loadChapter(currentIdx, { save: false });
-    flushPending();
-  } else {
-    await loadChapter(currentIdx);
+  function writeSavedScroll(idx, y) {
+    try {
+      const val = Math.max(0, Math.round(y));
+      if (val > 0) localStorage.setItem(scrollStorageKey(idx), String(val));
+      else localStorage.removeItem(scrollStorageKey(idx));
+    } catch {}
   }
 
-  return () => {
-    window.removeEventListener('keydown', onKey);
-    offStatus();
-  };
+  async function loadAndMount() {
+    retryAbort?.abort();
+    retryAbort = null;
+    activeCleanup?.();
+    activeCleanup = null;
+
+    container.innerHTML = '<div class="state-box"><p class="meta-label">Öffne EPUB-Reader …</p></div>';
+    // Vor allen Netzwerkzugriffen lesen: Eine parallel laufende Übertragung beim
+    // App-Start darf den lokal jüngsten Stand nicht verdrängen.
+    const pending = pendingFor(bookId);
+
+    let book;
+    let toc;
+    try {
+      [book, toc] = await Promise.all([api.getBook(bookId), api.readerToc(bookId, fileId)]);
+    } catch (err) {
+      if (disposed) return;
+      container.innerHTML = `
+        <div class="state-box">
+          <h1 class="serif-heading">EPUB konnte nicht geöffnet werden.</h1>
+          <p class="body-copy">${esc(err.message)}</p>
+          <div class="form-actions">
+            <button type="button" class="btn btn--outline" id="reader-retry" title="EPUB erneut laden">Erneut versuchen</button>
+            <a href="#/book/${esc(bookId)}" class="btn btn--primary">Zurück zum Buch</a>
+          </div>
+        </div>`;
+      retryAbort = new AbortController();
+      container.querySelector('#reader-retry')?.addEventListener(
+        'click',
+        () => {
+          if (!disposed) loadAndMount();
+        },
+        { once: true, signal: retryAbort.signal },
+      );
+      return;
+    }
+    if (disposed) return;
+
+    // Ein vorgemerkter, noch nicht bestätigter Stand dieses Geräts ist der jüngste lokale Stand.
+    const startChapter = pending && pending.fileId === fileId ? pending.chapter : (book.current_chapter || 0);
+    let currentIdx = Math.min(Math.max(0, startChapter), Math.max(0, toc.total_chapters - 1));
+    const savedFs = Number(localStorage.getItem('mh_reader_fs') || '18');
+    let fontSize = Number.isFinite(savedFs) ? Math.min(28, Math.max(14, savedFs)) : 18;
+    let currentChapterHtml = '';
+    let loadedChapterIdx = null;
+    let chapterReady = false;
+    let scrollTimer = null;
+    let chRetryAbort = null;
+
+    container.innerHTML = `
+      <div class="reader-shell">
+        <div class="reader-bar">
+          <a href="#/book/${esc(bookId)}" class="btn btn--outline btn--sm"><span aria-hidden="true">←</span> Buchdetails</a>
+          <div class="reader-bar-center">
+            <select id="reader-toc-select" class="select" aria-label="Kapitel auswählen">
+              ${toc.chapters.map((c) => `<option value="${c.index}">${esc(c.title)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="reader-bar-right">
+            <span class="meta-label reader-sync" id="reader-sync" role="status" aria-live="polite"></span>
+            <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern" title="Schriftgröße verkleinern">A−</button>
+            <button type="button" class="icon-btn" id="reader-fs-inc" aria-label="Schrift vergrößern" title="Schriftgröße vergrößern">A+</button>
+          </div>
+        </div>
+
+        <div id="reader-conflict" hidden></div>
+        <div class="state-box" id="reader-state"><p class="meta-label">Lade Kapitel …</p></div>
+        <iframe class="reader-frame" id="reader-content" sandbox="" title="Kapitelinhalt" hidden></iframe>
+
+        <div class="reader-foot">
+          <button type="button" class="btn btn--outline" id="reader-prev" title="Zum vorherigen Kapitel blättern"><span aria-hidden="true">←</span> Vorheriges Kapitel</button>
+          <span class="meta-label" id="reader-pos"></span>
+          <button type="button" class="btn btn--primary" id="reader-next" title="Zum nächsten Kapitel blättern">Nächstes Kapitel <span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+    `;
+
+    const frameEl = container.querySelector('#reader-content');
+    const stateEl = container.querySelector('#reader-state');
+    const tocSelect = container.querySelector('#reader-toc-select');
+    const prevBtn = container.querySelector('#reader-prev');
+    const nextBtn = container.querySelector('#reader-next');
+    const posEl = container.querySelector('#reader-pos');
+    const syncEl = container.querySelector('#reader-sync');
+    const conflictEl = container.querySelector('#reader-conflict');
+
+    function isNightMode() {
+      return document.body.classList.contains('is-night');
+    }
+
+    function renderChapterFrame() {
+      if (!frameEl || frameEl.hidden) return;
+      frameEl.srcdoc = buildChapterSrcdoc(currentChapterHtml, fontSize, isNightMode());
+    }
+
+    function saveCurrentScroll() {
+      if (!chapterReady || loadedChapterIdx === null) return;
+      writeSavedScroll(loadedChapterIdx, window.scrollY || document.documentElement.scrollTop || 0);
+    }
+
+    function onScroll() {
+      if (!chapterReady || loadedChapterIdx === null) return;
+      if (scrollTimer) clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => {
+        scrollTimer = null;
+        saveCurrentScroll();
+      }, 120);
+    }
+
+    function onVisibilityChange() {
+      if (document.visibilityState === 'hidden') saveCurrentScroll();
+    }
+
+    function showSync(text, kind = '') {
+      syncEl.textContent = text;
+      syncEl.dataset.state = kind;
+    }
+
+    function showConflict(server) {
+      const serverCh = Number.isInteger(server?.current_chapter) ? server.current_chapter : null;
+      const when = server?.updated_at ? ` (Stand ${esc(formatDateTime(server.updated_at))})` : '';
+      conflictEl.hidden = false;
+      conflictEl.innerHTML = `
+        <div class="alert-box" role="alert">
+          <strong>Neuerer Lesestand auf einem anderen Gerät</strong>
+          <span>Dort: ${serverCh !== null ? `Kapitel ${serverCh + 1}` : 'unbekannt'}${when}. Hier: Kapitel ${currentIdx + 1}.</span>
+          <div class="form-actions" style="margin-top:6px;">
+            <button type="button" class="btn btn--primary btn--sm" id="reader-keep-local" title="Aktuellen Lesestand dieses Geräts behalten">Hier weiterlesen</button>
+            ${serverCh !== null ? `<button type="button" class="btn btn--outline btn--sm" id="reader-use-server" title="Zum neueren Lesestand des anderen Geräts springen">Zu Kapitel ${serverCh + 1} springen</button>` : ''}
+          </div>
+        </div>`;
+      conflictEl.querySelector('#reader-keep-local')?.addEventListener('click', async () => {
+        conflictEl.hidden = true;
+        showSync('Speichere …', 'pending');
+        await resolveConflict(bookId, 'keep-local');
+      });
+      conflictEl.querySelector('#reader-use-server')?.addEventListener('click', async () => {
+        conflictEl.hidden = true;
+        await resolveConflict(bookId, 'use-server');
+        loadChapter(serverCh, { save: false });
+      });
+    }
+
+    const offStatus = onProgressStatus((id, st) => {
+      if (id !== bookId) return;
+      if (st.state === 'saved') {
+        showSync('Lesestand gespeichert', 'saved');
+        if (onProgressSaved) onProgressSaved();
+      } else if (st.state === 'pending') {
+        showSync(navigator.onLine === false || !st.message
+          ? 'Lesestand vorgemerkt, wird übertragen, sobald du online bist'
+          : 'Lesestand noch nicht gespeichert, neuer Versuch folgt', 'pending');
+      } else if (st.state === 'conflict') {
+        showSync('Lesestand nicht übernommen: Konflikt', 'conflict');
+        showConflict(st.server);
+      } else if (st.state === 'rejected') {
+        showSync(`Lesestand nicht gespeichert: ${st.message || 'Fehler'}`, 'error');
+      }
+    });
+
+    async function loadChapter(idx, { save = true } = {}) {
+      if (toc.total_chapters === 0) {
+        prevBtn.disabled = true;
+        nextBtn.disabled = true;
+        posEl.textContent = '0 / 0';
+        frameEl.hidden = true;
+        stateEl.hidden = false;
+        stateEl.innerHTML = '<p class="body-copy">Dieses EPUB enthält keine lesbaren Kapitel.</p>';
+        return;
+      }
+      if (idx < 0 || idx >= toc.total_chapters) return;
+
+      saveCurrentScroll();
+      chapterReady = false;
+      loadedChapterIdx = null;
+      chRetryAbort?.abort();
+      chRetryAbort = null;
+
+      currentIdx = idx;
+      tocSelect.value = String(idx);
+      prevBtn.disabled = idx === 0;
+      nextBtn.disabled = idx >= toc.total_chapters - 1;
+      posEl.textContent = `Kapitel ${idx + 1} / ${toc.total_chapters}`;
+
+      frameEl.hidden = true;
+      stateEl.hidden = false;
+      stateEl.innerHTML = '<p class="meta-label">Lade Kapitel …</p>';
+
+      try {
+        const ch = await api.readerChapter(bookId, fileId, idx);
+        if (disposed || currentIdx !== idx) return;
+
+        currentChapterHtml = ch.html || '';
+        stateEl.hidden = true;
+        frameEl.hidden = false;
+        renderChapterFrame();
+
+        const targetY = readSavedScroll(idx);
+        loadedChapterIdx = idx;
+        requestAnimationFrame(() => {
+          if (disposed || loadedChapterIdx !== idx) return;
+          window.scrollTo({ top: targetY, behavior: targetY > 0 ? 'auto' : 'smooth' });
+          chapterReady = true;
+        });
+
+        if (save) {
+          // Erst vormerken (dauerhaft), dann übertragen. Erfolg meldet erst die Serverbestätigung.
+          if (!queueProgress({ bookId, fileId, chapter: idx, totalChapters: toc.total_chapters })) {
+            showSync('Lesestand kann in diesem Browser nicht vorgemerkt werden', 'error');
+          }
+          flushPending();
+        }
+      } catch (err) {
+        if (disposed || currentIdx !== idx) return;
+        frameEl.hidden = true;
+        frameEl.removeAttribute('srcdoc');
+        stateEl.hidden = false;
+        stateEl.innerHTML = `
+          <div class="alert-box">
+            <span>${esc(err.message)}</span>
+            <button type="button" class="btn btn--outline btn--sm" id="reader-ch-retry" style="align-self:flex-start;" title="Kapitel erneut laden">Erneut versuchen</button>
+          </div>`;
+        chRetryAbort = new AbortController();
+        stateEl.querySelector('#reader-ch-retry')?.addEventListener(
+          'click',
+          () => {
+            if (!disposed) loadChapter(idx, { save });
+          },
+          { once: true, signal: chRetryAbort.signal },
+        );
+      }
+    }
+
+    tocSelect.addEventListener('change', (e) => loadChapter(Number(e.target.value)));
+    prevBtn.addEventListener('click', () => loadChapter(currentIdx - 1));
+    nextBtn.addEventListener('click', () => loadChapter(currentIdx + 1));
+
+    container.querySelector('#reader-fs-dec').addEventListener('click', () => {
+      fontSize = Math.max(14, fontSize - 2);
+      try { localStorage.setItem('mh_reader_fs', String(fontSize)); } catch {}
+      renderChapterFrame();
+    });
+    container.querySelector('#reader-fs-inc').addEventListener('click', () => {
+      fontSize = Math.min(28, fontSize + 2);
+      try { localStorage.setItem('mh_reader_fs', String(fontSize)); } catch {}
+      renderChapterFrame();
+    });
+
+    function onKey(e) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      if (e.key === 'ArrowLeft') loadChapter(currentIdx - 1);
+      else if (e.key === 'ArrowRight') loadChapter(currentIdx + 1);
+    }
+
+    const themeObserver = new MutationObserver(() => {
+      renderChapterFrame();
+    });
+    themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pagehide', saveCurrentScroll);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    activeCleanup = () => {
+      if (scrollTimer) {
+        clearTimeout(scrollTimer);
+        scrollTimer = null;
+      }
+      saveCurrentScroll();
+      chRetryAbort?.abort();
+      chRetryAbort = null;
+      themeObserver.disconnect();
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', saveCurrentScroll);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      offStatus();
+    };
+
+    // Konflikt kann schon vor dem Öffnen (oder während des Ladens) entstanden sein.
+    const conflictNow = pendingFor(bookId)?.conflict;
+    if (conflictNow) {
+      await loadChapter(currentIdx, { save: false });
+      if (!disposed) {
+        showSync('Lesestand nicht übernommen: Konflikt', 'conflict');
+        showConflict(conflictNow);
+      }
+    } else if (pending && pending.fileId === fileId && pending.chapter === currentIdx) {
+      // Vorgemerkten Stand nicht neu stempeln: Sein Zeitpunkt ist der Moment des Lesens
+      // und entscheidet bei Konflikten mit anderen Geräten.
+      await loadChapter(currentIdx, { save: false });
+      if (!disposed) flushPending();
+    } else {
+      await loadChapter(currentIdx);
+    }
+  }
+
+  function cleanupAll() {
+    disposed = true;
+    retryAbort?.abort();
+    retryAbort = null;
+    activeCleanup?.();
+    activeCleanup = null;
+    document.body.classList.remove('is-reader-mode');
+  }
+
+  await loadAndMount();
+  return cleanupAll;
 }

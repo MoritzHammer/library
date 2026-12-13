@@ -3,9 +3,7 @@
 
 import { api } from './api.js';
 import { formatDate } from './dates.js';
-import { openModal, closeModal } from './ui.js';
-
-const $ = (sel, root = document) => root.querySelector(sel);
+import { $, esc, openModal, closeModal } from './ui.js';
 
 const DEFAULT_CATEGORIES = [
   'Weisheit',
@@ -16,15 +14,6 @@ const DEFAULT_CATEGORIES = [
   'Merksatz',
   'Kritik',
 ];
-
-function esc(str) {
-  return String(str ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
 
 function fmtDate(iso) {
   return formatDate(iso, '');
@@ -461,6 +450,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
 
   $('#clippings-file-input', viewRoot)?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     toast('Importiere Kindle My Clippings.txt …');
     try {
@@ -481,6 +471,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
 
   $('#koreader-file-input', viewRoot)?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     toast('Importiere KOReader-Markierungen …');
     try {

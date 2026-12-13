@@ -73,6 +73,11 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  undoBooks: (groupId = null) => request('/api/books/undo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(groupId ? { group_id: groupId } : {}),
+  }),
   updateReading: (id, payload) => request(`/api/books/${encodeURIComponent(id)}/reading`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -320,6 +325,17 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ keep_id: keepId, drop_id: dropId }),
   }),
+  qualityIssues: () => request('/api/quality/issues'),
+  qualityDismiss: (body) => request('/api/quality/dismiss', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }),
+  qualityApply: (body) => request('/api/quality/apply', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }),
   scanInbox: () => request('/api/inbox/scan', { method: 'POST' }),
   searchMetadata: (params) => {
     const p = new URLSearchParams();
@@ -377,6 +393,12 @@ export const api = {
     `/api/books/${encodeURIComponent(bookId)}/enrichment${refresh ? '?refresh=true' : ''}`,
   ),
   bookSyncHistory: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/sync-history`),
+  syncDiagnosis: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/sync-diagnosis`),
+  syncResolve: (bookId, body) => request(`/api/books/${encodeURIComponent(bookId)}/sync-resolve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }),
   bookScore: ({ title, author, isbn, refresh = false } = {}) => {
     const p = new URLSearchParams();
     if (title) p.set('title', title);

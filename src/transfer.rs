@@ -1,11 +1,10 @@
 //! Export (CSV / BookBuddy+ CSV / JSON) and universal CSV Import
 //! supporting BookBuddy+ (EN & DE), Goodreads and this library's own CSV format.
 
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 use serde::Serialize;
 use sqlx::{FromRow, SqlitePool};
-use tokio::sync::Semaphore;
 
 use crate::{
     books::{self, BookInput, ReadingInput},
@@ -1055,7 +1054,7 @@ pub async fn import_csv_with_options(
     if !cover_jobs.is_empty() {
         let st = state.clone();
         tokio::spawn(async move {
-            let sem = Arc::new(Semaphore::new(4));
+            let sem = st.cover_semaphore.clone();
             let mut handles = Vec::new();
             for (book_id, urls, title, first_author, isbn13) in cover_jobs {
                 let st2 = st.clone();
@@ -1089,6 +1088,8 @@ pub async fn import_csv_with_options(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+    use tokio::sync::Semaphore;
 
     #[test]
     fn flexible_dates() {

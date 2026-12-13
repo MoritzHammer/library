@@ -31,8 +31,8 @@ export function createAddBookModule({
           ? '.epub, .mobi, .azw3 (wird direkt an dieses Buch angehängt).'
           : '.epub, .mobi, .azw3, ganze Ordner oder .zip (ZIPs werden direkt im Browser Buch für Buch entpackt & im Regal „Kindle“ abgelegt).'}</p>
         <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
-          <label class="btn btn--primary" for="modal-file-input" title="${targetBookId ? 'E-Book-Datei auswählen' : 'E-Book-Dateien oder Kindle-ZIP auswählen'}">${targetBookId ? 'Datei auswählen' : 'Dateien / .zip'}</label>
-          ${targetBookId ? '' : '<label class="btn btn--outline" for="modal-folder-input" title="Ganzen Ordner zum Import auswählen">Ordner auswählen</label>'}
+          <button type="button" class="btn btn--primary" id="btn-modal-file" title="${targetBookId ? 'E-Book-Datei auswählen' : 'E-Book-Dateien oder Kindle-ZIP auswählen'}">${targetBookId ? 'Datei auswählen' : 'Dateien / .zip'}</button>
+          ${targetBookId ? '' : '<button type="button" class="btn btn--outline" id="btn-modal-folder" title="Ganzen Ordner zum Import auswählen">Ordner auswählen</button>'}
         </div>
         <input type="file" id="modal-file-input" multiple hidden />
         ${targetBookId ? '' : '<input type="file" id="modal-folder-input" webkitdirectory directory multiple hidden />'}
@@ -114,6 +114,8 @@ export function createAddBookModule({
       if (ov) ov.hidden = true;
       doUpload([...(e.dataTransfer?.files || [])]);
     });
+    $('#btn-modal-file', panel).addEventListener('click', () => $('#modal-file-input', panel)?.click());
+    $('#btn-modal-folder', panel)?.addEventListener('click', () => $('#modal-folder-input', panel)?.click());
     $('#modal-file-input', panel).addEventListener('change', (e) => {
       doUpload([...(e.target.files || [])]);
       e.target.value = '';
@@ -224,7 +226,7 @@ export function createAddBookModule({
       <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;align-items:center;">
         <button type="button" class="btn btn--outline btn--sm" id="btn-scan-mode" aria-pressed="true" title="Zwischen Serien-Scan (mehrere ISBNs) und Einzel-Scan wechseln">✓ Serien-Scan</button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-restart-cam" title="Kamera neu starten">Kamera neu</button>
-        <label class="btn btn--outline btn--sm" for="scan-photo-input" title="Foto mit ISBN-Barcode auswählen">Foto</label>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-scan-photo" title="Foto mit ISBN-Barcode auswählen">Foto</button>
         <input type="file" id="scan-photo-input" accept="image/*" capture="environment" hidden />
       </div>
       <form id="manual-isbn-form" class="form-grid" style="margin-top:8px;">
@@ -468,6 +470,7 @@ export function createAddBookModule({
     });
 
     $('#btn-restart-cam', panel).addEventListener('click', () => state.activeScanner?.start());
+    $('#btn-scan-photo', panel).addEventListener('click', () => $('#scan-photo-input', panel)?.click());
     $('#scan-photo-input', panel).addEventListener('change', (e) => {
       const f = e.target.files?.[0];
       if (f) state.activeScanner?.scanPhotoFile(f);

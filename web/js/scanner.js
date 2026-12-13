@@ -1,5 +1,8 @@
 // Mobile camera ISBN barcode scanner using the native BarcodeDetector API
-// with continuous multi-ISBN batch scanning, photo-scan, and manual fallback.
+// with local pure-JS EAN-13 software decoder fallback, continuous multi-ISBN
+// batch scanning, photo-scan, and manual fallback.
+
+import { decodeEan13FromImageData, decodeAllEan13FromImageData } from './vendor/ean13-decoder.js';
 
 function isBookIsbn(digits) {
   if (digits.length === 13) return digits.startsWith('978') || digits.startsWith('979');
@@ -26,15 +29,104 @@ function playScanBeep() {
   }
 }
 
+async function loadImageSource(file) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close(),
+      };
+    } catch {
+      // Fall through to HTMLImageElement fallback.
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  try {
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = url;
+    });
+    return {
+      source: img,
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      cleanup: () => URL.revokeObjectURL(url),
+    };
+  } catch (err) {
+    URL.revokeObjectURL(url);
+    throw err;
+  }
+}
+
 export function createScanner({ videoEl, statusEl, reticleEl = null, continuous = false, cooldownMs = 3500, onDetected }) {
   let stream = null;
   let rafId = null;
   let running = false;
   let detector = null;
   let isContinuous = Boolean(continuous);
+  let startToken = 0;
+  let hiddenCanvas = null;
+  let hiddenCtx = null;
   const seenAt = new Map();
 
   const hasNativeDetector = typeof window !== 'undefined' && 'BarcodeDetector' in window;
+  let useNative = hasNativeDetector;
+
+  function ensureCanvas(targetWidth, targetHeight) {
+    if (!hiddenCanvas) {
+      hiddenCanvas = document.createElement('canvas');
+      hiddenCanvas.hidden = true;
+      hiddenCtx = hiddenCanvas.getContext('2d', { willReadFrequently: true }) || hiddenCanvas.getContext('2d');
+    }
+    if (hiddenCanvas.width !== targetWidth) hiddenCanvas.width = targetWidth;
+    if (hiddenCanvas.height !== targetHeight) hiddenCanvas.height = targetHeight;
+    return hiddenCtx;
+  }
+
+  function decodeVideoFrame(video) {
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    const maxW = 720;
+    const scale = vw > maxW ? maxW / vw : 1;
+    const w = Math.max(1, Math.round(vw * scale));
+    const h = Math.max(1, Math.round(vh * scale));
+    const ctx = ensureCanvas(w, h);
+    if (!ctx) return null;
+    ctx.drawImage(video, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    return decodeEan13FromImageData(imgData, { isbnOnly: true });
+  }
+
+  function decodeImageWithSoftware(source, srcWidth, srcHeight) {
+    if (!srcWidth || !srcHeight) return [];
+    const maxDim = 1600;
+    const largest = Math.max(srcWidth, srcHeight);
+    const scale = largest > maxDim ? maxDim / largest : 1;
+    const w = Math.max(1, Math.round(srcWidth * scale));
+    const h = Math.max(1, Math.round(srcHeight * scale));
+    const ctx = ensureCanvas(w, h);
+    if (!ctx) return [];
+    ctx.drawImage(source, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    return decodeAllEan13FromImageData(imgData, { thorough: true, isbnOnly: true });
+  }
+
+  function idleStatusText() {
+    if (!useNative) {
+      return isContinuous
+        ? 'Kamera aktiv (Software-Decoder) · Serien-Scan: Mehrere ISBNs nacheinander vor die Kamera halten.'
+        : 'Kamera aktiv (Software-Decoder) · ISBN-Barcode (978… / 979…) in den Rahmen halten.';
+    }
+    return isContinuous
+      ? 'Serien-Scan aktiv: Mehrere ISBNs nacheinander vor die Kamera halten.'
+      : 'ISBN-Barcode (978… / 979…) in den Rahmen halten.';
+  }
 
   function flashHit() {
     try { navigator.vibrate?.(55); } catch {}
@@ -48,68 +140,93 @@ export function createScanner({ videoEl, statusEl, reticleEl = null, continuous 
   function setContinuous(next) {
     isContinuous = Boolean(next);
     if (running && statusEl) {
-      statusEl.textContent = isContinuous
-        ? 'Serien-Scan aktiv: Mehrere ISBNs nacheinander vor die Kamera halten.'
-        : 'ISBN-Barcode (978… / 979…) in den Rahmen halten.';
+      statusEl.textContent = idleStatusText();
+    }
+  }
+
+  async function resolveNativeDetector() {
+    if (!hasNativeDetector) return null;
+    try {
+      if (typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+        const formats = await window.BarcodeDetector.getSupportedFormats();
+        if (Array.isArray(formats) && !formats.includes('ean_13')) {
+          return null;
+        }
+      }
+      try {
+        return new window.BarcodeDetector({ formats: ['ean_13', 'ean_8'] });
+      } catch {
+        return new window.BarcodeDetector();
+      }
+    } catch {
+      return null;
     }
   }
 
   async function start() {
     stop();
+    const seq = ++startToken;
+
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       statusEl.textContent = 'Kamerazugriff erfordert HTTPS oder localhost. Du kannst die ISBN unten manuell eingeben.';
       return false;
     }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      const nextStream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
+      if (seq !== startToken) {
+        for (const track of nextStream.getTracks()) track.stop();
+        return false;
+      }
+      stream = nextStream;
       videoEl.srcObject = stream;
       await videoEl.play();
+      if (seq !== startToken) return false;
     } catch {
-      statusEl.textContent = 'Kamera konnte nicht gestartet werden (Berechtigung prüfen oder ISBN manuell eingeben).';
+      if (seq === startToken) {
+        statusEl.textContent = 'Kamera konnte nicht gestartet werden (Berechtigung prüfen oder ISBN manuell eingeben).';
+      }
       return false;
     }
 
-    if (!hasNativeDetector) {
-      statusEl.textContent = 'Kamera aktiv, aber dieser Browser unterstützt keine native Barcode-Erkennung (BarcodeDetector). Bitte ISBN unten eintippen.';
-      return true;
-    }
-
-    try {
-      detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8'] });
-    } catch {
-      detector = new window.BarcodeDetector();
-    }
+    detector = await resolveNativeDetector();
+    if (seq !== startToken) return false;
+    useNative = Boolean(detector);
 
     running = true;
-    statusEl.textContent = isContinuous
-      ? 'Serien-Scan aktiv: Mehrere ISBNs nacheinander vor die Kamera halten.'
-      : 'ISBN-Barcode (978… / 979…) in den Rahmen halten.';
+    statusEl.textContent = idleStatusText();
     scanLoop();
     return true;
   }
 
   async function scanLoop() {
-    if (!running || !detector || !videoEl) return;
+    if (!running || !videoEl) return;
     if (videoEl.readyState >= 2) {
       try {
-        const codes = await detector.detect(videoEl);
+        let rawHits = [];
+        if (useNative && detector) {
+          const codes = await detector.detect(videoEl);
+          rawHits = codes.map((c) => String(c.rawValue || '').replace(/[^0-9Xx]/g, '').toUpperCase());
+        } else {
+          const decoded = decodeVideoFrame(videoEl);
+          if (decoded) rawHits = [decoded];
+        }
+
         const now = Date.now();
-        for (const c of codes) {
-          const digits = String(c.rawValue || '').replace(/[^0-9Xx]/g, '').toUpperCase();
+        for (const digits of rawHits) {
           if (!isBookIsbn(digits)) continue;
           if (isContinuous) {
             const last = seenAt.get(digits) || 0;
             if (now - last < cooldownMs) continue;
             seenAt.set(digits, now);
             flashHit();
-            statusEl.textContent = `Erkannt: ${digits} · Nächstes Buch vor die Kamera halten …`;
+            statusEl.textContent = `Erkannt${useNative ? '' : ' (Software-Decoder)'}: ${digits} · Nächstes Buch vor die Kamera halten …`;
             onDetected(digits);
           } else {
             flashHit();
-            statusEl.textContent = `ISBN erkannt: ${digits}`;
+            statusEl.textContent = `ISBN erkannt${useNative ? '' : ' (Software-Decoder)'}: ${digits}`;
             stop();
             onDetected(digits);
             return;
@@ -121,35 +238,52 @@ export function createScanner({ videoEl, statusEl, reticleEl = null, continuous 
     }
     rafId = window.setTimeout(() => {
       if (running) scanLoop();
-    }, 240);
+    }, useNative ? 240 : 220);
   }
 
   async function scanPhotoFile(file) {
-    if (!hasNativeDetector) {
-      statusEl.textContent = 'Foto-Barcode-Erkennung wird von diesem Browser nicht unterstützt. Bitte ISBN direkt eingeben.';
-      return;
-    }
+    let loaded = null;
     try {
-      const bitmap = await createImageBitmap(file);
-      const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8'] });
-      const codes = await det.detect(bitmap);
-      bitmap.close();
-      const hits = codes
-        .map((c) => String(c.rawValue || '').replace(/[^0-9Xx]/g, '').toUpperCase())
-        .filter(isBookIsbn);
-      const unique = [...new Set(hits)];
+      const nativeDet = detector || (await resolveNativeDetector());
+      let usedSoftware = !nativeDet;
+      if (statusEl) {
+        statusEl.textContent = usedSoftware
+          ? 'Foto wird ausgewertet (Software-Decoder) …'
+          : 'Foto wird ausgewertet …';
+      }
+
+      loaded = await loadImageSource(file);
+      let rawHits = [];
+
+      if (nativeDet) {
+        try {
+          const codes = await nativeDet.detect(loaded.source);
+          rawHits = codes.map((c) => String(c.rawValue || '').replace(/[^0-9Xx]/g, '').toUpperCase());
+        } catch {
+          usedSoftware = true;
+          rawHits = decodeImageWithSoftware(loaded.source, loaded.width, loaded.height);
+        }
+      } else {
+        rawHits = decodeImageWithSoftware(loaded.source, loaded.width, loaded.height);
+      }
+
+      const unique = [...new Set(rawHits.filter(isBookIsbn))];
       if (unique.length) {
-        statusEl.textContent = `ISBN aus Foto erkannt: ${unique.join(', ')}`;
+        flashHit();
+        statusEl.textContent = `ISBN aus Foto erkannt${usedSoftware ? ' (Software-Decoder)' : ''}: ${unique.join(', ')}`;
         for (const digits of unique) onDetected(digits);
       } else {
-        statusEl.textContent = 'Kein ISBN-Barcode im Foto gefunden. Bitte schärfer fotografieren oder ISBN eingeben.';
+        statusEl.textContent = `Kein ISBN-Barcode im Foto gefunden${usedSoftware ? ' (Software-Decoder)' : ''}. Bitte schärfer fotografieren oder ISBN eingeben.`;
       }
     } catch {
       statusEl.textContent = 'Das Foto konnte nicht ausgewertet werden.';
+    } finally {
+      loaded?.cleanup?.();
     }
   }
 
   function stop() {
+    startToken += 1;
     running = false;
     if (rafId !== null) {
       window.clearTimeout(rafId);
@@ -164,5 +298,12 @@ export function createScanner({ videoEl, statusEl, reticleEl = null, continuous 
     }
   }
 
-  return { start, stop, scanPhotoFile, setContinuous, hasNativeDetector };
+  return {
+    start,
+    stop,
+    scanPhotoFile,
+    scanImageFile: scanPhotoFile,
+    setContinuous,
+    hasNativeDetector,
+  };
 }

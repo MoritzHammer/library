@@ -75,7 +75,40 @@ pub async fn set_book_shelves(
     Path(book_id): Path<String>,
     Json(body): Json<BookShelvesBody>,
 ) -> AppResult<Json<Vec<String>>> {
+    let old_shelves = books::get_user_book_shelf_ids(&state.db, user.id, &book_id)
+        .await
+        .unwrap_or_default();
+    let old_own = books::get_user_book_ownership(&state.db, user.id, &book_id)
+        .await
+        .unwrap_or_else(|_| "none".to_string());
     let applied = shelves::set_book_shelves(&state.db, user.id, &book_id, &body.shelf_ids).await?;
+    let now = crate::util::now_iso();
+    let gid = crate::util::new_id();
+    let _ = books::record_shelves_undo(
+        &state.db,
+        user.id,
+        &gid,
+        &book_id,
+        &old_shelves,
+        &applied,
+        &now,
+    )
+    .await;
+    if let Ok(new_own) = books::get_user_book_ownership(&state.db, user.id, &book_id).await {
+        if new_own != old_own {
+            let _ = books::record_undo_entry(
+                &state.db,
+                user.id,
+                &gid,
+                &book_id,
+                "ownership",
+                Some(&old_own),
+                Some(&new_own),
+                &now,
+            )
+            .await;
+        }
+    }
     Ok(Json(applied))
 }
 

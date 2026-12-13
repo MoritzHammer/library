@@ -87,6 +87,222 @@ struct UserRow {
     accept_suggestions: bool,
 }
 
+const LIST_SEP: &str = "\u{1f}";
+
+#[derive(FromRow)]
+struct PublicUserAggregateRow {
+    id: i64,
+    username: String,
+    display_name: Option<String>,
+    public_profile: bool,
+    public_wishlist: bool,
+    accept_suggestions: bool,
+    reading_count: i64,
+    library_count: i64,
+    wishlist_count: i64,
+}
+
+impl PublicUserAggregateRow {
+    fn into_summary(self) -> PublicUserSummary {
+        let display_name = self
+            .display_name
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| self.username.clone());
+        PublicUserSummary {
+            username: self.username,
+            display_name,
+            public_profile: self.public_profile,
+            public_wishlist: self.public_wishlist,
+            accept_suggestions: self.accept_suggestions,
+            reading_count: self.reading_count.max(0) as usize,
+            library_count: self.library_count.max(0) as usize,
+            wishlist_count: self.wishlist_count.max(0) as usize,
+        }
+    }
+}
+
+const PUBLIC_USER_SUMMARY_SELECT: &str = "
+    SELECT u.id,
+           u.username,
+           u.display_name,
+           u.public_profile,
+           u.public_wishlist,
+           u.accept_suggestions,
+           COALESCE(SUM(CASE
+               WHEN u.public_profile = 1
+                AND b.id IS NOT NULL
+                AND COALESCE(rs.is_private, 0) = 0
+                AND COALESCE(rs.status, 'unread') = 'reading'
+               THEN 1 ELSE 0
+           END), 0) AS reading_count,
+           COALESCE(SUM(CASE
+               WHEN u.public_profile = 1
+                AND b.id IS NOT NULL
+                AND COALESCE(rs.is_private, 0) = 0
+                AND NOT (
+                    EXISTS (
+                        SELECT 1 FROM shelf_books sb
+                        JOIN shelves s ON s.id = sb.shelf_id
+                        WHERE sb.book_id = b.id AND s.user_id = u.id
+                          AND (s.is_default = 1 OR LOWER(TRIM(s.name)) = 'wunschliste')
+                    )
+                    AND NOT (
+                        COALESCE(rs.ownership, 'none') IN ('physical', 'digital', 'both')
+                        OR EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)
+                        OR EXISTS (
+                            SELECT 1 FROM shelf_books sb
+                            JOIN shelves s ON s.id = sb.shelf_id
+                            WHERE sb.book_id = b.id AND s.user_id = u.id
+                              AND LOWER(TRIM(s.name)) = 'kindle'
+                        )
+                    )
+                )
+               THEN 1 ELSE 0
+           END), 0) AS library_count,
+           COALESCE(SUM(CASE
+               WHEN u.public_wishlist = 1
+                AND b.id IS NOT NULL
+                AND COALESCE(rs.is_private, 0) = 0
+                AND EXISTS (
+                    SELECT 1 FROM shelf_books sb
+                    JOIN shelves s ON s.id = sb.shelf_id
+                    WHERE sb.book_id = b.id AND s.user_id = u.id
+                      AND (s.is_default = 1 OR LOWER(TRIM(s.name)) = 'wunschliste')
+                )
+                AND NOT (
+                    COALESCE(rs.ownership, 'none') IN ('physical', 'digital', 'both')
+                    OR EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)
+                    OR EXISTS (
+                        SELECT 1 FROM shelf_books sb
+                        JOIN shelves s ON s.id = sb.shelf_id
+                        WHERE sb.book_id = b.id AND s.user_id = u.id
+                          AND LOWER(TRIM(s.name)) = 'kindle'
+                    )
+                )
+               THEN 1 ELSE 0
+           END), 0) AS wishlist_count
+    FROM users u
+    LEFT JOIN books b ON b.added_by = u.id
+    LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = u.id";
+
+#[derive(FromRow)]
+struct PublicBookQueryRow {
+    id: String,
+    title: String,
+    subtitle: Option<String>,
+    authors: String,
+    description: Option<String>,
+    publisher: Option<String>,
+    language: Option<String>,
+    isbn13: Option<String>,
+    page_count: Option<i64>,
+    current_page: Option<i64>,
+    published_date: Option<String>,
+    added_at: String,
+    series: Option<String>,
+    series_index: Option<f64>,
+    genres: Option<String>,
+    formats: Option<String>,
+    in_kindle: bool,
+    on_wishlist: bool,
+    ownership: Option<String>,
+    status: Option<String>,
+    rating: Option<i64>,
+    wishlist_rank: Option<i64>,
+    wishlist_reserved: bool,
+    has_cover: bool,
+    cover_version: i64,
+}
+
+const PUBLIC_BOOK_SELECT: &str = "
+    SELECT b.id,
+           b.title,
+           b.subtitle,
+           b.authors,
+           b.description,
+           b.publisher,
+           b.language,
+           b.isbn13,
+           b.page_count,
+           rs.current_page,
+           b.published_date,
+           COALESCE(b.added_at, substr(b.created_at, 1, 10)) AS added_at,
+           b.series,
+           b.series_index,
+           (SELECT group_concat(g.name, char(31))
+            FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
+            WHERE bg.book_id = b.id) AS genres,
+           (SELECT group_concat(f.format) FROM book_files f WHERE f.book_id = b.id) AS formats,
+           EXISTS (SELECT 1 FROM shelf_books sb JOIN shelves s ON s.id = sb.shelf_id
+                   WHERE sb.book_id = b.id AND s.user_id = ?
+                     AND LOWER(TRIM(s.name)) = 'kindle') AS in_kindle,
+           EXISTS (SELECT 1 FROM shelf_books sb JOIN shelves s ON s.id = sb.shelf_id
+                   WHERE sb.book_id = b.id AND s.user_id = ?
+                     AND (s.is_default = 1 OR LOWER(TRIM(s.name)) = 'wunschliste')) AS on_wishlist,
+           rs.ownership,
+           rs.status,
+           rs.rating,
+           rs.wishlist_rank,
+           EXISTS (SELECT 1 FROM wishlist_reservations wr
+                   WHERE wr.owner_user_id = ? AND wr.book_id = b.id) AS wishlist_reserved,
+           b.has_cover,
+           b.cover_version
+    FROM books b
+    LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?";
+
+impl PublicBookQueryRow {
+    fn effective_ownership(&self) -> String {
+        let has_file = self
+            .formats
+            .as_deref()
+            .is_some_and(|f| f.split(',').any(|s| !s.is_empty()));
+        let is_digital = has_file || self.in_kindle;
+        match self.ownership.as_deref().unwrap_or("none") {
+            "both" => "both".to_string(),
+            "physical" if is_digital => "both".to_string(),
+            "physical" => "physical".to_string(),
+            "digital" => "digital".to_string(),
+            "library" => "library".to_string(),
+            _ if is_digital => "digital".to_string(),
+            _ => "none".to_string(),
+        }
+    }
+
+    fn into_public_book(self, ownership: String, wishlist_reserved: bool) -> PublicBook {
+        let progress_pct = match (self.current_page, self.page_count) {
+            (Some(cur), Some(total)) if total > 0 => {
+                Some(((cur as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as i64)
+            }
+            _ => None,
+        };
+        PublicBook {
+            id: self.id,
+            title: self.title,
+            subtitle: self.subtitle,
+            authors: books::parse_authors(&self.authors),
+            isbn13: self.isbn13,
+            page_count: self.page_count,
+            current_page: self.current_page,
+            progress_pct,
+            published_date: self.published_date,
+            added_at: self.added_at,
+            series: self.series,
+            series_index: self.series_index,
+            genres: self
+                .genres
+                .map(|g| g.split(LIST_SEP).map(str::to_string).collect())
+                .unwrap_or_default(),
+            ownership,
+            status: self.status.unwrap_or_else(|| "unread".into()),
+            rating: self.rating,
+            wishlist_rank: self.wishlist_rank,
+            wishlist_reserved,
+            has_cover: self.has_cover,
+            cover_version: self.cover_version,
+        }
+    }
+}
+
 fn to_public_book(b: BookSummary, wishlist_reserved: bool) -> PublicBook {
     let progress_pct = match (b.current_page, b.page_count) {
         (Some(cur), Some(total)) if total > 0 => Some(((cur as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as i64),
@@ -124,11 +340,6 @@ async fn partition_user_catalog(
     let wl_id = shelves::ensure_default_wishlist(db, user_id).await?;
     let all = books::list_own(db, user_id).await?;
 
-    let added_by_user: Vec<String> = sqlx::query_scalar("SELECT id FROM books WHERE added_by = ?")
-        .bind(user_id)
-        .fetch_all(db)
-        .await?;
-
     let reserved_ids: std::collections::HashSet<String> = sqlx::query_scalar::<_, String>(
         "SELECT book_id FROM wishlist_reservations WHERE owner_user_id = ?",
     )
@@ -152,7 +363,7 @@ async fn partition_user_catalog(
         let has_activity = b.status != "unread"
             || b.rating.is_some()
             || !b.shelf_ids.is_empty()
-            || added_by_user.iter().any(|id| id == &b.id);
+            || b.owner_id == Some(user_id);
         let is_reserved = reserved_ids.contains(&b.id);
 
         if b.status == "reading" {
@@ -194,34 +405,14 @@ pub async fn benchmark_partition_catalog(
 // ─── PUBLIC HANDLERS ───
 
 pub async fn list_public_users(State(state): State<AppState>) -> AppResult<Json<Vec<PublicUserSummary>>> {
-    let users: Vec<UserRow> = sqlx::query_as(
-        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
-         FROM users
-         WHERE public_profile = 1 OR public_wishlist = 1 OR accept_suggestions = 1
-         ORDER BY id ASC",
-    )
-    .fetch_all(&state.db)
-    .await?;
-
-    let mut out = Vec::with_capacity(users.len());
-    for u in users {
-        let (reading, lib, wish) = if u.public_profile || u.public_wishlist {
-            partition_user_catalog(&state.db, u.id).await?
-        } else {
-            (Vec::new(), Vec::new(), Vec::new())
-        };
-        out.push(PublicUserSummary {
-            display_name: u.display_name.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| u.username.clone()),
-            username: u.username,
-            public_profile: u.public_profile,
-            public_wishlist: u.public_wishlist,
-            accept_suggestions: u.accept_suggestions,
-            reading_count: if u.public_profile { reading.len() } else { 0 },
-            library_count: if u.public_profile { lib.len() } else { 0 },
-            wishlist_count: if u.public_wishlist { wish.len() } else { 0 },
-        });
-    }
-    Ok(Json(out))
+    let sql = format!(
+        "{PUBLIC_USER_SUMMARY_SELECT}
+         WHERE u.public_profile = 1 OR u.public_wishlist = 1 OR u.accept_suggestions = 1
+         GROUP BY u.id
+         ORDER BY u.id ASC"
+    );
+    let rows: Vec<PublicUserAggregateRow> = sqlx::query_as(&sql).fetch_all(&state.db).await?;
+    Ok(Json(rows.into_iter().map(PublicUserAggregateRow::into_summary).collect()))
 }
 
 pub async fn get_public_library(
@@ -303,57 +494,102 @@ pub async fn load_public_book_detail(
     username: &str,
     book_id: &str,
 ) -> AppResult<PublicBookDetail> {
-    let user: UserRow = sqlx::query_as(
-        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
-         FROM users WHERE username = ? COLLATE NOCASE",
-    )
-    .bind(username.trim())
-    .fetch_optional(db)
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let user_sql = format!(
+        "{PUBLIC_USER_SUMMARY_SELECT}
+         WHERE u.username = ? COLLATE NOCASE
+         GROUP BY u.id"
+    );
+    let agg: PublicUserAggregateRow = sqlx::query_as(&user_sql)
+        .bind(username.trim())
+        .fetch_optional(db)
+        .await?
+        .ok_or(AppError::NotFound)?;
 
-    if !user.public_profile && !user.public_wishlist {
+    if !agg.public_profile && !agg.public_wishlist {
+        return Err(AppError::NotFound);
+    }
+    let user_id = agg.id;
+    let public_profile = agg.public_profile;
+    let public_wishlist = agg.public_wishlist;
+    let summary = agg.into_summary();
+
+    let book_sql = format!(
+        "{PUBLIC_BOOK_SELECT}
+         WHERE b.id = ? AND b.added_by = ? AND COALESCE(rs.is_private, 0) = 0"
+    );
+    let row: PublicBookQueryRow = sqlx::query_as(&book_sql)
+        .bind(user_id)
+        .bind(user_id)
+        .bind(user_id)
+        .bind(user_id)
+        .bind(book_id)
+        .bind(user_id)
+        .fetch_optional(db)
+        .await?
+        .ok_or(AppError::NotFound)?;
+
+    let mut ownership = row.effective_ownership();
+    let is_owned = books::is_owned_in_library(&ownership);
+    let in_wishlist_bucket = row.on_wishlist && !is_owned;
+    let in_library_bucket = !in_wishlist_bucket;
+    let in_reading_bucket = row.status.as_deref() == Some("reading");
+
+    let in_wishlist = public_wishlist && in_wishlist_bucket;
+    let in_library = public_profile && (in_library_bucket || in_reading_bucket);
+    if !in_wishlist && !in_library {
         return Err(AppError::NotFound);
     }
 
-    let (raw_reading, raw_library, raw_wishlist) = partition_user_catalog(db, user.id).await?;
-    let currently_reading = if user.public_profile { raw_reading } else { Vec::new() };
-    let library = if user.public_profile { raw_library } else { Vec::new() };
-    let wishlist = if user.public_wishlist { raw_wishlist } else { Vec::new() };
-
-    let in_wishlist = wishlist.iter().find(|b| b.id == book_id).cloned();
-    let in_library = library
-        .iter()
-        .find(|b| b.id == book_id)
-        .or_else(|| currently_reading.iter().find(|b| b.id == book_id))
-        .cloned();
-
-    let Some(pub_book) = in_library.clone().or_else(|| in_wishlist.clone()) else {
-        return Err(AppError::NotFound);
-    };
-
-    // Fetch public-safe rich fields (description, publisher, language) directly from `books` (never private notes/files).
-    #[derive(FromRow)]
-    struct BookExtra {
-        description: Option<String>,
-        publisher: Option<String>,
-        language: Option<String>,
+    if public_profile && in_library_bucket && ownership == "none" {
+        ownership = "physical".into();
     }
-    let extra: BookExtra = sqlx::query_as(
-        "SELECT description, publisher, language FROM books WHERE id = ?",
-    )
-    .bind(book_id)
-    .fetch_optional(db)
-    .await?
-    .ok_or(AppError::NotFound)?;
+
+    let description = row.description.clone();
+    let publisher = row.publisher.clone();
+    let language = row.language.clone();
+    let reserved = in_wishlist && row.wishlist_reserved;
+    let pub_book = row.into_public_book(ownership, reserved);
 
     let series_books: Vec<PublicBook> = if let Some(ref sname) = pub_book.series {
-        let mut related: Vec<PublicBook> = library
-            .iter()
-            .chain(wishlist.iter())
-            .filter(|b| b.id != book_id && b.series.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(sname)))
-            .cloned()
-            .collect();
+        let series_sql = format!(
+            "{PUBLIC_BOOK_SELECT}
+             WHERE b.added_by = ?
+               AND b.id != ?
+               AND b.series = ? COLLATE NOCASE
+               AND COALESCE(rs.is_private, 0) = 0"
+        );
+        let rel_rows: Vec<PublicBookQueryRow> = sqlx::query_as(&series_sql)
+            .bind(user_id)
+            .bind(user_id)
+            .bind(user_id)
+            .bind(user_id)
+            .bind(user_id)
+            .bind(book_id)
+            .bind(sname)
+            .fetch_all(db)
+            .await?;
+
+        let mut related = Vec::new();
+        for r in rel_rows {
+            let mut rel_own = r.effective_ownership();
+            let rel_is_owned = books::is_owned_in_library(&rel_own);
+            let rel_in_wish = r.on_wishlist && !rel_is_owned;
+            if rel_in_wish {
+                if !public_wishlist {
+                    continue;
+                }
+                let res = r.wishlist_reserved;
+                related.push(r.into_public_book(rel_own, res));
+            } else {
+                if !public_profile {
+                    continue;
+                }
+                if rel_own == "none" {
+                    rel_own = "physical".into();
+                }
+                related.push(r.into_public_book(rel_own, false));
+            }
+        }
         related.sort_by(|a, b| {
             a.series_index
                 .unwrap_or(9999.0)
@@ -366,31 +602,16 @@ pub async fn load_public_book_detail(
         Vec::new()
     };
 
-    let summary = PublicUserSummary {
-        display_name: user
-            .display_name
-            .clone()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| user.username.clone()),
-        username: user.username,
-        public_profile: user.public_profile,
-        public_wishlist: user.public_wishlist,
-        accept_suggestions: user.accept_suggestions,
-        reading_count: currently_reading.len(),
-        library_count: library.len(),
-        wishlist_count: wishlist.len(),
-    };
-
     Ok(PublicBookDetail {
         user: summary,
         id: pub_book.id,
         title: pub_book.title,
         subtitle: pub_book.subtitle,
         authors: pub_book.authors,
-        description: extra.description,
-        publisher: extra.publisher,
+        description,
+        publisher,
         published_date: pub_book.published_date,
-        language: extra.language,
+        language,
         isbn13: pub_book.isbn13,
         page_count: pub_book.page_count,
         current_page: pub_book.current_page,
@@ -401,9 +622,9 @@ pub async fn load_public_book_detail(
         ownership: pub_book.ownership,
         status: pub_book.status,
         rating: pub_book.rating,
-        on_wishlist: in_wishlist.is_some(),
-        wishlist_rank: in_wishlist.as_ref().and_then(|w| w.wishlist_rank).or(pub_book.wishlist_rank),
-        wishlist_reserved: in_wishlist.as_ref().is_some_and(|w| w.wishlist_reserved),
+        on_wishlist: in_wishlist,
+        wishlist_rank: pub_book.wishlist_rank,
+        wishlist_reserved: pub_book.wishlist_reserved,
         has_cover: pub_book.has_cover,
         cover_version: pub_book.cover_version,
         series_books,
@@ -1988,6 +2209,93 @@ mod tests {
         )
         .await;
         assert!(matches!(err, Err(AppError::BadRequest(_))));
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn list_public_users_and_book_detail_match_catalog_counts_and_series() {
+        let (state, u1, u2) = test_state().await;
+        let now = now_iso();
+        let wl_u1 = shelves::ensure_default_wishlist(&state.db, u1).await.unwrap();
+
+        // u1: 1 reading + physical, 1 library series volume, 1 wishlist series volume (reserved), 1 private book.
+        let b1 = insert_test_book(&state.db, u1, "Band 1", &["Autor"], Some("Desc 1"), true).await;
+        let b2 = insert_test_book(&state.db, u1, "Band 2", &["Autor"], Some("Desc 2"), false).await;
+        let b3 = insert_test_book(&state.db, u1, "Band 3 Wunsch", &["Autor"], None, false).await;
+        let b_priv = insert_test_book(&state.db, u1, "Geheim", &["Autor"], None, false).await;
+
+        for (id, idx) in [(&b1, 1.0), (&b2, 2.0), (&b3, 3.0)] {
+            sqlx::query("UPDATE books SET series = 'TestSaga', series_index = ? WHERE id = ?")
+                .bind(idx)
+                .bind(id)
+                .execute(&state.db)
+                .await
+                .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
+             VALUES (?, ?, 'reading', 'physical', ?),
+                    (?, ?, 'read', 'digital', ?),
+                    (?, ?, 'read', 'physical', ?)",
+        )
+        .bind(u1).bind(&b1).bind(&now)
+        .bind(u1).bind(&b2).bind(&now)
+        .bind(u1).bind(&b_priv).bind(&now)
+        .execute(&state.db)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE reading_states SET is_private = 1 WHERE user_id = ? AND book_id = ?")
+            .bind(u1)
+            .bind(&b_priv)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
+            .bind(&wl_u1)
+            .bind(&b3)
+            .bind(&now)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO wishlist_reservations (id, owner_user_id, book_id, reserved_by_name, cancel_token, created_at)
+             VALUES ('res1', ?, ?, 'Gast', 'tok1', ?)",
+        )
+        .bind(u1)
+        .bind(&b3)
+        .bind(&now)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+        // u2 has only accept_suggestions = 1, profile & wishlist off.
+        sqlx::query("UPDATE users SET public_profile = 0, public_wishlist = 0, accept_suggestions = 1 WHERE id = ?")
+            .bind(u2)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let _u2_book = insert_test_book(&state.db, u2, "Annas Buch", &["Anna"], None, false).await;
+
+        let Json(users) = list_public_users(State(state.clone())).await.unwrap();
+        let m = users.iter().find(|u| u.username == "moritz").unwrap();
+        assert_eq!(m.reading_count, 1);
+        assert_eq!(m.library_count, 2);
+        assert_eq!(m.wishlist_count, 1);
+
+        let a = users.iter().find(|u| u.username == "anna").unwrap();
+        assert_eq!(a.reading_count, 0);
+        assert_eq!(a.library_count, 0);
+        assert_eq!(a.wishlist_count, 0);
+
+        let detail = load_public_book_detail(&state.db, "moritz", &b1).await.unwrap();
+        assert_eq!(detail.user.reading_count, 1);
+        assert_eq!(detail.user.library_count, 2);
+        assert_eq!(detail.user.wishlist_count, 1);
+        assert_eq!(detail.series_books.len(), 2);
+        assert_eq!(detail.series_books[0].id, b2);
+        assert_eq!(detail.series_books[1].id, b3);
+        assert!(detail.series_books[1].wishlist_reserved);
 
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }

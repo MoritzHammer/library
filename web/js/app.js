@@ -16,6 +16,7 @@ import {
   bookAgeLabel as bookAgeLabelBase,
   closeModal,
   daysSince,
+  daysUntilDue,
   esc,
   fmtDateDe,
   fmtSize,
@@ -171,17 +172,7 @@ function renderBookCard(book) {
 
   return `
     <article class="book-card${selected ? ' is-selected' : ''}" data-card-id="${esc(book.id)}">
-      <a class="book-card-link" href="#/book/${esc(book.id)}" data-card-link="${esc(book.id)}">
-        <div class="book-cover-frame">
-          ${renderCoverMarkup(book, true)}
-          ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
-          <div class="cover-badges">
-            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}`}</span>
-            <span>${formatBadge}</span>
-          </div>
-          ${!state.bulkMode ? `<button type="button" class="card-quick-btn" data-quick-rate="${esc(book.id)}" aria-label="Schnell bewerten oder Status ändern für ${esc(book.title)}" title="Schnell bewerten &amp; Status">${book.rating ? (book.rating / 2).toFixed(1).replace('.', ',') + '★' : '★'}</button>` : ''}
-          ${pct !== null ? `<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" style="width:${pct}%"></div></div>` : ''}
-        </div>
+      <a class="book-card-link book-card-link--stretched" href="#/book/${esc(book.id)}" data-card-link="${esc(book.id)}">
         <div class="book-title">${esc(book.title)}</div>
         <div class="book-author">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</div>
         <div class="book-foot">
@@ -189,6 +180,18 @@ function renderBookCard(book) {
           <span class="star-inline">${fmtStars(book.rating)}</span>
         </div>
       </a>
+      <div class="book-cover-wrap">
+        <div class="book-cover-frame">
+          ${renderCoverMarkup(book, true)}
+          ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
+          <div class="cover-badges">
+            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}`}</span>
+            <span>${formatBadge}</span>
+          </div>
+          ${pct !== null ? `<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" style="width:${pct}%"></div></div>` : ''}
+        </div>
+        ${!state.bulkMode ? `<button type="button" class="card-quick-btn" data-quick-rate="${esc(book.id)}" aria-label="Schnell bewerten oder Status ändern für ${esc(book.title)}" title="Schnell bewerten &amp; Status">${book.rating ? (book.rating / 2).toFixed(1).replace('.', ',') + '★' : '★'}</button>` : ''}
+      </div>
     </article>`;
 }
 
@@ -574,6 +577,227 @@ function buildOverviewContentHtml(list) {
     ${overviewGridHtml(list)}`;
 }
 
+function recomputeShelfCounts() {
+  if (state.filter.scope === 'shared') return;
+  const counts = new Map();
+  for (const b of state.books) {
+    if (b.is_mine === false) continue;
+    for (const sid of b.shelf_ids || []) {
+      counts.set(sid, (counts.get(sid) || 0) + 1);
+    }
+  }
+  for (const sh of state.shelves) {
+    sh.book_count = counts.get(sh.id) || 0;
+  }
+}
+
+function normalizeBookSummary(bookObj, prev = null) {
+  const formats = Array.isArray(bookObj.formats)
+    ? bookObj.formats
+    : Array.isArray(bookObj.files)
+      ? [...new Set(bookObj.files.map((f) => String(f.format || '').toUpperCase()).filter(Boolean))]
+      : (prev?.formats || []);
+  const shelfIds = Array.isArray(bookObj.shelf_ids)
+    ? bookObj.shelf_ids
+    : Array.isArray(bookObj.shelves)
+      ? bookObj.shelves.map((s) => s.id)
+      : (prev?.shelf_ids || []);
+  return { ...(prev || {}), ...bookObj, formats, shelf_ids: shelfIds };
+}
+
+function upsertBookInState(bookObj) {
+  if (!bookObj?.id) return null;
+  const idx = state.books.findIndex((b) => b.id === bookObj.id);
+  const next = normalizeBookSummary(bookObj, idx >= 0 ? state.books[idx] : null);
+  if (idx >= 0) state.books[idx] = next;
+  else state.books.unshift(next);
+  recomputeShelfCounts();
+  return next;
+}
+
+function applyReadingStateToBook(bookId, saved) {
+  const b = state.books.find((x) => x.id === bookId);
+  if (!b || !saved) return null;
+  const prevStatus = b.status;
+  b.status = saved.status;
+  b.ownership = saved.ownership;
+  b.rating = saved.rating;
+  b.current_page = saved.current_page;
+  b.started_at = saved.started_at;
+  b.finished_at = saved.finished_at;
+  b.is_private = Boolean(saved.is_private);
+  b.wishlist_rank = saved.wishlist_rank;
+  b.library_due_at = saved.library_due_at;
+  b.lent_to = saved.lent_to;
+  b.lent_at = saved.lent_at;
+  if (saved.status === 'read' && prevStatus !== 'read') {
+    b.read_count = (b.read_count || 0) + 1;
+  }
+  const wlId = state.me?.wishlist_shelf_id;
+  if (wlId && saved.ownership && saved.ownership !== 'none') {
+    b.shelf_ids = (b.shelf_ids || []).filter((id) => id !== wlId);
+  }
+  if (saved.status === 'reading' || saved.status === 'read') {
+    const upNextIds = new Set(
+      state.shelves
+        .filter((s) => /^(als\s*nächstes|up\s*next)$/i.test(String(s.name || '').trim()))
+        .map((s) => s.id),
+    );
+    if (upNextIds.size) {
+      b.shelf_ids = (b.shelf_ids || []).filter((id) => !upNextIds.has(id));
+    }
+  }
+  recomputeShelfCounts();
+  return b;
+}
+
+function applyShelvesToBook(bookId, appliedShelfIds) {
+  const b = state.books.find((x) => x.id === bookId);
+  if (!b) return null;
+  b.shelf_ids = [...appliedShelfIds];
+  for (const sid of appliedShelfIds) {
+    const sh = state.shelves.find((s) => s.id === sid);
+    if (!sh) continue;
+    const name = String(sh.name || '').trim().toLowerCase();
+    if (name === 'kindle') {
+      if (b.ownership === 'physical') b.ownership = 'both';
+      else if (!b.ownership || b.ownership === 'none') b.ownership = 'digital';
+      const wlId = state.me?.wishlist_shelf_id;
+      if (wlId) b.shelf_ids = b.shelf_ids.filter((id) => id !== wlId);
+    } else if (name === 'physisch' || name === 'regal') {
+      if (b.ownership === 'digital') b.ownership = 'both';
+      else if (!b.ownership || b.ownership === 'none') b.ownership = 'physical';
+      const wlId = state.me?.wishlist_shelf_id;
+      if (wlId) b.shelf_ids = b.shelf_ids.filter((id) => id !== wlId);
+    }
+  }
+  recomputeShelfCounts();
+  return b;
+}
+
+function applySeriesAssignToState(seriesName, items = [], removeIds = []) {
+  const byId = new Map(items.map((it) => [it.book_id, it.series_index ?? null]));
+  const removeSet = new Set(removeIds);
+  for (const b of state.books) {
+    if (byId.has(b.id)) {
+      b.series = seriesName;
+      b.series_index = byId.get(b.id);
+    } else if (removeSet.has(b.id)) {
+      b.series = null;
+      b.series_index = null;
+    }
+  }
+}
+
+function updateOverviewHeaderMeta() {
+  const metaEl = $('#overview-head-meta', viewRoot);
+  if (metaEl) {
+    const meName = state.me?.display_name || state.me?.username || '';
+    const total = state.books.length;
+    const readingCount = state.books.filter((b) => b.status === 'reading').length;
+    const readCount = state.books.filter((b) => b.status === 'read').length;
+    metaEl.textContent = `${meName ? `Angemeldet als ${meName} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen`;
+  }
+  const shelvesLbl = $('#btn-manage-shelves .btn-lbl', viewRoot);
+  if (shelvesLbl) shelvesLbl.textContent = `Regale (${state.shelves.length})`;
+  const sugBtn = $('#btn-open-suggestions', viewRoot);
+  if (sugBtn) {
+    const cnt = state.me?.pending_suggestions || 0;
+    let badge = sugBtn.querySelector('.btn-badge');
+    if (cnt > 0) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'btn-badge';
+        sugBtn.appendChild(badge);
+      }
+      badge.textContent = String(cnt);
+    } else if (badge) {
+      badge.remove();
+    }
+  }
+}
+
+function patchOverviewBookCards(bookId) {
+  const fresh = state.books.find((x) => x.id === bookId);
+  if (!fresh) return false;
+  const content = $('#overview-content', viewRoot);
+  if (!content) return false;
+  const cards = [...content.querySelectorAll(`.book-card[data-card-id="${CSS.escape(bookId)}"]`)];
+  if (!cards.length) return false;
+  const html = renderBookCard(fresh);
+  for (const card of cards) {
+    card.outerHTML = html;
+  }
+  return true;
+}
+
+let refreshOverviewSection = () => {
+  if (!location.hash || location.hash === '#/') renderOverview();
+};
+
+async function refreshBooksAndShelves() {
+  const [books, shelves] = await Promise.all([
+    api.listBooks({ scope: state.filter.scope, owner: state.filter.owner }),
+    api.listShelves(),
+  ]);
+  state.books = books;
+  state.shelves = shelves;
+}
+
+async function runUndoGroup(undoGroupId) {
+  try {
+    const rep = await api.undoBooks(undoGroupId);
+    const restored = Number(rep?.restored_count || 0);
+    const conflicts = Array.isArray(rep?.conflicts) ? rep.conflicts : [];
+    if (restored > 0) {
+      await refreshBooksAndShelves();
+      if (!location.hash || location.hash === '#/') renderOverview();
+      else if (location.hash.startsWith('#/book/')) {
+        const bid = decodeURIComponent(location.hash.slice('#/book/'.length));
+        await renderBookDetail(bid);
+      }
+    }
+    if (conflicts.length) {
+      const details = conflicts
+        .slice(0, 3)
+        .map((c) => `${c.title || c.book_id}: ${c.reason}`)
+        .join(' | ');
+      const more = conflicts.length > 3 ? ` (+${conflicts.length - 3} weitere)` : '';
+      toast(
+        `${restored ? `${restored} wiederhergestellt, ` : ''}${conflicts.length} Konflikt(e): ${details}${more}`,
+        'error',
+        { duration: 9000 },
+      );
+    } else if (restored > 0) {
+      toast(`${restored} ${restored === 1 ? 'Buch' : 'Bücher'} wiederhergestellt.`, 'ok');
+    } else {
+      toast('Keine Änderungen zum Rückgängigmachen gefunden.', 'info');
+    }
+  } catch (err) {
+    toast(err.message || 'Rückgängig fehlgeschlagen.', 'error');
+  }
+}
+
+function showBulkResultToast(msg, res, requestedCount) {
+  const affected = Number(res?.affected || 0);
+  if (affected === 0) {
+    toast('Keine Bücher geändert.', 'info');
+    return;
+  }
+  const fullMsg = requestedCount > affected
+    ? `${msg} (${requestedCount - affected} übersprungen)`
+    : msg;
+  if (res?.undo_group_id) {
+    toast(fullMsg, 'ok', {
+      actionLabel: 'Rückgängig',
+      actionTitle: 'Letzte Stapel-Aktion rückgängig machen',
+      onAction: () => runUndoGroup(res.undo_group_id),
+    });
+  } else {
+    toast(fullMsg, 'ok');
+  }
+}
+
 function renderOverview() {
   const f = state.filter;
   const genres = allGenres();
@@ -612,7 +836,7 @@ function renderOverview() {
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
-        <p class="meta-label">${meName ? `Angemeldet als ${esc(meName)} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen</p>
+        <p class="meta-label" id="overview-head-meta">${meName ? `Angemeldet als ${esc(meName)} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen</p>
         <h1 class="section-title">ÜBERSICHT</h1>
       </div>
       <div class="page-head-meta">
@@ -712,7 +936,7 @@ function renderOverview() {
         <button type="submit" class="btn btn--outline btn--sm btn-icon-mob" aria-label="Suchen" title="Suchen">${ICO.search}<span class="btn-lbl">Suchen</span></button>
       </form>
       <div class="quick-add-btns">
-        <label class="btn btn--outline btn--sm btn-icon-mob" for="direct-upload-input" aria-label="Datei oder ZIP hochladen" title="Datei / ZIP hochladen">${ICO.upload}<span class="btn-lbl">Upload</span></label>
+        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-direct-upload" aria-label="Datei oder ZIP hochladen" title="Datei / ZIP hochladen">${ICO.upload}<span class="btn-lbl">Upload</span></button>
         <input type="file" id="direct-upload-input" accept=".epub,.mobi,.azw3,.azw,.prc,.zip" multiple hidden />
         <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-quick-scan" aria-label="ISBN scannen" title="ISBN-Kamera">${ICO.scan}<span class="btn-lbl">Scan</span></button>
         <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-quick-more" aria-label="Weitere Importoptionen" title="Mehr Optionen">${ICO.plus}<span class="btn-lbl">Mehr</span></button>
@@ -893,10 +1117,11 @@ function renderOverview() {
         const sid = btn.dataset.togglePin;
         const nextPin = btn.dataset.pinned !== '1';
         try {
-          await api.pinShelf(sid, nextPin);
-          await refreshLibrary();
+          const updated = await api.pinShelf(sid, nextPin);
+          const sh = state.shelves.find((s) => s.id === sid);
+          if (sh) sh.is_pinned = updated?.is_pinned ?? nextPin;
           toast(nextPin ? 'Regal oben angepinnt.' : 'Regal von der Startseite gelöst.', 'ok');
-          renderOverview();
+          refreshOverviewSection();
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -931,9 +1156,8 @@ function renderOverview() {
             book_id: btn.dataset.discoverBook || undefined,
             author: btn.dataset.discoverAuthor || undefined,
           });
-          renderSeriesDiscoverContent(box, res, btn.dataset.discoverSeries || res.series_name, async () => {
-            await refreshLibrary();
-            renderOverview();
+          renderSeriesDiscoverContent(box, res, btn.dataset.discoverSeries || res.series_name, () => {
+            refreshOverviewSection();
           });
         } catch (err) {
           box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
@@ -958,7 +1182,7 @@ function renderOverview() {
   }
 
   function updateOverviewContent() {
-    if (!overviewContent) {
+    if (!overviewContent || !document.contains(overviewContent)) {
       renderOverview();
       return;
     }
@@ -968,6 +1192,12 @@ function renderOverview() {
     const selectAllBtn = $('#bulk-select-all', viewRoot);
     if (selectAllBtn) selectAllBtn.textContent = `Alle sichtbaren (${nextList.length})`;
   }
+
+  refreshOverviewSection = () => {
+    if (location.hash && location.hash !== '#/') return;
+    updateOverviewContent();
+    updateOverviewHeaderMeta();
+  };
 
   overviewContent?.addEventListener('click', (e) => {
     const rateBtn = e.target.closest('[data-quick-rate]');
@@ -1019,9 +1249,12 @@ function renderOverview() {
     openAddModal('search', { initialSearch: raw, initialIsbn: isIsbn ? digits : '' });
   });
 
+  $('#btn-direct-upload')?.addEventListener('click', () => $('#direct-upload-input')?.click());
+
   // 1-Click Direct Multi-File Upload without opening modal first
   $('#direct-upload-input')?.addEventListener('change', async (e) => {
     const files = [...(e.target.files || [])];
+    e.target.value = '';
     if (!files.length) return;
     toast(`Lade ${files.length} E-Book(s) hoch …`);
     try {
@@ -1030,7 +1263,7 @@ function renderOverview() {
       const fail = res.filter((r) => !r.ok);
       if (ok) toast(`${ok} Buch/Bücher hinzugefügt.`, 'ok');
       if (fail.length) toast(fail.map((x) => `${x.filename}: ${x.error}`).join(' | '), 'error');
-      await refreshLibrary();
+      await refreshBooksAndShelves();
       renderOverview();
     } catch (err) {
       toast(err.message, 'error');
@@ -1079,11 +1312,11 @@ function renderOverview() {
         if (!ids.length) return;
         try {
           const res = await api.bulkBooks({ book_ids: ids, action: 'status', status: btn.dataset.bulkStatus });
-          toast(`${res.affected} Bücher auf „${statusLabel(btn.dataset.bulkStatus)}“ gesetzt.`, 'ok');
           state.selectedIds.clear();
           state.bulkMode = false;
-          await refreshLibrary();
+          if (res.affected > 0) await refreshBooksAndShelves();
           renderOverview();
+          showBulkResultToast(`${res.affected} Bücher auf „${statusLabel(btn.dataset.bulkStatus)}“ gesetzt.`, res, ids.length);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -1095,11 +1328,11 @@ function renderOverview() {
         if (!ids.length) return;
         try {
           const res = await api.bulkBooks({ book_ids: ids, action: 'ownership', ownership: btn.dataset.bulkOwn });
-          toast(`${res.affected} Bücher aktualisiert.`, 'ok');
           state.selectedIds.clear();
           state.bulkMode = false;
-          await refreshLibrary();
+          if (res.affected > 0) await refreshBooksAndShelves();
           renderOverview();
+          showBulkResultToast(`${res.affected} Bücher aktualisiert.`, res, ids.length);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -1112,11 +1345,16 @@ function renderOverview() {
         const priv = btn.dataset.bulkPrivate === '1';
         try {
           const res = await api.bulkBooks({ book_ids: ids, action: 'private', is_private: priv });
-          toast(`${res.affected} Bücher als ${priv ? 'privat' : 'öffentlich'} markiert.`, 'ok');
+          if (res.affected > 0) {
+            const idSet = new Set(ids);
+            for (const b of state.books) {
+              if (idSet.has(b.id)) b.is_private = priv;
+            }
+          }
           state.selectedIds.clear();
           state.bulkMode = false;
-          await refreshLibrary();
           renderOverview();
+          showBulkResultToast(`${res.affected} Bücher als ${priv ? 'privat' : 'öffentlich'} markiert.`, res, ids.length);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -1128,11 +1366,11 @@ function renderOverview() {
       if (!sid || !ids.length) return;
       try {
         const res = await api.bulkBooks({ book_ids: ids, action: 'shelf', shelf_id: sid });
-        toast(`${res.affected} Bücher zum Regal hinzugefügt.`, 'ok');
         state.selectedIds.clear();
         state.bulkMode = false;
-        await refreshLibrary();
+        if (res.affected > 0) await refreshBooksAndShelves();
         renderOverview();
+        showBulkResultToast(`${res.affected} Bücher zum Regal hinzugefügt.`, res, ids.length);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -1143,11 +1381,15 @@ function renderOverview() {
       if (!confirm(`${ids.length} ausgewählte Bücher inklusive Dateien endgültig löschen?`)) return;
       try {
         const res = await api.bulkBooks({ book_ids: ids, action: 'delete' });
-        toast(`${res.affected} Bücher gelöscht.`, 'ok');
+        if (res.affected > 0) {
+          const idSet = new Set(ids);
+          state.books = state.books.filter((b) => !(idSet.has(b.id) && b.is_mine !== false));
+          recomputeShelfCounts();
+        }
         state.selectedIds.clear();
         state.bulkMode = false;
-        await refreshLibrary();
         renderOverview();
+        showBulkResultToast(`${res.affected} Bücher gelöscht.`, res, ids.length);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -1292,6 +1534,7 @@ function renderSeriesDiscoverContent(container, res, fallbackSeriesName, onUpdat
         series_index: v.volume ?? null,
       }));
       await api.assignSeries({ series_name: seriesName, items, remove_book_ids: [] });
+      applySeriesAssignToState(seriesName, items, []);
       toast(`${items.length} Buch/Bücher der Serie „${seriesName}“ zugeordnet.`, 'ok');
       await onUpdated?.();
     } catch (err) {
@@ -1308,11 +1551,13 @@ function renderSeriesDiscoverContent(container, res, fallbackSeriesName, onUpdat
       if (!targetName || !targetName.trim()) return;
       btn.disabled = true;
       try {
+        const items = [{ book_id: v.owned_book_id, series_index: v.volume ?? null }];
         await api.assignSeries({
           series_name: targetName.trim(),
-          items: [{ book_id: v.owned_book_id, series_index: v.volume ?? null }],
+          items,
           remove_book_ids: [],
         });
+        applySeriesAssignToState(targetName.trim(), items, []);
         toast(`„${v.owned_title || v.title}“ zugeordnet.`, 'ok');
         await onUpdated?.();
       } catch (err) {
@@ -1329,11 +1574,13 @@ function renderSeriesDiscoverContent(container, res, fallbackSeriesName, onUpdat
       if (!targetName || !targetName.trim()) return;
       btn.disabled = true;
       try {
+        const items = [{ book_id: bid, series_index: null }];
         await api.assignSeries({
           series_name: targetName.trim(),
-          items: [{ book_id: bid, series_index: null }],
+          items,
           remove_book_ids: [],
         });
+        applySeriesAssignToState(targetName.trim(), items, []);
         toast(`Buch zur Serie „${targetName.trim()}“ hinzugefügt.`, 'ok');
         await onUpdated?.();
       } catch (err) {
@@ -1498,14 +1745,14 @@ function openSeriesAssignModal(initialSeriesName = '') {
         if (saveBtn) saveBtn.disabled = true;
         try {
           await api.assignSeries({ series_name: name, items, remove_book_ids: removeIds });
+          applySeriesAssignToState(name, items, removeIds);
           toast(`Serie „${name}“ gespeichert (${items.length} Bücher).`, 'ok');
           closeModal();
-          await refreshLibrary();
           if (location.hash.startsWith('#/book/')) {
             const bid = decodeURIComponent(location.hash.slice('#/book/'.length));
             await renderBookDetail(bid);
           } else {
-            renderOverview();
+            refreshOverviewSection();
           }
         } catch (err) {
           toast(err.message, 'error');
@@ -1529,7 +1776,6 @@ function openBookSeriesDiscoverModal(book) {
       });
       renderSeriesDiscoverContent(body, res, book.series || res.series_name, async () => {
         closeModal();
-        await refreshLibrary();
         await renderBookDetail(book.id);
       });
     } catch (err) {
@@ -1669,8 +1915,12 @@ function openQuickRateModal(book) {
         finishedEl.value = saved.finished_at || '';
         pageEl.value = saved.current_page ?? '';
         statusHint.textContent = 'Gespeichert ✓';
-        await refreshLibrary();
-        const fresh = state.books.find((x) => x.id === book.id);
+        const prevBook = state.books.find((x) => x.id === book.id);
+        const layoutAffected = !prevBook
+          || prevBook.status !== saved.status
+          || prevBook.ownership !== saved.ownership
+          || prevBook.wishlist_rank !== saved.wishlist_rank;
+        const fresh = applyReadingStateToBook(book.id, saved);
         if (fresh) {
           assignedShelves = new Set(fresh.shelf_ids || []);
           body.querySelectorAll('[data-qr-sid]').forEach((b) => {
@@ -1678,7 +1928,10 @@ function openQuickRateModal(book) {
           });
           syncQuickPriorityUi();
         }
-        if (!location.hash || location.hash === '#/') renderOverview();
+        if (!location.hash || location.hash === '#/') {
+          if (layoutAffected || !patchOverviewBookCards(book.id)) refreshOverviewSection();
+          else updateOverviewHeaderMeta();
+        }
       } catch (err) {
         statusHint.textContent = 'Fehler';
         toast(err.message, 'error');
@@ -1762,16 +2015,25 @@ function openQuickRateModal(book) {
     body.querySelectorAll('[data-qr-sid]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const sid = btn.dataset.qrSid;
+        const prevShelves = new Set(assignedShelves);
         if (assignedShelves.has(sid)) assignedShelves.delete(sid);
         else assignedShelves.add(sid);
         btn.setAttribute('aria-pressed', String(assignedShelves.has(sid)));
         syncQuickPriorityUi();
         try {
-          await api.setBookShelves(book.id, [...assignedShelves]);
+          const applied = await api.setBookShelves(book.id, [...assignedShelves]);
+          assignedShelves = new Set(applied);
+          applyShelvesToBook(book.id, applied);
+          body.querySelectorAll('[data-qr-sid]').forEach((b) => {
+            b.setAttribute('aria-pressed', String(assignedShelves.has(b.dataset.qrSid)));
+          });
+          syncQuickPriorityUi();
           statusHint.textContent = 'Regal gespeichert ✓';
-          await refreshLibrary();
-          if (!location.hash || location.hash === '#/') renderOverview();
+          refreshOverviewSection();
         } catch (err) {
+          assignedShelves = prevShelves;
+          btn.setAttribute('aria-pressed', String(assignedShelves.has(sid)));
+          syncQuickPriorityUi();
           toast(err.message, 'error');
         }
       });
@@ -1816,8 +2078,8 @@ function openShelvesModal(onDone = null) {
       $('#shelf-create-form', body).addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
-          await api.createShelf({ name: $('#sh-name', body).value });
-          await refreshLibrary();
+          const created = await api.createShelf({ name: $('#sh-name', body).value });
+          if (created) state.shelves.push(created);
           toast('Regal angelegt.', 'ok');
           draw();
           if (onDone) onDone();
@@ -1829,14 +2091,16 @@ function openShelvesModal(onDone = null) {
 
       body.querySelectorAll('[data-pin-shelf]').forEach((btn) => {
         btn.addEventListener('click', async () => {
+          const sid = btn.dataset.pinShelf;
           const nextPin = btn.dataset.pinned !== '1';
           try {
-            await api.pinShelf(btn.dataset.pinShelf, nextPin);
-            await refreshLibrary();
+            const updated = await api.pinShelf(sid, nextPin);
+            const sh = state.shelves.find((s) => s.id === sid);
+            if (sh) sh.is_pinned = updated?.is_pinned ?? nextPin;
             toast(nextPin ? 'Regal angepinnt.' : 'Regal gelöst.', 'ok');
             draw();
             if (onDone) onDone();
-            else if (!location.hash || location.hash === '#/') renderOverview();
+            else refreshOverviewSection();
           } catch (err) {
             toast(err.message, 'error');
           }
@@ -1845,11 +2109,17 @@ function openShelvesModal(onDone = null) {
 
       body.querySelectorAll('[data-del-shelf]').forEach((btn) => {
         btn.addEventListener('click', async () => {
+          const sid = btn.dataset.delShelf;
           if (!confirm('Dieses Regal entfernen? Die Bücher selbst bleiben erhalten.')) return;
           try {
-            await api.deleteShelf(btn.dataset.delShelf);
-            if (state.filter.shelf === btn.dataset.delShelf) state.filter.shelf = 'all';
-            await refreshLibrary();
+            await api.deleteShelf(sid);
+            state.shelves = state.shelves.filter((s) => s.id !== sid);
+            for (const b of state.books) {
+              if (Array.isArray(b.shelf_ids) && b.shelf_ids.includes(sid)) {
+                b.shelf_ids = b.shelf_ids.filter((id) => id !== sid);
+              }
+            }
+            if (state.filter.shelf === sid) state.filter.shelf = 'all';
             toast('Regal gelöscht.', 'ok');
             draw();
             if (onDone) onDone();
@@ -1939,11 +2209,17 @@ function openSuggestionsModal() {
 
         async function handleAccept(id, payload, label) {
           try {
-            await api.acceptSuggestion(id, payload);
-            await refreshLibrary();
+            const res = await api.acceptSuggestion(id, payload);
+            if (res?.book_id) {
+              const created = await api.getBook(res.book_id).catch(() => null);
+              if (created) upsertBookInState(created);
+              else await refreshBooksAndShelves();
+            } else {
+              await refreshBooksAndShelves();
+            }
             toast(`Vorschlag ${label}.`, 'ok');
             await loadAndDraw();
-            if (!location.hash || location.hash === '#/') renderOverview();
+            refreshOverviewSection();
           } catch (err) {
             toast(err.message, 'error');
           }
@@ -2036,6 +2312,7 @@ const {
   renderJobsBackupPanel,
   renderAnnasStatusPanel,
   openDuplicatesModal,
+  openQualityInboxModal,
   openImportManualModal,
 } = createFeatureModals({
   api,
@@ -2087,6 +2364,7 @@ const { openToolsModal } = createToolsModule({
   renderJobsBackupPanel,
   renderAnnasStatusPanel,
   openDuplicatesModal,
+  openQualityInboxModal,
   openImportManualModal,
 });
 
@@ -2255,7 +2533,7 @@ async function renderDiscoverRoute() {
       onLoadExternal: (m) => api.discoverExternal(m),
       onAddWishlist: async (item) => {
         const wlId = state.me?.wishlist_shelf_id || null;
-        await api.createBook({
+        const created = await api.createBook({
           title: item.title,
           authors: item.authors || [],
           isbn13: item.isbn13 || null,
@@ -2265,7 +2543,7 @@ async function renderDiscoverRoute() {
           status: 'unread',
           shelf_ids: wlId ? [wlId] : [],
         });
-        await refreshLibrary();
+        upsertBookInState(created);
         toast(`„${item.title}“ auf die Wunschliste gesetzt.`, 'ok');
       },
     });
@@ -2342,12 +2620,14 @@ async function route() {
     state.cleanupView = await mountReader(viewRoot, {
       bookId,
       fileId,
-      onProgressSaved: () => { refreshLibrary().catch(() => {}); },
+      onProgressSaved: () => {
+        api.getBook(bookId).then((b) => upsertBookInState(b)).catch(() => {});
+      },
     });
   } else if (hash.startsWith('#/book/')) {
     updateNavActive('overview');
     const id = decodeURIComponent(hash.slice('#/book/'.length));
-    await renderBookDetail(id);
+    state.cleanupView = await renderBookDetail(id);
   } else {
     updateNavActive('overview');
     renderOverview();

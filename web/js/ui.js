@@ -63,22 +63,69 @@ export function accentFor(id) {
   return accents[h % accents.length];
 }
 
-export function toast(msg, kind = 'info') {
+export function toast(msg, kindOrOpts = 'info', maybeOpts = {}) {
+  const opts = (kindOrOpts && typeof kindOrOpts === 'object')
+    ? kindOrOpts
+    : { ...(maybeOpts || {}), kind: kindOrOpts || 'info' };
+  const kind = opts.kind || 'info';
   const stack = $('#toast-stack');
+  if (!stack) return;
   const el = document.createElement('div');
   el.className = `toast ${kind === 'error' ? 'toast--error' : kind === 'ok' ? 'toast--ok' : ''}`;
-  el.textContent = msg;
+
+  const textSpan = document.createElement('span');
+  textSpan.className = 'toast-msg';
+  textSpan.textContent = msg;
+  el.appendChild(textSpan);
+
+  let timer = null;
+  const removeToast = () => {
+    if (timer) window.clearTimeout(timer);
+    el.remove();
+  };
+
+  if (opts.actionLabel && typeof opts.onAction === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action';
+    btn.textContent = opts.actionLabel;
+    btn.title = opts.actionTitle || opts.actionLabel;
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      removeToast();
+      try {
+        await opts.onAction();
+      } catch (err) {
+        toast(err?.message || 'Aktion fehlgeschlagen.', 'error');
+      }
+    });
+    el.appendChild(btn);
+  }
+
   stack.appendChild(el);
-  window.setTimeout(() => el.remove(), 4200);
+  const duration = Number.isFinite(opts.duration)
+    ? opts.duration
+    : (opts.actionLabel ? 8000 : 4200);
+  timer = window.setTimeout(removeToast, duration);
 }
 
-// ─── MODAL MANAGEMENT (WITH FOCUS TRAP & FOCUS RESTORE, R-32) ───
+// ─── MODAL MANAGEMENT (WITH FOCUS TRAP, INERT BACKGROUND & FOCUS RESTORE, R-32 / T50) ───
 let lastFocusedEl = null;
-let onBeforeCloseModal = null;
-const FOCUSABLE_SEL = 'a[href], button:not(:disabled), input:not(:disabled):not([hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+const beforeCloseHandlers = new Set();
+const FOCUSABLE_SEL = 'a[href], button:not(:disabled), input:not(:disabled):not([hidden]), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
+const MODAL_BG_SELECTORS = ['#site-header', '#main', '#mobile-bottom-nav', '.site-footer'];
+
+function setBackgroundInert(isInert) {
+  for (const sel of MODAL_BG_SELECTORS) {
+    const el = document.querySelector(sel);
+    if (el) el.inert = isInert;
+  }
+}
 
 export function registerModalBeforeClose(fn) {
-  onBeforeCloseModal = fn;
+  if (typeof fn !== 'function') return () => {};
+  beforeCloseHandlers.add(fn);
+  return () => beforeCloseHandlers.delete(fn);
 }
 
 function handleModalTab(e) {
@@ -123,6 +170,7 @@ export function openModal(title, renderFn, opts = {}) {
   modalTitle.textContent = title;
   modalBody.innerHTML = '';
   renderFn(modalBody);
+  setBackgroundInert(true);
   modalBackdrop.hidden = false;
   document.body.style.overflow = 'hidden';
   document.addEventListener('keydown', handleModalTab);
@@ -130,7 +178,9 @@ export function openModal(title, renderFn, opts = {}) {
 }
 
 export function closeModal(restoreFocus = true) {
-  if (onBeforeCloseModal) onBeforeCloseModal();
+  for (const fn of [...beforeCloseHandlers]) {
+    try { fn(); } catch { /* ignore cleanup error */ }
+  }
   const modalBackdrop = $('#modal-backdrop');
   const modalBody = $('#modal-body');
   document.removeEventListener('keydown', handleModalTab);
@@ -139,6 +189,7 @@ export function closeModal(restoreFocus = true) {
   modalBackdrop.hidden = true;
   modalBody.innerHTML = '';
   document.body.style.overflow = '';
+  setBackgroundInert(false);
   if (restoreFocus && lastFocusedEl && document.contains(lastFocusedEl)) {
     lastFocusedEl.focus();
     lastFocusedEl = null;

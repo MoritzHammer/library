@@ -47,13 +47,13 @@ test.beforeEach(async ({ page }) => {
 test('Fortschritt wird explizit gespeichert und erst nach Bestätigung angezeigt', async ({ page }) => {
   const puts = await mockReader(page);
   await page.goto(`/app#/read/${BOOK}/${FILE}`);
-  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 1');
+  await expect(page.frameLocator('#reader-content').locator('body')).toContainText('Inhalt Kapitel 1');
   await expect(page.locator('#reader-sync')).toHaveText('Lesestand gespeichert');
   expect(puts[0]).toMatchObject({ chapter: 0, total_chapters: TOTAL, force: false });
   expect(typeof puts[0].client_updated_at).toBe('string');
 
   await page.locator('#reader-next').click();
-  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 2');
+  await expect(page.frameLocator('#reader-content').locator('body')).toContainText('Inhalt Kapitel 2');
   await expect.poll(() => puts.length).toBe(2);
   expect(puts[1].chapter).toBe(1);
   expect(await pendingIn(page)).toEqual({});
@@ -63,7 +63,7 @@ test('Schreibfehler zeigt keinen Erfolg und behält den Stand', async ({ page })
   await mockReader(page, { onPut: () => ({ status: 500, json: { message: 'DB gesperrt' } }) });
   await page.goto(`/app#/read/${BOOK}/${FILE}`);
   // Kapitel kommt (z. B. aus dem Cache), Speichern scheitert.
-  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 1');
+  await expect(page.frameLocator('#reader-content').locator('body')).toContainText('Inhalt Kapitel 1');
   await expect(page.locator('#reader-sync')).toContainText('noch nicht gespeichert');
   await expect(page.locator('#reader-sync')).not.toHaveText('Lesestand gespeichert');
   const pending = await pendingIn(page);
@@ -76,9 +76,9 @@ test('Offline gelesen, Browser neu gestartet, beim Wiederverbinden übertragen',
     onPut: () => (online ? { status: 200 } : 'abort'),
   });
   await page.goto(`/app#/read/${BOOK}/${FILE}`);
-  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 1');
+  await expect(page.frameLocator('#reader-content').locator('body')).toContainText('Inhalt Kapitel 1');
   await page.locator('#reader-next').click();
-  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 2');
+  await expect(page.frameLocator('#reader-content').locator('body')).toContainText('Inhalt Kapitel 2');
   await expect(page.locator('#reader-sync')).not.toHaveText('Lesestand gespeichert');
   const before = await pendingIn(page);
   expect(before[BOOK].chapter).toBe(1);
@@ -86,7 +86,7 @@ test('Offline gelesen, Browser neu gestartet, beim Wiederverbinden übertragen',
 
   // "Browserneustart" weiterhin offline: Vormerkung bleibt, Reader setzt lokal fort.
   await page.reload();
-  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 2');
+  await expect(page.frameLocator('#reader-content').locator('body')).toContainText('Inhalt Kapitel 2');
   expect((await pendingIn(page))[BOOK]).toMatchObject({ chapter: 1, clientUpdatedAt: stamp });
 
   // Wiederverbinden: online-Ereignis überträgt den ursprünglichen Stand mit Zeitstempel.
@@ -125,7 +125,7 @@ test('Konflikt: zum Stand des anderen Geräts springen', async ({ page }) => {
   });
   await page.goto(`/app#/read/${BOOK}/${FILE}`);
   await page.locator('#reader-use-server').click();
-  await expect(page.locator('#reader-content')).toContainText('Inhalt Kapitel 3');
+  await expect(page.frameLocator('#reader-content').locator('body')).toContainText('Inhalt Kapitel 3');
   await expect(page.locator('#reader-conflict')).toBeHidden();
   expect(await pendingIn(page)).toEqual({});
 });

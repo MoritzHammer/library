@@ -16,7 +16,7 @@ if ! node --check web/sw.js; then
 fi
 count=1
 
-for f in web/js/*.js; do
+for f in $(find web/js -type f -name '*.js' | sort); do
   count=$((count + 1))
   if ! node --input-type=module --check < "$f"; then
     echo "Syntaxfehler: $f" >&2

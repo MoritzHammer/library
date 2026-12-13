@@ -44,22 +44,44 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     <div class="state-box"><p class="meta-label">Lade Dashboard …</p></div>
   `;
 
+  const reading = books.filter((b) => b.status === 'reading');
+  const epubFileIds = new Map();
+  const needDetailIds = [];
+  for (const b of reading) {
+    const directId = b.epub_file_id
+      || (Array.isArray(b.files) ? b.files.find((f) => String(f.format || '').toLowerCase() === 'epub')?.id : null);
+    if (directId) {
+      epubFileIds.set(b.id, directId);
+    } else if ((b.formats || []).some((fmt) => String(fmt).toLowerCase() === 'epub')) {
+      needDetailIds.push(b.id);
+    }
+  }
+
   const year = new Date().getFullYear();
   let activity = null;
   let stats = null;
   let freshMe = me;
+  let details = [];
   try {
-    [activity, stats, freshMe] = await Promise.all([
+    [activity, stats, freshMe, ...details] = await Promise.all([
       api.getActivity(365),
       api.getStats(year, 'finished').catch(() => null),
       api.me().catch(() => me),
+      ...needDetailIds.map((id) => api.getBook(id).catch(() => null)),
     ]);
   } catch (err) {
     viewRoot.innerHTML = `<div class="alert-box"><strong>Dashboard konnte nicht geladen werden</strong><span>${esc(err.message)}</span></div>`;
     return;
   }
 
-  const reading = books.filter((b) => b.status === 'reading');
+  for (const d of details) {
+    if (!d || !d.id) continue;
+    const epubId = Array.isArray(d.files)
+      ? d.files.find((f) => String(f.format || '').toLowerCase() === 'epub')?.id
+      : null;
+    if (epubId) epubFileIds.set(d.id, epubId);
+  }
+
   const upNext = books
     .filter((b) => b.status !== 'read' && b.status !== 'reading' && b.ownership !== 'none' && b.wishlist_rank != null)
     .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || ''))
@@ -186,6 +208,9 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
             const pct = b.page_count && b.current_page != null
               ? Math.min(100, Math.round((b.current_page / b.page_count) * 100))
               : null;
+            const epubId = epubFileIds.get(b.id);
+            const continueHref = epubId ? `#/read/${esc(b.id)}/${esc(epubId)}` : `#/book/${esc(b.id)}`;
+            const continueTitle = epubId ? 'EPUB direkt im Browser-Reader weiterlesen' : 'Buchdetails zum Weiterlesen öffnen';
             return `
               <article class="dash-reading-card">
                 <a href="#/book/${esc(b.id)}" class="dash-reading-thumb">${coverThumb(b)}</a>
@@ -197,6 +222,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
                     <span class="meta-label">${pct}% · ${b.current_page}/${b.page_count} S.</span>
                   ` : '<span class="meta-label" style="margin-top:6px;">Seiten optional nachtragen</span>'}
                   <div class="dash-reading-actions">
+                    <a href="${continueHref}" class="btn btn--primary btn--sm" title="${continueTitle}">Weiterlesen</a>
                     <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="15" title="15 gelesene Seiten für dieses Buch loggen">+15 S.</button>
                     <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="30" title="30 gelesene Seiten für dieses Buch loggen">+30 S.</button>
                     <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm">Details</a>

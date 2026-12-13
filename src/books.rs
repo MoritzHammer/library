@@ -88,19 +88,23 @@ struct SummaryRow {
     genres: Option<String>,
     formats: Option<String>,
     shelf_ids: Option<String>,
-    in_kindle: bool,
 }
 
-impl From<SummaryRow> for BookSummary {
-    fn from(r: SummaryRow) -> Self {
-        let mut formats: Vec<String> = r
+impl SummaryRow {
+    fn into_summary(self, user_id: i64, kindle_shelf_ids: &[String]) -> BookSummary {
+        let mut formats: Vec<String> = self
             .formats
             .map(|f| f.split(',').map(str::to_string).collect())
             .unwrap_or_default();
         formats.sort();
         formats.dedup();
-        let is_digital = !formats.is_empty() || r.in_kindle;
-        let ownership = match r.ownership.as_deref().unwrap_or("none") {
+        let shelf_ids: Vec<String> = self
+            .shelf_ids
+            .map(|s| s.split(LIST_SEP).map(str::to_string).collect())
+            .unwrap_or_default();
+        let in_kindle = shelf_ids.iter().any(|sid| kindle_shelf_ids.iter().any(|k| k == sid));
+        let is_digital = !formats.is_empty() || in_kindle;
+        let ownership = match self.ownership.as_deref().unwrap_or("none") {
             "both" => "both".to_string(),
             "physical" if is_digital => "both".to_string(),
             "physical" => "physical".to_string(),
@@ -109,54 +113,59 @@ impl From<SummaryRow> for BookSummary {
             _ if is_digital => "digital".to_string(),
             _ => "none".to_string(),
         };
-        Self {
-            id: r.id,
-            title: r.title,
-            subtitle: r.subtitle,
-            authors: parse_authors(&r.authors),
-            isbn13: r.isbn13,
-            page_count: r.page_count,
-            page_count_source: r.page_count_source,
-            published_date: r.published_date,
-            language: r.language,
-            series: r.series,
-            series_index: r.series_index,
-            has_cover: r.has_cover,
-            cover_version: r.cover_version,
-            genres: r.genres.map(|g| g.split(LIST_SEP).map(str::to_string).collect()).unwrap_or_default(),
+        BookSummary {
+            id: self.id,
+            title: self.title,
+            subtitle: self.subtitle,
+            authors: parse_authors(&self.authors),
+            isbn13: self.isbn13,
+            page_count: self.page_count,
+            page_count_source: self.page_count_source,
+            published_date: self.published_date,
+            language: self.language,
+            series: self.series,
+            series_index: self.series_index,
+            has_cover: self.has_cover,
+            cover_version: self.cover_version,
+            genres: self.genres.map(|g| g.split(LIST_SEP).map(str::to_string).collect()).unwrap_or_default(),
             formats,
-            shelf_ids: r.shelf_ids.map(|s| s.split(LIST_SEP).map(str::to_string).collect()).unwrap_or_default(),
-            status: r.status.unwrap_or_else(|| "unread".into()),
+            shelf_ids,
+            status: self.status.unwrap_or_else(|| "unread".into()),
             ownership,
-            rating: r.rating,
-            current_page: r.current_page,
-            current_chapter: r.current_chapter,
-            started_at: r.started_at,
-            finished_at: r.finished_at,
-            is_private: r.is_private.unwrap_or(false),
-            wishlist_rank: r.wishlist_rank,
-            library_due_at: r.library_due_at,
-            lent_to: r.lent_to,
-            lent_at: r.lent_at,
-            read_count: r.read_count,
-            added_at: r.added_at,
-            created_at: r.created_at,
-            owner_id: r.owner_id,
-            owner_name: r.owner_name,
-            is_shared: r.shared,
-            is_mine: false,
+            rating: self.rating,
+            current_page: self.current_page,
+            current_chapter: self.current_chapter,
+            started_at: self.started_at,
+            finished_at: self.finished_at,
+            is_private: self.is_private.unwrap_or(false),
+            wishlist_rank: self.wishlist_rank,
+            library_due_at: self.library_due_at,
+            lent_to: self.lent_to,
+            lent_at: self.lent_at,
+            read_count: self.read_count,
+            added_at: self.added_at,
+            created_at: self.created_at,
+            owner_id: self.owner_id,
+            owner_name: self.owner_name,
+            is_shared: self.shared,
+            is_mine: self.owner_id == Some(user_id),
         }
     }
 }
 
+async fn kindle_shelf_ids(db: &SqlitePool, user_id: i64) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM shelves WHERE user_id = ? AND LOWER(TRIM(name)) = 'kindle'",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await?)
+}
+
 /// Wandelt Zeilen um und markiert die Bücher des anfragenden Nutzers.
-fn into_summaries(rows: Vec<SummaryRow>, user_id: i64) -> Vec<BookSummary> {
+fn into_summaries(rows: Vec<SummaryRow>, user_id: i64, kindle_ids: &[String]) -> Vec<BookSummary> {
     rows.into_iter()
-        .map(|r| {
-            let mut b: BookSummary = r.into();
-            b.is_mine = b.owner_id == Some(user_id);
-            b
-        })
+        .map(|r| r.into_summary(user_id, kindle_ids))
         .collect()
 }
 
@@ -332,10 +341,7 @@ const SUMMARY_SELECT: &str = "
            (SELECT group_concat(f.format) FROM book_files f WHERE f.book_id = b.id) AS formats,
            (SELECT group_concat(sb.shelf_id, char(31)) FROM shelf_books sb
               JOIN shelves s ON s.id = sb.shelf_id
-             WHERE sb.book_id = b.id AND s.user_id = ?) AS shelf_ids,
-           EXISTS (SELECT 1 FROM shelf_books sb
-              JOIN shelves s ON s.id = sb.shelf_id
-             WHERE sb.book_id = b.id AND s.user_id = ? AND LOWER(TRIM(s.name)) = 'kindle') AS in_kindle
+             WHERE sb.book_id = b.id AND s.user_id = ?) AS shelf_ids
     FROM books b
     LEFT JOIN users u ON u.id = b.added_by
     LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?";
@@ -354,10 +360,14 @@ pub async fn list(db: &SqlitePool, user_id: i64, scope: crate::visibility::Scope
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
-        .bind(user_id)
         .fetch_all(db)
         .await?;
-    Ok(into_summaries(rows, user_id))
+    let kindle_ids = if rows.is_empty() {
+        Vec::new()
+    } else {
+        kindle_shelf_ids(db, user_id).await?
+    };
+    Ok(into_summaries(rows, user_id, &kindle_ids))
 }
 
 /// Eigene Bücher des Nutzers (für Statistik, Empfehlungen, Serienabgleich, Exporte).
@@ -372,11 +382,18 @@ pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookS
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
-        .bind(user_id)
         .bind(id)
         .fetch_optional(db)
         .await?;
-    row.map(|r| into_summaries(vec![r], user_id).remove(0)).ok_or(AppError::NotFound)
+    let Some(r) = row else {
+        return Err(AppError::NotFound);
+    };
+    let kindle_ids = if r.shelf_ids.is_some() {
+        kindle_shelf_ids(db, user_id).await?
+    } else {
+        Vec::new()
+    };
+    Ok(r.into_summary(user_id, &kindle_ids))
 }
 
 pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDetail> {
@@ -425,7 +442,7 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
         // Nur Bücher desselben Besitzers, die der Nutzer auch sehen darf.
         let sql = format!(
             "{SUMMARY_SELECT} WHERE b.series = ? COLLATE NOCASE AND b.id != ?
-               AND b.added_by IS (SELECT added_by FROM books WHERE id = ?) AND {}
+               AND b.added_by IS ? AND {}
              ORDER BY COALESCE(b.series_index, 9999), b.title COLLATE NOCASE",
             crate::visibility::accessible("b", user_id)
         );
@@ -433,13 +450,17 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
             .bind(user_id)
             .bind(user_id)
             .bind(user_id)
-            .bind(user_id)
             .bind(series)
             .bind(id)
-            .bind(id)
+            .bind(summary.owner_id)
             .fetch_all(db)
             .await?;
-        into_summaries(rows, user_id)
+        let kindle_ids = if rows.is_empty() {
+            Vec::new()
+        } else {
+            kindle_shelf_ids(db, user_id).await?
+        };
+        into_summaries(rows, user_id, &kindle_ids)
     } else {
         Vec::new()
     };
@@ -1042,6 +1063,26 @@ pub struct ReadingState {
 }
 
 pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: ReadingInput) -> AppResult<ReadingState> {
+    save_reading_inner(db, user_id, book_id, input, None).await
+}
+
+pub async fn save_reading_with_undo(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    input: ReadingInput,
+    group_id: &str,
+) -> AppResult<ReadingState> {
+    save_reading_inner(db, user_id, book_id, input, Some(group_id)).await
+}
+
+async fn save_reading_inner(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    input: ReadingInput,
+    undo_group_id: Option<&str>,
+) -> AppResult<ReadingState> {
     use crate::util::{parse_date, today};
 
     let status = input.status.trim().to_ascii_lowercase();
@@ -1107,6 +1148,8 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     #[derive(FromRow)]
     struct PrevState {
         status: String,
+        ownership: String,
+        current_page: Option<i64>,
         rating: Option<i64>,
         is_private: bool,
         wishlist_rank: Option<i64>,
@@ -1115,7 +1158,7 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
         lent_at: Option<String>,
     }
     let prev: Option<PrevState> = sqlx::query_as(
-        "SELECT status, rating, is_private, wishlist_rank, library_due_at, lent_to, lent_at
+        "SELECT status, ownership, current_page, rating, is_private, wishlist_rank, library_due_at, lent_to, lent_at
          FROM reading_states WHERE user_id = ? AND book_id = ?",
     )
     .bind(user_id)
@@ -1124,6 +1167,8 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     .await?;
 
     let prev_status = prev.as_ref().map(|p| p.status.as_str()).unwrap_or("unread").to_string();
+    let prev_ownership = prev.as_ref().map(|p| p.ownership.as_str()).unwrap_or("none").to_string();
+    let prev_page = prev.as_ref().and_then(|p| p.current_page);
     let prev_rating = prev.as_ref().and_then(|p| p.rating);
     let next_private = input.is_private.unwrap_or_else(|| prev.as_ref().is_some_and(|p| p.is_private));
     let next_wishlist_rank = match input.wishlist_rank {
@@ -1214,6 +1259,50 @@ pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: R
     .bind(ownership_override)
     .fetch_one(db)
     .await?;
+
+    if let Some(gid) = undo_group_id {
+        if state.status != prev_status {
+            record_undo_entry(
+                db,
+                user_id,
+                gid,
+                book_id,
+                "status",
+                Some(&prev_status),
+                Some(&state.status),
+                &now,
+            )
+            .await?;
+        }
+        if state.ownership != prev_ownership {
+            record_undo_entry(
+                db,
+                user_id,
+                gid,
+                book_id,
+                "ownership",
+                Some(&prev_ownership),
+                Some(&state.ownership),
+                &now,
+            )
+            .await?;
+        }
+        if state.current_page != prev_page {
+            let old_p = prev_page.map(|p| p.to_string());
+            let new_p = state.current_page.map(|p| p.to_string());
+            record_undo_entry(
+                db,
+                user_id,
+                gid,
+                book_id,
+                "current_page",
+                old_p.as_deref(),
+                new_p.as_deref(),
+                &now,
+            )
+            .await?;
+        }
+    }
 
     if state.rating != prev_rating {
         let _ = sqlx::query(
@@ -1438,8 +1527,37 @@ pub fn build_due_ics(book: &BookDetail) -> AppResult<String> {
 
 /// Sets per-user physical/digital/library ownership without modifying reading progress or notes.
 pub async fn set_ownership(db: &SqlitePool, user_id: i64, book_id: &str, raw_ownership: &str) -> AppResult<()> {
+    set_ownership_inner(db, user_id, book_id, raw_ownership, None).await
+}
+
+pub async fn set_ownership_with_undo(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    raw_ownership: &str,
+    group_id: &str,
+) -> AppResult<()> {
+    set_ownership_inner(db, user_id, book_id, raw_ownership, Some(group_id)).await
+}
+
+async fn set_ownership_inner(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    raw_ownership: &str,
+    undo_group_id: Option<&str>,
+) -> AppResult<()> {
     let ownership = normalize_ownership(raw_ownership)
         .ok_or_else(|| AppError::bad("Unbekannte Besitzart (none, physical, digital, both, library)."))?;
+    let prev_ownership: Option<String> = sqlx::query_scalar(
+        "SELECT ownership FROM reading_states WHERE user_id = ? AND book_id = ?",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .fetch_optional(db)
+    .await?;
+    let old_own = prev_ownership.unwrap_or_else(|| "none".to_string());
+    let now = now_iso();
     sqlx::query(
         "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
          VALUES (?, ?, 'unread', ?, ?)
@@ -1450,13 +1568,493 @@ pub async fn set_ownership(db: &SqlitePool, user_id: i64, book_id: &str, raw_own
     .bind(user_id)
     .bind(book_id)
     .bind(ownership)
-    .bind(now_iso())
+    .bind(&now)
     .execute(db)
     .await?;
+    if let Some(gid) = undo_group_id {
+        if ownership != old_own {
+            record_undo_entry(
+                db,
+                user_id,
+                gid,
+                book_id,
+                "ownership",
+                Some(&old_own),
+                Some(ownership),
+                &now,
+            )
+            .await?;
+        }
+    }
     if is_owned_in_library(ownership) {
         let _ = crate::shelves::remove_from_wishlist(db, user_id, book_id).await;
     }
     Ok(())
+}
+
+// ─── UNDO LOG (T24) ───
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UndoConflict {
+    pub book_id: String,
+    pub title: Option<String>,
+    pub reason: String,
+    pub updated_at: Option<String>,
+    pub last_device: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UndoReport {
+    pub group_id: Option<String>,
+    pub restored_count: usize,
+    pub restored_book_ids: Vec<String>,
+    pub conflicts: Vec<UndoConflict>,
+}
+
+pub async fn record_undo_entry(
+    db: &SqlitePool,
+    user_id: i64,
+    group_id: &str,
+    book_id: &str,
+    field: &str,
+    old_value: Option<&str>,
+    new_value: Option<&str>,
+    created_at: &str,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO book_undo_log (user_id, group_id, book_id, field, old_value, new_value, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(user_id)
+    .bind(group_id)
+    .bind(book_id)
+    .bind(field)
+    .bind(old_value)
+    .bind(new_value)
+    .bind(created_at)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn get_user_book_shelf_ids(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<Vec<String>> {
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT sb.shelf_id
+         FROM shelf_books sb
+         JOIN shelves s ON s.id = sb.shelf_id
+         WHERE sb.book_id = ? AND s.user_id = ?
+         ORDER BY sb.shelf_id ASC",
+    )
+    .bind(book_id)
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn get_user_book_ownership(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<String> {
+    let own: Option<String> = sqlx::query_scalar(
+        "SELECT ownership FROM reading_states WHERE user_id = ? AND book_id = ?",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .fetch_optional(db)
+    .await?;
+    Ok(own.unwrap_or_else(|| "none".to_string()))
+}
+
+pub async fn record_shelves_undo(
+    db: &SqlitePool,
+    user_id: i64,
+    group_id: &str,
+    book_id: &str,
+    old_shelves: &[String],
+    new_shelves: &[String],
+    created_at: &str,
+) -> AppResult<()> {
+    let mut old_sorted = old_shelves.to_vec();
+    old_sorted.sort();
+    old_sorted.dedup();
+    let mut new_sorted = new_shelves.to_vec();
+    new_sorted.sort();
+    new_sorted.dedup();
+    if old_sorted == new_sorted {
+        return Ok(());
+    }
+    let old_json = serde_json::to_string(&old_sorted).unwrap_or_else(|_| "[]".into());
+    let new_json = serde_json::to_string(&new_sorted).unwrap_or_else(|_| "[]".into());
+    record_undo_entry(
+        db,
+        user_id,
+        group_id,
+        book_id,
+        "shelves",
+        Some(&old_json),
+        Some(&new_json),
+        created_at,
+    )
+    .await
+}
+
+fn undo_field_priority(field: &str) -> u8 {
+    match field {
+        "status" => 0,
+        "ownership" => 1,
+        "current_page" => 2,
+        "shelves" => 3,
+        _ => 4,
+    }
+}
+
+pub async fn undo_last_change(
+    pool: &SqlitePool,
+    user_id: i64,
+    group_id: Option<String>,
+) -> AppResult<UndoReport> {
+    let target_group: Option<String> = match group_id.map(|g| g.trim().to_string()).filter(|g| !g.is_empty()) {
+        Some(g) => {
+            sqlx::query_scalar(
+                "SELECT group_id FROM book_undo_log WHERE user_id = ? AND group_id = ? LIMIT 1",
+            )
+            .bind(user_id)
+            .bind(&g)
+            .fetch_optional(pool)
+            .await?
+        }
+        None => {
+            sqlx::query_scalar(
+                "SELECT group_id FROM book_undo_log WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+            )
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await?
+        }
+    };
+
+    let Some(gid) = target_group else {
+        return Ok(UndoReport {
+            group_id: None,
+            restored_count: 0,
+            restored_book_ids: Vec::new(),
+            conflicts: Vec::new(),
+        });
+    };
+
+    #[derive(FromRow)]
+    struct UndoRow {
+        id: i64,
+        book_id: String,
+        field: String,
+        old_value: Option<String>,
+        created_at: String,
+    }
+
+    let rows: Vec<UndoRow> = sqlx::query_as(
+        "SELECT id, book_id, field, old_value, created_at
+         FROM book_undo_log
+         WHERE user_id = ? AND group_id = ?
+         ORDER BY id ASC",
+    )
+    .bind(user_id)
+    .bind(&gid)
+    .fetch_all(pool)
+    .await?;
+
+    let mut per_book: Vec<(String, Vec<UndoRow>)> = Vec::new();
+    for row in rows {
+        if let Some((_, list)) = per_book.iter_mut().find(|(bid, _)| *bid == row.book_id) {
+            list.push(row);
+        } else {
+            let bid = row.book_id.clone();
+            per_book.push((bid, vec![row]));
+        }
+    }
+
+    let mut restored_book_ids: Vec<String> = Vec::new();
+    let mut conflicts: Vec<UndoConflict> = Vec::new();
+
+    for (book_id, mut entries) in per_book {
+        let title: Option<String> = sqlx::query_scalar("SELECT title FROM books WHERE id = ?")
+            .bind(&book_id)
+            .fetch_optional(pool)
+            .await?;
+
+        if title.is_none() || crate::visibility::ensure_accessible(pool, user_id, &book_id).await.is_err() {
+            conflicts.push(UndoConflict {
+                book_id,
+                title,
+                reason: "Das Buch ist nicht mehr verfügbar oder nicht mehr freigegeben.".into(),
+                updated_at: None,
+                last_device: None,
+            });
+            continue;
+        }
+
+        let ref_created_at = entries
+            .iter()
+            .map(|e| e.created_at.as_str())
+            .max()
+            .unwrap_or("")
+            .to_string();
+        let undo_ts = chrono::DateTime::parse_from_rfc3339(ref_created_at.trim())
+            .ok()
+            .map(|dt| dt.timestamp());
+
+        // 1. Check reading_states.updated_at for newer updates after created_at.
+        let rs_updated_at: Option<String> = sqlx::query_scalar(
+            "SELECT updated_at FROM reading_states WHERE user_id = ? AND book_id = ?",
+        )
+        .bind(user_id)
+        .bind(&book_id)
+        .fetch_optional(pool)
+        .await?;
+
+        if let Some(ref rs_upd) = rs_updated_at {
+            if server_is_newer(rs_upd, &ref_created_at) {
+                conflicts.push(UndoConflict {
+                    book_id,
+                    title,
+                    reason: "Der Lesestand wurde nach dieser Änderung erneut aktualisiert.".into(),
+                    updated_at: Some(rs_upd.clone()),
+                    last_device: None,
+                });
+                continue;
+            }
+        }
+
+        // 2. Check koreader_sync_history for newer device sync after created_at.
+        let hist_newer: Option<(String, i64, String)> = sqlx::query_as(
+            "SELECT device, timestamp, created_at
+             FROM koreader_sync_history
+             WHERE user_id = ?
+               AND (book_id = ? OR document IN (
+                   SELECT koreader_hash FROM book_files WHERE book_id = ? AND koreader_hash IS NOT NULL
+               ))
+             ORDER BY timestamp DESC, created_at DESC
+             LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(&book_id)
+        .bind(&book_id)
+        .fetch_optional(pool)
+        .await?;
+
+        if let Some((dev, ts, ks_created)) = hist_newer {
+            let newer_by_iso = server_is_newer(&ks_created, &ref_created_at);
+            let newer_by_ts = undo_ts.is_some_and(|u| ts > u);
+            if newer_by_iso || newer_by_ts {
+                let clean_dev = if dev.trim().is_empty() {
+                    "KOReader".to_string()
+                } else {
+                    dev.trim().to_string()
+                };
+                conflicts.push(UndoConflict {
+                    book_id,
+                    title,
+                    reason: format!("Neuerer Sync-Stand von {} vorhanden.", clean_dev),
+                    updated_at: Some(ks_created),
+                    last_device: Some(clean_dev),
+                });
+                continue;
+            }
+        }
+
+        // 3. Check koreader_sync active row for newer timestamp after created_at.
+        let sync_newer: Option<(String, i64)> = sqlx::query_as(
+            "SELECT ks.device, ks.timestamp
+             FROM koreader_sync ks
+             JOIN book_files bf ON bf.koreader_hash = ks.document
+             WHERE ks.user_id = ? AND bf.book_id = ?
+             ORDER BY ks.timestamp DESC
+             LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(&book_id)
+        .fetch_optional(pool)
+        .await?;
+
+        if let Some((dev, ts)) = sync_newer {
+            if undo_ts.is_some_and(|u| ts > u) {
+                let clean_dev = if dev.trim().is_empty() {
+                    "KOReader".to_string()
+                } else {
+                    dev.trim().to_string()
+                };
+                conflicts.push(UndoConflict {
+                    book_id,
+                    title,
+                    reason: format!("Neuerer KOReader-Stand von {} vorhanden.", clean_dev),
+                    updated_at: rs_updated_at,
+                    last_device: Some(clean_dev),
+                });
+                continue;
+            }
+        }
+
+        entries.sort_by_key(|e| (undo_field_priority(&e.field), e.id));
+        let now = now_iso();
+        let today_str = crate::util::today();
+        let mut tx = pool.begin().await?;
+
+        for entry in &entries {
+            match entry.field.as_str() {
+                "status" => {
+                    let old_status = entry.old_value.as_deref().unwrap_or("unread");
+                    match old_status {
+                        "unread" => {
+                            sqlx::query(
+                                "INSERT INTO reading_states (user_id, book_id, status, started_at, finished_at, current_page, updated_at)
+                                 VALUES (?, ?, 'unread', NULL, NULL, NULL, ?)
+                                 ON CONFLICT(user_id, book_id) DO UPDATE SET
+                                    status = 'unread',
+                                    started_at = NULL,
+                                    finished_at = NULL,
+                                    current_page = NULL,
+                                    updated_at = excluded.updated_at",
+                            )
+                            .bind(user_id)
+                            .bind(&book_id)
+                            .bind(&now)
+                            .execute(&mut *tx)
+                            .await?;
+                        }
+                        "reading" => {
+                            sqlx::query(
+                                "INSERT INTO reading_states (user_id, book_id, status, started_at, finished_at, updated_at)
+                                 VALUES (?, ?, 'reading', ?, NULL, ?)
+                                 ON CONFLICT(user_id, book_id) DO UPDATE SET
+                                    status = 'reading',
+                                    started_at = COALESCE(reading_states.started_at, excluded.started_at),
+                                    finished_at = NULL,
+                                    updated_at = excluded.updated_at",
+                            )
+                            .bind(user_id)
+                            .bind(&book_id)
+                            .bind(&today_str)
+                            .bind(&now)
+                            .execute(&mut *tx)
+                            .await?;
+                        }
+                        "abandoned" => {
+                            sqlx::query(
+                                "INSERT INTO reading_states (user_id, book_id, status, finished_at, updated_at)
+                                 VALUES (?, ?, 'abandoned', NULL, ?)
+                                 ON CONFLICT(user_id, book_id) DO UPDATE SET
+                                    status = 'abandoned',
+                                    finished_at = NULL,
+                                    updated_at = excluded.updated_at",
+                            )
+                            .bind(user_id)
+                            .bind(&book_id)
+                            .bind(&now)
+                            .execute(&mut *tx)
+                            .await?;
+                        }
+                        "read" => {
+                            sqlx::query(
+                                "INSERT INTO reading_states (user_id, book_id, status, finished_at, updated_at)
+                                 VALUES (?, ?, 'read', ?, ?)
+                                 ON CONFLICT(user_id, book_id) DO UPDATE SET
+                                    status = 'read',
+                                    finished_at = COALESCE(reading_states.finished_at, excluded.finished_at),
+                                    updated_at = excluded.updated_at",
+                            )
+                            .bind(user_id)
+                            .bind(&book_id)
+                            .bind(&today_str)
+                            .bind(&now)
+                            .execute(&mut *tx)
+                            .await?;
+                        }
+                        _ => {}
+                    }
+                }
+                "ownership" => {
+                    let old_own = entry
+                        .old_value
+                        .as_deref()
+                        .and_then(normalize_ownership)
+                        .unwrap_or("none");
+                    sqlx::query(
+                        "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
+                         VALUES (?, ?, 'unread', ?, ?)
+                         ON CONFLICT(user_id, book_id) DO UPDATE SET
+                            ownership = excluded.ownership,
+                            updated_at = excluded.updated_at",
+                    )
+                    .bind(user_id)
+                    .bind(&book_id)
+                    .bind(old_own)
+                    .bind(&now)
+                    .execute(&mut *tx)
+                    .await?;
+                }
+                "current_page" => {
+                    let old_page: Option<i64> = entry
+                        .old_value
+                        .as_deref()
+                        .and_then(|s| s.trim().parse::<i64>().ok());
+                    sqlx::query(
+                        "INSERT INTO reading_states (user_id, book_id, status, current_page, updated_at)
+                         VALUES (?, ?, 'unread', ?, ?)
+                         ON CONFLICT(user_id, book_id) DO UPDATE SET
+                            current_page = excluded.current_page,
+                            updated_at = excluded.updated_at",
+                    )
+                    .bind(user_id)
+                    .bind(&book_id)
+                    .bind(old_page)
+                    .bind(&now)
+                    .execute(&mut *tx)
+                    .await?;
+                }
+                "shelves" => {
+                    let old_shelves: Vec<String> = entry
+                        .old_value
+                        .as_deref()
+                        .and_then(|s| serde_json::from_str(s).ok())
+                        .unwrap_or_default();
+                    sqlx::query(
+                        "DELETE FROM shelf_books
+                         WHERE book_id = ? AND shelf_id IN (SELECT id FROM shelves WHERE user_id = ?)",
+                    )
+                    .bind(&book_id)
+                    .bind(user_id)
+                    .execute(&mut *tx)
+                    .await?;
+                    for sid in old_shelves {
+                        sqlx::query(
+                            "INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at)
+                             SELECT id, ?, ? FROM shelves WHERE id = ? AND user_id = ?",
+                        )
+                        .bind(&book_id)
+                        .bind(&now)
+                        .bind(&sid)
+                        .bind(user_id)
+                        .execute(&mut *tx)
+                        .await?;
+                    }
+                }
+                _ => {}
+            }
+
+            sqlx::query("DELETE FROM book_undo_log WHERE id = ? AND user_id = ?")
+                .bind(entry.id)
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+
+        tx.commit().await?;
+        restored_book_ids.push(book_id);
+    }
+
+    Ok(UndoReport {
+        group_id: Some(gid),
+        restored_count: restored_book_ids.len(),
+        restored_book_ids,
+        conflicts,
+    })
 }
 
 /// Sets per-user private flag without modifying reading progress or notes.
@@ -1652,35 +2250,62 @@ pub async fn save_reader_progress(
 /// Ensures every book on a user's "Kindle" shelf OR with attached e-book files (and without
 /// a "Physisch" tag) is automatically marked 'digital' (or 'both' if also physical).
 pub async fn sync_kindle_digital_ownership(db: &SqlitePool) -> AppResult<()> {
+    let now = now_iso();
+    let mut tx = db.begin().await?;
+
     // 1. Books explicitly on a "Physisch" shelf -> physical (or both if files exist)
-    let phys_pairs: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT s.user_id, sb.book_id
+    sqlx::query(
+        "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
+         SELECT DISTINCT s.user_id, sb.book_id, 'unread',
+                CASE WHEN EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = sb.book_id)
+                     THEN 'both' ELSE 'physical' END,
+                ?
          FROM shelf_books sb
          JOIN shelves s ON s.id = sb.shelf_id
-         WHERE LOWER(TRIM(s.name)) IN ('physisch', 'physical')",
+         WHERE LOWER(TRIM(s.name)) IN ('physisch', 'physical')
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+             ownership = CASE
+                 WHEN reading_states.ownership IN ('digital', 'both')
+                      OR EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = reading_states.book_id)
+                 THEN 'both'
+                 ELSE 'physical'
+             END,
+             updated_at = excluded.updated_at
+         WHERE reading_states.ownership != CASE
+                 WHEN reading_states.ownership IN ('digital', 'both')
+                      OR EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = reading_states.book_id)
+                 THEN 'both'
+                 ELSE 'physical'
+             END",
     )
-    .fetch_all(db)
+    .bind(&now)
+    .execute(&mut *tx)
     .await?;
-    for (uid, bid) in phys_pairs {
-        let _ = mark_physical_owned(db, uid, &bid).await;
-    }
 
     // 2. Books on a user's "Kindle" shelf -> digital (or both if physical)
-    let kindle_pairs: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT s.user_id, sb.book_id
+    sqlx::query(
+        "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
+         SELECT DISTINCT s.user_id, sb.book_id, 'unread', 'digital', ?
          FROM shelf_books sb
          JOIN shelves s ON s.id = sb.shelf_id
-         WHERE LOWER(TRIM(s.name)) = 'kindle'",
+         WHERE LOWER(TRIM(s.name)) = 'kindle'
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+             ownership = CASE
+                 WHEN reading_states.ownership = 'physical' THEN 'both'
+                 WHEN reading_states.ownership IN ('none', 'library') THEN 'digital'
+                 ELSE reading_states.ownership
+             END,
+             updated_at = excluded.updated_at
+         WHERE reading_states.ownership IN ('physical', 'none', 'library')",
     )
-    .fetch_all(db)
+    .bind(&now)
+    .execute(&mut *tx)
     .await?;
-    for (uid, bid) in kindle_pairs {
-        let _ = mark_digital_owned(db, uid, &bid).await;
-    }
 
     // 3. Books with attached files and without a physical ownership/tag -> automatically 'digital'
-    let file_pairs: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT u.id, b.id
+    sqlx::query(
+        "INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at)
+         SELECT u.id, b.id, 'unread', 'digital', ?
          FROM users u
          JOIN books b ON EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)
          LEFT JOIN reading_states rs ON rs.user_id = u.id AND rs.book_id = b.id
@@ -1691,13 +2316,22 @@ pub async fn sync_kindle_digital_ownership(db: &SqlitePool) -> AppResult<()> {
                WHERE s.user_id = u.id
                  AND sb.book_id = b.id
                  AND LOWER(TRIM(s.name)) IN ('physisch', 'physical')
-           )",
+           )
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+             ownership = CASE
+                 WHEN reading_states.ownership = 'physical' THEN 'both'
+                 WHEN reading_states.ownership IN ('none', 'library') THEN 'digital'
+                 ELSE reading_states.ownership
+             END,
+             updated_at = excluded.updated_at
+         WHERE reading_states.ownership IN ('physical', 'none', 'library')",
     )
-    .fetch_all(db)
+    .bind(&now)
+    .execute(&mut *tx)
     .await?;
-    for (uid, bid) in file_pairs {
-        let _ = mark_digital_owned(db, uid, &bid).await;
-    }
+
+    tx.commit().await?;
+    let _ = crate::shelves::prune_owned_from_wishlists(db).await;
     Ok(())
 }
 
@@ -2628,6 +3262,298 @@ mod tests {
 
         let cands3 = find_duplicate_candidates(&db, uid).await.unwrap();
         assert!(cands3.is_empty());
+    }
+
+    #[tokio::test]
+    async fn undo_single_update_restores_status_ownership_page_and_shelves() {
+        let (state, uid) = crate::test_support::test_state("undo_single").await;
+        let db = &state.db;
+
+        let mut tx = db.begin().await.unwrap();
+        let bid = insert(
+            &mut tx,
+            &BookInput {
+                title: "Undo Einzeltest".into(),
+                page_count: Some(320),
+                ..Default::default()
+            }
+            .normalized()
+            .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let sh1 = crate::shelves::create_shelf(
+            db,
+            uid,
+            crate::shelves::ShelfInput { name: "Alt".into(), color: None, is_pinned: None },
+        )
+        .await
+        .unwrap();
+        let sh2 = crate::shelves::create_shelf(
+            db,
+            uid,
+            crate::shelves::ShelfInput { name: "Neu".into(), color: None, is_pinned: None },
+        )
+        .await
+        .unwrap();
+        crate::shelves::set_book_shelves(db, uid, &bid, &[sh1.id.clone()]).await.unwrap();
+
+        // Initial state: reading on page 40, physical ownership
+        save_reading(
+            db,
+            uid,
+            &bid,
+            ReadingInput {
+                status: "reading".into(),
+                ownership: Some("physical".into()),
+                current_page: Some(40),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        // Single update with undo group: change status -> read, ownership -> both, page -> 320
+        let g1 = "grp-single-1";
+        save_reading_with_undo(
+            db,
+            uid,
+            &bid,
+            ReadingInput {
+                status: "read".into(),
+                ownership: Some("both".into()),
+                current_page: Some(320),
+                ..Default::default()
+            },
+            g1,
+        )
+        .await
+        .unwrap();
+
+        let after_update = summary(db, uid, &bid).await.unwrap();
+        assert_eq!(after_update.status, "read");
+        assert_eq!(after_update.ownership, "both");
+        assert_eq!(after_update.current_page, Some(320));
+
+        // Undo last change -> restores reading, physical, page 40
+        let rep = undo_last_change(db, uid, None).await.unwrap();
+        assert_eq!(rep.group_id.as_deref(), Some(g1));
+        assert_eq!(rep.restored_count, 1);
+        assert!(rep.conflicts.is_empty());
+
+        let restored = summary(db, uid, &bid).await.unwrap();
+        assert_eq!(restored.status, "reading");
+        assert_eq!(restored.ownership, "physical");
+        assert_eq!(restored.current_page, Some(40));
+
+        let remaining_logs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM book_undo_log WHERE group_id = ?")
+            .bind(g1)
+            .fetch_one(db)
+            .await
+            .unwrap();
+        assert_eq!(remaining_logs, 0);
+
+        // Shelf update + undo
+        let g2 = "grp-single-shelves";
+        let old_shelves = get_user_book_shelf_ids(db, uid, &bid).await.unwrap();
+        let new_shelves = crate::shelves::set_book_shelves(db, uid, &bid, &[sh2.id.clone()]).await.unwrap();
+        record_shelves_undo(db, uid, g2, &bid, &old_shelves, &new_shelves, &now_iso()).await.unwrap();
+        assert_eq!(summary(db, uid, &bid).await.unwrap().shelf_ids, vec![sh2.id.clone()]);
+
+        let rep2 = undo_last_change(db, uid, Some(g2.into())).await.unwrap();
+        assert_eq!(rep2.restored_count, 1);
+        assert_eq!(summary(db, uid, &bid).await.unwrap().shelf_ids, vec![sh1.id.clone()]);
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn undo_bulk_action_restores_individual_values_and_deletes_applied_logs() {
+        let (state, uid) = crate::test_support::test_state("undo_bulk").await;
+        let db = &state.db;
+
+        let mut tx = db.begin().await.unwrap();
+        let b1 = insert(
+            &mut tx,
+            &BookInput { title: "Bulk Eins".into(), page_count: Some(200), ..Default::default() }
+                .normalized()
+                .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        let b2 = insert(
+            &mut tx,
+            &BookInput { title: "Bulk Zwei".into(), page_count: Some(400), ..Default::default() }
+                .normalized()
+                .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        // b1 stays unread (no row); b2 is reading on page 85.
+        save_reading(
+            db,
+            uid,
+            &b2,
+            ReadingInput {
+                status: "reading".into(),
+                current_page: Some(85),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        // Bulk status -> read under shared group_id
+        let bulk_gid = "grp-bulk-status";
+        save_reading_with_undo(
+            db,
+            uid,
+            &b1,
+            ReadingInput { status: "read".into(), ..Default::default() },
+            bulk_gid,
+        )
+        .await
+        .unwrap();
+        save_reading_with_undo(
+            db,
+            uid,
+            &b2,
+            ReadingInput { status: "read".into(), current_page: Some(85), ..Default::default() },
+            bulk_gid,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(summary(db, uid, &b1).await.unwrap().status, "read");
+        assert_eq!(summary(db, uid, &b2).await.unwrap().status, "read");
+
+        let rep = undo_last_change(db, uid, None).await.unwrap();
+        assert_eq!(rep.group_id.as_deref(), Some(bulk_gid));
+        assert_eq!(rep.restored_count, 2);
+        assert!(rep.conflicts.is_empty());
+
+        let s1 = summary(db, uid, &b1).await.unwrap();
+        let s2 = summary(db, uid, &b2).await.unwrap();
+        assert_eq!(s1.status, "unread");
+        assert_eq!(s1.current_page, None);
+        assert_eq!(s2.status, "reading");
+        assert_eq!(s2.current_page, Some(85));
+
+        let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM book_undo_log WHERE user_id = ?")
+            .bind(uid)
+            .fetch_one(db)
+            .await
+            .unwrap();
+        assert_eq!(remaining, 0);
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn undo_detects_conflict_on_newer_device_state_and_does_not_overwrite() {
+        let (state, uid) = crate::test_support::test_state("undo_conflict").await;
+        let db = &state.db;
+
+        let mut tx = db.begin().await.unwrap();
+        let b_clean = insert(
+            &mut tx,
+            &BookInput { title: "Ohne Konflikt".into(), ..Default::default() }.normalized().unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        let b_rs_conflict = insert(
+            &mut tx,
+            &BookInput { title: "Neuerer Lesestand".into(), page_count: Some(300), ..Default::default() }
+                .normalized()
+                .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        let b_ko_conflict = insert(
+            &mut tx,
+            &BookInput { title: "Neuerer KOReader".into(), page_count: Some(300), ..Default::default() }
+                .normalized()
+                .unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let gid = "grp-conflict-mix";
+        for bid in [&b_clean, &b_rs_conflict, &b_ko_conflict] {
+            set_ownership_with_undo(db, uid, bid, "physical", gid).await.unwrap();
+        }
+
+        // Simulate newer reading_states.updated_at on b_rs_conflict (e.g. another device)
+        sqlx::query(
+            "UPDATE reading_states SET ownership = 'both', updated_at = '2099-01-01T00:00:00Z'
+             WHERE user_id = ? AND book_id = ?",
+        )
+        .bind(uid)
+        .bind(&b_rs_conflict)
+        .execute(db)
+        .await
+        .unwrap();
+
+        // Simulate newer koreader_sync_history entry on b_ko_conflict
+        let future_ts = chrono::Utc::now().timestamp() + 3600;
+        sqlx::query(
+            "INSERT INTO koreader_sync_history
+                (id, user_id, document, book_id, percentage, page_estimate, device, timestamp, created_at)
+             VALUES ('kh_future', ?, 'doc_hash_1', ?, 0.65, 195, 'Kobo Clara', ?, '2099-01-01T00:00:00Z')",
+        )
+        .bind(uid)
+        .bind(&b_ko_conflict)
+        .bind(future_ts)
+        .execute(db)
+        .await
+        .unwrap();
+
+        let rep = undo_last_change(db, uid, Some(gid.into())).await.unwrap();
+        assert_eq!(rep.restored_count, 1);
+        assert_eq!(rep.restored_book_ids, vec![b_clean.clone()]);
+        assert_eq!(rep.conflicts.len(), 2);
+        assert!(rep.conflicts.iter().any(|c| c.book_id == b_rs_conflict));
+        assert!(rep
+            .conflicts
+            .iter()
+            .any(|c| c.book_id == b_ko_conflict && c.last_device.as_deref() == Some("Kobo Clara")));
+
+        // Clean book was restored and its undo log deleted; conflicted books were NOT overwritten.
+        assert_eq!(summary(db, uid, &b_clean).await.unwrap().ownership, "none");
+        assert_eq!(summary(db, uid, &b_rs_conflict).await.unwrap().ownership, "both");
+        assert_eq!(summary(db, uid, &b_ko_conflict).await.unwrap().ownership, "physical");
+
+        let clean_logs: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM book_undo_log WHERE group_id = ? AND book_id = ?",
+        )
+        .bind(gid)
+        .bind(&b_clean)
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(clean_logs, 0);
+
+        let conflict_logs: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM book_undo_log WHERE group_id = ?",
+        )
+        .bind(gid)
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(conflict_logs, 2);
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 }
 

@@ -4,6 +4,7 @@
 // - Loose duplicate finder & merge
 
 import { formatDate, formatDateTime } from './dates.js';
+import { registerModalBeforeClose } from './ui.js';
 
 export function createFeatureModals({
   api,
@@ -20,6 +21,26 @@ export function createFeatureModals({
   onLibraryChanged,
 }) {
   const $ = (sel, root = document) => root.querySelector(sel);
+  const activeModalTimers = new Set();
+
+  function clearModalTimers() {
+    for (const id of activeModalTimers) {
+      window.clearTimeout(id);
+    }
+    activeModalTimers.clear();
+  }
+
+  function scheduleModalTimeout(container, fn, delayMs) {
+    const id = window.setTimeout(() => {
+      activeModalTimers.delete(id);
+      if (container && !document.body.contains(container)) return;
+      fn();
+    }, delayMs);
+    activeModalTimers.add(id);
+    return id;
+  }
+
+  registerModalBeforeClose(clearModalTimers);
 
   function openSurpriseModal() {
     openModal('🎲 Überrasch mich', (body) => {
@@ -280,7 +301,7 @@ export function createFeatureModals({
 
           ${lastError ? `<div class="alert-box">${esc(lastError)}</div>` : ''}
 
-          <div class="dropzone pub-drop-zone" id="admin-drop-zone" tabindex="0" role="button" aria-label="Dateien oder Ordner ablegen" title="Dateien oder Ordner hier ablegen oder zum Auswählen klicken">
+          <div class="dropzone pub-drop-zone" id="admin-drop-zone">
             <input type="file" id="admin-drop-files" multiple hidden />
             <input type="file" id="admin-drop-folder" webkitdirectory directory multiple hidden />
             <strong>.mobi-Dateien hier ablegen</strong>
@@ -426,23 +447,11 @@ export function createFeatureModals({
       const fileInput = $('#admin-drop-files', container);
       const folderInput = $('#admin-drop-folder', container);
 
-      $('#btn-admin-pick-files', container)?.addEventListener('click', (e) => {
-        e.stopPropagation();
+      $('#btn-admin-pick-files', container)?.addEventListener('click', () => {
         fileInput?.click();
       });
-      $('#btn-admin-pick-folder', container)?.addEventListener('click', (e) => {
-        e.stopPropagation();
+      $('#btn-admin-pick-folder', container)?.addEventListener('click', () => {
         folderInput?.click();
-      });
-      zone?.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
-        fileInput?.click();
-      });
-      zone?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          fileInput?.click();
-        }
       });
       fileInput?.addEventListener('change', (e) => {
         if (e.target.files?.length) handleUploadList(e.target.files);
@@ -778,6 +787,248 @@ export function createFeatureModals({
 
       loadAndRender();
     });
+  }
+
+  function openQualityInboxModal(opts = {}) {
+    const RULE_INFO = {
+      placeholder_title: {
+        label: 'Platzhalter-Titel',
+        explain: 'Der Buchtitel ist leer, zu kurz oder ein generischer Platzhalter.',
+      },
+      missing_author: {
+        label: 'Fehlender Autor',
+        explain: 'Es fehlt ein gültiger Autor oder es ist nur ein Platzhalter eingetragen.',
+      },
+      suspicious_pages: {
+        label: 'Unplausible Seitenzahl',
+        explain: 'Die Seitenzahl liegt bei 0 oder ist ungewöhnlich hoch (> 4000).',
+      },
+      author_variant: {
+        label: 'Autoren-Variante',
+        explain: 'Die Schreibweise weicht von der häufigsten Form in deiner Bibliothek ab.',
+      },
+      series_conflict: {
+        label: 'Reihen-Konflikt',
+        explain: 'Bandnummer fehlt in einer nummerierten Reihe oder ist doppelt vergeben.',
+      },
+    };
+    const FIELD_LABELS = {
+      title: 'Titel',
+      authors: 'Autor(en)',
+      page_count: 'Seitenzahl',
+      series_index: 'Bandnummer',
+    };
+    const SOURCE_LABELS = {
+      ebook: 'E-Book-Datei',
+      library: 'Bibliotheks-Bestand',
+      metadata: 'Metadaten-API',
+      estimate: 'Schätzung',
+      manual: 'Manuell',
+    };
+
+    function parseApplyValue(issue, rawText) {
+      const trimmed = String(rawText ?? '').trim();
+      if (!trimmed) return null;
+      if (issue.field === 'page_count') {
+        const n = Number(trimmed);
+        if (!Number.isInteger(n) || n < 1 || n > 100000) {
+          throw new Error('Bitte eine gültige Seitenzahl (1 bis 100000) eingeben.');
+        }
+        return n;
+      }
+      if (issue.field === 'series_index') {
+        const n = Number(trimmed.replace(',', '.'));
+        if (!Number.isFinite(n) || n < 0 || n > 100000) {
+          throw new Error('Bitte eine gültige Bandnummer eingeben.');
+        }
+        return n;
+      }
+      return trimmed;
+    }
+
+    function syncUpdatedBookSummary(updatedBook) {
+      if (!updatedBook?.id || !Array.isArray(state.books)) return;
+      const idx = state.books.findIndex((b) => b.id === updatedBook.id);
+      if (idx < 0) return;
+      state.books[idx] = {
+        ...state.books[idx],
+        title: updatedBook.title,
+        subtitle: updatedBook.subtitle,
+        authors: updatedBook.authors || [],
+        page_count: updatedBook.page_count,
+        page_count_source: updatedBook.page_count_source,
+        series: updatedBook.series,
+        series_index: updatedBook.series_index,
+      };
+    }
+
+    openModal('Metadaten-Qualität', (body) => {
+      let issues = [];
+      let loading = true;
+
+      async function loadAndRender() {
+        loading = true;
+        body.innerHTML = '<div class="empty-state">Prüfe Metadaten-Qualität …</div>';
+        try {
+          const list = await api.qualityIssues();
+          if (!document.body.contains(body)) return;
+          issues = Array.isArray(list) ? list : [];
+        } catch (err) {
+          if (!document.body.contains(body)) return;
+          body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+          return;
+        }
+        loading = false;
+        if (typeof opts?.onCountChange === 'function') opts.onCountChange(issues.length);
+        renderList();
+      }
+
+      function renderList() {
+        if (loading || !document.body.contains(body)) return;
+        if (typeof opts?.onCountChange === 'function') opts.onCountChange(issues.length);
+        const countLabel = issues.length === 1
+          ? '1 offener Hinweis'
+          : `${issues.length} offene Hinweise`;
+
+        if (!issues.length) {
+          body.innerHTML = `
+            <div class="empty-state">
+              <strong>Keine offenen Qualitätsprobleme.</strong>
+              <p class="meta-label" style="margin-top:6px;">Alle Regeln sind erfüllt oder bereits geprüft. Manuelle Korrekturen bleiben geschützt.</p>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-quality-rescan" style="margin-top:10px;" title="Metadaten-Qualität erneut prüfen">Erneut prüfen</button>
+            </div>
+          `;
+          $('#btn-quality-rescan', body)?.addEventListener('click', loadAndRender);
+          return;
+        }
+
+        body.innerHTML = `
+          <div class="dup-toolbar">
+            <span class="meta-label">${esc(countLabel)}</span>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-quality-rescan" title="Metadaten-Qualität erneut prüfen">Neu prüfen</button>
+          </div>
+          <div class="quality-list">
+            ${issues.map((it, idx) => {
+              const info = RULE_INFO[it.rule] || { label: it.rule, explain: '' };
+              const fieldLabel = FIELD_LABELS[it.field] || it.field;
+              const srcLabel = SOURCE_LABELS[it.source] || it.source || 'Unbekannt';
+              const curText = (it.current_value != null && String(it.current_value).trim() !== '')
+                ? String(it.current_value)
+                : 'Nicht gesetzt';
+              const hasSuggestion = it.suggested_value != null && String(it.suggested_value).trim() !== '';
+              const inputId = `qi-input-${idx}`;
+              const inputType = (it.field === 'page_count' || it.field === 'series_index') ? 'number' : 'text';
+              const inputExtra = it.field === 'page_count'
+                ? 'min="1" max="100000" step="1"'
+                : it.field === 'series_index'
+                  ? 'min="0" max="100000" step="0.5"'
+                  : '';
+              return `
+                <article class="panel quality-card" data-qi-card="${idx}">
+                  <div class="quality-card-head">
+                    <div>
+                      <a class="dup-book-title" href="#/book/${encodeURIComponent(it.book_id)}" data-qi-open>${esc(it.book_title || 'Unbenanntes Buch')}</a>
+                      <div class="meta-label" style="margin-top:2px;">
+                        ${esc(info.label)} · Feld: ${esc(fieldLabel)} · Herkunft: ${esc(srcLabel)}
+                      </div>
+                    </div>
+                    <span class="badge badge--abandoned">${esc(info.label)}</span>
+                  </div>
+                  <p class="body-copy" style="font-size:14px;margin:0;">
+                    <strong>Hinweis:</strong> ${esc(it.reason || info.explain)}
+                    ${info.explain && it.reason && info.explain !== it.reason ? `<span class="meta-label" style="display:block;margin-top:3px;">Regel: ${esc(info.explain)}</span>` : ''}
+                  </p>
+                  <div class="quality-meta-grid">
+                    <div class="quality-meta-cell">
+                      <span class="meta-label">Aktueller Wert</span>
+                      <code>${esc(curText)}</code>
+                    </div>
+                    <div class="quality-meta-cell">
+                      <span class="meta-label">Vorschlag</span>
+                      ${hasSuggestion ? `<code>${esc(it.suggested_value)}</code>` : '<span class="meta-label">Kein automatischer Vorschlag</span>'}
+                    </div>
+                  </div>
+                  <div class="quality-edit-row">
+                    <div class="field" style="flex:1 1 220px;">
+                      <label for="${inputId}">Korrigierter Wert (${esc(fieldLabel)})</label>
+                      <input type="${inputType}" ${inputExtra} id="${inputId}" class="input input--sm" data-qi-val="${idx}" value="${esc(hasSuggestion ? it.suggested_value : '')}" placeholder="${hasSuggestion ? esc(it.suggested_value) : `${esc(fieldLabel)} eingeben …`}" />
+                    </div>
+                    <div class="quality-actions">
+                      <button type="button" class="btn btn--primary btn--sm" data-qi-apply="${idx}" title="Vorschlag oder eingegebenen Wert übernehmen">Übernehmen</button>
+                      <button type="button" class="btn btn--outline btn--sm" data-qi-dismiss="${idx}" title="Diesen Hinweis dauerhaft verwerfen">Verwerfen</button>
+                    </div>
+                  </div>
+                </article>`;
+            }).join('')}
+          </div>
+        `;
+
+        $('#btn-quality-rescan', body)?.addEventListener('click', loadAndRender);
+        body.querySelectorAll('[data-qi-open]').forEach((a) => {
+          a.addEventListener('click', () => closeModal());
+        });
+
+        body.querySelectorAll('[data-qi-apply]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const idx = Number(btn.dataset.qiApply);
+            const it = issues[idx];
+            if (!it) return;
+            const card = btn.closest('[data-qi-card]');
+            const input = card?.querySelector('[data-qi-val]');
+            let val;
+            try {
+              val = parseApplyValue(it, input ? input.value : it.suggested_value);
+            } catch (err) {
+              toast(err.message, 'error');
+              input?.focus();
+              return;
+            }
+            if (val === null && it.rule !== 'author_variant') {
+              toast('Bitte zuerst einen korrigierten Wert eingeben.', 'error');
+              input?.focus();
+              return;
+            }
+            card?.querySelectorAll('button').forEach((el) => { el.disabled = true; });
+            try {
+              const updated = await api.qualityApply({
+                book_id: it.book_id,
+                rule: it.rule,
+                field: it.field,
+                ...(val !== null ? { value: val } : {}),
+              });
+              syncUpdatedBookSummary(updated);
+              if (typeof onLibraryChanged === 'function') onLibraryChanged();
+              toast('Korrektur übernommen.', 'ok');
+              await loadAndRender();
+            } catch (err) {
+              toast(err.message, 'error');
+              card?.querySelectorAll('button').forEach((el) => { el.disabled = false; });
+            }
+          });
+        });
+
+        body.querySelectorAll('[data-qi-dismiss]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const idx = Number(btn.dataset.qiDismiss);
+            const it = issues[idx];
+            if (!it) return;
+            const card = btn.closest('[data-qi-card]');
+            card?.querySelectorAll('button').forEach((el) => { el.disabled = true; });
+            try {
+              await api.qualityDismiss({ book_id: it.book_id, rule: it.rule });
+              issues = issues.filter((_, i) => i !== idx);
+              toast('Hinweis verworfen.', 'ok');
+              renderList();
+            } catch (err) {
+              toast(err.message, 'error');
+              card?.querySelectorAll('button').forEach((el) => { el.disabled = false; });
+            }
+          });
+        });
+      }
+
+      loadAndRender();
+    }, { wide: true });
   }
 
   function openImportManualModal(rawItems = [], heading = 'Nicht gefundene Bücher manuell hinzufügen') {
@@ -1221,7 +1472,7 @@ export function createFeatureModals({
         try {
           await api.runJobsNow();
           toast('Queue-Lauf im Hintergrund gestartet.', 'ok');
-          setTimeout(() => loadAndRender(), 2000);
+          scheduleModalTimeout(container, () => loadAndRender(), 2000);
         } catch (err) {
           toast(err.message, 'error');
           btn.disabled = false;
@@ -1347,6 +1598,7 @@ export function createFeatureModals({
     renderJobsBackupPanel,
     renderAnnasStatusPanel,
     openDuplicatesModal,
+    openQualityInboxModal,
     openImportManualModal,
   };
 }

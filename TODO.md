@@ -93,9 +93,10 @@ Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 
 ### T10: Metadaten-Qualitätsinbox mit Feldherkunft (F10)
 
-- [ ] Prüfbare Hinweise für Platzhaltertitel, unbekannte Autoren, verdächtige Seitenzahlen, abweichende Autorenschreibweisen und widersprüchliche Reihen sammeln.
-- [ ] Korrekturkandidaten mit Quelle, bisherigem Wert und Vorschau pro Feld anbieten; manuelle Korrekturen vor automatischem Überschreiben schützen.
-- **Bereiche:** `src/providers/`, `src/books.rs`, API und Verwaltungsoberfläche.
+- [x] Prüfbare Hinweise für Platzhaltertitel, unbekannte Autoren, verdächtige Seitenzahlen, abweichende Autorenschreibweisen und widersprüchliche Reihen sammeln.
+- [x] Korrekturkandidaten mit Quelle, bisherigem Wert und Vorschau pro Feld anbieten; manuelle Korrekturen vor automatischem Überschreiben schützen.
+- **Stand 13.12.2026:** Umgesetzt mit `migrations/0021_quality_inbox.sql`, `src/quality.rs`, API-Endpunkten und Verwaltungsoberfläche (`web/js/modals.js`, `web/js/tools.js`).
+- **Bereiche:** `src/providers/`, `src/books.rs`, `src/quality.rs`, API und Verwaltungsoberfläche.
 - **Abnahme:** Jeder Hinweis erklärt seine Regel und kann bestätigt oder verworfen werden. Auffällige Werte sind nicht automatisch Fehler. Kein unbestätigtes Massenüberschreiben; erlaubte Korrekturen aktualisieren abhängige Ansichten.
 
 ### T11: Frontend-Verantwortlichkeiten aufteilen (F11)
@@ -129,27 +130,41 @@ Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 - [x] Migrationsstand, bereits implementierte Nachtjobs/Backups und Modulverantwortlichkeiten in `README.md`, `docs/ARCHITECTURE.md` und `SETUP.md` aktualisieren. (ARCHITECTURE neu als reiner Ist-Zustand ohne veraltende Zählwerte; README: Migrationen, Datenordner, Export-Abgrenzung; SETUP-Backup aus T06)
 - **Abnahme:** Ist-Zustand und offene Aufgaben sind klar getrennt. Backup-Anleitung entspricht T06; Syntaxcheck entspricht T04. Dokumentationszahlen stimmen mit dem Repository überein oder werden ohne schnell veraltende Zählwerte beschrieben.
 
-## P3: Größere Funktionsausbauten
-
 ### T16: Werke, Ausgaben und vorhandene Exemplare/Dateien unterscheiden
+Priorität: P2
 
 - [ ] Datenmodell und Migration für gemeinsames Werk, getrennte Sprach-/Format-Ausgaben und vorhandene Exemplare/Dateien entwerfen und umsetzen.
 - [ ] Vorhandene Bücher kontrolliert zuordnen; manuelle Korrektur von Zuordnungen ermöglichen.
 - **Abnahme:** Deutsche und englische Ausgabe bleiben erhalten, sind aber als dasselbe Werk erkennbar. Dateien, ISBNs, Lesedurchgänge, Notizen und Nutzerzuordnungen gehen nicht verloren. Zählregeln für Statistiken/Ziele explizit festlegen und testen.
 - **Abhängigkeit:** T05 und T06 vor Datenmigration abschließen; anschließend T09 um ausgabenübergreifende Reihenfortsetzung ergänzen.
 
-### T17: Frei definierbare intelligente Regale
-
-- [ ] Bestehende Filterkombinationen benutzerbezogen als dynamisches Regal speichern.
-- **Beispiel:** Ungelesen, digital vorhanden, unter 350 Seiten, Priorität mindestens 6.
-- **Abnahme:** Regelvorschau und Ergebnis stimmen überein; Änderungen an Büchern aktualisieren Mitgliedschaft automatisch. Manuelle Regale bleiben unverändert nutzbar. Andere Nutzer und private Daten werden nicht einbezogen.
-
 ### T18: Vollständige Bücher gezielt offline mitnehmen
+Priorität: P2
 
 - [ ] Für unterstützte EPUBs alle erforderlichen Kapitel und Bilder gezielt herunterladen; Offline-Verfügbarkeit, Speicherbedarf und Entfernen anbieten.
 - [ ] Vorhandenen PWA-Cache erweitern statt einen zweiten Offline-Mechanismus einzuführen.
 - **Abnahme:** Ein vorher nicht geöffnetes Kapitel samt Bildern funktioniert im Flugmodus nach Browserneustart. Speicherlimit, unvollständiger Download, Abmeldung und Nutzerwechsel sind berücksichtigt; Fortschritt wird über T07 synchronisiert.
 - **Abhängigkeit:** T07 zuerst abschließen.
+
+### T26: Optionalen Leseplan pro Buch anbieten
+Priorität: P2
+
+- [ ] Optionales Abschlussdatum für ein aktives Buch hinterlegen.
+- [ ] Tagesbedarf aus Restseiten und verfügbaren Lesetagen berechnen.
+- [ ] Eigenes Lesetempo nur bei ausreichender Datenbasis verwenden.
+- [ ] Plan pausieren, verschieben und entfernen können.
+- [ ] Keine scheinpräzisen Prognosen oder zusätzliche Streak-Pflicht.
+
+Beispiel: 240 Restseiten / 12 Lesetage = 20 Seiten pro Lesetag.
+Abhängigkeit: T01 und T20; Datenqualität aus T10 berücksichtigen.
+
+## P3: Größere Funktionsausbauten
+
+### T17: Frei definierbare intelligente Regale
+
+- [ ] Bestehende Filterkombinationen benutzerbezogen als dynamisches Regal speichern.
+- **Beispiel:** Ungelesen, digital vorhanden, unter 350 Seiten, Priorität mindestens 6.
+- **Abnahme:** Regelvorschau und Ergebnis stimmen überein; Änderungen an Büchern aktualisieren Mitgliedschaft automatisch. Manuelle Regale bleiben unverändert nutzbar. Andere Nutzer und private Daten werden nicht einbezogen.
 
 ## Bestehender Backlog
 
@@ -255,33 +270,23 @@ Priorität: P2
 ### T24: Versehentliche Änderungen gezielt rückgängig machen
 Priorität: P2
 
-- [ ] Rückgängig für Status, Besitzart, Regal und manuellen Fortschritt anbieten.
-- [ ] Bei Mehrfachänderungen individuelle Vorwerte wiederherstellen.
-- [ ] Neuere Änderungen anderer Geräte nicht still überschreiben.
-- [ ] Fehler bei der Wiederherstellung sichtbar anzeigen.
+- [x] Rückgängig für Status, Besitzart, Regal und manuellen Fortschritt anbieten.
+- [x] Bei Mehrfachänderungen individuelle Vorwerte wiederherstellen.
+- [x] Neuere Änderungen anderer Geräte nicht still überschreiben.
+- [x] Fehler bei der Wiederherstellung sichtbar anzeigen.
+- **Stand 13.12.2026:** Umgesetzt mit `migrations/0022_undo_and_sync.sql`, `src/books.rs`, `POST /api/books/undo` sowie Undo-Toasts in `web/js/ui.js`, `web/js/app.js` und `web/js/book-detail.js`.
 
 ### T25: Sync-Diagnose und bewusste Konfliktauflösung
 Priorität: P2
 
-- [ ] Gerätefortschritt mit Quelle, Zeitpunkt und Bestätigungsstatus anzeigen.
-- [ ] Ausstehende Offline-Updates kennzeichnen.
-- [ ] Widersprüchliche Positionen bewusst auflösen lassen.
-- [ ] Unterschiedliche Ausgaben nicht ungeprüft gleichsetzen.
-- [ ] Bestehende Sync-Historie erhalten.
+- [x] Gerätefortschritt mit Quelle, Zeitpunkt und Bestätigungsstatus anzeigen.
+- [x] Ausstehende Offline-Updates kennzeichnen.
+- [x] Widersprüchliche Positionen bewusst auflösen lassen.
+- [x] Unterschiedliche Ausgaben nicht ungeprüft gleichsetzen.
+- [x] Bestehende Sync-Historie erhalten.
+- **Stand 13.12.2026:** Umgesetzt mit `migrations/0022_undo_and_sync.sql`, `src/koreader.rs`, `src/reader.rs`, `GET /api/books/{id}/sync-diagnosis`, `POST /api/books/{id}/sync-resolve` und Sync-Diagnose-Panel in `web/js/book-detail.js`.
 
 Abhängigkeit: T07; Ausgaben-Zuordnung später mit T16 ergänzen.
-
-### T26: Optionalen Leseplan pro Buch anbieten
-Priorität: P3
-
-- [ ] Optionales Abschlussdatum für ein aktives Buch hinterlegen.
-- [ ] Tagesbedarf aus Restseiten und verfügbaren Lesetagen berechnen.
-- [ ] Eigenes Lesetempo nur bei ausreichender Datenbasis verwenden.
-- [ ] Plan pausieren, verschieben und entfernen können.
-- [ ] Keine scheinpräzisen Prognosen oder zusätzliche Streak-Pflicht.
-
-Beispiel: 240 Restseiten / 12 Lesetage = 20 Seiten pro Lesetag.
-Abhängigkeit: T01 und T20; Datenqualität aus T10 berücksichtigen.
 
 ### T27: „Schnell hinzufügen“ ein- und ausblendbar machen
 Priorität: P2
@@ -299,7 +304,8 @@ Priorität: P2
 
 - [x] Geht das überhaupt? Ohne Jailbreak nicht verlässlich (keine öffentliche Whispersync-API, Goodreads-API eingestellt); mit KOReader auf dem Kindle ja, über das vorhandene KOSync.
 - [x] Konzept erstellen: [docs/konzept-kindle-sync.md](docs/konzept-kindle-sync.md)
-- [ ] Absprechen (Fragen im Konzept, Abschnitt "Zur Abstimmung")
+- [x] Absprechen (Fragen im Konzept, Abschnitt "Zur Abstimmung")
+- **Stand 13.12.2026:** Umgesetzt mit KOSync-Prozent-zu-EPUB-Kapitel-Umrechnung (`src/koreader.rs`, `src/reader.rs`), `GET /api/books/{id}/sync-diagnosis`, `POST /api/books/{id}/sync-resolve` und Sync-Diagnose-Panel in `web/js/book-detail.js`.
 - **Gefundene Lücke (für T25):** KOSync setzt `current_page`, aber nicht `current_chapter`; der Online-Reader startet nach KOReader-Lesen beim alten Kapitel, und die Konflikterkennung aus T07 sieht KOReader-Fortschritt nicht. Abhilfe: Prozent in Kapitel umrechnen (siehe Konzept).
 
 
@@ -362,13 +368,14 @@ Der Kamera-Scanner (`web/js/scanner.js`) soll EAN-13/ISBN-Barcodes zuverlässig 
 
 #### Umsetzungsschritte
 
-1. [ ] **Feature-Detection beibehalten (`web/js/scanner.js`)**
-2. [ ] **Lokalen WASM-Fallback integrieren (`web/js/vendor/`)**
-3. [ ] **Canvas-Scan-Loop für Fallback-Browser (`web/js/scanner.js`)**
-4. [ ] **UI-Feedback anpassen (`web/js/scanner.js`, `web/index.html`)**
-5. [ ] **Service Worker & Asset-Embedding aktualisieren (`web/sw.js`, `src/assets.rs`)**
-6. [ ] **Pflicht-Checks und Tests**
+1. [x] **Feature-Detection beibehalten (`web/js/scanner.js`)**
+2. [x] **Lokalen Fallback integrieren (`web/js/vendor/ean13-decoder.js`)**
+3. [x] **Canvas-Scan-Loop für Fallback-Browser (`web/js/scanner.js`)**
+4. [x] **UI-Feedback anpassen (`web/js/scanner.js`, `web/index.html`)**
+5. [x] **Service Worker & Asset-Embedding aktualisieren (`web/sw.js`, `src/assets.rs`)**
+6. [x] **Pflicht-Checks und Tests** (`tests/e2e/scanner-fallback.spec.mjs`)
 
+- **Stand 13.12.2026:** Umgesetzt mit lokalem Pure-JS-EAN-13-Decoder ohne externe Abhängigkeiten (`web/js/vendor/ean13-decoder.js`), Canvas-Fallback in `web/js/scanner.js` sowie E2E-Tests in `tests/e2e/scanner-fallback.spec.mjs`.
 **Abnahme:** EAN-13/ISBN mit und ohne `BarcodeDetector` in Chromium, Firefox und WebKit prüfen. Ungültige Prüfziffern, Kameraverweigerung, Serien-Scan-Dubletten und manuelle Eingabe abdecken. Fallback wird nur bei Bedarf lokal geladen; kein CDN, keine Bildübertragung, kein Bundler. Drittanbieter-Lizenz und Ausnahme vom Abhängigkeitsminimum vor Aufnahme dokumentieren.
 
 ## Empfohlene Reihenfolge und Definition of Done
@@ -757,9 +764,10 @@ Priorität: P1
 #### T47: EPUB-Reader-Sandbox härten und Reader-UX vervollständigen (SEC-10, F24)
 Priorität: P2
 
-- [ ] HTML-Sanitizer in `src/reader.rs` auf eine strikte Tag-/Attribut-Allowlist umstellen.
-- [ ] Kapitelausgabe in `web/js/reader.js` in ein `<iframe sandbox="">` (ohne `allow-scripts` und `allow-same-origin`) statt `innerHTML` ins App-DOM auslagern.
-- [ ] Direkten „Weiterlesen“-Button auf dem Dashboard ergänzen, Scroll-Position im Kapitel merken, App-Header/Bottom-Nav im Reader ausblenden, `Alt+Links` in `onKey` nicht blockieren und den Listener-Leak bei `#reader-retry` beheben.
+- [x] HTML-Sanitizer in `src/reader.rs` auf eine strikte Tag-/Attribut-Allowlist umstellen.
+- [x] Kapitelausgabe in `web/js/reader.js` in ein `<iframe sandbox="">` (ohne `allow-scripts` und `allow-same-origin`) statt `innerHTML` ins App-DOM auslagern.
+- [x] Direkten „Weiterlesen“-Button auf dem Dashboard ergänzen, Scroll-Position im Kapitel merken, App-Header/Bottom-Nav im Reader ausblenden, `Alt+Links` in `onKey` nicht blockieren und den Listener-Leak bei `#reader-retry` beheben.
+- **Stand 13.12.2026:** Umgesetzt mit strikter Allowlist in `src/reader.rs`, `<iframe sandbox="">` in `web/js/reader.js`, Scroll-Position, Dashboard-Weiterlesen (`web/js/dashboard.js`), freigegebenem `Alt+Links` und behobenem `#reader-retry`-Listener.
 - **Bereiche:** `src/reader.rs`, `web/js/reader.js`, `web/js/dashboard.js`, `web/css/style.css`.
 - **Abnahme:** XSS-Payloads im EPUB-HTML werden serverseitig entfernt und zusätzlich durch `iframe sandbox` isoliert; Browser-Zurück (`Alt+Links`), Kapitel-Scroll-Position, Dashboard-Weiterlesen und Retry-Klicks funktionieren in E2E-Tests ohne doppelte Listener.
 
@@ -788,29 +796,32 @@ Priorität: P2
 #### T50: Barrierefreiheit und Mobile-Layout-Brüche beheben (F26)
 Priorität: P2
 
-- [ ] Versteckte `<input type="file" hidden>` in `book-detail.js`, `add-book.js`, `app.js` und `quotes.js` durch tastaturbedienbare Auslöser ersetzen.
-- [ ] Verschachtelte interaktive Elemente (`<button>` in `<a>` in `app.js:174`, Buttons in `role="button"` in `modals.js:283`) entflechten.
-- [ ] Modale Dialoge in `web/js/ui.js` mit `inert` auf dem Hintergrund isolieren und `summary` in `FOCUSABLE_SEL` aufnehmen.
-- [ ] `.btn-icon-mob .btn-lbl` unter 680 px nicht ohne sichtbares/zugängliches Label verbergen; Media-Query-Reihenfolge von `quick-add-bar` (680 px vs. 600 px) korrigieren; `.modal-dialog--wide` auf `92dvh` umstellen; `minmax(300px, 1fr)` auf schmalen Viewports vermeiden und Touch-Targets >= 44 px sicherstellen.
+- [x] Versteckte `<input type="file" hidden>` in `book-detail.js`, `add-book.js`, `app.js` und `quotes.js` durch tastaturbedienbare Auslöser ersetzen.
+- [x] Verschachtelte interaktive Elemente (`<button>` in `<a>` in `app.js:174`, Buttons in `role="button"` in `modals.js:283`) entflechten.
+- [x] Modale Dialoge in `web/js/ui.js` mit `inert` auf dem Hintergrund isolieren und `summary` in `FOCUSABLE_SEL` aufnehmen.
+- [x] `.btn-icon-mob .btn-lbl` unter 680 px nicht ohne sichtbares/zugängliches Label verbergen; Media-Query-Reihenfolge von `quick-add-bar` (680 px vs. 600 px) korrigieren; `.modal-dialog--wide` auf `92dvh` umstellen; `minmax(300px, 1fr)` auf schmalen Viewports vermeiden und Touch-Targets >= 44 px sicherstellen.
+- **Stand 13.12.2026:** Barrierefreiheit und Mobile-Layout-Brüche behoben (`web/js/ui.js`, `web/js/app.js`, `web/js/book-detail.js`, `web/js/add-book.js`, `web/js/quotes.js`, `web/js/modals.js`, `web/css/style.css`).
 - **Bereiche:** `web/js/ui.js`, `web/js/app.js`, `web/js/book-detail.js`, `web/js/add-book.js`, `web/js/quotes.js`, `web/js/modals.js`, `web/css/style.css`.
 - **Abnahme:** Tastatur-Navigation erreicht alle Upload-Steuerungen und Modals (`inert` verhindert Hintergrund-Fokus); Playwright-Checks bei 390 px zeigen keinen horizontalen Overflow und mindestens 44 px große Touch-Ziele.
 
 #### T51: Datenbank-Abfragen, SQLite-Indizes und asynchrones Cover-Backfill optimieren (F27)
 Priorität: P2
 
-- [ ] Neue SQLite-Migration für fehlende Indizes anlegen: `reading_states(book_id, user_id)`, `books(added_by, cloned_from_book_id)` und `books(series COLLATE NOCASE)`.
-- [ ] `SUMMARY_SELECT` (5 korrelierte Subqueries), unnötige `list_own`-Full-Catalog-Aufrufe in `public.rs` (`list_public_users`, `load_public_book_detail`), $O(N^2)$-Vergleiche in `find_duplicate_candidates` sowie N+1-Abfragen (`sync_kindle_digital_ownership`, `list_members`, `list_book_peers`, `filter_accessible`) auf gezielte Queries/Batch-Abfragen umstellen.
-- [ ] `covers::backfill_missing_covers` (`src/covers.rs`) aus der synchronen HTTP-Handler-Ausführung in einen Hintergrund-Task über `state.cover_semaphore` verlagern (kein eigenes `Semaphore::new(4)`).
+- [x] Neue SQLite-Migration für fehlende Indizes anlegen: `reading_states(book_id, user_id)`, `books(added_by, cloned_from_book_id)` und `books(series COLLATE NOCASE)`.
+- [x] `SUMMARY_SELECT` (5 korrelierte Subqueries), unnötige `list_own`-Full-Catalog-Aufrufe in `public.rs` (`list_public_users`, `load_public_book_detail`), $O(N^2)$-Vergleiche in `find_duplicate_candidates` sowie N+1-Abfragen (`sync_kindle_digital_ownership`, `list_members`, `list_book_peers`, `filter_accessible`) auf gezielte Queries/Batch-Abfragen umstellen.
+- [x] `covers::backfill_missing_covers` (`src/covers.rs`) aus der synchronen HTTP-Handler-Ausführung in einen Hintergrund-Task über `state.cover_semaphore` verlagern (kein eigenes `Semaphore::new(4)`).
+- **Stand 13.12.2026:** Umgesetzt mit `migrations/0020_perf_indexes.sql`, optimierten Queries statt N+1-/Full-Catalog-Abfragen (`src/books.rs`, `src/public.rs`, `src/circle.rs`, `src/visibility.rs`) und asynchronem Cover-Backfill über `state.cover_semaphore` (`src/covers.rs`).
 - **Bereiche:** `migrations/`, `src/books.rs`, `src/public.rs`, `src/circle.rs`, `src/visibility.rs`, `src/covers.rs`.
 - **Abnahme:** `EXPLAIN QUERY PLAN` nutzt die neuen Indizes; N+1-Schleifen und Full-Catalog-Ladevorgänge in `public.rs` sind entfernt; Cover-Backfill blockiert keinen Request-Thread und respektiert `state.cover_semaphore`.
 
 #### T52: Aggressives `refreshLibrary()` ersetzen und Frontend-Race-Conditions beheben (F28)
 Priorität: P2
 
-- [ ] Punktuelle State-/DOM-Updates statt dreifachem `refreshLibrary()`-Voll-Reload nach Einzelaktionen in `app.js`, `book-detail.js`, `circle.js` und `reader.js` einführen.
-- [ ] Navigation-Token in `renderBookDetail` ergänzen, damit verspätete API-Antworten keine neueren Ansichten überschreiben.
-- [ ] SSE-`paint()` in `web/js/circle.js` so anpassen, dass aktive Sucheingaben und Fokus erhalten bleiben.
-- [ ] Offene `setTimeout`-Timer beim Schließen/Unmount in `web/js/modals.js` sauber abbrechen.
+- [x] Punktuelle State-/DOM-Updates statt dreifachem `refreshLibrary()`-Voll-Reload nach Einzelaktionen in `app.js`, `book-detail.js`, `circle.js` und `reader.js` einführen.
+- [x] Navigation-Token in `renderBookDetail` ergänzen, damit verspätete API-Antworten keine neueren Ansichten überschreiben.
+- [x] SSE-`paint()` in `web/js/circle.js` so anpassen, dass aktive Sucheingaben und Fokus erhalten bleiben.
+- [x] Offene `setTimeout`-Timer beim Schließen/Unmount in `web/js/modals.js` sauber abbrechen.
+- **Stand 13.12.2026:** Umgesetzt mit punktuellen Updates statt `refreshLibrary()`, Navigation-Token in `renderBookDetail`, Fokus-Erhalt bei SSE-Updates in `web/js/circle.js` sowie Timer-Cleanup in `web/js/modals.js`.
 - **Bereiche:** `web/js/app.js`, `web/js/book-detail.js`, `web/js/circle.js`, `web/js/reader.js`, `web/js/modals.js`.
 - **Abnahme:** Einzeländerungen lösen keinen dreifachen Katalog-Reload mehr aus; schnelle Buchwechsel, gleichzeitige SSE-Events und geschlossene Modals erzeugen keine fehlerhaften DOM-Überschreibungen.
 
@@ -818,7 +829,8 @@ Priorität: P2
 Priorität: P2
 
 - [ ] Große Backend-Module (`src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`) schrittweise in fachliche Untermodule aufteilen ohne API-Verhalten zu ändern.
-- [ ] Verbleibende Verwaltungsabläufe in `web/js/app.js` weiter entschlacken und 6-fach duplizierte Helfer (`esc`, `$`, `statusLabel`) konsequent aus `web/js/ui.js` importieren.
+- [x] Verbleibende Verwaltungsabläufe in `web/js/app.js` weiter entschlacken und 6-fach duplizierte Helfer (`esc`, `$`, `statusLabel`) konsequent aus `web/js/ui.js` importieren.
+- **Stand 13.12.2026:** Frontend-Helfer (`esc`, `$`, `statusLabel`) konsequent in `web/js/ui.js` zentralisiert; Restumfang offen: Aufteilung der großen Backend-Module (`src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`).
 - **Bereiche:** `src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`, `web/js/*.js`.
 - **Abnahme:** Keine zyklischen Imports, keine duplizierten Standard-UI-Helfer über die Module hinweg; bestehende Rust- und E2E-Tests bleiben vollständig grün.
 

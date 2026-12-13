@@ -146,7 +146,32 @@ pub async fn update(
     visibility::ensure_owner(&state.db, &state.config, &user, &id).await?;
     let input = raw.normalized()?;
     let mut tx = state.db.begin().await?;
+    let prev: Option<(String, String, Option<i64>, Option<f64>)> = sqlx::query_as(
+        "SELECT title, authors, page_count, series_index FROM books WHERE id = ?",
+    )
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await?;
     books::update(&mut tx, &id, &input).await?;
+    if let Some((old_title, old_authors, old_pages, old_series_idx)) = prev {
+        let mut changed: Vec<&'static str> = Vec::new();
+        if input.title != old_title {
+            changed.push("title");
+        }
+        let new_authors = serde_json::to_string(&input.authors).unwrap_or_else(|_| "[]".into());
+        if new_authors != old_authors && !input.authors.is_empty() {
+            changed.push("authors");
+        }
+        if input.page_count != old_pages && input.page_count.is_some() {
+            changed.push("page_count");
+        }
+        if input.series_index != old_series_idx && input.series_index.is_some() {
+            changed.push("series_index");
+        }
+        if !changed.is_empty() {
+            crate::quality::mark_manual_fields(&mut tx, &id, user.id, &changed).await?;
+        }
+    }
     tx.commit().await?;
     Ok(Json(books::detail(&state.db, user.id, &id).await?))
 }
@@ -186,7 +211,8 @@ pub async fn update_reading(
     .await?;
     let (prev_status, prev_rating) = prev.unwrap_or_else(|| ("unread".to_string(), None));
 
-    let saved = books::save_reading(&state.db, user.id, &id, input).await?;
+    let group_id = new_id();
+    let saved = books::save_reading_with_undo(&state.db, user.id, &id, input, &group_id).await?;
 
     if !saved.is_private {
         let book_meta: Option<(String, String)> =
@@ -262,6 +288,7 @@ pub async fn bulk_action(
         return Err(AppError::bad("Keine Bücher ausgewählt."));
     }
     let mut affected: usize = 0;
+    let mut undo_group_id: Option<String> = None;
     // Nutzerbezogene Aktionen wirken nur auf Bücher, die der Nutzer sehen darf; fremde IDs werden still übergangen.
     let book_ids: Vec<String> = if body.action == "delete" {
         body.book_ids.clone()
@@ -275,6 +302,7 @@ pub async fn bulk_action(
             if !matches!(status.as_str(), "unread" | "reading" | "read" | "abandoned") {
                 return Err(AppError::bad("Ungültiger Status."));
             }
+            let gid = new_id();
             for bid in &book_ids {
                 // Preserve existing rating, dates & notes when batch-changing status.
                 let existing: Option<(Option<i64>, Option<i64>, Option<i64>, Option<String>, Option<String>, Option<String>)> =
@@ -288,7 +316,7 @@ pub async fn bulk_action(
                     .await?;
                 let (rating, current_page, current_chapter, started_at, finished_at, notes) =
                     existing.unwrap_or((None, None, None, None, None, None));
-                if books::save_reading(
+                if books::save_reading_with_undo(
                     &state.db,
                     user.id,
                     bid,
@@ -303,6 +331,7 @@ pub async fn bulk_action(
                         notes,
                         ..Default::default()
                     },
+                    &gid,
                 )
                 .await
                 .is_ok()
@@ -310,13 +339,20 @@ pub async fn bulk_action(
                     affected += 1;
                 }
             }
+            if affected > 0 {
+                undo_group_id = Some(gid);
+            }
         }
         "ownership" => {
             let own = body.ownership.as_deref().unwrap_or("none");
+            let gid = new_id();
             for bid in &book_ids {
-                if books::set_ownership(&state.db, user.id, bid, own).await.is_ok() {
+                if books::set_ownership_with_undo(&state.db, user.id, bid, own, &gid).await.is_ok() {
                     affected += 1;
                 }
+            }
+            if affected > 0 {
+                undo_group_id = Some(gid);
             }
         }
         "private" => {
@@ -341,19 +377,66 @@ pub async fn bulk_action(
             let shelf_name = shelf_name.ok_or(AppError::NotFound)?;
             let is_kindle = crate::shelves::is_kindle_shelf_name(&shelf_name);
             let now = now_iso();
+            let gid = new_id();
             for bid in &book_ids {
+                let old_shelves = books::get_user_book_shelf_ids(&state.db, user.id, bid)
+                    .await
+                    .unwrap_or_default();
+                let old_own = if is_kindle {
+                    Some(
+                        books::get_user_book_ownership(&state.db, user.id, bid)
+                            .await
+                            .unwrap_or_else(|_| "none".to_string()),
+                    )
+                } else {
+                    None
+                };
                 let res = sqlx::query("INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
                     .bind(sid)
                     .bind(bid)
                     .bind(&now)
                     .execute(&state.db)
                     .await;
-                if res.is_ok() {
+                if let Ok(r) = res {
+                    if r.rows_affected() > 0 {
+                        if let Ok(new_shelves) = books::get_user_book_shelf_ids(&state.db, user.id, bid).await {
+                            let _ = books::record_shelves_undo(
+                                &state.db,
+                                user.id,
+                                &gid,
+                                bid,
+                                &old_shelves,
+                                &new_shelves,
+                                &now,
+                            )
+                            .await;
+                        }
+                    }
                     if is_kindle {
                         let _ = books::mark_digital_owned(&state.db, user.id, bid).await;
+                        if let Some(prev_own) = old_own {
+                            if let Ok(new_own) = books::get_user_book_ownership(&state.db, user.id, bid).await {
+                                if new_own != prev_own {
+                                    let _ = books::record_undo_entry(
+                                        &state.db,
+                                        user.id,
+                                        &gid,
+                                        bid,
+                                        "ownership",
+                                        Some(&prev_own),
+                                        Some(&new_own),
+                                        &now,
+                                    )
+                                    .await;
+                                }
+                            }
+                        }
                     }
                     affected += 1;
                 }
+            }
+            if affected > 0 {
+                undo_group_id = Some(gid);
             }
         }
         "delete" => {
@@ -386,7 +469,7 @@ pub async fn bulk_action(
         _ => return Err(AppError::bad("Unbekannte Stapel-Aktion.")),
     }
 
-    Ok(Json(json!({ "affected": affected })))
+    Ok(Json(json!({ "affected": affected, "undo_group_id": undo_group_id })))
 }
 
 // ─── MULTI-FILE UPLOAD ───
@@ -841,9 +924,25 @@ pub async fn backfill_covers(
     } else {
         Some(user.id)
     };
-    let (queued, cleaned_placeholders) = covers::backfill_missing_covers(&state, owner_id).await?;
-    tracing::info!(user = %user.username, queued, cleaned_placeholders, "cover backfill triggered");
-    Ok(Json(json!({ "queued": queued, "cleaned_placeholders": cleaned_placeholders })))
+    let report = covers::backfill_missing_covers(&state, owner_id).await?;
+    let status = if report.queued > 0 || report.checking_existing > 0 {
+        "started"
+    } else {
+        "idle"
+    };
+    tracing::info!(
+        user = %user.username,
+        status,
+        queued = report.queued,
+        checking_existing = report.checking_existing,
+        "cover backfill triggered"
+    );
+    Ok(Json(json!({
+        "status": status,
+        "queued": report.queued,
+        "checking_existing": report.checking_existing,
+        "cleaned_placeholders": 0
+    })))
 }
 
 #[derive(Deserialize)]
@@ -913,3 +1012,70 @@ pub async fn assign_series(
     tracing::info!(user = %user.username, series = %name, assigned, removed, "series books updated");
     Ok(Json(json!({ "series_name": name, "assigned": assigned, "removed": removed })))
 }
+
+#[derive(Deserialize, Default)]
+pub struct UndoBooksBody {
+    #[serde(default)]
+    pub group_id: Option<String>,
+}
+
+pub async fn undo_books(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    body: axum::body::Bytes,
+) -> AppResult<Json<books::UndoReport>> {
+    let parsed: UndoBooksBody = if body.iter().all(|b| b.is_ascii_whitespace()) {
+        UndoBooksBody::default()
+    } else {
+        serde_json::from_slice(&body)
+            .map_err(|_| AppError::bad("Ungültige JSON-Anfrage für Rückgängig."))?
+    };
+    let group_id = parsed
+        .group_id
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let report = books::undo_last_change(&state.db, user.id, group_id).await?;
+    Ok(Json(report))
+}
+
+pub async fn sync_diagnosis(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+) -> AppResult<Json<crate::koreader::SyncDiagnosis>> {
+    visibility::ensure_accessible(&state.db, user.id, &id).await?;
+    let diag = crate::koreader::get_sync_diagnosis(&state, user.id, &id).await?;
+    Ok(Json(diag))
+}
+
+#[derive(Deserialize)]
+pub struct SyncResolveBody {
+    pub target_source: String,
+    #[serde(default)]
+    pub percentage: Option<f64>,
+    #[serde(default)]
+    pub current_page: Option<i64>,
+    #[serde(default)]
+    pub current_chapter: Option<i64>,
+}
+
+pub async fn sync_resolve(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    Json(body): Json<SyncResolveBody>,
+) -> AppResult<Json<crate::koreader::SyncDiagnosis>> {
+    visibility::ensure_accessible(&state.db, user.id, &id).await?;
+    let resolved = crate::koreader::resolve_sync_conflict(
+        &state,
+        user.id,
+        &id,
+        &body.target_source,
+        body.percentage,
+        body.current_page,
+        body.current_chapter,
+    )
+    .await?;
+    Ok(Json(resolved))
+}
+
