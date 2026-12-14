@@ -1220,7 +1220,108 @@ function renderOverview() {
     updateOverviewHeaderMeta();
   };
 
+  function openBookLongPressModal(book) {
+    const isReading = book.status === 'reading';
+    const isRead = book.status === 'read';
+    openModal(book.title, (body) => {
+      body.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <p class="meta-label" style="margin:0 0 4px;">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</p>
+          <div class="longpress-actions">
+            <a href="#/book/${esc(book.id)}" class="btn btn--primary" id="lp-open-detail" title="Buchdetails öffnen">Details öffnen</a>
+            <button type="button" class="btn btn--outline" id="lp-quick-rate" title="Status, Besitzart, Regale und Bewertung ändern">Schnell bewerten &amp; Regale</button>
+            ${!isReading ? `<button type="button" class="btn btn--outline" id="lp-mark-reading" title="Lesestatus auf Wird gelesen setzen">Als „Wird gelesen“ markieren</button>` : ''}
+            ${!isRead ? `<button type="button" class="btn btn--outline" id="lp-mark-read" title="Lesestatus auf Gelesen setzen">Als „Gelesen“ markieren</button>` : ''}
+            <button type="button" class="btn btn--outline" id="lp-select-bulk" title="Mehrfachauswahl mit diesem Buch starten">Für Mehrfachauswahl auswählen</button>
+          </div>
+        </div>
+      `;
+      $('#lp-open-detail', body)?.addEventListener('click', () => closeModal());
+      $('#lp-quick-rate', body)?.addEventListener('click', () => {
+        closeModal();
+        openQuickRateModal(book);
+      });
+      const quickSetStatus = async (nextStatus, label) => {
+        try {
+          const payload = {
+            status: nextStatus,
+            started_at: nextStatus === 'reading' && !book.started_at ? todayIso() : book.started_at,
+            finished_at: nextStatus === 'read' && !book.finished_at ? todayIso() : book.finished_at,
+          };
+          const updated = await api.updateReading(book.id, payload);
+          applyReadingStateToBook(book.id, updated);
+          closeModal();
+          refreshOverviewSection();
+          toast(`${book.title}: ${label}`, 'ok');
+        } catch (err) {
+          toast(err.message || 'Status konnte nicht geändert werden.', 'error');
+        }
+      };
+      $('#lp-mark-reading', body)?.addEventListener('click', () => quickSetStatus('reading', 'Wird gelesen'));
+      $('#lp-mark-read', body)?.addEventListener('click', () => quickSetStatus('read', 'Gelesen'));
+      $('#lp-select-bulk', body)?.addEventListener('click', () => {
+        state.bulkMode = true;
+        state.selectedIds.add(book.id);
+        closeModal();
+        renderOverview();
+      });
+    });
+  }
+
+  let lpTimer = null;
+  let lpStartX = 0;
+  let lpStartY = 0;
+  let suppressNextCardClick = false;
+  const clearLpTimer = () => {
+    if (lpTimer) {
+      clearTimeout(lpTimer);
+      lpTimer = null;
+    }
+  };
+
+  overviewContent?.addEventListener('pointerdown', (e) => {
+    if (e.button && e.button !== 0) return;
+    if (e.target.closest('[data-quick-rate]')) return;
+    const card = e.target.closest('.book-card[data-card-id]');
+    if (!card) return;
+    const book = state.books.find((x) => x.id === card.dataset.cardId);
+    if (!book) return;
+    clearLpTimer();
+    lpStartX = e.clientX;
+    lpStartY = e.clientY;
+    lpTimer = setTimeout(() => {
+      lpTimer = null;
+      suppressNextCardClick = true;
+      try { navigator.vibrate?.(25); } catch {}
+      openBookLongPressModal(book);
+      setTimeout(() => { suppressNextCardClick = false; }, 400);
+    }, 480);
+  });
+  overviewContent?.addEventListener('pointermove', (e) => {
+    if (!lpTimer) return;
+    if (Math.hypot(e.clientX - lpStartX, e.clientY - lpStartY) > 10) clearLpTimer();
+  }, { passive: true });
+  overviewContent?.addEventListener('pointerup', clearLpTimer);
+  overviewContent?.addEventListener('pointercancel', clearLpTimer);
+  overviewContent?.addEventListener('scroll', clearLpTimer, { passive: true, capture: true });
+  overviewContent?.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('[data-quick-rate]')) return;
+    const card = e.target.closest('.book-card[data-card-id]');
+    if (!card) return;
+    const book = state.books.find((x) => x.id === card.dataset.cardId);
+    if (!book) return;
+    e.preventDefault();
+    clearLpTimer();
+    openBookLongPressModal(book);
+  });
+
   overviewContent?.addEventListener('click', (e) => {
+    if (suppressNextCardClick) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressNextCardClick = false;
+      return;
+    }
     const rateBtn = e.target.closest('[data-quick-rate]');
     if (rateBtn) {
       e.preventDefault();

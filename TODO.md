@@ -906,5 +906,13 @@ Priorität: P3
 - **Bereiche:** `web/css/style.css`, `web/index.html`, `web/js/app.js`.
 - **Abnahme:** „Bunt“-Modus lässt sich jederzeit umschalten, erhält gute Lesbarkeit/Kontrast und beeinträchtigt Tag-/Nachtmodus nicht.
 
+#### T61: PWA & Handymodus auf Liquid-Glass-Controls umbauen
+Priorität: P2
+
+- [ ] Dedizierte Liquid-Glass-Tokens für den mobilen/PWA-Modus (`@media (max-width: 960px)` bzw. `display-mode: standalone`) definieren: transluzente Flächen (`backdrop-filter: blur(...) saturate(...)`), feine Lichtkanten (`inset` Highlights), weiche Kapsel-/Pill-Geometrie für schwebende Navigations-/Steuerungsleisten (`#mobile-bottom-nav`, `.site-header`, `.bulk-bar`, `.toast-stack`, `.modal-dialog`, Action-Sheets und Segmented-Controls).
+- [ ] Kontrast- und Performance-Absicherung: WCAG-AA-Lesbarkeit auf hellen und dunklen Hintergründen sicherstellen, Fallback ohne `backdrop-filter` (`@supports not (backdrop-filter: blur(1px))`), Respektieren von `prefers-reduced-transparency` und `prefers-reduced-motion`, sowie Begrenzung gleichzeitiger Blur-Layer wegen Akku/GPU auf Mobilgeräten.
+- **Bereiche:** `web/css/style.css`, `web/manifest.webmanifest`, `web/js/app.js`, `web/js/ui.js`.
+- **Abnahme:** In Tag- und Nachtmodus auf Mobile (`320 px`–`960 px`) sowie installiert als PWA wirken Steuerungselemente im Liquid-Glass-Stil konsistent, flüssig scrollend und kontrastkonform; Desktop-Bauhaus-Layout bleibt unberührt (oder gezielt abgestimmt).
+
 
 

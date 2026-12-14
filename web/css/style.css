@@ -535,7 +535,10 @@ input[type="datetime-local"].input {
 }
 .book-card-link {
   display: flex; flex-direction: column; gap: 9px; height: 100%; width: 100%; min-width: 0;
+  -webkit-touch-callout: none; user-select: none;
 }
+.longpress-actions { display: flex; flex-direction: column; gap: 8px; }
+.longpress-actions .btn { width: 100%; justify-content: center; }
 .book-card-link--stretched {
   position: static;
   height: auto;
