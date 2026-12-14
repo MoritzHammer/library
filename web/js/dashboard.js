@@ -175,19 +175,20 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     </section>
 
     <div class="kpi-grid" style="margin-bottom:28px;">
-      <div class="kpi-card">
+      <div class="kpi-card kpi-card--red">
         <span class="meta-label">Reading Streak</span>
-        <strong class="kpi-value">${activity.current_streak} ${activity.current_streak === 1 ? 'Tag' : 'Tage'}</strong>
+        <strong class="kpi-value" style="${activity.current_streak > 0 ? 'color:var(--red);' : ''}">${activity.current_streak} ${activity.current_streak === 1 ? 'Tag' : 'Tage'}</strong>
         <span class="meta-label">Rekord: ${activity.longest_streak} Tage</span>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card kpi-card--blue">
         <span class="meta-label">Heute</span>
-        <strong class="kpi-value">${activity.today_pages} S.</strong>
+        <strong class="kpi-value" style="${activity.today_pages > 0 ? 'color:var(--blue);' : ''}">${activity.today_pages} S.</strong>
         <span class="meta-label">${activity.today_minutes > 0 ? `${activity.today_minutes} Min.` : (todayDone ? 'Aktiv' : 'Noch offen')}</span>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card kpi-card--yellow">
         <span class="meta-label">Ziel ${year}</span>
         <strong class="kpi-value">${goalBooks > 0 ? `${readYear} / ${goalBooks}` : `${readYear} Bücher`}</strong>
+        ${goalPct !== null ? `<div class="bar-track" style="margin:4px 0 2px;"><div class="bar-fill bar-fill--yellow" style="width:${goalPct}%"></div></div>` : ''}
         <span class="meta-label">${goalPct !== null ? `${goalPct}% erreicht` : '<a href="#/stats" style="text-decoration:underline;">Ziel setzen</a>'}</span>
       </div>
       <div class="kpi-card">

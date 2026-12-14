@@ -898,5 +898,13 @@ Priorität: P1
 - [x] Frontend (`web/js/quotes.js`, `web/js/book-detail.js`, `web/js/tools.js`, `web/js/api.js`, `web/css/style.css`, `web/sw.js` `v39`) um Kategorie-Filterleiste, Mindestbewertung, Sortierung, Bearbeiten-Dialog, 1-10-Bewertung, KOReader-Dateiimport und Plugin-Download erweitert.
 - **Stand 13.12.2026:** Vollständig umgesetzt und mit Rust-Unit-/Integrationstests (`quotes::tests`, `koreader::tests`) sowie JS-Checks abgesichert.
 
+#### T60: Optionaler „Bunt“-Modus im Bauhaus-Stil
+Priorität: P3
+
+- [ ] Zusätzlichen Darstellungsmodus „Bunt“ (neben Tag und Nacht, z. B. im Modus-Umschalter oder in den Einstellungen, gespeichert pro Browser/Nutzer) einführen.
+- [ ] Texte, Panels, Karten, Rahmen und Akzente im Bauhaus-Stil farbig gestalten (`--red`, `--blue`, `--yellow` als Flächen, Akzentränder und Typo-Highlights bei ausreichendem Kontrast).
+- **Bereiche:** `web/css/style.css`, `web/index.html`, `web/js/app.js`.
+- **Abnahme:** „Bunt“-Modus lässt sich jederzeit umschalten, erhält gute Lesbarkeit/Kontrast und beeinträchtigt Tag-/Nachtmodus nicht.
+
 
 
