@@ -83,6 +83,11 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  setReadingPlan: (id, payload) => request(`/api/books/${encodeURIComponent(id)}/plan`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   listShelves: () => request('/api/shelves'),
   createShelf: (payload) => request('/api/shelves', {
     method: 'POST',

@@ -12,6 +12,7 @@ import {
   ICO,
   bookAgeLabel,
   closeModal,
+  daysUntilDue,
   esc,
   fmtDateDe,
   fmtDateTimeDe,
@@ -100,6 +101,8 @@ export function createBookDetailModule({
       library_due_at: freshBook.library_due_at,
       lent_to: freshBook.lent_to,
       lent_at: freshBook.lent_at,
+      plan_target_date: freshBook.plan_target_date ?? null,
+      plan_paused: Boolean(freshBook.plan_paused),
       has_cover: freshBook.has_cover,
       cover_version: freshBook.cover_version,
       formats: freshBook.formats || [],
@@ -373,6 +376,8 @@ export function createBookDetailModule({
     let draftRating = book.rating;
     let draftPrivate = Boolean(book.is_private);
     let draftWishlistRank = book.wishlist_rank || null;
+    let planTargetDate = book.plan_target_date || '';
+    let planPaused = Boolean(book.plan_paused);
     let assignedShelves = new Set(book.shelf_ids || []);
     const wlId = state.me?.wishlist_shelf_id;
     const ageLabel = bookAgeLabel(book, wlId);
@@ -568,6 +573,24 @@ export function createBookDetailModule({
               <h3 class="meta-label">Bewertungsverlauf</h3>
               <div id="rating-history-box">${renderRatingHistoryHtml(book.rating_history)}</div>
             </div>
+          </section>
+
+          <section class="panel" id="detail-plan-panel" aria-label="Leseplan" ${draftStatus === 'unread' || draftStatus === 'reading' ? '' : 'hidden'}>
+            <div class="panel-head">
+              <h2 class="shelf-title">Leseplan</h2>
+              <span id="detail-plan-badge"></span>
+            </div>
+            <div class="reading-grid" style="align-items:end;margin-bottom:10px;">
+              <div class="field">
+                <label for="input-plan-target">Zieldatum (optional)</label>
+                <input type="date" id="input-plan-target" class="input" value="${esc(planTargetDate)}" />
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <button type="button" class="btn btn--outline btn--sm" id="btn-plan-pause" aria-pressed="${planPaused ? 'true' : 'false'}" title="${planPaused ? 'Pausierten Leseplan fortsetzen' : 'Leseplan pausieren'}" ${planTargetDate ? '' : 'hidden'}>${planPaused ? 'Fortsetzen' : 'Pausieren'}</button>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-plan-remove" title="Leseplan für dieses Buch entfernen" ${planTargetDate ? '' : 'hidden'}>Plan entfernen</button>
+              </div>
+            </div>
+            <p class="meta-label" id="detail-plan-summary" style="text-transform:none;letter-spacing:0;"></p>
           </section>
 
           <section class="panel" aria-label="Lesedurchgänge und Re-Reads">
@@ -999,6 +1022,158 @@ export function createBookDetailModule({
       if (returnLentBtn) returnLentBtn.hidden = !lentToEl?.value.trim();
     }
 
+    // ─── T26: OPTIONALER LESEPLAN PRO BUCH ───
+    const planPanel = $('#detail-plan-panel');
+    const planBadgeEl = $('#detail-plan-badge');
+    const planTargetEl = $('#input-plan-target');
+    const planPauseBtn = $('#btn-plan-pause');
+    const planRemoveBtn = $('#btn-plan-remove');
+    const planSummaryEl = $('#detail-plan-summary');
+
+    function renderReadingPlan() {
+      if (!planPanel || !isMounted()) return;
+      const showPlan = draftStatus === 'unread' || draftStatus === 'reading';
+      planPanel.hidden = !showPlan;
+      if (!showPlan) return;
+
+      const hasPlan = Boolean(planTargetDate);
+      if (planTargetEl && planTargetEl.value !== planTargetDate) {
+        planTargetEl.value = planTargetDate;
+      }
+      if (planPauseBtn) {
+        planPauseBtn.hidden = !hasPlan;
+        planPauseBtn.textContent = planPaused ? 'Fortsetzen' : 'Pausieren';
+        planPauseBtn.setAttribute('aria-pressed', String(planPaused));
+        planPauseBtn.title = planPaused ? 'Pausierten Leseplan fortsetzen' : 'Leseplan pausieren';
+      }
+      if (planRemoveBtn) {
+        planRemoveBtn.hidden = !hasPlan;
+      }
+
+      if (!hasPlan) {
+        if (planBadgeEl) planBadgeEl.innerHTML = '';
+        if (planSummaryEl) {
+          planSummaryEl.textContent = 'Kein Leseplan hinterlegt. Wähle ein Zieldatum, um einen groben Tagesbedarf zu sehen.';
+        }
+        return;
+      }
+
+      const totalPages = Number.isFinite(book.page_count) && book.page_count > 0 ? book.page_count : null;
+      const curRaw = curPageEl?.value.trim() ?? '';
+      const parsedCur = curRaw !== '' ? Number(curRaw) : (book.current_page ?? 0);
+      const curPage = Number.isFinite(parsedCur) && parsedCur > 0 ? parsedCur : 0;
+      const remainingPages = totalPages !== null ? Math.max(0, totalPages - curPage) : null;
+      const diff = daysUntilDue(planTargetDate);
+
+      if (planPaused) {
+        if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--nofile">Pausiert</span>';
+        if (planSummaryEl) {
+          planSummaryEl.textContent = remainingPages !== null
+            ? `Leseplan pausiert · Ziel: ${fmtDateDe(planTargetDate)} · noch ${remainingPages} ${remainingPages === 1 ? 'Seite' : 'Seiten'} offen.`
+            : `Leseplan pausiert · Ziel: ${fmtDateDe(planTargetDate)}.`;
+        }
+        return;
+      }
+
+      if (diff === null) {
+        if (planBadgeEl) planBadgeEl.innerHTML = '';
+        if (planSummaryEl) planSummaryEl.textContent = `Ziel: ${fmtDateDe(planTargetDate)}.`;
+        return;
+      }
+
+      if (diff < 0) {
+        if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--abandoned">Überschritten</span>';
+        if (planSummaryEl) {
+          planSummaryEl.textContent = remainingPages !== null
+            ? `Zieldatum am ${fmtDateDe(planTargetDate)} überschritten (${remainingPages} Restseiten). Datum oben einfach verschieben.`
+            : `Zieldatum am ${fmtDateDe(planTargetDate)} überschritten. Datum oben einfach verschieben.`;
+        }
+        return;
+      }
+
+      if (diff === 0) {
+        if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--library">Heute</span>';
+        if (planSummaryEl) {
+          if (remainingPages === 0) {
+            planSummaryEl.textContent = `Zieldatum heute (${fmtDateDe(planTargetDate)}) · alle Seiten erreicht.`;
+          } else if (remainingPages !== null) {
+            planSummaryEl.textContent = `Zieldatum heute (${fmtDateDe(planTargetDate)}) · noch ${remainingPages} ${remainingPages === 1 ? 'Seite' : 'Seiten'}.`;
+          } else {
+            planSummaryEl.textContent = `Zieldatum ist heute (${fmtDateDe(planTargetDate)}).`;
+          }
+        }
+        return;
+      }
+
+      if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--reading">Aktiv</span>';
+      if (planSummaryEl) {
+        if (remainingPages === 0) {
+          planSummaryEl.textContent = `Alle Seiten erreicht · Ziel: ${fmtDateDe(planTargetDate)} (noch ${diff} ${diff === 1 ? 'Tag' : 'Tage'}).`;
+        } else if (remainingPages !== null) {
+          const perDay = Math.ceil(remainingPages / diff);
+          planSummaryEl.textContent = `Richtwert: ca. ${perDay} ${perDay === 1 ? 'Seite' : 'Seiten'}/Tag (${remainingPages} Restseiten in ${diff} ${diff === 1 ? 'Tag' : 'Tagen'} bis ${fmtDateDe(planTargetDate)}).`;
+        } else {
+          planSummaryEl.textContent = `Noch ${diff} ${diff === 1 ? 'Tag' : 'Tage'} bis ${fmtDateDe(planTargetDate)} (Seitenzahl fehlt für Tagesbedarf).`;
+        }
+      }
+    }
+
+    async function savePlanUpdate(payload, feedbackMsg) {
+      if (!isMounted()) return;
+      const controls = [planTargetEl, planPauseBtn, planRemoveBtn].filter(Boolean);
+      controls.forEach((el) => { el.disabled = true; });
+      try {
+        const saved = await api.setReadingPlan(book.id, payload);
+        if (!isMounted()) return;
+        planTargetDate = saved.plan_target_date || '';
+        planPaused = Boolean(saved.plan_paused);
+        book.plan_target_date = saved.plan_target_date ?? null;
+        book.plan_paused = planPaused;
+        const idx = (state.books || []).findIndex((x) => x.id === book.id);
+        if (idx >= 0) {
+          state.books[idx] = {
+            ...state.books[idx],
+            plan_target_date: book.plan_target_date,
+            plan_paused: planPaused,
+          };
+        }
+        renderReadingPlan();
+        if (feedbackMsg) toast(feedbackMsg, 'ok');
+      } catch (err) {
+        if (isMounted()) {
+          if (planTargetEl) planTargetEl.value = planTargetDate;
+          renderReadingPlan();
+          toast(err?.message || 'Leseplan konnte nicht gespeichert werden.', 'error');
+        }
+      } finally {
+        controls.forEach((el) => { el.disabled = false; });
+      }
+    }
+
+    renderReadingPlan();
+
+    planTargetEl?.addEventListener('change', () => {
+      const nextDate = planTargetEl.value.trim();
+      if (!nextDate) {
+        savePlanUpdate({ target_date: null, paused: false }, 'Leseplan entfernt.');
+      } else {
+        savePlanUpdate({ target_date: nextDate, paused: planPaused }, 'Zieldatum gespeichert.');
+      }
+    });
+
+    planPauseBtn?.addEventListener('click', () => {
+      if (!planTargetDate) return;
+      const nextPaused = !planPaused;
+      savePlanUpdate(
+        { target_date: planTargetDate, paused: nextPaused },
+        nextPaused ? 'Leseplan pausiert.' : 'Leseplan fortgesetzt.',
+      );
+    });
+
+    planRemoveBtn?.addEventListener('click', () => {
+      savePlanUpdate({ target_date: null, paused: false }, 'Leseplan entfernt.');
+    });
+
     // ─── T25: SYNC-DIAGNOSE & EXPLIZITE KONFLIKTAUFLÖSUNG ───
     const syncDiagPanel = $('#detail-sync-diag-panel');
     const syncDiagBadge = $('#detail-sync-diag-badge');
@@ -1020,10 +1195,14 @@ export function createBookDetailModule({
         startedEl.value = freshBook.started_at || '';
         finishedEl.value = freshBook.finished_at || '';
         curPageEl.value = freshBook.current_page ?? '';
+        planTargetDate = freshBook.plan_target_date || '';
+        planPaused = Boolean(freshBook.plan_paused);
         renderSessionsBox(freshBook.sessions);
       } else if (rs) {
         draftStatus = rs.status || draftStatus;
         curPageEl.value = rs.current_page ?? '';
+        if ('plan_target_date' in rs) planTargetDate = rs.plan_target_date || '';
+        if ('plan_paused' in rs) planPaused = Boolean(rs.plan_paused);
       }
       lastSavedState = {
         status: draftStatus,
@@ -1036,6 +1215,7 @@ export function createBookDetailModule({
       syncOwnershipSubfields();
       updateDetailEyebrow();
       syncDetailPriorityUi();
+      renderReadingPlan();
     }
 
     function renderSyncDiagnosis(diag) {
@@ -1302,6 +1482,12 @@ export function createBookDetailModule({
         syncOwnershipSubfields();
         updateDetailEyebrow();
         syncDetailPriorityUi();
+        if ('plan_target_date' in saved) planTargetDate = saved.plan_target_date || '';
+        if ('plan_paused' in saved) planPaused = Boolean(saved.plan_paused);
+        book.current_page = saved.current_page;
+        book.plan_target_date = saved.plan_target_date ?? null;
+        book.plan_paused = Boolean(saved.plan_paused);
+        renderReadingPlan();
         hintEl.textContent = 'Gespeichert';
 
         const stateBookIdx = (state.books || []).findIndex((x) => x.id === book.id);
@@ -1320,6 +1506,8 @@ export function createBookDetailModule({
             library_due_at: saved.library_due_at,
             lent_to: saved.lent_to,
             lent_at: saved.lent_at,
+            plan_target_date: saved.plan_target_date ?? null,
+            plan_paused: Boolean(saved.plan_paused),
           };
         }
 
@@ -1543,13 +1731,18 @@ export function createBookDetailModule({
         }
         updateDetailEyebrow();
         syncDetailPriorityUi();
+        renderReadingPlan();
         saveReadingState(true, false, true);
       });
     });
 
     startedEl.addEventListener('change', () => saveReadingState(true, false));
     finishedEl.addEventListener('change', () => saveReadingState(true, false));
-    curPageEl.addEventListener('change', () => saveReadingState(true, false));
+    curPageEl.addEventListener('input', () => renderReadingPlan());
+    curPageEl.addEventListener('change', () => {
+      renderReadingPlan();
+      saveReadingState(true, false);
+    });
     notesEl.addEventListener('blur', () => saveReadingState(true, false));
     privEl.addEventListener('change', () => {
       draftPrivate = privEl.checked;

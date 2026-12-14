@@ -40,6 +40,8 @@ pub struct BookSummary {
     pub library_due_at: Option<String>,
     pub lent_to: Option<String>,
     pub lent_at: Option<String>,
+    pub plan_target_date: Option<String>,
+    pub plan_paused: bool,
     pub read_count: i64,
     pub added_at: String,
     pub created_at: String,
@@ -84,6 +86,8 @@ struct SummaryRow {
     library_due_at: Option<String>,
     lent_to: Option<String>,
     lent_at: Option<String>,
+    plan_target_date: Option<String>,
+    plan_paused: Option<bool>,
     read_count: i64,
     genres: Option<String>,
     formats: Option<String>,
@@ -142,6 +146,8 @@ impl SummaryRow {
             library_due_at: self.library_due_at,
             lent_to: self.lent_to,
             lent_at: self.lent_at,
+            plan_target_date: self.plan_target_date,
+            plan_paused: self.plan_paused.unwrap_or(false),
             read_count: self.read_count,
             added_at: self.added_at,
             created_at: self.created_at,
@@ -335,6 +341,7 @@ const SUMMARY_SELECT: &str = "
            rs.status, rs.ownership, rs.rating, rs.current_page, rs.current_chapter,
            rs.started_at, rs.finished_at, rs.is_private, rs.wishlist_rank,
            rs.library_due_at, rs.lent_to, rs.lent_at,
+           rs.plan_target_date, rs.plan_paused,
            (SELECT COUNT(*) FROM reading_sessions rses WHERE rses.book_id = b.id AND rses.user_id = ?) AS read_count,
            (SELECT group_concat(g.name, char(31)) FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
              WHERE bg.book_id = b.id) AS genres,
@@ -1060,6 +1067,8 @@ pub struct ReadingState {
     pub library_due_at: Option<String>,
     pub lent_to: Option<String>,
     pub lent_at: Option<String>,
+    pub plan_target_date: Option<String>,
+    pub plan_paused: bool,
 }
 
 pub async fn save_reading(db: &SqlitePool, user_id: i64, book_id: &str, input: ReadingInput) -> AppResult<ReadingState> {
@@ -1237,7 +1246,7 @@ async fn save_reading_inner(
             lent_at = excluded.lent_at,
             updated_at = excluded.updated_at
          RETURNING status, ownership, rating, current_page, current_chapter, started_at, finished_at, notes,
-                   is_private, wishlist_rank, library_due_at, lent_to, lent_at",
+                   is_private, wishlist_rank, library_due_at, lent_to, lent_at, plan_target_date, plan_paused",
     )
     .bind(user_id)
     .bind(book_id)
@@ -1352,6 +1361,84 @@ async fn save_reading_inner(
     if matches!(state.status.as_str(), "reading" | "read") {
         let _ = crate::shelves::remove_from_up_next(db, user_id, book_id).await;
     }
+
+    Ok(state)
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct ReadingPlanInput {
+    #[serde(default, deserialize_with = "deserialize_opt_opt")]
+    pub target_date: Option<Option<String>>,
+    #[serde(default)]
+    pub paused: Option<bool>,
+}
+
+/// Setzt, verschiebt, pausiert oder entfernt den optionalen Leseplan des Nutzers für ein Buch.
+pub async fn set_reading_plan(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    input: ReadingPlanInput,
+) -> AppResult<ReadingState> {
+    let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM books WHERE id = ?")
+        .bind(book_id)
+        .fetch_optional(db)
+        .await?;
+    if exists.is_none() {
+        return Err(AppError::NotFound);
+    }
+
+    let prev: Option<(Option<String>, bool)> = sqlx::query_as(
+        "SELECT plan_target_date, plan_paused FROM reading_states WHERE user_id = ? AND book_id = ?",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .fetch_optional(db)
+    .await?;
+
+    let target_date_omitted = input.target_date.is_none();
+    let next_target_date = match input.target_date {
+        Some(explicit) => {
+            let cleaned = clean(explicit);
+            if let Some(ref d) = cleaned {
+                if crate::util::parse_date(d).is_none() {
+                    return Err(AppError::bad("Das Zieldatum ist ungültig (erwartet JJJJ-MM-TT)."));
+                }
+            }
+            cleaned
+        }
+        None => prev.as_ref().and_then(|(d, _)| d.clone()),
+    };
+
+    let next_paused = if next_target_date.is_none() {
+        if target_date_omitted && input.paused == Some(true) {
+            return Err(AppError::bad("Für einen Leseplan ist ein Zieldatum erforderlich."));
+        }
+        false
+    } else {
+        input
+            .paused
+            .unwrap_or_else(|| prev.as_ref().is_some_and(|(_, p)| *p))
+    };
+
+    let now = now_iso();
+    let state: ReadingState = sqlx::query_as(
+        "INSERT INTO reading_states (user_id, book_id, status, plan_target_date, plan_paused, updated_at)
+         VALUES (?, ?, 'unread', ?, ?, ?)
+         ON CONFLICT(user_id, book_id) DO UPDATE SET
+            plan_target_date = excluded.plan_target_date,
+            plan_paused = excluded.plan_paused,
+            updated_at = excluded.updated_at
+         RETURNING status, ownership, rating, current_page, current_chapter, started_at, finished_at, notes,
+                   is_private, wishlist_rank, library_due_at, lent_to, lent_at, plan_target_date, plan_paused",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(&next_target_date)
+    .bind(next_paused)
+    .bind(&now)
+    .fetch_one(db)
+    .await?;
 
     Ok(state)
 }
@@ -2599,13 +2686,15 @@ pub async fn merge_books(
         library_due_at: Option<String>,
         lent_to: Option<String>,
         lent_at: Option<String>,
+        plan_target_date: Option<String>,
+        plan_paused: bool,
         is_private: i64,
         updated_at: String,
     }
     let drop_states: Vec<RsRow> = sqlx::query_as(
         "SELECT user_id, status, ownership, rating, current_page, current_chapter,
                 started_at, finished_at, notes, wishlist_rank, library_due_at,
-                lent_to, lent_at, is_private, updated_at
+                lent_to, lent_at, plan_target_date, plan_paused, is_private, updated_at
          FROM reading_states WHERE book_id = ?",
     )
     .bind(drop_id)
@@ -2616,7 +2705,7 @@ pub async fn merge_books(
         let keep_state: Option<RsRow> = sqlx::query_as(
             "SELECT user_id, status, ownership, rating, current_page, current_chapter,
                     started_at, finished_at, notes, wishlist_rank, library_due_at,
-                    lent_to, lent_at, is_private, updated_at
+                    lent_to, lent_at, plan_target_date, plan_paused, is_private, updated_at
              FROM reading_states WHERE user_id = ? AND book_id = ?",
         )
         .bind(ds.user_id)
@@ -2639,6 +2728,15 @@ pub async fn merge_books(
                 (_, Some(b)) if !b.trim().is_empty() => Some(b),
                 _ => None,
             };
+            let ks_has_plan = ks.plan_target_date.is_some();
+            let next_plan_date = ks.plan_target_date.or(ds.plan_target_date);
+            let next_plan_paused = if ks_has_plan {
+                ks.plan_paused
+            } else if next_plan_date.is_some() {
+                ds.plan_paused
+            } else {
+                false
+            };
             sqlx::query(
                 "UPDATE reading_states SET
                     status = ?, ownership = ?,
@@ -2652,6 +2750,8 @@ pub async fn merge_books(
                     library_due_at = COALESCE(library_due_at, ?),
                     lent_to = COALESCE(lent_to, ?),
                     lent_at = COALESCE(lent_at, ?),
+                    plan_target_date = ?,
+                    plan_paused = ?,
                     updated_at = ?
                  WHERE user_id = ? AND book_id = ?",
             )
@@ -2667,6 +2767,8 @@ pub async fn merge_books(
             .bind(ds.library_due_at)
             .bind(ds.lent_to)
             .bind(ds.lent_at)
+            .bind(next_plan_date)
+            .bind(next_plan_paused)
             .bind(now_iso())
             .bind(ds.user_id)
             .bind(keep_id)
@@ -2677,8 +2779,8 @@ pub async fn merge_books(
                 "INSERT INTO reading_states
                     (user_id, book_id, status, ownership, rating, current_page, current_chapter,
                      started_at, finished_at, notes, wishlist_rank, library_due_at, lent_to, lent_at,
-                     is_private, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     plan_target_date, plan_paused, is_private, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(ds.user_id)
             .bind(keep_id)
@@ -2694,6 +2796,8 @@ pub async fn merge_books(
             .bind(ds.library_due_at)
             .bind(ds.lent_to)
             .bind(ds.lent_at)
+            .bind(ds.plan_target_date)
+            .bind(ds.plan_paused)
             .bind(ds.is_private)
             .bind(ds.updated_at)
             .execute(&mut *tx)
@@ -3553,6 +3657,156 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(conflict_logs, 2);
+
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn reading_plan_set_pause_resume_remove_and_user_isolation() {
+        let (state, u1) = crate::test_support::test_state("reading_plan").await;
+        let db = &state.db;
+        let u2: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('anna') RETURNING id")
+            .fetch_one(db)
+            .await
+            .unwrap();
+
+        let mut tx = db.begin().await.unwrap();
+        let bid = insert(
+            &mut tx,
+            &BookInput {
+                title: "Leseplan Buch".into(),
+                page_count: Some(300),
+                ..Default::default()
+            }
+            .normalized()
+            .unwrap(),
+            u1,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        // Standard: kein Leseplan gesetzt
+        let initial = summary(db, u1, &bid).await.unwrap();
+        assert_eq!(initial.plan_target_date, None);
+        assert!(!initial.plan_paused);
+
+        // 1. Plan setzen
+        let st = set_reading_plan(
+            db,
+            u1,
+            &bid,
+            ReadingPlanInput {
+                target_date: Some(Some("2026-12-31".into())),
+                paused: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(st.plan_target_date.as_deref(), Some("2026-12-31"));
+        assert!(!st.plan_paused);
+
+        let s1 = summary(db, u1, &bid).await.unwrap();
+        assert_eq!(s1.plan_target_date.as_deref(), Some("2026-12-31"));
+        assert!(!s1.plan_paused);
+
+        // 2. Plan pausieren (Zieldatum bleibt erhalten)
+        let pause_input: ReadingPlanInput = serde_json::from_str(r#"{"paused": true}"#).unwrap();
+        let paused = set_reading_plan(db, u1, &bid, pause_input).await.unwrap();
+        assert_eq!(paused.plan_target_date.as_deref(), Some("2026-12-31"));
+        assert!(paused.plan_paused);
+
+        let d1 = detail(db, u1, &bid).await.unwrap();
+        assert_eq!(d1.summary.plan_target_date.as_deref(), Some("2026-12-31"));
+        assert!(d1.summary.plan_paused);
+
+        // 3. Plan fortsetzen und Zieldatum verschieben
+        let resumed = set_reading_plan(
+            db,
+            u1,
+            &bid,
+            ReadingPlanInput {
+                target_date: Some(Some("2027-01-15".into())),
+                paused: Some(false),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(resumed.plan_target_date.as_deref(), Some("2027-01-15"));
+        assert!(!resumed.plan_paused);
+
+        // Lesestatus-Update behält bestehenden Leseplan bei
+        let after_reading = save_reading(
+            db,
+            u1,
+            &bid,
+            ReadingInput {
+                status: "reading".into(),
+                current_page: Some(60),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(after_reading.plan_target_date.as_deref(), Some("2027-01-15"));
+        assert!(!after_reading.plan_paused);
+
+        // Zweiter Nutzer (geteiltes Buch) hat eigenen Leseplan ohne u1 zu überschreiben
+        sqlx::query("UPDATE books SET shared = 1 WHERE id = ?")
+            .bind(&bid)
+            .execute(db)
+            .await
+            .unwrap();
+        let u2_plan = set_reading_plan(
+            db,
+            u2,
+            &bid,
+            ReadingPlanInput {
+                target_date: Some(Some("2027-03-01".into())),
+                paused: Some(true),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(u2_plan.plan_target_date.as_deref(), Some("2027-03-01"));
+        assert!(u2_plan.plan_paused);
+        let u1_check = summary(db, u1, &bid).await.unwrap();
+        assert_eq!(u1_check.plan_target_date.as_deref(), Some("2027-01-15"));
+        assert!(!u1_check.plan_paused);
+
+        // Ungültiges Datum wird abgelehnt
+        let bad = set_reading_plan(
+            db,
+            u1,
+            &bid,
+            ReadingPlanInput {
+                target_date: Some(Some("31.12.2026".into())),
+                paused: None,
+            },
+        )
+        .await;
+        assert!(bad.is_err());
+
+        // 4. Plan entfernen (auch wenn zuvor pausiert)
+        let _ = set_reading_plan(
+            db,
+            u1,
+            &bid,
+            ReadingPlanInput {
+                target_date: None,
+                paused: Some(true),
+            },
+        )
+        .await
+        .unwrap();
+        let remove_input: ReadingPlanInput = serde_json::from_str(r#"{"target_date": null}"#).unwrap();
+        let removed = set_reading_plan(db, u1, &bid, remove_input).await.unwrap();
+        assert_eq!(removed.plan_target_date, None);
+        assert!(!removed.plan_paused);
+
+        let s_final = summary(db, u1, &bid).await.unwrap();
+        assert_eq!(s_final.plan_target_date, None);
+        assert!(!s_final.plan_paused);
 
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }

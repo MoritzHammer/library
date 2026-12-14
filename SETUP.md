@@ -6,7 +6,7 @@ Diese Anleitung beschreibt das Self-Hosting von **Bibliothek** mit Docker Compos
 | --- | --- |
 | **Docker-Host** | `<DOCKER_HOST_IP>` (z. B. `192.0.2.10`) |
 | **Container-Management** | **Portainer** oder `docker compose` (Stack-Name: `library`) |
-| **Host-Port** | **`127.0.0.1:8085`** (`${LIBRARY_BIND_ADDR:-127.0.0.1}:${LIBRARY_PORT:-8085}:8080`) |
+| **Host-Port** | **`0.0.0.0:8085`** (`${LIBRARY_BIND_ADDR:-0.0.0.0}:${LIBRARY_PORT:-8085}:8080`, Container-intern `BIND_ADDR=0.0.0.0:8080`; empfohlen: dediziertes Proxy-Netz ohne `ports:` oder `LIBRARY_BIND_ADDR=127.0.0.1`) |
 | **Reverse Proxy** | **Nginx Proxy Manager** (oder Traefik / Caddy) |
 | **SSO / 2FA** | **Authelia** (ForwardAuth) |
 | **Domain / DNS** | **`library.example.com`** (z. B. via Cloudflare oder eigenem DNS) |
@@ -32,8 +32,10 @@ Lege bei deinem DNS-Anbieter (z. B. Cloudflare) einen `A`- oder `CNAME`-Record f
 4. Unter **Environment variables**:
 
 ```env
-LIBRARY_BIND_ADDR=127.0.0.1
+LIBRARY_BIND_ADDR=0.0.0.0
 LIBRARY_PORT=8085
+BIND_ADDR=0.0.0.0:8080
+LIBRARY_MEM_LIMIT=512m
 AUTH_MODE=authelia
 DEFAULT_USER=local
 ADMIN_USER=moritz
@@ -51,15 +53,19 @@ INGEST_INTERVAL_SECS=30
 MAX_UPLOAD_MB=500
 ```
 
-> **Wichtig zu `TRUSTED_PROXIES` und `LIBRARY_BIND_ADDR`:**
-> - `AUTH_MODE=authelia` verlangt zwingend mindestens eine gültige IP oder ein CIDR-Netz in `TRUSTED_PROXIES` (ohne gültige Einträge bricht der Start ab und geschützte Anfragen werden abgewiesen).
-> - `docker-compose.yml` bindet Port `8085` standardmäßig nur an `127.0.0.1` (`LIBRARY_BIND_ADDR=127.0.0.1`), damit kein LAN-Client den Reverse Proxy umgehen kann. Läuft der Reverse Proxy in einem Docker-Bridge-Netz oder auf einem anderen Host, die konkrete Proxy-IP bzw. das Proxy-Subnetz in `TRUSTED_PROXIES` eintragen (z. B. `172.18.0.2/32`) und bei Bedarf `LIBRARY_BIND_ADDR` anpassen.
+> **Wichtig zu `TRUSTED_PROXIES`, Bind-Adresse und Proxy-Netz:**
+> - `AUTH_MODE=authelia` verlangt zwingend mindestens eine gültige IP oder ein CIDR-Netz in `TRUSTED_PROXIES` (ohne gültige Einträge bricht der Start ab; Anfragen von nicht gelisteten IPs werden mit `403` abgewiesen).
+> - `docker-compose.yml` und `.env.example` binden standardmäßig **`0.0.0.0:8085`** (`LIBRARY_BIND_ADDR=0.0.0.0`, Container-intern `BIND_ADDR=0.0.0.0:8080`), damit externe Reverse Proxys und Portainer-Stacks den Container direkt erreichen können. `TRUSTED_PROXIES` steht als Fail-Closed-Standard zunächst nur auf `127.0.0.1/32`.
+> - **Standardempfehlung A (Dediziertes Docker-Proxy-Netz):** Reverse Proxy (NPM, Traefik, Caddy) und `library` in ein gemeinsames, dediziertes Docker-Proxy-Netz hängen (z. B. `proxy`), in `docker-compose.yml` den Block `ports:` entfernen (im Proxy dann `library:8080` als Ziel angeben) und in `TRUSTED_PROXIES` ausschließlich die konkrete `/32`-IP des Proxys in diesem Netz eintragen (z. B. `172.20.0.2/32`, ermittelbar per `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' <proxy-container>`).
+> - **Standardempfehlung B (Host-Port `0.0.0.0:8085` / externer Proxy):** Greift ein Reverse Proxy über den Host-Port `8085` zu, in `TRUSTED_PROXIES` ausschließlich die konkrete `/32`-IP des Proxys eintragen (z. B. `127.0.0.1/32,192.0.2.20/32`). Läuft der Proxy auf demselben Host, zusätzlich `LIBRARY_BIND_ADDR=127.0.0.1` setzen; läuft er auf einem anderen Host, Port `8085` per Host-Firewall (`ufw`/`iptables`) ausschließlich für diese Proxy-IP freigeben.
+> - **Warnung vor breiten CIDR-Bereichen:** Niemals pauschale Bereiche wie `0.0.0.0/0`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` oder ganze LAN-/Bridge-Subnetze in `TRUSTED_PROXIES` freigeben. Jeder Container oder Host innerhalb dieser Bereiche könnte sonst `Remote-User`-Header fälschen und sich ohne Authelia-Anmeldung (auch als `ADMIN_USER`) anmelden.
 > - **Tipp zum lokalen Test:** Zum kurzen Testen ohne Authelia kann temporär `AUTH_MODE=none` gesetzt werden. Im Produktivbetrieb unbedingt `AUTH_MODE=authelia` verwenden.
 
 5. Klicke auf **Deploy the stack**. [docker-compose.yml](docker-compose.yml) zieht das vorgebaute Image **`ghcr.io/moritzhammer/library:latest`**, sodass Updates in wenigen Sekunden ohne Build-CPU eingespielt werden.
 6. Funktion prüfen:
    ```bash
    curl http://127.0.0.1:8085/api/health
+   # (Falls `ports:` im dedizierten Proxy-Netz entfernt wurde: `docker compose exec library curl -fsS http://127.0.0.1:8080/api/health`)
    # Erwartet: {"status":"ok","version":"0.1.0"}
    ```
 
@@ -85,8 +91,8 @@ Anschließend Authelia neu starten.
 1. Neuen Proxy Host anlegen:
    - **Domain Names:** `library.example.com`
    - **Scheme:** `http`
-   - **Forward Hostname / IP:** `<DOCKER_HOST_IP>` *(oder Container-Name `library` im gemeinsamen Docker-Netz)*
-   - **Forward Port:** `8085` *(bzw. `8080` im gemeinsamen Docker-Netz)*
+   - **Forward Hostname / IP:** `library` *(Standardempfehlung im gemeinsamen dedizierten Docker-Proxy-Netz; sonst `<DOCKER_HOST_IP>`)*
+   - **Forward Port:** `8080` *(im dedizierten Proxy-Netz; sonst `8085` bei Bindung an `0.0.0.0:8085` bzw. `127.0.0.1:8085`, und die `/32`-IP des Proxys in `TRUSTED_PROXIES` ergänzen)*
    - **Block Common Exploits:** Aktiv
    - **Websockets Support:** Aktiv
 2. Tab **SSL**:
@@ -177,14 +183,19 @@ Den Restore-Test mindestens vierteljährlich und vor größeren Updates durchfü
 - Wird ein Nutzer gelöscht, werden seine nicht freigegebenen Bücher für alle unsichtbar.
 
 ### Härtung
-- `AUTH_MODE=authelia` erfordert zwingend ein nicht-leeres `TRUSTED_PROXIES` (z. B. `127.0.0.1/32` oder die konkrete Proxy-IP/CIDR). Ohne gültige Einträge startet der Server im Authelia-Modus nicht; zusätzlich lehnt die Auth-Middleware Anfragen bei leerem `TRUSTED_PROXIES` mit `403` ab.
-- `docker-compose.yml` bindet den Host-Port standardmäßig nur an `127.0.0.1` (`LIBRARY_BIND_ADDR=127.0.0.1`), sodass Port `8085` weder im LAN noch direkt von außen erreichbar ist (nur `443/TCP` über den Reverse Proxy freigeben).
+- `AUTH_MODE=authelia` erfordert zwingend ein nicht-leeres `TRUSTED_PROXIES` (Fail-Closed-Standard in `docker-compose.yml` und `.env.example`: `127.0.0.1/32`). Ohne gültige Einträge startet der Server im Authelia-Modus nicht; Anfragen von nicht gelisteten IPs werden mit `403` abgewiesen.
+- **Proxy-Vertrauen & Netzwerktrennung:** Standardempfehlung ist ein dediziertes Docker-Proxy-Netz (ohne veröffentlichten Host-Port `ports:`) oder die Einschränkung von `TRUSTED_PROXIES` auf die konkrete `/32`-IP des Reverse Proxys (z. B. `172.20.0.2/32`). Niemals breite CIDR-Bereiche wie `0.0.0.0/0`, `10.0.0.0/8`, `172.16.0.0/12` oder `192.168.0.0/16` eintragen, da sonst jeder Host oder Container in diesen Netzen `Remote-User`-Header fälschen kann.
+- **Bind-Adresse (`0.0.0.0:8085`):** `docker-compose.yml` und `.env.example` binden den Host-Port standardmäßig auf `0.0.0.0:8085` (`LIBRARY_BIND_ADDR=0.0.0.0`, Container-intern `BIND_ADDR=0.0.0.0:8080`), damit externe Proxys und Portainer direkt verbinden können. Läuft der Reverse Proxy auf demselben Host, `LIBRARY_BIND_ADDR=127.0.0.1` setzen (oder `ports:` im dedizierten Proxy-Netz ganz entfernen); bei externem Proxy Port `8085` per Host-Firewall ausschließlich für die Proxy-IP freigeben und öffentlich nur `443/TCP` über den Reverse Proxy bereitstellen.
+- **Container-Härtung (`docker-compose.yml`):**
+  - Ausführung als Non-Root-User (`library`, UID `1000`) mit `security_opt: [no-new-privileges:true]` und `cap_drop: [ALL]`.
+  - Schreibgeschütztes Root-Dateisystem (`read_only: true`) mit begrenztem `tmpfs` unter `/tmp` (`/tmp:rw,noexec,nosuid,nodev,size=128m`) und schreibbarem Daten-Volume `library_data:/data`.
+  - Ressourcenlimits via `mem_limit: ${LIBRARY_MEM_LIMIT:-512m}` (mit `MALLOC_ARENA_MAX=2`) und `pids_limit: 128`.
 - **Öffentliche Ablage & Anfragen (`/api/public/drops*`, `/api/public/requests`):** Sind in einer frischen Installation standardmäßig deaktiviert. Für externe Downloads und Anfragen empfiehlt sich eine PIN (`PUBLIC_DROPS_PIN`). Ein ungeschützter Zugriff ohne PIN startet nur nach ausdrücklicher Freigabe (`PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true`). Der angemeldete Admin kann Dateien weiterhin unter `/api/admin/drops/*` verwalten und als ZIP testen.
 - **Externe Integration (Anna's Archive):** Suche, Direktimport und zugehörige Nacht-Jobs sind standardmäßig deaktiviert und führen keine externen Abrufe aus. Sie werden erst mit `ANNAS_ENABLED=true` freigeschaltet. Für Mitgliedsfunktionen (`ANNAS_SECRET_KEY`) muss zusätzlich `ANNAS_BASE_URL` explizit als `https://`-URL konfiguriert sein; der Schlüssel wird niemals an automatisch ermittelte Mirrors oder über Weiterleitungen gesendet. Die rechtliche Zulässigkeit der genutzten Inhalte und bereitgestellten Dateien liegt beim Betreiber.
 - **Update von einer älteren Version:** Bestehende Installationen, bei denen bereits `ANNAS_SECRET_KEY` / `ANNAS_BASE_URL` gesetzt oder Dateien in der öffentlichen Ablage hinterlegt sind, erhalten beim Start einen Warnhinweis im Log und einen Hinweis in den Tools, bis `ANNAS_ENABLED=true` bzw. `PUBLIC_DROPS_PIN` (oder `PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true`) gesetzt wird.
 - Öffentliche Endpunkte (`/api/public/suggestions`, `/api/public/requests`, `/api/public/search`, `/api/public/drops/zip`) sind per IP-Rate-Limit und Honeypot-Feld geschützt; private Bücher (`is_private = 1`), Notizen, Dateipfade und E-Mail-Adressen werden öffentlich niemals ausgeliefert.
 
-  ---
+---
 
 ## 7. Neue Version veröffentlichen und einspielen
 
@@ -212,4 +223,3 @@ Der Workflow bricht ab, wenn der Tag nicht dem Muster `vX.Y.Z` entspricht oder n
 
 ### Zurück auf eine ältere Version
 Im Compose `image:` auf die vorherige Version setzen (zum Beispiel `ghcr.io/moritzhammer/library:0.1.0`) und neu deployen. Hat die neuere Version Datenbank-Migrationen ausgeführt, startet die ältere Version mit dieser Datenbank nicht mehr; dann zusätzlich das Backup von vor dem Update zurückspielen.
-- Container läuft mit `security_opt: no-new-privileges:true` und Non-Root-User (`library`).

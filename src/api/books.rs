@@ -269,6 +269,17 @@ pub async fn update_reading(
     Ok(Json(saved))
 }
 
+pub async fn update_plan(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    Json(input): Json<books::ReadingPlanInput>,
+) -> AppResult<Json<ReadingState>> {
+    visibility::ensure_accessible(&state.db, user.id, &id).await?;
+    let saved = books::set_reading_plan(&state.db, user.id, &id, input).await?;
+    Ok(Json(saved))
+}
+
 #[derive(Deserialize)]
 pub struct BulkActionBody {
     pub book_ids: Vec<String>,

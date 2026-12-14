@@ -91,6 +91,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/{id}/sync-diagnosis", get(books::sync_diagnosis))
         .route("/books/{id}/sync-resolve", post(books::sync_resolve))
         .route("/books/{id}/reading", put(books::update_reading))
+        .route("/books/{id}/plan", put(books::update_plan))
         .route("/books/{id}/reader-progress", put(extra::put_reader_progress))
         .route("/score", get(search::book_score))
         .route("/books/{id}/due.ics", get(extra::download_due_ics))

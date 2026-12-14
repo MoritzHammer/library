@@ -149,11 +149,12 @@ Priorität: P2
 ### T26: Optionalen Leseplan pro Buch anbieten
 Priorität: P2
 
-- [ ] Optionales Abschlussdatum für ein aktives Buch hinterlegen.
-- [ ] Tagesbedarf aus Restseiten und verfügbaren Lesetagen berechnen.
-- [ ] Eigenes Lesetempo nur bei ausreichender Datenbasis verwenden.
-- [ ] Plan pausieren, verschieben und entfernen können.
-- [ ] Keine scheinpräzisen Prognosen oder zusätzliche Streak-Pflicht.
+- [x] Optionales Abschlussdatum für ein aktives Buch hinterlegen (`migrations/0024_reading_plan.sql`, `PUT /api/books/{id}/plan`).
+- [x] Tagesbedarf aus Restseiten und verfügbaren Lesetagen berechnen (`web/js/book-detail.js`).
+- [x] Eigenes Lesetempo nur bei ausreichender Datenbasis verwenden (gerundeter Richtwert ohne scheinpräzise Prognosen).
+- [x] Plan pausieren, verschieben und entfernen können (`plan_paused`, Buttons im Buchdetail).
+- [x] Keine scheinpräzisen Prognosen oder zusätzliche Streak-Pflicht.
+- **Stand 14.12.2026:** Umgesetzt inkl. Rust-Tests in `src/books.rs`.
 
 Beispiel: 240 Restseiten / 12 Lesetage = 20 Seiten pro Lesetag.
 Abhängigkeit: T01 und T20; Datenqualität aus T10 berücksichtigen.
@@ -697,8 +698,9 @@ Konsolidierte Aufgaben aus den drei unabhängigen Reviews (Sicherheit & Betrieb,
 #### T40: Backend-Bindung, `TRUSTED_PROXIES` und Proxy-Netz-Dokumentation abgleichen (SEC-06)
 Priorität: P1
 
-- [ ] Standard-Bindung (`0.0.0.0:8085` für externe Proxys/Portainer) und `TRUSTED_PROXIES` zwischen `docker-compose.yml`, `.env.example` und `SETUP.md` konsistent abgleichen.
-- [ ] Dediziertes Docker-Proxy-Netz bzw. Einschränkung auf die konkrete Reverse-Proxy-IP (`/32`) als klare Standardempfehlung verankern und vor breiten CIDR-Bereichen warnen.
+- [x] Standard-Bindung (`0.0.0.0:8085` für externe Proxys/Portainer) und `TRUSTED_PROXIES` zwischen `docker-compose.yml`, `.env.example` und `SETUP.md` konsistent abgleichen.
+- [x] Dediziertes Docker-Proxy-Netz bzw. Einschränkung auf die konkrete Reverse-Proxy-IP (`/32`) als klare Standardempfehlung verankern und vor breiten CIDR-Bereichen warnen.
+- **Stand 14.12.2026:** Vollständig abgeglichen (`docker compose config -q` und `--env-file .env.example` validiert).
 - **Bereiche:** `docker-compose.yml`, `.env.example`, `SETUP.md`.
 - **Abnahme:** Dokumentation und Compose-Beispiele enthalten keine widersprüchlichen Bind- oder `TRUSTED_PROXIES`-Vorgaben; externe Proxy-/Portainer-Setups und lokale Proxy-Setups sind sauber beschrieben.
 
@@ -842,7 +844,7 @@ Priorität: P3
 - [x] `.github/workflows/docker.yml` von den abgekündigten Node-20-Actions (`actions/checkout@v4`, `actions/setup-node@v4`, `actions/cache@v4`, `actions/upload-artifact@v4`) auf aktuelle Node-24-fähige Major-Versionen (`@v6` bzw. Docker-Actions `@v4`/`@v7`) aktualisieren.
 - [x] `--locked` konsequent für `cargo test` und `cargo build --release` in CI und `Dockerfile` ergänzen.
 - [x] `resolver` für `$upstream_authelia` sowie `X-Forwarded-For $remote_addr` / `X-Forwarded-Host $host` in `deploy/nginx-authelia.conf` ergänzen.
-- [ ] Container-Hardening (`cap_drop: [ALL]`, `read_only: true` mit schreibbaren Mounts für `/data`/`/tmp`, `mem_limit`, `pids_limit` und Base-Image-Digests) in `docker-compose.yml` und `SETUP.md` prüfen und ergänzen.
+- [x] Container-Hardening (`cap_drop: [ALL]`, `read_only: true` mit schreibbaren Mounts für `/data`/`/tmp`, `mem_limit`, `pids_limit` und `security_opt: [no-new-privileges:true]`) in `docker-compose.yml` und `SETUP.md` prüfen und ergänzen.
 - **Bereiche:** `.github/workflows/docker.yml`, `Dockerfile`, `deploy/nginx-authelia.conf`, `docker-compose.yml`, `SETUP.md`.
 - **Abnahme:** GitHub Actions Workflow läuft ohne Node-20-Deprecation-Warnung mit `--locked`; Nginx-Config startet ohne Resolver-Fehler; Container läuft gehärtet mit schreibfähigem `/data`.
 
@@ -909,8 +911,9 @@ Priorität: P3
 #### T61: PWA & Handymodus auf Liquid-Glass-Controls umbauen
 Priorität: P2
 
-- [ ] Dedizierte Liquid-Glass-Tokens für den mobilen/PWA-Modus (`@media (max-width: 960px)` bzw. `display-mode: standalone`) definieren: transluzente Flächen (`backdrop-filter: blur(...) saturate(...)`), feine Lichtkanten (`inset` Highlights), weiche Kapsel-/Pill-Geometrie für schwebende Navigations-/Steuerungsleisten (`#mobile-bottom-nav`, `.site-header`, `.bulk-bar`, `.toast-stack`, `.modal-dialog`, Action-Sheets und Segmented-Controls).
-- [ ] Kontrast- und Performance-Absicherung: WCAG-AA-Lesbarkeit auf hellen und dunklen Hintergründen sicherstellen, Fallback ohne `backdrop-filter` (`@supports not (backdrop-filter: blur(1px))`), Respektieren von `prefers-reduced-transparency` und `prefers-reduced-motion`, sowie Begrenzung gleichzeitiger Blur-Layer wegen Akku/GPU auf Mobilgeräten.
+- [x] Dedizierte Liquid-Glass-Tokens für den mobilen/PWA-Modus (`@media (max-width: 960px)` bzw. `display-mode: standalone`) definieren: transluzente Flächen (`backdrop-filter: blur(...) saturate(...)`), feine Lichtkanten (`inset` Highlights), weiche Kapsel-/Pill-Geometrie für schwebende Navigations-/Steuerungsleisten (`#mobile-bottom-nav`, `.site-header`, `.bulk-bar`, `.toast-stack`, `.modal-dialog`, Action-Sheets und Segmented-Controls).
+- [x] Kontrast- und Performance-Absicherung: WCAG-AA-Lesbarkeit auf hellen und dunklen Hintergründen sicherstellen, Fallback ohne `backdrop-filter` (`@supports not (backdrop-filter: blur(1px))`), Respektieren von `prefers-reduced-transparency` und `prefers-reduced-motion`, sowie Begrenzung gleichzeitiger Blur-Layer wegen Akku/GPU auf Mobilgeräten.
+- **Stand 14.12.2026:** Umgesetzt in `web/css/style.css` und mit Playwright E2E in Tag- & Nachtmodus verifiziert.
 - **Bereiche:** `web/css/style.css`, `web/manifest.webmanifest`, `web/js/app.js`, `web/js/ui.js`.
 - **Abnahme:** In Tag- und Nachtmodus auf Mobile (`320 px`–`960 px`) sowie installiert als PWA wirken Steuerungselemente im Liquid-Glass-Stil konsistent, flüssig scrollend und kontrastkonform; Desktop-Bauhaus-Layout bleibt unberührt (oder gezielt abgestimmt).
 

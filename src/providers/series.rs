@@ -949,6 +949,8 @@ mod tests {
             library_due_at: None,
             lent_to: None,
             lent_at: None,
+            plan_target_date: None,
+            plan_paused: false,
             read_count: 0,
             current_chapter: None,
             genres: vec![],

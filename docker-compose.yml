@@ -18,16 +18,25 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
     mem_limit: ${LIBRARY_MEM_LIMIT:-512m}
     pids_limit: 128
     ports:
-      # Standardmäßig auf Port 8085 erreichbar (z. B. für Nginx Proxy Manager / Cloudflare
-      # auf einem anderen Container oder Host). Läuft der Proxy auf demselben Host, kann
-      # LIBRARY_BIND_ADDR=127.0.0.1 gesetzt werden (oder ports entfernen bei gemeinsamem Docker-Netz).
+      # Standardmäßig auf 0.0.0.0:8085 gebunden (z. B. für externe Reverse Proxys oder Portainer).
+      # Empfohlene Produktiv-Härtung:
+      #   - Bei dediziertem Docker-Proxy-Netz (siehe `networks:` unten): `ports:` komplett entfernen
+      #     und im Reverse Proxy direkt `library:8080` als Ziel eintragen.
+      #   - Bei lokalem Proxy auf demselben Host: `LIBRARY_BIND_ADDR=127.0.0.1` setzen.
+      #   - Bei externem Proxy auf anderem Host: Port 8085 per Host-Firewall auf die Proxy-IP begrenzen.
       - "${LIBRARY_BIND_ADDR:-0.0.0.0}:${LIBRARY_PORT:-8085}:8080"
     environment:
       - TZ=Europe/Berlin
       - MALLOC_ARENA_MAX=2
+      - BIND_ADDR=${BIND_ADDR:-0.0.0.0:8080}
       - DATA_DIR=/data
       # 'authelia' liest Remote-User / Remote-Name / Remote-Email vom Reverse Proxy + Authelia.
       # Für lokalen Test ohne Authelia temporär auf 'none' setzen.
@@ -38,9 +47,13 @@ services:
       - AUTH_HEADER_NAME=${AUTH_HEADER_NAME:-Remote-Name}
       - AUTH_HEADER_EMAIL=${AUTH_HEADER_EMAIL:-Remote-Email}
       # Pflicht bei AUTH_MODE=authelia: Nur diese Proxy-IPs oder -Subnetze dürfen
-      # Authelia-Header senden. Empfohlen: auf die konkrete Proxy-IP verengen
-      # (z. B. 172.18.0.2/32 oder 10.205.85.1/32).
-      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-127.0.0.1/32,10.205.85.0/24,172.16.0.0/12}
+      # Authelia-Header senden. Standard (Fail-Closed): nur Loopback (127.0.0.1/32).
+      # Standardempfehlung: dediziertes Docker-Proxy-Netz verwenden und TRUSTED_PROXIES
+      # auf die konkrete /32-IP des Reverse Proxys einschränken (z. B. 172.20.0.2/32
+      # bzw. bei externem Proxy dessen Host-IP/32).
+      # WARNUNG: Niemals breite CIDR-Bereiche wie 0.0.0.0/0, 10.0.0.0/8, 172.16.0.0/12
+      # oder 192.168.0.0/16 eintragen, sonst können andere Container/Hosts Header fälschen!
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-127.0.0.1/32}
       # Optional: Google Books API Key (funktioniert auch leer)
       - GOOGLE_BOOKS_API_KEY=${GOOGLE_BOOKS_API_KEY:-}
       # Optional: Hardcover.app API Token (GraphQL-Metadaten & hochauflösende Cover)
@@ -88,3 +101,8 @@ networks:
     ipam:
       config:
         - subnet: 10.205.85.0/24
+  # Empfohlenes dediziertes Proxy-Netz (z. B. `docker network create proxy`):
+  # `proxy` hier einkommentieren, unter `services.library.networks` (`default` + `proxy`)
+  # eintragen, `ports:` oben entfernen und `TRUSTED_PROXIES` auf die /32-IP des Proxys setzen.
+  # proxy:
+  #   external: true
