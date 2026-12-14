@@ -38,6 +38,7 @@ pub struct Config {
     pub public_drops_pin: Option<String>,
     pub public_drops_allow_anonymous: bool,
     pub ebook_convert_bin: Option<String>,
+    pub logout_url: Option<String>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -121,6 +122,7 @@ impl Config {
             public_drops_pin: var("PUBLIC_DROPS_PIN"),
             public_drops_allow_anonymous: bool_var("PUBLIC_DROPS_ALLOW_UNAUTHENTICATED"),
             ebook_convert_bin: var("EBOOK_CONVERT_BIN"),
+            logout_url: var("LOGOUT_URL").or_else(|| var("AUTHELIA_LOGOUT_URL")),
         };
         cfg.validate().map_err(anyhow::Error::msg)?;
         Ok(cfg)
@@ -224,6 +226,7 @@ mod tests {
             public_drops_pin: None,
             public_drops_allow_anonymous: false,
             ebook_convert_bin: None,
+            logout_url: None,
         }
     }
 

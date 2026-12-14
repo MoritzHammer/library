@@ -360,6 +360,7 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
             AuthMode::Authelia => "authelia",
             AuthMode::None => "none",
         },
+        "logout_url": state.config.logout_url,
         "features": {
             "circle": circle_enabled,
             "annas_search": state.config.annas_enabled,

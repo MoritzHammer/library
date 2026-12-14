@@ -275,6 +275,10 @@ export function createToolsModule({
             </div>
           </details>
         </div>
+        <div class="tools-logout-row" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <span class="meta-label">Angemeldet als <strong>${esc(state.me?.display_name || state.me?.username || '')}</strong></span>
+          <button type="button" class="btn btn--danger btn--sm" id="btn-tools-logout" title="Von der aktuellen Sitzung abmelden">Abmelden</button>
+        </div>
       `;
 
       function syncVisibilitySummary() {
@@ -674,6 +678,28 @@ export function createToolsModule({
         } catch (err) {
           out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
         }
+      });
+
+      $('#btn-tools-logout', body)?.addEventListener('click', () => {
+        if (state.me?.auth_mode === 'none') {
+          toast('Im Single-User-Modus (AUTH_MODE=none) ist keine Abmeldung erforderlich.', 'info');
+          return;
+        }
+        const rd = encodeURIComponent(`${location.origin}/`);
+        let target = state.me?.logout_url || '';
+        if (target) {
+          if (!/[?&]rd=/.test(target)) {
+            target += (target.includes('?') ? '&' : '?') + `rd=${rd}`;
+          }
+        } else {
+          const parts = location.hostname.split('.');
+          if (parts.length >= 3) {
+            target = `${location.protocol}//auth.${parts.slice(1).join('.')}/logout?rd=${rd}`;
+          } else {
+            target = `/authelia/logout?rd=${rd}`;
+          }
+        }
+        window.location.assign(target);
       });
     }, { wide: true });
   }

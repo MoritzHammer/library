@@ -1182,6 +1182,7 @@ mod tests {
             public_drops_pin: None,
             public_drops_allow_anonymous: false,
             ebook_convert_bin: None,
+            logout_url: None,
         };
         AppState {
             db,

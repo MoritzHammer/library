@@ -50,6 +50,7 @@ pub async fn test_state(tag: &str) -> (AppState, i64) {
         public_drops_pin: None,
         public_drops_allow_anonymous: false,
         ebook_convert_bin: None,
+        logout_url: None,
     };
     let state = AppState {
         db,
