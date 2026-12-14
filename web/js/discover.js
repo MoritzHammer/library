@@ -22,7 +22,7 @@ const CLUSTER_COLORS = [
 
 function renderRecCard(b, coverUrlFn) {
   const thumb = b.has_cover
-    ? `<img src="${coverUrlFn(b, true)}" alt="" loading="lazy" />`
+    ? `<img src="${coverUrlFn(b, true)}" alt="Cover von ${esc(b.title)}" loading="lazy" width="120" height="180" />`
     : `<div class="cover-fallback" style="font-size:10px;padding:6px;">${esc(b.title.slice(0, 28))}</div>`;
   return `
     <article class="dash-reading-card">
@@ -45,7 +45,7 @@ function renderUniverseSvg(universe, filterGenre, filterStatus) {
     return true;
   });
   if (!nodes.length) {
-    return '<p class="body-copy">Keine Bücher für diesen Filter im Buchuniversum.</p>';
+    return '<p class="body-copy">Keine Bücher für diesen Filter im Buchuniversum. Setze Genre- oder Statusfilter zurück, um alle Bücher zu sehen.</p>';
   }
 
   const width = 920;
@@ -182,7 +182,7 @@ export function renderDiscoverView(
         <div class="dash-reading-grid">
           ${recs.from_library.map((b) => renderRecCard(b, coverUrlFn)).join('')}
         </div>
-      ` : '<p class="meta-label">Noch keine passenden ungelesenen Bücher.</p>'}
+      ` : '<p class="meta-label">Noch keine passenden ungelesenen Bücher gefunden. Füge weitere ungelesene Bücher oder Genres hinzu oder wähle eine andere Stimmung.</p>'}
     </section>
 
     ${recs.co_readers?.length ? `
@@ -203,7 +203,7 @@ export function renderDiscoverView(
           <h2 class="shelf-title">OpenLibrary Tipps</h2>
           <span class="meta-label">Ähnliche Autoren &amp; Genres</span>
         </div>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-load-external" title="Passende Buchtipps über OpenLibrary laden">Laden</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-load-external" title="Passende Buchtipps über OpenLibrary laden">Tipps laden</button>
       </div>
       <div id="discover-external-body">
         <p class="meta-label">Tipps on-demand laden.</p>
@@ -217,10 +217,12 @@ export function renderDiscoverView(
           <span class="meta-label">${universe?.nodes?.length || 0} Bücher · ${universe?.clusters?.length || 0} Genre-Cluster</span>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <label for="uni-genre-filter" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Genre im Buchuniversum</label>
           <select id="uni-genre-filter" class="select" aria-label="Genre im Buchuniversum">
             <option value="all">Alle Genres</option>
             ${(universe?.clusters || []).map((c) => `<option value="${esc(c.genre)}">${esc(c.genre)} (${c.count})</option>`).join('')}
           </select>
+          <label for="uni-status-filter" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Status im Buchuniversum</label>
           <select id="uni-status-filter" class="select" aria-label="Status im Buchuniversum">
             <option value="all">Alle Status</option>
             <option value="read">Gelesen</option>
@@ -272,7 +274,7 @@ export function renderDiscoverView(
     try {
       const items = await onLoadExternal(mood);
       if (!items?.length) {
-        host.innerHTML = '<p class="meta-label">Keine neuen externen Vorschläge gefunden.</p>';
+        host.innerHTML = '<p class="meta-label">Keine neuen externen Vorschläge für diese Stimmung gefunden. Wähle eine andere Stimmung oder ergänze weitere Bücher und Genres in deiner Bibliothek.</p>';
         return;
       }
       host.innerHTML = `
@@ -280,7 +282,7 @@ export function renderDiscoverView(
           ${items.map((it, idx) => `
             <article class="dash-reading-card">
               <div class="dash-reading-thumb">
-                ${it.cover_url ? `<img src="${esc(it.cover_url)}" alt="" loading="lazy" />` : `<div class="cover-fallback" style="font-size:10px;padding:6px;">${esc(it.title.slice(0, 24))}</div>`}
+                ${it.cover_url ? `<img src="${esc(it.cover_url)}" alt="Cover von ${esc(it.title)}" loading="lazy" width="120" height="180" />` : `<div class="cover-fallback" style="font-size:10px;padding:6px;">${esc(it.title.slice(0, 24))}</div>`}
               </div>
               <div class="dash-reading-info">
                 <span class="dash-reading-title">${esc(it.title)}</span>
@@ -300,14 +302,14 @@ export function renderDiscoverView(
           wlBtn.disabled = true;
           try {
             await onAddWishlist(item);
-            wlBtn.textContent = 'Auf Wunschliste ✓';
+            wlBtn.textContent = 'Auf Wunschliste';
           } catch {
             wlBtn.disabled = false;
           }
         });
       });
     } catch (err) {
-      host.innerHTML = `<p class="meta-label">Fehler: ${esc(err.message)}</p>`;
+      host.innerHTML = `<p class="meta-label">OpenLibrary-Tipps konnten nicht geladen werden: ${esc(err.message)}. Prüfe die Verbindung und versuche es erneut.</p>`;
     } finally {
       btn.disabled = false;
     }

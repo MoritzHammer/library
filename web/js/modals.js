@@ -43,7 +43,7 @@ export function createFeatureModals({
   registerModalBeforeClose(clearModalTimers);
 
   function openSurpriseModal() {
-    openModal('🎲 Überrasch mich', (body) => {
+    openModal('Überrasch mich', (body) => {
       const genres = allGenres();
       const wlId = state.me?.wishlist_shelf_id;
 
@@ -80,7 +80,7 @@ export function createFeatureModals({
             <span>Nur verfügbare Bücher</span>
           </label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn--primary btn--sm" id="btn-surp-one" title="Ein zufälliges passendes Buch ziehen">🎲 1 ziehen</button>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-surp-one" title="Ein zufälliges passendes Buch ziehen">1 Buch ziehen</button>
             <button type="button" class="btn btn--outline btn--sm" id="btn-surp-five" title="Bis zu fünf zufällige passende Bücher anzeigen">5 zur Auswahl</button>
             <span class="meta-label" id="surp-pool-count" style="align-self:center;"></span>
           </div>
@@ -109,7 +109,7 @@ export function createFeatureModals({
         if (countEl) countEl.textContent = `${pool.length} Treffer`;
         const host = $('#surprise-results', body);
         if (!pool.length) {
-          host.innerHTML = '<p class="meta-label">Keine passenden Bücher. Filter anpassen.</p>';
+          host.innerHTML = '<p class="meta-label">Keine passenden Bücher gefunden. Ändere Status, Genre oder Seitenlimit.</p>';
           return;
         }
         const copy = [...pool];
@@ -125,7 +125,7 @@ export function createFeatureModals({
               return `
                 <article class="dash-reading-card">
                   <a class="dash-reading-thumb" href="#/book/${esc(b.id)}" data-close-surp>
-                    ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="" />` : `<div class="cover-fallback" style="font-size:10px;padding:6px;">${esc(b.title.slice(0, 24))}</div>`}
+                    ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="Cover von ${esc(b.title)}" loading="lazy" width="120" height="180" />` : `<div class="cover-fallback" style="font-size:10px;padding:6px;">${esc(b.title.slice(0, 24))}</div>`}
                   </a>
                   <div class="dash-reading-info">
                     <a class="dash-reading-title" href="#/book/${esc(b.id)}" data-close-surp>${esc(b.title)}</a>
@@ -249,7 +249,13 @@ export function createFeatureModals({
       try {
         data = await api.adminListDrops();
       } catch (err) {
-        container.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        container.innerHTML = `
+          <div class="alert-box" role="alert">
+            <strong>Ablage konnte nicht geladen werden</strong>
+            <span>${esc(err.message)}</span>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-drops-retry" style="align-self:flex-start;" title="Ablage erneut laden">Erneut versuchen</button>
+          </div>`;
+        $('#btn-drops-retry', container)?.addEventListener('click', loadAndRender);
         return;
       }
 
@@ -320,12 +326,18 @@ export function createFeatureModals({
                 <span class="meta-label">Kopiert .mobi oder konvertiert .epub -&gt; .mobi</span>
               </div>
               <div class="drop-lib-picker">
-                <input type="search" id="drop-lib-filter" class="input input--sm" value="${esc(libPickerFilter)}" placeholder="Bibliothek filtern …" aria-label="Buch in Bibliothek filtern" />
-                <select id="drop-lib-select" class="select" aria-label="Buch aus Bibliothek wählen">
-                  ${filteredLibBooks.slice(0, 120).map((b) => `
-                    <option value="${esc(b.id)}">${esc(b.title)}${b.authors?.length ? ` (${esc(b.authors[0])})` : ''}</option>
-                  `).join('') || '<option value="">Kein Treffer</option>'}
-                </select>
+                <div style="min-width:0;">
+                  <label for="drop-lib-filter" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Buch in Bibliothek filtern</label>
+                  <input type="search" id="drop-lib-filter" class="input input--sm" value="${esc(libPickerFilter)}" placeholder="Bibliothek filtern …" aria-label="Buch in Bibliothek filtern" />
+                </div>
+                <div style="min-width:0;">
+                  <label for="drop-lib-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Buch aus Bibliothek wählen</label>
+                  <select id="drop-lib-select" class="select" style="width:100%;" aria-label="Buch aus Bibliothek wählen">
+                    ${filteredLibBooks.slice(0, 120).map((b) => `
+                      <option value="${esc(b.id)}">${esc(b.title)}${b.authors?.length ? ` (${esc(b.authors[0])})` : ''}</option>
+                    `).join('') || '<option value="">Kein Treffer</option>'}
+                  </select>
+                </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn--outline btn--sm" id="btn-drop-lib-now" title="Ausgewähltes Buch sofort als .mobi in der Ablage bereitstellen">Sofort (.mobi)</button>
                   <button type="button" class="btn btn--outline btn--sm" id="btn-drop-lib-queue" title="Ausgewähltes Buch in die Nacht-Queue zur .mobi-Konvertierung einreihen">In Nacht-Queue</button>
@@ -368,7 +380,7 @@ export function createFeatureModals({
                         ` : `
                           <button type="button" class="btn btn--outline btn--sm" data-req-reopen="${esc(r.id)}" title="Anfrage wieder öffnen">Wieder öffnen</button>
                         `}
-                        <button type="button" class="btn btn--outline btn--sm" data-req-del="${esc(r.id)}" aria-label="Anfrage löschen" title="Anfrage löschen">✕</button>
+                        <button type="button" class="btn btn--outline btn--sm" data-req-del="${esc(r.id)}" aria-label="Anfrage löschen" title="Anfrage löschen"><span aria-hidden="true">✕</span></button>
                       </div>
                     </div>`;
                 }).join('')}
@@ -534,7 +546,7 @@ export function createFeatureModals({
               preferred_format: 'mobi',
             });
             toast('Anfrage in die Anna\'s Archive Nacht-Queue (.mobi) eingereiht.', 'ok');
-            btn.textContent = 'In Queue ✓';
+            btn.textContent = 'In Queue eingereiht';
           } catch (err) {
             toast(err.message, 'error');
             btn.disabled = false;
@@ -653,7 +665,7 @@ export function createFeatureModals({
         ? `<div class="dup-shelves">Regale: ${esc(shelves.join(', '))}</div>`
         : '';
       const cover = book.has_cover
-        ? `<img class="dup-cover" src="${api.coverUrl(book, true)}" alt="Cover von ${esc(book.title)}" loading="lazy" />`
+        ? `<img class="dup-cover" src="${api.coverUrl(book, true)}" alt="Cover von ${esc(book.title)}" loading="lazy" width="52" height="78" />`
         : `<div class="dup-cover dup-cover--empty" aria-hidden="true">${esc((book.title || '?').slice(0, 1).toUpperCase())}</div>`;
 
       return `
@@ -686,7 +698,13 @@ export function createFeatureModals({
         try {
           pairs = await api.listDuplicates();
         } catch (err) {
-          body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+          body.innerHTML = `
+            <div class="alert-box" role="alert">
+              <strong>Duplikatprüfung fehlgeschlagen</strong>
+              <span>${esc(err.message)}</span>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-dup-retry" style="align-self:flex-start;" title="Duplikatprüfung erneut starten">Erneut versuchen</button>
+            </div>`;
+          $('#btn-dup-retry', body)?.addEventListener('click', loadAndRender);
           return;
         }
         loading = false;
@@ -875,7 +893,13 @@ export function createFeatureModals({
           issues = Array.isArray(list) ? list : [];
         } catch (err) {
           if (!document.body.contains(body)) return;
-          body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+          body.innerHTML = `
+            <div class="alert-box" role="alert">
+              <strong>Qualitätsprüfung fehlgeschlagen</strong>
+              <span>${esc(err.message)}</span>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-quality-retry" style="align-self:flex-start;" title="Qualitätsprüfung erneut starten">Erneut versuchen</button>
+            </div>`;
+          $('#btn-quality-retry', body)?.addEventListener('click', loadAndRender);
           return;
         }
         loading = false;
@@ -1089,7 +1113,7 @@ export function createFeatureModals({
                   <article class="panel imp-manual-card is-added" data-imp-card="${esc(it.uid)}">
                     <div class="dup-pair-head" style="margin:0;padding:0;border:none;">
                       <div>
-                        <strong>✓ ${esc(it.addedTitle || it.title)}</strong>
+                        <strong>${esc(it.addedTitle || it.title)}</strong>
                         <span class="meta-label"> · erfolgreich angelegt</span>
                       </div>
                       <a href="#/book/${encodeURIComponent(it.addedBookId)}" class="btn btn--outline btn--sm" data-imp-open-book>Zum Buch</a>
@@ -1104,20 +1128,20 @@ export function createFeatureModals({
                   </div>
                   <div class="imp-manual-grid">
                     <div class="field">
-                      <label>Titel *</label>
-                      <input type="text" class="input" data-imp-title value="${esc(it.title)}" placeholder="Buchtitel eingeben …" />
+                      <label for="imp-title-${esc(it.uid)}">Titel *</label>
+                      <input type="text" id="imp-title-${esc(it.uid)}" class="input" data-imp-title value="${esc(it.title)}" placeholder="Buchtitel eingeben …" />
                     </div>
                     <div class="field">
-                      <label>Autor</label>
-                      <input type="text" class="input" data-imp-author value="${esc(it.author)}" placeholder="Autor" />
+                      <label for="imp-author-${esc(it.uid)}">Autor</label>
+                      <input type="text" id="imp-author-${esc(it.uid)}" class="input" data-imp-author value="${esc(it.author)}" placeholder="Autor" />
                     </div>
                     <div class="field">
-                      <label>ISBN</label>
-                      <input type="text" class="input" data-imp-isbn value="${esc(it.isbn)}" placeholder="Optional" />
+                      <label for="imp-isbn-${esc(it.uid)}">ISBN</label>
+                      <input type="text" id="imp-isbn-${esc(it.uid)}" class="input" data-imp-isbn value="${esc(it.isbn)}" placeholder="Optional" />
                     </div>
                     <div class="field">
-                      <label>Besitzart</label>
-                      <select class="select" data-imp-own>
+                      <label for="imp-own-${esc(it.uid)}">Besitzart</label>
+                      <select id="imp-own-${esc(it.uid)}" class="select" data-imp-own>
                         <option value="none" ${it.ownership === 'none' ? 'selected' : ''}>Ohne</option>
                         <option value="physical" ${it.ownership === 'physical' ? 'selected' : ''}>Physisch</option>
                         <option value="digital" ${it.ownership === 'digital' ? 'selected' : ''}>Digital</option>
@@ -1294,7 +1318,13 @@ export function createFeatureModals({
       try {
         data = await api.listJobs();
       } catch (err) {
-        container.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        container.innerHTML = `
+          <div class="alert-box" role="alert">
+            <strong>Nacht-Jobs konnten nicht geladen werden</strong>
+            <span>${esc(err.message)}</span>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-jobs-retry" style="align-self:flex-start;" title="Nacht-Jobs erneut laden">Erneut versuchen</button>
+          </div>`;
+        $('#btn-jobs-retry', container)?.addEventListener('click', loadAndRender);
         return;
       }
 
@@ -1354,7 +1384,7 @@ export function createFeatureModals({
               </button>
             ` : ''}
             ${finishedCount > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-jobs-clear-done" title="Abgeschlossene und fehlgeschlagene Jobs aus der Liste entfernen">Erledigte leeren (${finishedCount})</button>` : ''}
-            <button type="button" class="btn btn--outline btn--sm" id="btn-jobs-refresh" title="Status aktualisieren">↻</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-jobs-refresh" aria-label="Status aktualisieren" title="Status aktualisieren"><span aria-hidden="true">↻</span></button>
           </div>
 
           ${annasLegacy ? `
@@ -1395,7 +1425,7 @@ export function createFeatureModals({
                       </div>
                       <div class="jobs-row-actions">
                         <span class="badge ${statusClass}">${esc(STATUS_LABELS[j.status] || j.status)}</span>
-                        ${j.status !== 'running' ? `<button type="button" class="btn btn--outline btn--sm" data-job-del="${esc(j.id)}" aria-label="Job entfernen" title="Job aus der Warteschlange entfernen">✕</button>` : ''}
+                        ${j.status !== 'running' ? `<button type="button" class="btn btn--outline btn--sm" data-job-del="${esc(j.id)}" aria-label="Job entfernen" title="Job aus der Warteschlange entfernen"><span aria-hidden="true">✕</span></button>` : ''}
                       </div>
                     </div>`;
                 }).join('')}
@@ -1530,7 +1560,13 @@ export function createFeatureModals({
       try {
         info = await api.annasStatus(forceRefresh);
       } catch (err) {
-        container.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        container.innerHTML = `
+          <div class="alert-box" role="alert">
+            <strong>Anna's-Archive-Status konnte nicht geladen werden</strong>
+            <span>${esc(err.message)}</span>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-annas-retry" style="align-self:flex-start;" title="Status erneut abrufen">Erneut versuchen</button>
+          </div>`;
+        $('#btn-annas-retry', container)?.addEventListener('click', () => load(forceRefresh));
         return;
       }
 
@@ -1557,7 +1593,7 @@ export function createFeatureModals({
           <div class="file-row">
             <span class="meta-label">Member-API</span>
             <span class="conn-pill ${info.fast_download_enabled ? 'conn-pill--ok' : ''}">
-              <span class="conn-dot"></span>${info.fast_download_enabled ? 'Aktiv (ANNAS_SECRET_KEY gesetzt)' : 'Nicht konfiguriert'}
+              <span class="conn-dot" aria-hidden="true"></span>${info.fast_download_enabled ? 'Aktiv (ANNAS_SECRET_KEY gesetzt)' : 'Nicht konfiguriert'}
             </span>
           </div>
           <div class="file-row">

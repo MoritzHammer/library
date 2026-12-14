@@ -84,7 +84,13 @@ export async function renderQuotesView({ viewRoot, books, me, toast, onQuotesCha
     quotesState.categories = mergeCategories(items, cats);
     quotesState.loaded = true;
   } catch (err) {
-    viewRoot.innerHTML = `<div class="alert-box"><strong>Zitate konnten nicht geladen werden</strong><span>${esc(err.message)}</span></div>`;
+    viewRoot.innerHTML = `
+      <div class="alert-box" role="alert">
+        <strong>Zitate konnten nicht geladen werden</strong>
+        <span>${esc(err.message)}</span>
+        <button type="button" class="btn btn--outline btn--sm" id="quotes-retry" style="align-self:flex-start;" title="Zitate erneut laden">Erneut versuchen</button>
+      </div>`;
+    $('#quotes-retry', viewRoot)?.addEventListener('click', () => renderQuotesView({ viewRoot, books, me, toast, onQuotesChanged }));
     return;
   }
 
@@ -329,11 +335,12 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
 
     <div class="toolbar" style="margin-bottom:12px;">
       <div class="search-field">
+        <label for="quotes-search" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Zitate durchsuchen</label>
         <input type="search" id="quotes-search" class="input" value="${esc(quotesState.q)}" placeholder="Zitate, Bücher, Autoren, Kategorien oder Notizen …" aria-label="Zitate durchsuchen" />
       </div>
       <div class="seg-group" role="group" aria-label="Zitate filtern">
         <button type="button" data-qfilter="all" aria-pressed="${!quotesState.favoritesOnly}" title="Alle Zitate anzeigen">Alle (${quotesState.items.length})</button>
-        <button type="button" data-qfilter="fav" aria-pressed="${quotesState.favoritesOnly}" title="Nur Lieblingszitate anzeigen">★ Favoriten (${favCount})</button>
+        <button type="button" data-qfilter="fav" aria-pressed="${quotesState.favoritesOnly}" title="Nur Lieblingszitate anzeigen"><span aria-hidden="true">★</span> Favoriten (${favCount})</button>
       </div>
     </div>
 
@@ -359,6 +366,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
             <button type="button" data-qminrate="${opt.v}" aria-pressed="${quotesState.minRating === opt.v ? 'true' : 'false'}" title="${opt.v === 0 ? 'Alle Bewertungen anzeigen' : `Zitate mit mindestens ${opt.v} von 10 Punkten anzeigen`}">${opt.lbl}</button>
           `).join('')}
         </div>
+        <label for="quotes-sort" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Zitate sortieren</label>
         <select id="quotes-sort" class="select" aria-label="Zitate sortieren">
           <option value="newest"${quotesState.sort === 'newest' ? ' selected' : ''}>Neueste</option>
           <option value="rating"${quotesState.sort === 'rating' ? ' selected' : ''}>Beste Bewertung</option>
@@ -382,11 +390,11 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
                 ${q.category ? `<button type="button" class="quote-cat-chip" data-qcat="${esc(q.category)}" title="Nach Kategorie ${esc(q.category)} filtern">${esc(q.category)}</button>` : ''}
                 ${circleEnabled ? `
                   <button type="button" class="btn btn--outline btn--sm" data-share-quote="${esc(q.id)}" aria-pressed="${q.is_shared ? 'true' : 'false'}" title="${q.is_shared ? 'Im Kreis geteilt (klicken zum Zurückziehen)' : 'Im Kreis teilen'}">
-                    ${q.is_shared ? 'Im Kreis ✓' : 'Im Kreis teilen'}
+                    ${q.is_shared ? 'Im Kreis geteilt' : 'Im Kreis teilen'}
                   </button>
                 ` : ''}
                 <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-fav-quote="${esc(q.id)}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
-                  ${q.is_favorite ? '★' : '☆'}<span class="btn-lbl"> ${q.is_favorite ? 'Favorit' : 'Merken'}</span>
+                  <span aria-hidden="true">${q.is_favorite ? '★' : '☆'}</span><span class="btn-lbl"> ${q.is_favorite ? 'Favorit' : 'Merken'}</span>
                 </button>
               </div>
             </div>
@@ -409,8 +417,8 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
         <h2 class="serif-heading">${quotesState.items.length ? 'Keine Treffer' : 'Noch keine Zitate'}</h2>
         <p class="meta-label">
           ${quotesState.items.length
-            ? 'Filter anpassen.'
-            : 'Zitat speichern oder Markierungen aus KOReader / Kindle importieren.'}
+            ? 'Passe Suchbegriff, Kategorie oder Mindestbewertung an, um wieder Treffer zu sehen.'
+            : 'Speichere oben ein neues Zitat oder importiere Markierungen aus KOReader oder Kindle.'}
         </p>
       </div>
     `}

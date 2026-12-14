@@ -68,7 +68,7 @@ export function createToolsModule({
                 <code class="file-row-name">${esc(pubUrl)}</code>
                 <div class="file-row-actions">
                   <button type="button" class="btn btn--outline btn--sm" id="btn-copy-pub" title="Öffentliche Bibliotheks-Adresse kopieren">Kopieren</button>
-                  <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm" title="Öffentliche Ansicht öffnen">↗</a>
+                  <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm" aria-label="Öffentliche Ansicht öffnen" title="Öffentliche Ansicht öffnen"><span aria-hidden="true">↗</span></a>
                 </div>
               </div>
               <form id="profile-settings-form" style="display:flex;flex-direction:column;gap:10px;">
@@ -144,15 +144,15 @@ export function createToolsModule({
                 <div class="panel-head" style="margin-bottom:10px;">
                   <h4 class="shelf-title" style="font-size:15px;">OPDS 1.2 Katalog</h4>
                   <div style="display:flex;gap:6px;align-items:center;">
-                    <span class="conn-pill" id="tools-opds-status"><span class="conn-dot"></span>Prüfe …</span>
-                    <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-status" title="Verbindungsstatus aktualisieren">↻</button>
+                    <span class="conn-pill" id="tools-opds-status"><span class="conn-dot" aria-hidden="true"></span>Prüfe …</span>
+                    <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-status" aria-label="Verbindungsstatus aktualisieren" title="Verbindungsstatus aktualisieren"><span aria-hidden="true">↻</span></button>
                   </div>
                 </div>
                 <div class="file-row" style="margin-bottom:10px;">
                   <code class="file-row-name" id="tools-opds-url">${esc(opdsUrl)}</code>
                   <div class="file-row-actions">
                     <button type="button" class="btn btn--outline btn--sm" id="btn-copy-opds" title="OPDS-Katalog-Adresse kopieren">Kopieren</button>
-                    <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds" title="OPDS-Katalog im neuen Tab öffnen">↗</a>
+                    <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds" aria-label="OPDS-Katalog im neuen Tab öffnen" title="OPDS-Katalog im neuen Tab öffnen"><span aria-hidden="true">↗</span></a>
                   </div>
                 </div>
                 <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token" title="Neuen Sync-Token für OPDS und KOReader erzeugen">Token erneuern</button>
@@ -161,7 +161,7 @@ export function createToolsModule({
               <div class="tools-subcard">
                 <div class="panel-head" style="margin-bottom:10px;">
                   <h4 class="shelf-title" style="font-size:15px;">KOReader Sync (KOSync)</h4>
-                  <span class="conn-pill" id="tools-ko-status"><span class="conn-dot"></span>Prüfe …</span>
+                  <span class="conn-pill" id="tools-ko-status"><span class="conn-dot" aria-hidden="true"></span>Prüfe …</span>
                 </div>
                 <div class="file-row" style="margin-bottom:8px;">
                   <span class="meta-label">Server</span>
@@ -243,6 +243,7 @@ export function createToolsModule({
                 </div>
                 <form id="gr-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
                   <div class="field" style="flex:1 1 200px;">
+                    <label for="gr-file">CSV-Datei (BookBuddy+ / Goodreads)</label>
                     <input type="file" id="gr-file" accept=".csv,text/csv" class="input" required />
                   </div>
                   <button type="submit" class="btn btn--primary btn--sm" title="Ausgewählte CSV-Datei importieren">Importieren</button>
@@ -251,6 +252,7 @@ export function createToolsModule({
                       <input type="checkbox" id="gr-phys-unless" />
                       <span>Alle außer Tag/Regal als physisch markieren:</span>
                     </label>
+                    <label for="gr-phys-tag" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Ausgenommenes Tag oder Regal</label>
                     <input type="text" id="gr-phys-tag" class="input input--sm" value="Kindle" placeholder="z. B. Kindle" aria-label="Ausgenommenes Tag oder Regal" />
                   </div>
                   <label class="checkbox-row" style="margin:0;flex:1 1 100%;">
@@ -326,7 +328,7 @@ export function createToolsModule({
         const labelEl = $('#tools-quality-count', body);
         const btnCountEl = $('#tools-quality-btn-count', body);
         const metaEl = $('#tools-maint-meta', body);
-        if (labelEl) labelEl.textContent = n == null ? 'Fehler' : `${n} offen`;
+        if (labelEl) labelEl.textContent = n == null ? 'Abruf fehlgeschlagen' : `${n} offen`;
         if (btnCountEl) btnCountEl.textContent = n == null ? '?' : String(n);
         if (metaEl && n != null) {
           metaEl.textContent = `Duplikate · ${n} Qualität · ${missingCovers} ohne Cover · Inbox`;

@@ -111,7 +111,7 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
     const reserveBtn = book.wishlist_reserved
       ? (ownToken
           ? `<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-unreserve-wl="${esc(book.id)}" aria-label="Reservierung aufheben" title="Geschenk-Reservierung wieder aufheben">Freigeben</button>`
-          : `<span class="wishlist-reserved-note">✓ Bereits besorgt</span>`)
+          : `<span class="wishlist-reserved-note">Bereits besorgt</span>`)
       : `<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-reserve-wl="${esc(book.id)}" data-reserve-title="${esc(book.title)}" aria-label="Als Geschenk reservieren" title="Dieses Buch spoilerfrei als Geschenk reservieren">Reservieren</button>`;
     wishlistActions = `
       <div class="wishlist-card-actions">
@@ -503,7 +503,7 @@ export async function bootPublicView({ viewRoot, toast }) {
 
   function libraryGridHtml(list, username) {
     if (!list.length) {
-      return '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden.</p></div>';
+      return '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden. Setze Suche oder Besitzfilter zurück, um den gesamten Bestand zu sehen.</p></div>';
     }
     const shown = list.slice(0, pubState.libraryLimit);
     return `<div class="book-grid">${shown.map((b) => renderPublicCard(b, 'library', pubState.sort, username)).join('')}</div>`
@@ -676,10 +676,16 @@ export async function bootPublicView({ viewRoot, toast }) {
               <div class="pub-req-rows" id="pub-req-rows">
                 ${pubState.requestRows.map((r, idx) => `
                   <div class="pub-req-row" data-req-row="${idx}">
-                    <input type="text" class="input" data-req-title value="${esc(r.title)}" placeholder="Buchtitel ${idx + 1} *" aria-label="Buchtitel ${idx + 1}" />
-                    <input type="text" class="input" data-req-author value="${esc(r.author)}" placeholder="Autor" aria-label="Autor ${idx + 1}" />
+                    <div class="field">
+                      <label for="pub-req-title-${idx}">Buchtitel ${idx + 1} *</label>
+                      <input type="text" id="pub-req-title-${idx}" class="input" data-req-title value="${esc(r.title)}" placeholder="Buchtitel ${idx + 1} *" />
+                    </div>
+                    <div class="field">
+                      <label for="pub-req-author-${idx}">Autor ${idx + 1}</label>
+                      <input type="text" id="pub-req-author-${idx}" class="input" data-req-author value="${esc(r.author)}" placeholder="Autor" />
+                    </div>
                     ${pubState.requestRows.length > 1
-                      ? `<button type="button" class="btn btn--outline btn--sm pub-req-rm" data-req-remove="${idx}" aria-label="Buchtitel ${idx + 1} entfernen" title="Diese Buchzeile entfernen"><span aria-hidden="true">✕</span><span class="pub-req-rm-lbl" aria-hidden="true">Entfernen</span></button>`
+                      ? `<button type="button" class="btn btn--outline btn--sm pub-req-rm" style="align-self:end;" data-req-remove="${idx}" aria-label="Buchtitel ${idx + 1} entfernen" title="Diese Buchzeile entfernen"><span aria-hidden="true">✕</span><span class="pub-req-rm-lbl" aria-hidden="true">Entfernen</span></button>`
                       : ''}
                   </div>
                 `).join('')}
@@ -720,6 +726,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             </div>
             ${dropsLocked ? `
               <form id="pub-drops-pin-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                <label for="pub-drops-pin-input" class="meta-label">PIN</label>
                 <input type="password" id="pub-drops-pin-input" class="input" style="flex:0 1 220px;" placeholder="PIN eingeben …" autocomplete="off" required />
                 <button type="submit" class="btn btn--primary btn--sm" title="Öffentliche Ablage mit PIN freischalten">Freischalten</button>
                 ${pubState.dropsPinError ? `<span class="meta-label" style="color:var(--red);">${esc(pubState.dropsPinError)}</span>` : ''}
@@ -754,7 +761,8 @@ export async function bootPublicView({ viewRoot, toast }) {
               Wähle explizit einen Benutzer aus, um dessen freigegebene Bibliothek oder Wunschliste anzusehen.
             </p>
 
-            <form id="pub-user-lookup-form" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+            <form id="pub-user-lookup-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px;">
+              <label for="pub-user-search" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Benutzer suchen</label>
               <input type="search" id="pub-user-search" class="input" style="flex:1 1 220px;" value="${esc(pubState.userSearch)}" placeholder="Nach Name oder Benutzername filtern …" aria-label="Benutzer suchen" />
               <button type="submit" class="btn btn--outline btn--sm" title="Ausgewählte oder gesuchte Bibliothek öffnen">Öffnen</button>
             </form>
@@ -773,9 +781,9 @@ export async function bootPublicView({ viewRoot, toast }) {
                     </span>
                     <span class="meta-label">${esc(parts.join(' · ') || 'Öffentliches Profil')}</span>
                   </button>`;
-              }).join('') : '<p class="body-copy">Kein passender Benutzer gefunden.</p>'}
+              }).join('') : '<p class="body-copy">Kein passender Benutzer gefunden. Prüfe die Schreibweise oder leere das Suchfeld.</p>'}
             </div>
-          ` : '<p class="meta-label">Noch keine öffentliche Bibliothek freigegeben.</p>'}
+          ` : '<p class="meta-label">Noch keine öffentliche Bibliothek freigegeben. Sobald ein Nutzer sein Profil oder seine Wunschliste freigibt, erscheint es hier.</p>'}
         </section>
       </section>
     `;
@@ -921,7 +929,7 @@ export async function bootPublicView({ viewRoot, toast }) {
     document.title = [book.title, titleAuthors, book.user.display_name, 'Bibliothek'].filter(Boolean).join(' · ');
     const authors = titleAuthors || 'Unbekannter Autor';
     const coverHtml = book.has_cover
-      ? `<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" />`
+      ? `<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" width="360" height="540" />`
       : `<div class="cover-fallback" data-accent="${accentFor(book.title)}">
            <div class="cover-fallback-title">${esc(book.title)}</div>
            <div class="cover-fallback-author">${esc(authors)}</div>
@@ -1194,6 +1202,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             </div>
             <div class="toolbar">
               <div class="search-field">
+                <label for="pub-filter-q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Öffentliche Bibliothek durchsuchen</label>
                 <input type="search" id="pub-filter-q" class="input" placeholder="Bibliothek durchsuchen …" value="${esc(pubState.query)}" aria-label="Öffentliche Bibliothek durchsuchen" />
               </div>
               <div class="seg-group" role="group" aria-label="Besitzart filtern">
@@ -1202,6 +1211,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                 <button type="button" data-pub-own="digital" aria-pressed="${pubState.ownershipFilter === 'digital'}" title="Nur digitale E-Books anzeigen">Digital</button>
                 <button type="button" data-pub-own="library" aria-pressed="${pubState.ownershipFilter === 'library'}" title="Nur Bücher aus der Bücherei anzeigen">Bücherei</button>
               </div>
+              <label for="pub-sort" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Sortierung</label>
               <select id="pub-sort" class="select" aria-label="Sortierung">
                 <option value="added_desc" ${pubState.sort === 'added_desc' ? 'selected' : ''}>Hinzugefügt (Neueste)</option>
                 <option value="added_asc" ${pubState.sort === 'added_asc' ? 'selected' : ''}>Hinzugefügt (Älteste)</option>
@@ -1224,7 +1234,8 @@ export async function bootPublicView({ viewRoot, toast }) {
             Du kennst ein Buch, das in die Bibliothek von ${esc(d.user.display_name)} gehört? Suche es optional kurz heraus oder trage Titel und Autor direkt ein.
           </p>
 
-          <form id="pub-search-form" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <form id="pub-search-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px;">
+            <label for="pub-search-q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Buch für Vorschlag suchen</label>
             <input type="search" id="pub-search-q" class="input" style="flex:1 1 240px;" placeholder="Optional: Buch online suchen (Titel, Autor oder ISBN) …" aria-label="Buch für Vorschlag suchen" />
             <button type="submit" class="btn btn--outline btn--sm" title="Buch online suchen, um Felder auszufüllen">Suchen</button>
           </form>

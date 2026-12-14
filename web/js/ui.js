@@ -378,7 +378,7 @@ export function renderHalfStars(currentRating) {
 
 export function renderRatingHistoryHtml(history) {
   if (!history || !history.length) {
-    return '<p class="meta-label" style="margin-top:4px;">Noch keine Sternbewertungen protokolliert.</p>';
+    return '<p class="meta-label" style="margin-top:4px;">Noch keine Sternbewertungen protokolliert. Wähle oben 1 bis 5 Sterne, um eine Bewertung festzuhalten.</p>';
   }
   return `
     <ol class="rating-history-list">
@@ -429,7 +429,7 @@ export function renderMetaResultCard(c, idx, actionLabel, showOwned = true, show
       <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
         ${showOwned && c.existing_book_id ? `<a href="#/book/${esc(c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
         ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mwish="${idx}" title="Buch direkt auf die Wunschliste setzen">+ Wunschliste</button>` : ''}
-        ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mread="${idx}" title="Buch direkt als gelesen eintragen">✓ Gelesen</button>` : ''}
+        ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mread="${idx}" title="Buch direkt als gelesen eintragen"><span aria-hidden="true">✓</span> Gelesen</button>` : ''}
         <button type="button" class="btn btn--outline btn--sm" data-midx="${idx}" title="${esc(actionLabel === 'Übernehmen' ? 'Metadaten dieses Treffers übernehmen' : 'Buch zur Bibliothek hinzufügen')}">${esc(actionLabel)}</button>
       </div>
     </div>`;

@@ -251,7 +251,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
           const rating = p.rating ? fmtStars(p.rating) : '';
           const quoteText = p.quote_text || '';
           const coverHtml = (ev.book_id && ev.has_cover)
-            ? `<img class="circle-feed-cover" src="${esc(api.circleCoverUrl(ev.book_id, ev.cover_version, true))}" alt="" loading="lazy" />`
+            ? `<img class="circle-feed-cover" src="${esc(api.circleCoverUrl(ev.book_id, ev.cover_version, true))}" alt="" loading="lazy" width="56" height="84" />`
             : `<div class="circle-feed-cover circle-feed-cover--empty" aria-hidden="true">${esc(title.slice(0, 1).toUpperCase())}</div>`;
 
           return `
@@ -266,7 +266,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                   </div>
                   <h3 class="circle-book-title">${esc(title)}</h3>
                   ${authors.length ? `<p class="meta-label">${esc(authors.join(', '))}</p>` : ''}
-                  ${rating ? `<p class="circle-stars" aria-label="Bewertung">${esc(rating)}</p>` : ''}
+                  ${rating ? `<p class="circle-stars" aria-label="Bewertung ${(p.rating / 2).toFixed(1).replace('.', ',')} von 5 Sternen">${esc(rating)}</p>` : ''}
                   ${quoteText ? `<blockquote class="circle-quote">„${esc(quoteText)}“</blockquote>` : ''}
                 </div>
               </div>
@@ -299,7 +299,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       const name = userLabel(c.display_name, c.username);
       return `
         <div class="circle-catalog-head">
-          <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-back-members" title="Zurück zur Mitgliederübersicht">← Zurück zum Kreis</button>
+          <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-back-members" title="Zurück zur Mitgliederübersicht"><span aria-hidden="true">←</span> Zurück zum Kreis</button>
           <div>
             <h2 class="shelf-title">${esc(name)}</h2>
             <span class="meta-label">${c.books.length} freigegebene Bücher · ${esc(catalogModeBadge(c.catalog_mode))}</span>
@@ -310,6 +310,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         </div>
         <div class="toolbar" style="margin-bottom:18px;">
           <div class="search-field">
+            <label for="circle-catalog-search" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Katalog durchsuchen</label>
             <input type="search" id="circle-catalog-search" class="input" value="${esc(circleState.memberSearch)}" placeholder="Katalog von ${esc(name)} durchsuchen …" aria-label="Katalog durchsuchen" />
           </div>
         </div>
@@ -317,7 +318,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
           <div class="circle-catalog-grid">
             ${c.books.map((b) => {
               const cover = b.has_cover
-                ? `<img class="circle-feed-cover" src="${esc(api.circleCoverUrl(b.id, b.cover_version, true))}" alt="" loading="lazy" />`
+                ? `<img class="circle-feed-cover" src="${esc(api.circleCoverUrl(b.id, b.cover_version, true))}" alt="" loading="lazy" width="56" height="84" />`
                 : `<div class="circle-feed-cover circle-feed-cover--empty" aria-hidden="true">${esc(b.title.slice(0, 1).toUpperCase())}</div>`;
               return `
                 <article class="circle-card">
@@ -328,7 +329,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                       ${b.authors?.length ? `<p class="meta-label">${esc(b.authors.join(', '))}</p>` : ''}
                       <div class="circle-pill-row">
                         ${b.status ? `<span class="chip-meta">${esc(statusLabel(b.status))}${b.progress_percent != null && b.status === 'reading' ? ` · ${b.progress_percent}%` : ''}</span>` : ''}
-                        ${b.rating ? `<span class="circle-stars">${esc(fmtStars(b.rating))}</span>` : ''}
+                        ${b.rating ? `<span class="circle-stars" aria-label="Bewertung ${(b.rating / 2).toFixed(1).replace('.', ',')} von 5 Sternen">${esc(fmtStars(b.rating))}</span>` : ''}
                         ${b.formats?.length ? `<span class="chip-meta">${esc(b.formats.join(' / ').toUpperCase())}</span>` : ''}
                         ${b.ownership === 'physical' || b.ownership === 'both' ? '<span class="chip-meta">Physisch</span>' : ''}
                         ${b.is_lent ? '<span class="chip-meta">Aktuell verliehen</span>' : ''}
@@ -348,7 +349,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
               `;
             }).join('')}
           </div>
-        ` : '<div class="state-box"><p class="meta-label">Keine passenden Bücher gefunden.</p></div>'}
+        ` : '<div class="state-box"><p class="meta-label">Keine passenden Bücher gefunden. Passe den Suchbegriff an oder leere das Suchfeld.</p></div>'}
       `;
     }
 
@@ -428,7 +429,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                 </div>
               `).join('')}
             </div>
-          ` : '<p class="meta-label">Keine eingehenden Anfragen.</p>'}
+          ` : '<p class="meta-label">Keine eingehenden Anfragen. Wenn andere Mitglieder im Kreis ein Buch von dir anfragen, erscheint es hier.</p>'}
         </section>
 
         <section class="panel">
@@ -451,7 +452,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                 </div>
               `).join('')}
             </div>
-          ` : '<p class="meta-label">Du hast noch keine Anfragen gestellt.</p>'}
+          ` : '<p class="meta-label">Du hast noch keine Anfragen gestellt. Im Tab „Kreis“ kannst du Kopien oder Ausleihen anfragen.</p>'}
         </section>
       </div>
     `;

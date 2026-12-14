@@ -87,8 +87,8 @@
         <div class="mobile-menu-row">
           <span class="meta-label">Modus</span>
           <div class="mode-switch" role="group" aria-label="Darstellung mobil">
-            <button type="button" id="btn-day-mob" aria-pressed="true" title="Tag-Modus">☀ Tag</button>
-            <button type="button" id="btn-night-mob" aria-pressed="false" title="Nacht-Modus">☾ Nacht</button>
+            <button type="button" id="btn-day-mob" aria-pressed="true" title="Tag-Modus"><span aria-hidden="true">☀</span> Tag</button>
+            <button type="button" id="btn-night-mob" aria-pressed="false" title="Nacht-Modus"><span aria-hidden="true">☾</span> Nacht</button>
           </div>
         </div>
       </div>
@@ -108,8 +108,8 @@
 
   <main id="main" class="main-shell" tabindex="-1">
     <div id="view-root" class="wrap">
-      <div class="state-box">
-        <p class="meta-label">Lade Bibliothek …</p>
+      <div class="state-box" role="status" aria-live="polite">
+        <p class="meta-label">Lade Bibliothek und Lesestatus …</p>
       </div>
     </div>
   </main>
@@ -186,7 +186,7 @@
     <div class="modal-dialog" id="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-head">
         <h2 class="modal-title" id="modal-title"></h2>
-        <button type="button" class="icon-btn" id="modal-close" aria-label="Dialog schließen" title="Dialog schließen">✕</button>
+        <button type="button" class="icon-btn" id="modal-close" aria-label="Dialog schließen" title="Dialog schließen"><span aria-hidden="true">✕</span></button>
       </div>
       <div class="modal-body" id="modal-body"></div>
     </div>

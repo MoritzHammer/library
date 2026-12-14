@@ -374,7 +374,10 @@ function renderSeriesTrackerHtml(list) {
       ${headerBar}
       <div class="state-box">
         <h2 class="serif-heading">Noch keine Buchserien gepflegt.</h2>
-        <p class="body-copy">Bücher manuell zuordnen oder im Buchdetail per API prüfen.</p>
+        <p class="body-copy">Kein Buch in dieser Ansicht ist einer Serie zugeordnet. Ordne Bücher manuell einer Serie zu oder prüfe Serienteile im Buchdetail.</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn--primary btn--sm" id="series-empty-assign" title="Bücher manuell einer Serie zuordnen">+ Bücher zu Serie zuordnen</button>
+        </div>
       </div>`;
   }
   return `
@@ -450,7 +453,7 @@ function buildOverviewContentHtml(list) {
     return `
       <div class="state-box">
         <h2 class="serif-heading">Deine Bibliothek ist noch leer.</h2>
-        <p class="body-copy">EPUB/MOBI hochladen, ISBN scannen oder CSV importieren.</p>
+        <p class="body-copy">Es sind noch keine Bücher hinterlegt. Lade EPUB/MOBI-Dateien hoch, scanne eine ISBN oder importiere bestehende Listen.</p>
         <div class="form-actions">
           <button type="button" class="btn btn--primary" id="empty-upload" title="E-Book-Dateien oder ZIP hochladen">Dateien hochladen</button>
           <button type="button" class="btn btn--outline" id="empty-search" title="Buch online suchen oder ISBN scannen">Buch suchen / ISBN scannen</button>
@@ -461,7 +464,8 @@ function buildOverviewContentHtml(list) {
   if (list.length === 0) {
     return `
       <div class="state-box">
-        <p class="serif-heading">Keine Treffer für diesen Filter.</p>
+        <h2 class="serif-heading">Keine Treffer für diesen Filter.</h2>
+        <p class="body-copy">Die gewählte Kombination aus Suchbegriff, Regal oder Status trifft auf kein Buch zu. Setze die Filter zurück, um wieder deinen Bestand zu sehen.</p>
         <button type="button" class="btn btn--outline" id="reset-filters" title="Alle Filter zurücksetzen">Filter zurücksetzen</button>
       </div>`;
   }
@@ -915,7 +919,7 @@ function renderOverview() {
     ${featuredQuote ? `
       <aside class="quote-spotlight" aria-label="Lieblingszitat">
         <div class="quote-spotlight-head">
-          <span class="meta-label">${featuredQuote.is_favorite ? '★ Lieblingszitat' : 'Zitat'}</span>
+          <span class="meta-label">${featuredQuote.is_favorite ? '<span aria-hidden="true">★</span> Lieblingszitat' : 'Zitat'}</span>
           <div style="display:flex;gap:6px;align-items:center;">
             ${quotePool.length > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
             <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
@@ -1137,18 +1141,21 @@ function renderOverview() {
     $('#btn-new-series-manual', container)?.addEventListener('click', () => {
       openSeriesAssignModal('');
     });
+    $('#series-empty-assign', container)?.addEventListener('click', () => {
+      openSeriesAssignModal('');
+    });
     container.querySelectorAll('[data-edit-series]').forEach((btn) => {
       btn.addEventListener('click', () => {
         openSeriesAssignModal(btn.dataset.editSeries || '');
       });
     });
     container.querySelectorAll('[data-discover-series]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
+      const runDiscover = async () => {
         const idx = btn.dataset.discoverIdx;
         const box = $(`#series-discover-${idx}`, container);
         if (!box) return;
         box.hidden = false;
-        box.innerHTML = '<p class="meta-label">Suche weitere Bände dieser Serie über Wikidata &amp; OpenLibrary …</p>';
+        box.innerHTML = '<p class="meta-label" role="status" aria-live="polite">Suche weitere Bände dieser Serie über Wikidata &amp; OpenLibrary …</p>';
         btn.disabled = true;
         try {
           const res = await api.discoverSeries({
@@ -1160,11 +1167,24 @@ function renderOverview() {
             refreshOverviewSection();
           });
         } catch (err) {
-          box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+          box.innerHTML = `
+            <div class="alert-box" role="alert">
+              <strong>Serienabfrage fehlgeschlagen</strong>
+              <span>Ursache: ${esc(err?.message || 'Externe Suche nicht erreichbar.')}</span>
+              <div class="form-actions" style="justify-content:flex-start;padding-top:4px;">
+                <button type="button" class="btn btn--outline btn--sm" data-retry-discover>Erneut versuchen</button>
+                <button type="button" class="btn btn--outline btn--sm" data-manual-discover>Manuell zuordnen</button>
+              </div>
+            </div>`;
+          box.querySelector('[data-retry-discover]')?.addEventListener('click', runDiscover);
+          box.querySelector('[data-manual-discover]')?.addEventListener('click', () => {
+            openSeriesAssignModal(btn.dataset.discoverSeries || '');
+          });
         } finally {
           btn.disabled = false;
         }
-      });
+      };
+      btn.addEventListener('click', runDiscover);
     });
 
     container.querySelectorAll('.shelf-section').forEach((sec) => {
@@ -1173,7 +1193,8 @@ function renderOverview() {
         btn.addEventListener('click', () => {
           if (!row) return;
           const dir = Number(btn.dataset.scroll);
-          row.scrollBy({ left: dir * Math.max(360, row.clientWidth * 0.75), behavior: 'smooth' });
+          const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          row.scrollBy({ left: dir * Math.max(360, row.clientWidth * 0.75), behavior: reduceMotion ? 'auto' : 'smooth' });
         });
       });
     });
@@ -1657,7 +1678,7 @@ function openSeriesAssignModal(initialSeriesName = '') {
               const st = selection.get(b.id) || { selected: false, index: '' };
               return `
                 <div class="file-row" style="gap:10px;align-items:center;">
-                  <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer;">
+                  <label class="checkbox-row" style="flex:1;min-width:0;">
                     <input type="checkbox" data-sa-check="${esc(b.id)}" ${st.selected ? 'checked' : ''} />
                     <span class="file-row-info" style="min-width:0;">
                       <span class="file-row-name">${esc(b.title)}</span>
@@ -1666,7 +1687,12 @@ function openSeriesAssignModal(initialSeriesName = '') {
                   </label>
                   <input type="number" step="0.5" min="0.5" max="999" class="input" style="width:90px;padding:6px 8px;" placeholder="Band #" aria-label="Bandnummer für ${esc(b.title)}" data-sa-idx="${esc(b.id)}" value="${esc(st.index)}" />
                 </div>`;
-            }).join('') : '<p class="body-copy">Keine passenden Bücher in deiner Bibliothek gefunden.</p>'}
+            }).join('') : `
+              <div class="empty-state">
+                <strong>Keine passenden Bücher gefunden.</strong>
+                <span class="meta-label">${query ? `Für „${esc(query)}“ gibt es keinen Treffer. Suchfeld leeren, um alle Bücher anzuzeigen.` : 'Noch keine Bücher in deiner Bibliothek vorhanden.'}</span>
+                ${query ? '<button type="button" class="btn btn--outline btn--sm" id="sa-clear-filter" style="margin-top:6px;">Suchfeld leeren</button>' : ''}
+              </div>`}
           </div>
 
           <div class="form-actions" style="justify-content:space-between;align-items:center;">
@@ -1679,6 +1705,11 @@ function openSeriesAssignModal(initialSeriesName = '') {
         </form>
       `;
 
+      $('#sa-clear-filter', body)?.addEventListener('click', () => {
+        query = '';
+        renderPicker();
+        $('#sa-filter', body)?.focus();
+      });
       $('#sa-name', body)?.addEventListener('input', (e) => { seriesNameVal = e.target.value; });
       const filterEl = $('#sa-filter', body);
       filterEl?.addEventListener('input', (e) => {
@@ -1767,20 +1798,33 @@ function openSeriesAssignModal(initialSeriesName = '') {
 
 function openBookSeriesDiscoverModal(book) {
   openModal(`Serie prüfen: ${book.title}`, async (body) => {
-    body.innerHTML = '<p class="meta-label">Frage Wikidata &amp; OpenLibrary nach Serienteilen ab …</p>';
-    try {
-      const res = await api.discoverSeries({
-        book_id: book.id,
-        series: book.series || undefined,
-        author: (book.authors || [])[0] || undefined,
-      });
-      renderSeriesDiscoverContent(body, res, book.series || res.series_name, async () => {
-        closeModal();
-        await renderBookDetail(book.id);
-      });
-    } catch (err) {
-      body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
-    }
+    const load = async () => {
+      body.innerHTML = '<p class="meta-label" role="status" aria-live="polite">Frage Wikidata &amp; OpenLibrary nach Serienteilen ab …</p>';
+      try {
+        const res = await api.discoverSeries({
+          book_id: book.id,
+          series: book.series || undefined,
+          author: (book.authors || [])[0] || undefined,
+        });
+        renderSeriesDiscoverContent(body, res, book.series || res.series_name, async () => {
+          closeModal();
+          await renderBookDetail(book.id);
+        });
+      } catch (err) {
+        body.innerHTML = `
+          <div class="alert-box" role="alert">
+            <strong>Serienabfrage fehlgeschlagen</strong>
+            <span>Ursache: ${esc(err?.message || 'Externe Suche nicht erreichbar.')}</span>
+            <div class="form-actions" style="justify-content:flex-start;padding-top:4px;">
+              <button type="button" class="btn btn--outline btn--sm" id="bsd-retry">Erneut versuchen</button>
+              <button type="button" class="btn btn--outline btn--sm" id="bsd-manual">Manuell zuordnen</button>
+            </div>
+          </div>`;
+        $('#bsd-retry', body)?.addEventListener('click', load);
+        $('#bsd-manual', body)?.addEventListener('click', () => openSeriesAssignModal(book.series || ''));
+      }
+    };
+    await load();
   });
 }
 
@@ -2071,7 +2115,7 @@ function openShelvesModal(onDone = null) {
                 ${s.is_default ? '' : `<button type="button" class="btn btn--danger btn--sm" data-del-shelf="${esc(s.id)}" title="Regal löschen">Löschen</button>`}
               </div>
             </div>
-          `).join('') : '<p class="body-copy">Noch keine eigenen Regale angelegt.</p>'}
+          `).join('') : '<div class="empty-state"><strong>Noch keine eigenen Regale angelegt.</strong><span class="meta-label">Gib oben einen Namen ein, um dein erstes Regal anzulegen.</span></div>'}
         </div>
       `;
 
@@ -2138,7 +2182,7 @@ function openShelvesModal(onDone = null) {
 function openSuggestionsModal() {
   openModal('Buchvorschläge von Besuchern', (body) => {
     async function loadAndDraw() {
-      body.innerHTML = '<p class="meta-label">Lade Vorschläge …</p>';
+      body.innerHTML = '<p class="meta-label" role="status" aria-live="polite">Lade Buchvorschläge …</p>';
       try {
         const items = await api.listSuggestions();
         if (state.me) {
@@ -2205,7 +2249,7 @@ function openSuggestionsModal() {
             .catch(() => {});
         });
 
-        body.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
+        body.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', () => closeModal(false)));
 
         async function handleAccept(id, payload, label) {
           try {
@@ -2256,7 +2300,13 @@ function openSuggestionsModal() {
           });
         });
       } catch (err) {
-        body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        body.innerHTML = `
+          <div class="alert-box" role="alert">
+            <strong>Buchvorschläge konnten nicht geladen werden</strong>
+            <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
+            <button type="button" class="btn btn--outline btn--sm" id="sug-retry" style="align-self:flex-start;">Erneut versuchen</button>
+          </div>`;
+        $('#sug-retry', body)?.addEventListener('click', loadAndDraw);
       }
     }
     loadAndDraw();
@@ -2265,42 +2315,51 @@ function openSuggestionsModal() {
 
 function openAuthorModal(authorName) {
   openModal(`Autor: ${authorName}`, (body) => {
-    body.innerHTML = '<p class="meta-label">Lade Autorenprofil (Wikipedia) …</p>';
-    api.authorInfo(authorName)
-      .then((info) => {
-        body.innerHTML = `
-          <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;">
-            ${info.image_url ? `<img src="${api.proxyCoverUrl(info.image_url)}" alt="${esc(info.name)}" width="120" height="160" style="width:120px;height:160px;object-fit:cover;border:1px solid var(--line-strong);border-radius:var(--radius-sm);" />` : ''}
-            <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:8px;">
-              <h3 class="serif-heading" style="font-size:30px;">${esc(info.name)}</h3>
-              ${info.description ? `<p class="meta-label">${esc(info.description)}</p>` : ''}
-              <p class="body-copy">${esc(info.bio || 'Kein Wikipedia-Eintrag gefunden.')}</p>
-              ${info.wikipedia_url ? `<a href="${esc(info.wikipedia_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Wikipedia (${esc((info.wikipedia_lang || 'de').toUpperCase())}) <span aria-hidden="true">↗</span></a>` : ''}
+    const loadAuthor = () => {
+      body.innerHTML = '<p class="meta-label" role="status" aria-live="polite">Lade Autorenprofil (Wikipedia) …</p>';
+      api.authorInfo(authorName)
+        .then((info) => {
+          body.innerHTML = `
+            <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;">
+              ${info.image_url ? `<img src="${api.proxyCoverUrl(info.image_url)}" alt="${esc(info.name)}" width="120" height="160" style="width:120px;height:160px;object-fit:cover;border:1px solid var(--line-strong);border-radius:var(--radius-sm);" />` : ''}
+              <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:8px;">
+                <h3 class="serif-heading" style="font-size:30px;">${esc(info.name)}</h3>
+                ${info.description ? `<p class="meta-label">${esc(info.description)}</p>` : ''}
+                <p class="body-copy">${esc(info.bio || 'Kein Wikipedia-Eintrag gefunden.')}</p>
+                ${info.wikipedia_url ? `<a href="${esc(info.wikipedia_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Wikipedia (${esc((info.wikipedia_lang || 'de').toUpperCase())}) <span aria-hidden="true">↗</span></a>` : ''}
+              </div>
             </div>
-          </div>
-          <section class="panel" style="margin-top:8px;">
-            <div class="panel-head">
-              <h3 class="shelf-title">In deiner Bibliothek</h3>
-              <span class="meta-label">${info.books.length} ${info.books.length === 1 ? 'Buch' : 'Bücher'}</span>
-            </div>
-            <div class="file-list">
-              ${info.books.map((b) => `
-                <div class="file-row">
-                  <div class="file-row-info">
-                    <span class="file-row-name">${esc(b.title)}</span>
-                    <span class="meta-label">${esc(statusLabel(b.status))}${b.rating ? ` · ${fmtStars(b.rating)}` : ''}</span>
+            <section class="panel" style="margin-top:8px;">
+              <div class="panel-head">
+                <h3 class="shelf-title">In deiner Bibliothek</h3>
+                <span class="meta-label">${info.books.length} ${info.books.length === 1 ? 'Buch' : 'Bücher'}</span>
+              </div>
+              <div class="file-list">
+                ${info.books.map((b) => `
+                  <div class="file-row">
+                    <div class="file-row-info">
+                      <span class="file-row-name">${esc(b.title)}</span>
+                      <span class="meta-label">${esc(statusLabel(b.status))}${b.rating ? ` · ${fmtStars(b.rating)}` : ''}</span>
+                    </div>
+                    <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
                   </div>
-                  <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
-                </div>
-              `).join('')}
-            </div>
-          </section>
-        `;
-        body.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
-      })
-      .catch((err) => {
-        body.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
-      });
+                `).join('')}
+              </div>
+            </section>
+          `;
+          body.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', () => closeModal(false)));
+        })
+        .catch((err) => {
+          body.innerHTML = `
+            <div class="alert-box" role="alert">
+              <strong>Autorenprofil konnte nicht geladen werden</strong>
+              <span>Ursache: ${esc(err?.message || 'Wikipedia-Abfrage fehlgeschlagen.')}</span>
+              <button type="button" class="btn btn--outline btn--sm" id="author-retry" style="align-self:flex-start;">Erneut versuchen</button>
+            </div>`;
+          $('#author-retry', body)?.addEventListener('click', loadAuthor);
+        });
+    };
+    loadAuthor();
   });
 }
 
@@ -2457,7 +2516,7 @@ function openGoalModal(year, existing) {
 
 // ─── STATISTICS TAB ───
 async function renderStatsRoute() {
-  viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Berechne Lesestatistik …</p></div>';
+  viewRoot.innerHTML = '<div class="state-box" role="status" aria-live="polite"><p class="meta-label">Berechne Lesestatistik …</p></div>';
   try {
     let [data, activity] = await Promise.all([
       api.getStats(state.stats.year, state.stats.mode),
@@ -2506,9 +2565,9 @@ async function renderStatsRoute() {
     });
   } catch (err) {
     viewRoot.innerHTML = `
-      <div class="alert-box">
+      <div class="alert-box" role="alert">
         <strong>Statistik konnte nicht geladen werden</strong>
-        <span>${esc(err.message)}</span>
+        <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
         <button type="button" class="btn btn--outline btn--sm" id="stats-retry" style="align-self:flex-start;" title="Statistik erneut laden">Erneut versuchen</button>
       </div>`;
     $('#stats-retry')?.addEventListener('click', renderStatsRoute);
@@ -2545,7 +2604,7 @@ function updateNavActive(tab) {
 }
 
 async function renderDiscoverRoute() {
-  viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Berechne Empfehlungen &amp; Buchuniversum …</p></div>';
+  viewRoot.innerHTML = '<div class="state-box" role="status" aria-live="polite"><p class="meta-label">Berechne Empfehlungen &amp; Buchuniversum …</p></div>';
   try {
     const [recs, universe] = await Promise.all([
       api.discoverRecommendations(state.discoverMood),
@@ -2579,9 +2638,9 @@ async function renderDiscoverRoute() {
     });
   } catch (err) {
     viewRoot.innerHTML = `
-      <div class="alert-box">
+      <div class="alert-box" role="alert">
         <strong>Entdecken konnte nicht geladen werden</strong>
-        <span>${esc(err.message)}</span>
+        <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
         <button type="button" class="btn btn--outline btn--sm" id="disc-retry" style="align-self:flex-start;" title="Entdecken-Ansicht erneut laden">Erneut versuchen</button>
       </div>`;
     $('#disc-retry')?.addEventListener('click', renderDiscoverRoute);
@@ -2833,7 +2892,7 @@ async function boot() {
     openAddModal('scan');
   });
 
-  $('#modal-close').addEventListener('click', closeModal);
+  $('#modal-close').addEventListener('click', () => closeModal());
   modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) closeModal(); });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -2885,9 +2944,9 @@ async function boot() {
   } catch (err) {
     const isUnauth = err instanceof ApiError && err.status === 401;
     viewRoot.innerHTML = `
-      <div class="alert-box">
+      <div class="alert-box" role="alert">
         <strong>${isUnauth ? 'Sitzung abgelaufen' : 'Verbindung fehlgeschlagen'}</strong>
-        <span>${esc(err.message)}</span>
+        <span>Ursache: ${esc(err?.message || 'Bibliothek konnte nicht geladen werden.')}</span>
         <button type="button" class="btn btn--outline btn--sm" id="${isUnauth ? 'boot-relogin' : 'boot-retry'}" style="align-self:flex-start;" title="${isUnauth ? 'Neu anmelden' : 'Verbindung erneut versuchen'}">${isUnauth ? 'Neu anmelden' : 'Erneut versuchen'}</button>
       </div>`;
     if (isUnauth) {

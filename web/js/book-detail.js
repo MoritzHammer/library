@@ -285,7 +285,7 @@ export function createBookDetailModule({
             isbn: $('#en-isbn', body).value,
           });
           if (!list.length) {
-            box.innerHTML = '<p class="body-copy">Keine Treffer gefunden.</p>';
+            box.innerHTML = '<p class="body-copy">Keine Treffer gefunden. Passe Titel, Autor oder ISBN in den Suchfeldern oben an.</p>';
             return;
           }
           box.innerHTML = list.map((c, idx) => renderMetaResultCard(c, idx, 'Übernehmen', false)).join('');
@@ -618,12 +618,12 @@ export function createBookDetailModule({
                     </div>
                     <div style="display:flex;align-items:center;gap:8px;">
                       ${ses.rating ? `<span class="star-inline">${fmtStars(ses.rating)}</span>` : ''}
-                      <button type="button" class="icon-btn" data-del-session="${esc(ses.id)}" aria-label="Lesedurchgang löschen" title="Durchgang löschen">✕</button>
+                      <button type="button" class="icon-btn" data-del-session="${esc(ses.id)}" aria-label="Lesedurchgang löschen" title="Durchgang löschen"><span aria-hidden="true">✕</span></button>
                     </div>
                   </li>
                 `).join('')}
               </ol>
-            ` : '<p class="meta-label">Noch keine Lesedurchgänge.</p>'}
+            ` : '<p class="meta-label">Noch keine abgeschlossenen Lesedurchgänge verzeichnet. Klicke auf „+ Durchgang“ oder starte ein Re-Read.</p>'}
             </div>
           </section>
 
@@ -702,7 +702,7 @@ export function createBookDetailModule({
                       <span class="meta-label">${[q.page_ref, q.source === 'koreader' ? 'KOReader' : (q.source === 'kindle' ? 'Kindle' : ''), fmtDateDe(q.created_at)].filter(Boolean).join(' · ')}</span>
                       <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-detail-fav-quote="${esc(q.id)}" data-cur-fav="${q.is_favorite ? '1' : '0'}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
-                          ${q.is_favorite ? '★ Lieblingszitat' : '☆ Favorit'}
+                          <span aria-hidden="true">${q.is_favorite ? '★' : '☆'}</span> ${q.is_favorite ? 'Lieblingszitat' : 'Favorit'}
                         </button>
                         <button type="button" class="btn btn--danger btn--sm" data-detail-del-quote="${esc(q.id)}" title="Zitat dauerhaft löschen">Löschen</button>
                       </div>
@@ -735,7 +735,7 @@ export function createBookDetailModule({
               <h2 class="shelf-title">Sync-Diagnose</h2>
               <div style="display:flex;gap:8px;align-items:center;">
                 <span id="detail-sync-diag-badge"></span>
-                <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-diag" title="Sync-Diagnose aktualisieren">↻</button>
+                <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-diag" aria-label="Sync-Diagnose aktualisieren" title="Sync-Diagnose aktualisieren"><span aria-hidden="true">↻</span></button>
               </div>
             </div>
             <div id="detail-sync-diag-body"><p class="meta-label">Lade Sync-Diagnose …</p></div>
@@ -752,7 +752,7 @@ export function createBookDetailModule({
           <section class="panel" id="detail-enrichment-panel" aria-label="Book-Score, Auszeichnungen und Wikidata">
             <div class="panel-head">
               <h2 class="shelf-title">Score, Auszeichnungen &amp; Wikidata</h2>
-              <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-enrichment" title="Neu abfragen">↻</button>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-enrichment" aria-label="Score und Wikidata neu abfragen" title="Neu abfragen"><span aria-hidden="true">↻</span></button>
             </div>
             <div id="detail-enrichment-body"><p class="meta-label">Lade Community-Score &amp; Wikidata …</p></div>
           </section>
@@ -796,14 +796,14 @@ export function createBookDetailModule({
                     </div>
                     <div class="file-row-actions">
                       ${f.format === 'epub' ? `<a class="btn ${isFirstEpub ? 'btn--primary' : 'btn--outline'} btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}" title="EPUB im integrierten Browser-Reader öffnen">Lesen</a>` : ''}
-                      <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}">DL</a>
-                      ${book.is_mine === false ? '' : `<button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen" title="Datei aus diesem Buch entfernen">✕</button>`}
+                      <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}" aria-label="Datei ${esc(f.original_name)} herunterladen" title="Datei herunterladen">DL</a>
+                      ${book.is_mine === false ? '' : `<button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen" title="Datei aus diesem Buch entfernen"><span aria-hidden="true">✕</span></button>`}
                     </div>
                   </div>`;
                 }).join('')}
               </div>
             ` : `
-              <p class="meta-label" style="margin-bottom:10px;">Keine Datei hinterlegt.</p>
+              <p class="meta-label" style="margin-bottom:10px;">Noch keine E-Book-Datei hinterlegt. Lade über „Datei“ eine EPUB-, MOBI- oder AZW3-Datei hoch.</p>
             `}
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
               ${book.is_mine === false ? '' : `
@@ -833,7 +833,7 @@ export function createBookDetailModule({
                   </button>
                 `).join('')}
               </div>
-            ` : '<p class="meta-label">Noch keine Regale.</p>'}
+            ` : '<p class="meta-label">Noch keine eigenen Regale angelegt. Erstelle über „Neu“ dein erstes Regal.</p>'}
           </section>
         </aside>
       </div>
@@ -886,7 +886,7 @@ export function createBookDetailModule({
             <strong>Rückgängig nicht möglich</strong>
             <div class="meta-label" style="margin-top:4px;text-transform:none;letter-spacing:0;">${esc(message)}</div>
           </div>
-          <button type="button" class="icon-btn" id="btn-close-undo-alert" aria-label="Hinweis schließen" title="Hinweis schließen">✕</button>
+          <button type="button" class="icon-btn" id="btn-close-undo-alert" aria-label="Hinweis schließen" title="Hinweis schließen"><span aria-hidden="true">✕</span></button>
         </div>`;
       $('#btn-close-undo-alert', undoAlertEl)?.addEventListener('click', clearUndoAlert);
     }
@@ -972,7 +972,7 @@ export function createBookDetailModule({
               </div>
               <div style="display:flex;align-items:center;gap:8px;">
                 ${ses.rating ? `<span class="star-inline">${fmtStars(ses.rating)}</span>` : ''}
-                <button type="button" class="icon-btn" data-del-session="${esc(ses.id)}" aria-label="Lesedurchgang löschen" title="Durchgang löschen">✕</button>
+                <button type="button" class="icon-btn" data-del-session="${esc(ses.id)}" aria-label="Lesedurchgang löschen" title="Durchgang löschen"><span aria-hidden="true">✕</span></button>
               </div>
             </li>
           `).join('')}
@@ -1247,7 +1247,7 @@ export function createBookDetailModule({
         renderSyncDiagnosis(diag);
       } catch (err) {
         if (!isMounted()) return;
-        syncDiagBody.innerHTML = `<div class="alert-box">${esc(err?.message || 'Sync-Diagnose konnte nicht geladen werden.')}</div>`;
+        syncDiagBody.innerHTML = `<div class="alert-box" role="alert"><strong>Sync-Diagnose konnte nicht geladen werden</strong><span>${esc(err?.message || 'Unbekannter Fehler')}. Nutze das Aktualisieren-Symbol, um es erneut zu versuchen.</span></div>`;
       }
     }
 
@@ -1302,7 +1302,7 @@ export function createBookDetailModule({
         syncOwnershipSubfields();
         updateDetailEyebrow();
         syncDetailPriorityUi();
-        hintEl.textContent = 'Gespeichert ✓';
+        hintEl.textContent = 'Gespeichert';
 
         const stateBookIdx = (state.books || []).findIndex((x) => x.id === book.id);
         if (stateBookIdx >= 0) {
@@ -1355,7 +1355,7 @@ export function createBookDetailModule({
         }
       } catch (err) {
         if (!isMounted()) return;
-        hintEl.textContent = 'Fehler';
+        hintEl.textContent = 'Speichern fehlgeschlagen';
         toast(err.message, 'error');
       }
     }
@@ -1682,7 +1682,7 @@ export function createBookDetailModule({
             <div style="margin-bottom:10px;">
               <span class="meta-label" style="display:block;margin-bottom:6px;">Auszeichnungen</span>
               <div class="continent-chips" style="margin-top:0;">
-                ${en.awards.map((a) => `<span class="continent-chip">🏆 ${esc(a)}</span>`).join('')}
+                ${en.awards.map((a) => `<span class="continent-chip">${esc(a)}</span>`).join('')}
               </div>
             </div>`);
         }
@@ -1694,7 +1694,7 @@ export function createBookDetailModule({
                 ${en.adaptations.map((f) => `
                   <div class="file-row">
                     <div class="file-row-info">
-                      <span class="file-row-name">🎬 ${esc(f.title)}${f.year ? ` (${esc(f.year)})` : ''}</span>
+                      <span class="file-row-name">${esc(f.title)}${f.year ? ` (${esc(f.year)})` : ''}</span>
                       ${f.director ? `<span class="meta-label">Regie: ${esc(f.director)}</span>` : ''}
                     </div>
                   </div>
@@ -1716,13 +1716,13 @@ export function createBookDetailModule({
           parts.push(`<div class="meta-strip" style="margin-top:8px;">${metaCells.join('')}</div>`);
         }
         if (!parts.length) {
-          enrichBody.innerHTML = '<p class="meta-label">Noch kein externer Score oder Wikidata-Eintrag gefunden.</p>';
+          enrichBody.innerHTML = '<p class="meta-label">Noch kein externer Score oder Wikidata-Eintrag gefunden. Nutze das Aktualisieren-Symbol für eine erneute Abfrage oder prüfe Titel/ISBN.</p>';
         } else {
           enrichBody.innerHTML = parts.join('');
         }
       } catch {
         if (isMounted() && document.body.contains(enrichBody)) {
-          enrichBody.innerHTML = '<p class="meta-label">Externe Daten derzeit nicht erreichbar.</p>';
+          enrichBody.innerHTML = '<p class="meta-label">Externe Daten derzeit nicht erreichbar. Prüfe die Verbindung und versuche es über das Aktualisieren-Symbol erneut.</p>';
         }
       }
     }
@@ -1764,7 +1764,7 @@ export function createBookDetailModule({
                     <div class="file-row">
                       <div class="file-row-info">
                         <span class="file-row-name">${esc(fmtDateDe(s.date))} · ${esc(s.start_time)}–${esc(s.end_time)} (${s.duration_minutes} Min.)</span>
-                        <span class="meta-label">${esc(s.device)} · ${Math.round(s.start_pct)}% → ${Math.round(s.end_pct)}%${s.pages_delta > 0 ? ` · +${s.pages_delta} S.` : ''}</span>
+                        <span class="meta-label">${esc(s.device)} · ${Math.round(s.start_pct)}% <span aria-hidden="true">→</span> ${Math.round(s.end_pct)}%${s.pages_delta > 0 ? ` · +${s.pages_delta} S.` : ''}</span>
                       </div>
                     </div>
                   `).join('')}
@@ -1831,7 +1831,7 @@ export function createBookDetailModule({
           preferred_format: 'epub',
         });
         toast('Buch für die Nacht-Queue (Anna\'s Archive) eingereiht.', 'ok');
-        btn.textContent = 'In Nacht-Queue ✓';
+        btn.textContent = 'In Nacht-Queue';
       } catch (err) {
         toast(err.message, 'error');
         btn.disabled = false;
@@ -1844,7 +1844,7 @@ export function createBookDetailModule({
       try {
         await api.adminDropFromLibrary({ book_id: book.id, mode: 'queue' });
         toast('Buch für die Nacht-Konvertierung (.mobi Ablage) eingereiht.', 'ok');
-        btn.textContent = 'In Ablage-Queue ✓';
+        btn.textContent = 'In Ablage-Queue';
       } catch (err) {
         toast(err.message, 'error');
         btn.disabled = false;

@@ -147,7 +147,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
       const tip = info
         ? `${fmtDateDe(iso)}: ${fmtInt(info.pages)} Seiten${info.minutes ? `, ${fmtInt(info.minutes)} Min.` : ''}${info.estimated ? ' (aus Lesezeitraum)' : ''}`
         : `${fmtDateDe(iso)}: keine Leseaktivität`;
-      cells.push(`<span class="hm-cell hm-cell--${lvl}" title="${esc(tip)}" data-hm-date="${esc(iso)}"></span>`);
+      cells.push(`<button type="button" class="hm-cell hm-cell--${lvl}" style="padding:0;" title="${esc(tip)}" aria-label="${esc(tip)}" data-hm-date="${esc(iso)}"></button>`);
     }
     cursor.setDate(cursor.getDate() + 1);
   }
@@ -213,7 +213,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
           <div class="heatmap-days-axis" aria-hidden="true">
             <span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span>
           </div>
-          <div class="heatmap-grid" role="img" aria-label="Aktivitäts-Heatmap">
+          <div class="heatmap-grid" role="group" aria-label="Aktivitäts-Heatmap">
             ${cells.join('')}
           </div>
         </div>
@@ -484,7 +484,7 @@ function renderReadingDnaSection(dna) {
                 </div>
               `).join('')}
             </div>
-          ` : '<p class="meta-label">Noch keine Genres erfasst.</p>'}
+          ` : '<p class="meta-label">Noch keine Genres erfasst. Ergänze Genres bei deinen gelesenen Büchern, um die Verteilung zu sehen.</p>'}
         </div>
 
         <div>
@@ -501,7 +501,7 @@ function renderReadingDnaSection(dna) {
                 </div>
               `).join('')}
             </div>
-          ` : '<p class="meta-label">Keine Seitenzahlen vorhanden.</p>'}
+          ` : '<p class="meta-label">Keine Seitenzahlen vorhanden. Trage Seitenzahlen bei deinen gelesenen Büchern ein.</p>'}
         </div>
 
         <div>
@@ -518,7 +518,7 @@ function renderReadingDnaSection(dna) {
                 </div>
               `).join('')}
             </div>
-          ` : '<p class="meta-label">Keine Erscheinungsjahre vorhanden.</p>'}
+          ` : '<p class="meta-label">Keine Erscheinungsjahre vorhanden. Ergänze Erscheinungsjahre bei deinen gelesenen Büchern.</p>'}
         </div>
       </div>
     </section>
@@ -746,7 +746,7 @@ export function renderStatsView(
               </div>
             `).join('')}
           </div>
-        ` : '<p class="body-copy">Noch keine gelesenen Bücher mit Genre vorhanden.</p>'}
+        ` : '<p class="body-copy">Noch keine gelesenen Bücher mit Genre vorhanden. Markiere Bücher als „Gelesen“ und hinterlege Genres.</p>'}
       </article>
 
       <article class="panel">
@@ -786,7 +786,7 @@ export function renderStatsView(
               </div>
             `).join('')}
           </div>
-        ` : '<p class="body-copy">Noch keine gelesenen Bücher.</p>'}
+        ` : '<p class="body-copy">Noch keine gelesenen Bücher in diesem Zeitraum. Markiere ein Buch als „Gelesen“ oder wähle „Alle Jahre“.</p>'}
       </article>
 
       <article class="panel">
@@ -868,7 +868,6 @@ export function renderStatsView(
     if (!backdateForm.hidden) container.querySelector('#hm-pages')?.focus();
   });
   container.querySelectorAll('[data-hm-date]').forEach((cell) => {
-    cell.style.cursor = 'pointer';
     cell.addEventListener('click', () => {
       if (!backdateForm || !dateInput) return;
       dateInput.value = cell.dataset.hmDate;
@@ -901,7 +900,7 @@ export function renderStatsView(
     try {
       await navigator.clipboard.writeText(wrapped.shareText);
       const prev = btn.textContent;
-      btn.textContent = 'Kopiert ✓';
+      btn.textContent = 'Kopiert';
       setTimeout(() => { btn.textContent = prev; }, 1800);
     } catch {
       btn.textContent = 'Kopieren fehlgeschlagen';

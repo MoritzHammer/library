@@ -180,20 +180,21 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
         <div class="reader-bar">
           <a href="#/book/${esc(bookId)}" class="btn btn--outline btn--sm"><span aria-hidden="true">←</span> Buchdetails</a>
           <div class="reader-bar-center">
+            <label for="reader-toc-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Kapitel auswählen</label>
             <select id="reader-toc-select" class="select" aria-label="Kapitel auswählen">
               ${toc.chapters.map((c) => `<option value="${c.index}">${esc(c.title)}</option>`).join('')}
             </select>
           </div>
           <div class="reader-bar-right">
             <span class="meta-label reader-sync" id="reader-sync" role="status" aria-live="polite"></span>
-            <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern" title="Schriftgröße verkleinern">A−</button>
-            <button type="button" class="icon-btn" id="reader-fs-inc" aria-label="Schrift vergrößern" title="Schriftgröße vergrößern">A+</button>
+            <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern" title="Schriftgröße verkleinern"><span aria-hidden="true">A−</span></button>
+            <button type="button" class="icon-btn" id="reader-fs-inc" aria-label="Schrift vergrößern" title="Schriftgröße vergrößern"><span aria-hidden="true">A+</span></button>
           </div>
         </div>
 
         <div id="reader-conflict" hidden></div>
         <div class="state-box" id="reader-state"><p class="meta-label">Lade Kapitel …</p></div>
-        <iframe class="reader-frame" id="reader-content" sandbox="" title="Kapitelinhalt" hidden></iframe>
+        <iframe class="reader-frame" id="reader-content" sandbox="" title="Kapitelinhalt" width="900" height="640" hidden></iframe>
 
         <div class="reader-foot">
           <button type="button" class="btn btn--outline" id="reader-prev" title="Zum vorherigen Kapitel blättern"><span aria-hidden="true">←</span> Vorheriges Kapitel</button>
@@ -344,7 +345,8 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
         frameEl.removeAttribute('srcdoc');
         stateEl.hidden = false;
         stateEl.innerHTML = `
-          <div class="alert-box">
+          <div class="alert-box" role="alert">
+            <strong>Kapitel konnte nicht geladen werden</strong>
             <span>${esc(err.message)}</span>
             <button type="button" class="btn btn--outline btn--sm" id="reader-ch-retry" style="align-self:flex-start;" title="Kapitel erneut laden">Erneut versuchen</button>
           </div>`;

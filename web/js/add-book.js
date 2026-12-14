@@ -185,7 +185,7 @@ export function createAddBookModule({
           const added = await addCandidate(c, { wishlist: true });
           toast(`„${added.title}“ auf deine Wunschliste gesetzt.`, 'ok');
           if (!location.hash || location.hash === '#/') renderOverview();
-          btn.textContent = '✓ Wunschliste';
+          btn.textContent = 'Auf Wunschliste';
         } catch (err) {
           btn.disabled = false;
           btn.textContent = '+ Wunschliste';
@@ -219,7 +219,7 @@ export function createAddBookModule({
 
     panel.innerHTML = `
       <div class="scanner-box">
-        <video id="scan-video" playsinline muted></video>
+        <video id="scan-video" width="480" height="360" playsinline muted></video>
         <div class="scanner-reticle" id="scan-reticle" aria-hidden="true"></div>
       </div>
       <p class="body-copy" id="scan-status" style="text-align:center;">Starte Kamera …</p>
@@ -300,7 +300,7 @@ export function createAddBookModule({
                   <div class="result-title">ISBN ${esc(it.code)}</div>
                   <div class="result-meta">Suche Metadaten …</div>
                 </div>
-                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen">✕</button>
+                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen"><span aria-hidden="true">✕</span></button>
               </div>`;
           }
           if (it.status === 'not_found' || it.status === 'error') {
@@ -311,7 +311,7 @@ export function createAddBookModule({
                   <div class="result-title">ISBN ${esc(it.code)}</div>
                   <div class="result-meta">${esc(it.error || 'Kein Treffer gefunden')}</div>
                 </div>
-                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen">✕</button>
+                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen"><span aria-hidden="true">✕</span></button>
               </div>`;
           }
           const thumb = c?.cover_url
@@ -323,7 +323,7 @@ export function createAddBookModule({
             c?.isbn13 || it.code,
           ].filter(Boolean).join(' · ');
           const badge = it.status === 'saved'
-            ? ' <span class="badge badge--read">Gespeichert ✓</span>'
+            ? ' <span class="badge badge--read">Gespeichert</span>'
             : (c?.existing_book_id ? ' <span class="badge badge--read">Bereits vorhanden</span>' : '');
           return `
             <div class="result-card">
@@ -333,9 +333,9 @@ export function createAddBookModule({
                 <div class="result-meta">${esc(bits)}</div>
               </div>
               <div class="result-actions" style="display:flex;gap:6px;align-items:center;">
-                ${it.status === 'found' && !c?.existing_book_id ? `<button type="button" class="btn btn--outline btn--sm" data-q-add="${idx}" aria-label="Buch hinzufügen" title="Dieses Buch direkt zur Bibliothek hinzufügen">+</button>` : ''}
+                ${it.status === 'found' && !c?.existing_book_id ? `<button type="button" class="btn btn--outline btn--sm" data-q-add="${idx}" aria-label="Buch hinzufügen" title="Dieses Buch direkt zur Bibliothek hinzufügen"><span aria-hidden="true">+</span></button>` : ''}
                 ${it.bookId || c?.existing_book_id ? `<a href="#/book/${esc(it.bookId || c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
-                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen">✕</button>
+                <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen"><span aria-hidden="true">✕</span></button>
               </div>
             </div>`;
         }).join('')}
@@ -556,7 +556,7 @@ export function createAddBookModule({
           lang: $('#gt-lang', panel).value,
         });
         if (!list.length) {
-          box.innerHTML = '<p class="body-copy">Keine gemeinfreien Werke zu diesem Suchbegriff gefunden.</p>';
+          box.innerHTML = '<p class="body-copy">Keine gemeinfreien Werke zu diesem Suchbegriff gefunden. Prüfe die Schreibweise oder wähle „Alle Sprachen“.</p>';
           return;
         }
         box.innerHTML = list.map((b, idx) => `
@@ -654,7 +654,7 @@ export function createAddBookModule({
           box.innerHTML = `
             ${mirrorInfo}
             <div class="alert-box alert-box--info">
-              <span>Keine Ergebnisse gefunden.</span>
+              <span>Keine Ergebnisse gefunden. Ändere Format oder Suchbegriff oder suche direkt im Browser:</span>
               <a href="${esc(data.search_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Direkt im Browser suchen <span aria-hidden="true">↗</span></a>
             </div>`;
           return;

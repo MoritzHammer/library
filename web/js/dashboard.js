@@ -27,8 +27,9 @@ function accentFor(str) {
 }
 
 function coverThumb(book) {
+  const author = (book.authors || [])[0] || '';
   if (book.has_cover) {
-    return `<img class="book-cover-img" src="${api.coverUrl(book, true)}" alt="Cover von ${esc(book.title)}" loading="lazy" />`;
+    return `<img class="book-cover-img" src="${api.coverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(author || 'Ohne Autor')}" data-accent="${accentFor(book.title)}" loading="lazy" width="84" height="126" />`;
   }
   return `<div class="cover-fallback" data-accent="${accentFor(book.title)}"><span class="cover-fallback-title">${esc(book.title)}</span></div>`;
 }
@@ -41,7 +42,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
         <h1 class="section-title">HEUTE</h1>
       </div>
     </div>
-    <div class="state-box"><p class="meta-label">Lade Dashboard …</p></div>
+    <div class="state-box" role="status" aria-live="polite"><p class="meta-label">Lade Lese-Dashboard, Aktivität und Ziele …</p></div>
   `;
 
   const reading = books.filter((b) => b.status === 'reading');
@@ -70,7 +71,23 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
       ...needDetailIds.map((id) => api.getBook(id).catch(() => null)),
     ]);
   } catch (err) {
-    viewRoot.innerHTML = `<div class="alert-box"><strong>Dashboard konnte nicht geladen werden</strong><span>${esc(err.message)}</span></div>`;
+    viewRoot.innerHTML = `
+      <div class="alert-box" role="alert">
+        <strong>Dashboard konnte nicht geladen werden</strong>
+        <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
+        <div class="form-actions" style="justify-content:flex-start;padding-top:4px;">
+          <button type="button" class="btn btn--outline btn--sm" id="dash-retry" title="Dashboard erneut laden">Erneut versuchen</button>
+          <a href="#/" class="btn btn--outline btn--sm" title="Zur Bücher-Übersicht wechseln">Zur Übersicht</a>
+        </div>
+      </div>`;
+    $('#dash-retry', viewRoot)?.addEventListener('click', async () => {
+      try {
+        if (onRefresh) await onRefresh();
+        else await renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd });
+      } catch (retryErr) {
+        toast?.(retryErr?.message || 'Erneuter Versuch fehlgeschlagen.', 'error');
+      }
+    });
     return;
   }
 
@@ -117,10 +134,10 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
         <h1 class="section-title">HEUTE</h1>
         <div class="continent-chips" style="margin-top:6px;">
           <span class="conn-pill ${sync.opds_connected ? 'conn-pill--ok' : ''}" title="${sync.opds_connected ? `OPDS aktiv (${esc(sync.last_opds_client || 'Client')}, ${esc(opdsAgo || '')})` : 'Noch kein OPDS-Abruf registriert'}">
-            <span class="conn-dot"></span>OPDS${sync.opds_connected ? ` · ${esc(sync.last_opds_client || 'aktiv')}${opdsAgo ? ` (${esc(opdsAgo)})` : ''}` : ': offen'}
+            <span class="conn-dot" aria-hidden="true"></span>OPDS${sync.opds_connected ? ` · ${esc(sync.last_opds_client || 'aktiv')}${opdsAgo ? ` (${esc(opdsAgo)})` : ''}` : ': offen'}
           </span>
           <span class="conn-pill ${sync.kosync_connected ? 'conn-pill--ok' : ''}" title="${sync.kosync_connected ? `KOSync aktiv (${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? `, ${esc(koAgo)}` : ''})` : 'Noch kein KOSync registriert'}">
-            <span class="conn-dot"></span>KOSync${sync.kosync_connected ? ` · ${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? ` (${esc(koAgo)})` : ''}` : ': offen'}
+            <span class="conn-dot" aria-hidden="true"></span>KOSync${sync.kosync_connected ? ` · ${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? ` (${esc(koAgo)})` : ''}` : ': offen'}
           </span>
         </div>
       </div>
@@ -138,7 +155,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
           <h2 class="shelf-title">Heute gelesen</h2>
           <span class="meta-label">Digital &amp; analog · auch rückwirkend</span>
         </div>
-        <button type="button" class="icon-btn" id="dash-close-log" aria-label="Panel schließen" title="Panel schließen">✕</button>
+        <button type="button" class="icon-btn" id="dash-close-log" aria-label="Panel schließen" title="Panel schließen"><span aria-hidden="true">✕</span></button>
       </div>
       <form id="dash-log-form" style="display:flex;flex-direction:column;gap:12px;">
         <div class="form-grid">
@@ -189,7 +206,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
         <span class="meta-label">Ziel ${year}</span>
         <strong class="kpi-value">${goalBooks > 0 ? `${readYear} / ${goalBooks}` : `${readYear} Bücher`}</strong>
         ${goalPct !== null ? `<div class="bar-track" style="margin:4px 0 2px;"><div class="bar-fill bar-fill--yellow" style="width:${goalPct}%"></div></div>` : ''}
-        <span class="meta-label">${goalPct !== null ? `${goalPct}% erreicht` : '<a href="#/stats" style="text-decoration:underline;">Ziel setzen</a>'}</span>
+        <span class="meta-label">${goalPct !== null ? `${goalPct}% erreicht` : '<a href="#/stats" class="dash-inline-link">Ziel setzen</a>'}</span>
       </div>
       <div class="kpi-card">
         <span class="meta-label">Als Nächstes</span>
@@ -232,14 +249,20 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
               </article>`;
           }).join('')}
         </div>
-      ` : '<p class="body-copy">Kein Buch aktiv. Starte eines aus „Als Nächstes“.</p>'}
+      ` : `
+        <div class="empty-state">
+          <strong>Aktuell ist kein Buch als „Wird gelesen“ markiert.</strong>
+          <span class="meta-label">${upNext.length ? 'Wähle unten ein Buch aus „Als Nächstes“ oder starte eines in der Übersicht.' : 'Öffne ein Buch in der Bibliothek und setze den Status auf „Wird gelesen“.'}</span>
+          <a href="#/" class="btn btn--outline btn--sm" style="margin-top:6px;">Zur Bücher-Übersicht</a>
+        </div>
+      `}
     </section>
 
     ${upNext.length ? `
       <section class="panel" aria-label="Als Nächstes" style="margin-bottom:24px;">
         <div class="panel-head">
           <h2 class="shelf-title">Als Nächstes</h2>
-          <a href="#/" class="meta-label" style="text-decoration:underline;">Alle Bücher →</a>
+          <a href="#/" class="meta-label dash-panel-link">Alle Bücher <span aria-hidden="true">→</span></a>
         </div>
         <div class="dash-next-list">
           ${upNext.map((b) => `
@@ -258,7 +281,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     <section class="panel" aria-label="Letzte Lese-Einträge">
       <div class="panel-head">
         <h2 class="shelf-title">Letzte Aktivität</h2>
-        <a href="#/stats" class="meta-label" style="text-decoration:underline;">Heatmap &amp; Statistik →</a>
+        <a href="#/stats" class="meta-label dash-panel-link">Heatmap &amp; Statistik <span aria-hidden="true">→</span></a>
       </div>
       ${activity.recent.length ? `
         <div class="result-list">
@@ -273,11 +296,17 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
                   ${item.source === 'koreader' ? ' · KOReader' : ''}
                 </span>
               </div>
-              <button type="button" class="icon-btn" data-del-log="${esc(item.id)}" aria-label="Eintrag löschen" title="Eintrag löschen">✕</button>
+              <button type="button" class="icon-btn" data-del-log="${esc(item.id)}" aria-label="Eintrag löschen" title="Eintrag löschen"><span aria-hidden="true">✕</span></button>
             </div>
           `).join('')}
         </div>
-      ` : '<p class="body-copy">Noch keine Lese-Einträge vorhanden.</p>'}
+      ` : `
+        <div class="empty-state">
+          <strong>Noch keine Lese-Einträge protokolliert.</strong>
+          <span class="meta-label">Logge oben gelesene Seiten oder Minuten, um deinen Lesestreak zu starten.</span>
+          <button type="button" class="btn btn--outline btn--sm" id="dash-empty-log" style="margin-top:6px;">Heute gelesen eintragen</button>
+        </div>
+      `}
     </section>
   `;
 
@@ -287,6 +316,14 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
       p.hidden = !p.hidden;
       $('#dash-toggle-log', viewRoot)?.setAttribute('aria-expanded', String(!p.hidden));
       if (!p.hidden) $('#dl-pages', viewRoot)?.focus();
+    }
+  });
+  $('#dash-empty-log', viewRoot)?.addEventListener('click', () => {
+    const p = $('#dash-log-panel', viewRoot);
+    if (p) {
+      p.hidden = false;
+      $('#dash-toggle-log', viewRoot)?.setAttribute('aria-expanded', 'true');
+      $('#dl-pages', viewRoot)?.focus();
     }
   });
   $('#dash-close-log', viewRoot)?.addEventListener('click', () => {
