@@ -200,12 +200,9 @@ export async function bootPublicView({ viewRoot, toast }) {
 
   const navTabs = $('.nav-tabs');
   if (navTabs) {
-    navTabs.innerHTML = `
-      <a href="#public-catalog" class="nav-tab" id="pub-nav-catalog" aria-current="page">Bibliothek</a>
-      <a href="#suggest-section" class="nav-tab" id="pub-nav-suggest" hidden>Buch vorschlagen</a>
-    `;
-    wirePublicAnchor($('#pub-nav-catalog'), 'public-catalog');
-    wirePublicAnchor($('#pub-nav-suggest'), 'suggest-section', 'pub-sug-name');
+    navTabs.hidden = true;
+    navTabs.style.display = 'none';
+    navTabs.innerHTML = '';
   }
   const addBtn = $('#btn-open-add');
   if (addBtn) {
