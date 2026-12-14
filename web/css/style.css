@@ -197,6 +197,7 @@ input[type="color"]:not(:disabled),
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-width: 44px;
   height: 44px;
   min-height: 44px;
   padding: 0 18px;
@@ -436,8 +437,8 @@ body.is-night .btn--accent { border-color: var(--yellow); }
 .toolbar.is-filters-open .toolbar-filters { display: flex; }
 .mobile-filter-toggle { display: inline-flex; flex-shrink: 0; }
 .mobile-filter-toggle[aria-expanded="true"] {
-  background: var(--surface-2);
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
   border-color: var(--ink);
 }
 .search-field {
@@ -588,6 +589,7 @@ input[type="datetime-local"].input {
 .cover-fallback-title {
   font-family: var(--font-serif);
   font-size: 19px; line-height: 1.15; color: var(--ink);
+  overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
 }
 .cover-fallback-author {
@@ -1593,7 +1595,30 @@ body.is-night .quote-rating-picker button[aria-pressed="true"] {
   .toolbar .view-toggle { margin-left: 0; }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1200px) {
+  .nav-inner { gap: 12px; }
+  .wordmark { font-size: 21px; }
+  .nav-tab { padding: 0 10px; font-size: 13px; letter-spacing: 0.04em; }
+  .nav-actions { gap: 6px; }
+}
+
+@media (max-width: 1080px) {
+  .nav-tab { padding: 0 9px; }
+  .nav-actions #btn-open-add .btn-lbl,
+  .nav-actions .mode-switch .btn-lbl { display: none; }
+  .nav-actions #btn-open-add { min-width: 44px; padding: 0 12px; }
+  .nav-actions .mode-switch .mode-ico { display: inline-block; }
+  .nav-actions .mode-switch button { min-width: 44px; padding: 0 8px; }
+  .nav-actions .user-pill {
+    max-width: 124px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 960px) {
   .nav-tabs, .nav-actions .mode-switch, #btn-open-add, .user-pill { display: none; }
   .menu-btn { display: inline-flex; }
   .detail-layout {
@@ -2012,6 +2037,18 @@ body.is-night .btn-badge {
   display: block;
 }
 .dash-reading-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dash-reading-thumb .cover-fallback {
+  padding: 8px 8px 8px 10px;
+  border-left-width: 4px;
+  justify-content: flex-start;
+  gap: 4px;
+}
+.dash-reading-thumb .cover-fallback-title {
+  font-size: 13px;
+  line-height: 1.18;
+  -webkit-line-clamp: 5;
+  overflow-wrap: anywhere;
+}
 .dash-reading-info {
   flex: 1;
   min-width: 0;
@@ -2226,6 +2263,20 @@ body.is-night .btn-badge {
   border: 1px solid var(--line);
   background: var(--paper-2);
   font-size: 12px;
+}
+a.continent-chip {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-color: var(--line-strong);
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+@media (hover: hover) {
+  a.continent-chip:hover {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+  }
+  a.continent-chip:hover .meta-label { color: inherit; }
 }
 
 /* ─── PAKET 5: BOOK UNIVERSE MAP ─── */
@@ -2847,12 +2898,29 @@ body.is-night .btn-badge {
   gap: 8px;
 }
 .wrapped-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-size: 12px;
   font-weight: 700;
-  padding: 4px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--paper);
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+@media (hover: hover) {
+  a.wrapped-chip:hover {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
+}
+details > summary.meta-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 6px;
 }
 
 @media (max-width: 860px) {

@@ -16,14 +16,14 @@ const MOODS = [
 ];
 
 const CLUSTER_COLORS = [
-  '#1858C8', '#D92B2B', '#D99B04', '#1F8A4C', '#7C3AED',
-  '#0891B2', '#DB2777', '#EA580C', '#4F46E5', '#0D9488',
+  '#1858C8', '#D92B2B', '#D99B04', '#1F8A4C', '#B45309',
+  '#0891B2', '#DB2777', '#EA580C', '#0369A1', '#0D9488',
 ];
 
 function renderRecCard(b, coverUrlFn) {
   const thumb = b.has_cover
     ? `<img src="${coverUrlFn(b, true)}" alt="Cover von ${esc(b.title)}" loading="lazy" width="120" height="180" />`
-    : `<div class="cover-fallback" style="font-size:10px;padding:6px;">${esc(b.title.slice(0, 28))}</div>`;
+    : `<div class="cover-fallback"><span class="cover-fallback-title">${esc(b.title)}</span></div>`;
   return `
     <article class="dash-reading-card">
       <a class="dash-reading-thumb" href="#/book/${esc(b.id)}">${thumb}</a>
@@ -282,7 +282,7 @@ export function renderDiscoverView(
           ${items.map((it, idx) => `
             <article class="dash-reading-card">
               <div class="dash-reading-thumb">
-                ${it.cover_url ? `<img src="${esc(it.cover_url)}" alt="Cover von ${esc(it.title)}" loading="lazy" width="120" height="180" />` : `<div class="cover-fallback" style="font-size:10px;padding:6px;">${esc(it.title.slice(0, 24))}</div>`}
+                ${it.cover_url ? `<img src="${esc(it.cover_url)}" alt="Cover von ${esc(it.title)}" loading="lazy" width="120" height="180" />` : `<div class="cover-fallback"><span class="cover-fallback-title">${esc(it.title)}</span></div>`}
               </div>
               <div class="dash-reading-info">
                 <span class="dash-reading-title">${esc(it.title)}</span>

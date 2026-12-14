@@ -125,7 +125,7 @@ export function createFeatureModals({
               return `
                 <article class="dash-reading-card">
                   <a class="dash-reading-thumb" href="#/book/${esc(b.id)}" data-close-surp>
-                    ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="Cover von ${esc(b.title)}" loading="lazy" width="120" height="180" />` : `<div class="cover-fallback" style="font-size:10px;padding:6px;">${esc(b.title.slice(0, 24))}</div>`}
+                    ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="Cover von ${esc(b.title)}" loading="lazy" width="120" height="180" />` : `<div class="cover-fallback"><span class="cover-fallback-title">${esc(b.title)}</span></div>`}
                   </a>
                   <div class="dash-reading-info">
                     <a class="dash-reading-title" href="#/book/${esc(b.id)}" data-close-surp>${esc(b.title)}</a>

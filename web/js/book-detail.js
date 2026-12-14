@@ -630,7 +630,7 @@ export function createBookDetailModule({
           <section class="panel" aria-label="Zitate und Lieblingszitate">
             <div class="panel-head">
               <h2 class="shelf-title">Zitate &amp; Lieblingszitate</h2>
-              <span class="meta-label">${(book.quotes || []).length} gespeichert · <a href="#/quotes" style="text-decoration:underline;">Alle Zitate</a></span>
+              <span class="meta-label">${(book.quotes || []).length} gespeichert · <a href="#/quotes" class="dash-inline-link">Alle Zitate</a></span>
             </div>
             <form id="detail-quote-form" style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
               <div class="field">
