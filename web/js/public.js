@@ -672,7 +672,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             <p class="meta-label" style="margin:0 0 12px;">Trage einen oder mehrere Buchtitel mit Autor ein. Nach dem Bereitstellen erscheinen die Dateien unten zum Download.</p>
             ${pubState.requestSuccessMsg ? `<div class="pub-req-ok">${esc(pubState.requestSuccessMsg)}</div>` : ''}
             <form id="pub-req-form" novalidate>
-              <input type="text" name="website" id="pub-req-hp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px;" aria-hidden="true" />
+              <input type="text" name="website" id="pub-req-hp" tabindex="-1" autocomplete="off" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none;" aria-hidden="true" />
               <div class="pub-req-rows" id="pub-req-rows">
                 ${pubState.requestRows.map((r, idx) => `
                   <div class="pub-req-row" data-req-row="${idx}">
@@ -1242,7 +1242,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           <div id="pub-search-results" style="margin-bottom:16px;"></div>
 
           <form id="pub-suggest-form" novalidate>
-            <input type="text" name="website" id="pub-sug-hp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px;" aria-hidden="true" />
+            <input type="text" name="website" id="pub-sug-hp" tabindex="-1" autocomplete="off" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none;" aria-hidden="true" />
             <input type="hidden" id="pub-sug-target" value="${esc(d.user.username)}" />
             <div class="form-grid" style="margin-bottom:14px;">
               <div class="field">

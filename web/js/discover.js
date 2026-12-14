@@ -84,10 +84,10 @@ function renderUniverseSvg(universe, filterGenre, filterStatus) {
   for (const [g, list] of byGenre.entries()) {
     const c = centerOf.get(g);
     list.forEach((n, i) => {
-      const r = list.length === 1 ? 0 : 18 + Math.sqrt(i + 1) * 19;
+      const r = i === 0 ? 0 : 32 + Math.sqrt(i) * 38;
       const a = i * golden;
-      const x = Math.max(32, Math.min(width - 32, c.x + Math.cos(a) * r));
-      const y = Math.max(32, Math.min(height - 32, c.y + Math.sin(a) * r));
+      const x = Math.max(36, Math.min(width - 36, c.x + Math.cos(a) * r));
+      const y = Math.max(36, Math.min(height - 36, c.y + Math.sin(a) * r));
       pos.set(n.id, { x, y, node: n, color: colorOf.get(g) });
     });
   }
@@ -123,6 +123,7 @@ function renderUniverseSvg(universe, filterGenre, filterStatus) {
     return `
       <a href="#/book/${esc(n.id)}" class="uni-node-link" data-uni-title="${esc(n.title)}" data-uni-meta="${esc(`${n.author} · ${n.genre}${n.series ? ` · ${n.series}` : ''}`)}">
         <title>${esc(tip)}</title>
+        <circle class="uni-node-hit" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="22" fill="transparent" />
         <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${radius}" fill="${p.color}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="1.6" />
       </a>`;
   }).join('');
@@ -136,7 +137,7 @@ function renderUniverseSvg(universe, filterGenre, filterStatus) {
       </svg>
     </div>
     <div class="hm-legend" style="margin-top:8px;">
-      <span class="meta-label" id="uni-hover-info">Fahre über einen Stern für Details · Klick öffnet das Buch</span>
+      <span class="meta-label" id="uni-hover-info">Tippen oder Maus über einen Stern · Klick öffnet das Buch</span>
       <span class="meta-label">Linien: <strong style="color:var(--red);">Reihe</strong> · <strong style="color:var(--blue);">Autor</strong> · Genre</span>
     </div>
   `;
@@ -242,10 +243,12 @@ export function renderDiscoverView(
   function bindUniverseHover() {
     const infoEl = container.querySelector('#uni-hover-info');
     if (!infoEl) return;
+    const show = (node) => {
+      infoEl.innerHTML = `<strong>${esc(node.dataset.uniTitle)}</strong> · ${esc(node.dataset.uniMeta)}`;
+    };
     container.querySelectorAll('.uni-node-link').forEach((node) => {
-      node.addEventListener('mouseenter', () => {
-        infoEl.innerHTML = `<strong>${esc(node.dataset.uniTitle)}</strong> · ${esc(node.dataset.uniMeta)}`;
-      });
+      node.addEventListener('mouseenter', () => show(node));
+      node.addEventListener('focus', () => show(node));
     });
   }
   bindUniverseHover();
