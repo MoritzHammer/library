@@ -1309,6 +1309,7 @@ pub struct InternalRequestView {
     pub book_authors: Vec<String>,
     pub book_has_cover: bool,
     pub book_cover_version: i64,
+    pub book_is_lent: bool,
     pub request_type: String,
     pub status: String,
     pub note: Option<String>,
@@ -1330,6 +1331,7 @@ struct RequestRow {
     book_authors: String,
     book_has_cover: bool,
     book_cover_version: i64,
+    book_is_lent: bool,
     request_type: String,
     status: String,
     note: Option<String>,
@@ -1352,6 +1354,7 @@ impl From<RequestRow> for InternalRequestView {
             book_authors: serde_json::from_str(&r.book_authors).unwrap_or_default(),
             book_has_cover: r.book_has_cover,
             book_cover_version: r.book_cover_version,
+            book_is_lent: r.book_is_lent,
             request_type: r.request_type,
             status: r.status,
             note: r.note,
@@ -1381,6 +1384,7 @@ const REQUEST_SELECT: &str = r#"
            b.authors AS book_authors,
            b.has_cover AS book_has_cover,
            b.cover_version AS book_cover_version,
+           CASE WHEN TRIM(COALESCE(owner_rs.lent_to, '')) != '' THEN 1 ELSE 0 END AS book_is_lent,
            ir.request_type,
            ir.status,
            ir.note,
@@ -1390,6 +1394,7 @@ const REQUEST_SELECT: &str = r#"
     JOIN users req_u ON req_u.id = ir.requester_id
     JOIN users own_u ON own_u.id = ir.owner_id
     JOIN books b ON b.id = ir.book_id
+    LEFT JOIN reading_states owner_rs ON owner_rs.book_id = ir.book_id AND owner_rs.user_id = ir.owner_id
 "#;
 
 pub async fn unread_notification_count(db: &SqlitePool, user_id: i64) -> i64 {
@@ -1475,9 +1480,9 @@ pub async fn create_request(
         ));
     }
 
-    let book_row: Option<(Option<i64>, String, bool)> = sqlx::query_as(
+    let book_row: Option<(Option<i64>, String, bool, Option<String>)> = sqlx::query_as(
         r#"
-        SELECT b.added_by, b.internal_visibility, COALESCE(rs.is_private, 0) AS is_private
+        SELECT b.added_by, b.internal_visibility, COALESCE(rs.is_private, 0) AS is_private, rs.lent_to
         FROM books b
         LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = b.added_by
         WHERE b.id = ?
@@ -1487,7 +1492,7 @@ pub async fn create_request(
     .fetch_optional(&state.db)
     .await?;
 
-    let (owner_opt, internal_vis, owner_is_private) = book_row.ok_or(AppError::NotFound)?;
+    let (owner_opt, internal_vis, owner_is_private, lent_to) = book_row.ok_or(AppError::NotFound)?;
     let owner_id = owner_opt.ok_or_else(|| {
         AppError::Forbidden("Dieses Buch hat keinen Besitzer für Anfragen.".into())
     })?;
@@ -1502,6 +1507,24 @@ pub async fn create_request(
         return Err(AppError::Forbidden(
             "Der Katalog dieses Nutzers ist privat.".into(),
         ));
+    }
+
+    if rtype == "physical_loan" {
+        let already_lent = lent_to.as_deref().is_some_and(|s| !s.trim().is_empty());
+        let active_loan_id: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM internal_requests
+             WHERE book_id = ? AND request_type = 'physical_loan' AND status = 'approved'
+             LIMIT 1",
+        )
+        .bind(book_id)
+        .fetch_optional(&state.db)
+        .await?;
+        if already_lent || active_loan_id.is_some() {
+            return Err(AppError::Conflict {
+                message: "Dieses Buch ist aktuell bereits verliehen.".into(),
+                existing_id: None,
+            });
+        }
     }
 
     let dup: Option<i64> = sqlx::query_scalar(
@@ -1596,6 +1619,20 @@ pub async fn respond_request(
                     Err(e) => return Err(e),
                 }
             } else if request_type == "physical_loan" {
+                let current_lent_to: Option<String> = sqlx::query_scalar(
+                    "SELECT lent_to FROM reading_states WHERE user_id = ? AND book_id = ?",
+                )
+                .bind(owner_id)
+                .bind(&book_id)
+                .fetch_optional(&state.db)
+                .await?
+                .flatten();
+                if current_lent_to.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+                    return Err(AppError::Conflict {
+                        message: "Dieses Buch ist aktuell bereits verliehen.".into(),
+                        existing_id: None,
+                    });
+                }
                 let requester_label: String = sqlx::query_scalar(
                     "SELECT COALESCE(NULLIF(TRIM(display_name), ''), username) FROM users WHERE id = ?",
                 )
@@ -1717,6 +1754,7 @@ pub struct FeedItem {
     pub cover_version: i64,
     pub catalog_mode: String,
     pub has_files: bool,
+    pub is_lent: bool,
     pub can_direct_clone: bool,
     pub can_request_ebook: bool,
     pub can_request_loan: bool,
@@ -1747,6 +1785,7 @@ struct FeedRow {
     cover_version: i64,
     isbn13: Option<String>,
     ownership: Option<String>,
+    lent_to: Option<String>,
     has_files: bool,
 }
 
@@ -1766,6 +1805,7 @@ const FEED_SELECT: &str = r#"
            COALESCE(b.cover_version, 0) AS cover_version,
            b.isbn13,
            rs.ownership,
+           rs.lent_to,
            EXISTS(SELECT 1 FROM book_files bf WHERE bf.book_id = ae.book_id) AS has_files
     FROM activity_events ae
     JOIN user_follows uf ON uf.follower_id = ? AND uf.followee_id = ae.actor_id
@@ -1808,6 +1848,7 @@ fn map_feed_row(
             .map(|i| viewer_isbns.contains(i))
             .unwrap_or(false);
     let is_physical = matches!(r.ownership.as_deref(), Some("physical" | "both"));
+    let is_lent = r.lent_to.as_deref().is_some_and(|s| !s.trim().is_empty());
     let has_book = r.book_id.is_some();
     let can_direct_clone =
         has_book && r.catalog_mode == "direct_clone" && r.has_files && !already_owned;
@@ -1828,6 +1869,7 @@ fn map_feed_row(
         cover_version: r.cover_version,
         catalog_mode: r.catalog_mode,
         has_files: r.has_files,
+        is_lent,
         can_direct_clone,
         can_request_ebook,
         can_request_loan,
@@ -2613,5 +2655,93 @@ mod tests {
         let peer_ids: std::collections::HashSet<i64> = peers.into_iter().map(|p| p.user_id).collect();
         assert!(peer_ids.contains(&bob_id), "umlaut variant without ISBN must match");
         assert!(peer_ids.contains(&carol_id), "ISBN match with different title must match");
+    }
+
+    #[tokio::test]
+    async fn physical_loan_blocks_parallel_requests_when_already_lent() {
+        let (state, alice_id) = test_state("circle_lent_conflict").await;
+        let bob_id = create_user(&state.db, "bob", "Bob").await;
+        let carol_id = create_user(&state.db, "carol", "Carol").await;
+
+        save_settings(
+            &state.db,
+            alice_id,
+            SharingSettingsInput {
+                catalog_mode: "metadata".into(),
+                share_reading_status: true,
+                share_ratings: false,
+                share_quotes: false,
+                share_wishlist: false,
+            },
+        )
+        .await
+        .unwrap();
+        follow_user(&state.db, bob_id, alice_id).await.unwrap();
+
+        let phys_id = add_book_with_file(&state, alice_id, "Leihbuch", None, "physical", false).await;
+        books::save_reading(
+            &state.db,
+            alice_id,
+            &phys_id,
+            ReadingInput {
+                status: "read".into(),
+                ownership: Some("physical".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        record_event(
+            &state,
+            alice_id,
+            "added",
+            Some(&phys_id),
+            None,
+            json!({ "title": "Leihbuch", "authors": ["Autor"] }),
+        )
+        .await
+        .unwrap();
+
+        // Bob and Carol both send pending requests while the book is still free.
+        let req_bob = create_request(&state, bob_id, &phys_id, "physical_loan", None)
+            .await
+            .unwrap();
+        let req_carol = create_request(&state, carol_id, &phys_id, "physical_loan", None)
+            .await
+            .unwrap();
+        assert!(!req_bob.book_is_lent);
+
+        // Alice approves Bob -> book becomes lent.
+        respond_request(&state, alice_id, req_bob.id, "approve").await.unwrap();
+
+        // Approving Carol's parallel request while still lent must fail with Conflict.
+        assert!(matches!(
+            respond_request(&state, alice_id, req_carol.id, "approve").await,
+            Err(AppError::Conflict { .. })
+        ));
+
+        // Incoming request view reflects book_is_lent = true without leaking lent_to.
+        let bundle = list_requests(&state.db, alice_id).await.unwrap();
+        let carol_view = bundle.incoming.iter().find(|r| r.id == req_carol.id).unwrap();
+        assert!(carol_view.book_is_lent);
+
+        // Feed item also exposes is_lent = true without leaking borrower name.
+        let feed = list_feed(&state.db, bob_id, None, 20).await.unwrap();
+        let feed_item = feed.items.iter().find(|f| f.book_id.as_deref() == Some(&phys_id)).unwrap();
+        assert!(feed_item.is_lent);
+
+        // A new physical_loan request while already lent must fail with Conflict.
+        let dave_id = create_user(&state.db, "dave", "Dave").await;
+        assert!(matches!(
+            create_request(&state, dave_id, &phys_id, "physical_loan", None).await,
+            Err(AppError::Conflict { .. })
+        ));
+
+        // After Bob returns it, Dave can request again.
+        respond_request(&state, alice_id, req_bob.id, "return").await.unwrap();
+        let req_dave = create_request(&state, dave_id, &phys_id, "physical_loan", None)
+            .await
+            .unwrap();
+        assert!(!req_dave.book_is_lent);
     }
 }

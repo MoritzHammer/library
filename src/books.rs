@@ -3004,21 +3004,21 @@ mod tests {
         let fav = crate::shelves::create_shelf(
             &db,
             uid,
-            crate::shelves::ShelfInput { name: "Favoriten".into(), color: Some("yellow".into()), is_pinned: None },
+            crate::shelves::ShelfInput { name: "Favoriten".into(), color: Some("yellow".into()), is_pinned: None, ..Default::default() },
         )
         .await
         .unwrap();
         let kindle = crate::shelves::create_shelf(
             &db,
             uid,
-            crate::shelves::ShelfInput { name: "Kindle".into(), color: Some("blue".into()), is_pinned: None },
+            crate::shelves::ShelfInput { name: "Kindle".into(), color: Some("blue".into()), is_pinned: None, ..Default::default() },
         )
         .await
         .unwrap();
         let custom = crate::shelves::create_shelf(
             &db,
             uid,
-            crate::shelves::ShelfInput { name: "Urlaub".into(), color: None, is_pinned: None },
+            crate::shelves::ShelfInput { name: "Urlaub".into(), color: None, is_pinned: None, ..Default::default() },
         )
         .await
         .unwrap();
@@ -3393,14 +3393,14 @@ mod tests {
         let sh1 = crate::shelves::create_shelf(
             db,
             uid,
-            crate::shelves::ShelfInput { name: "Alt".into(), color: None, is_pinned: None },
+            crate::shelves::ShelfInput { name: "Alt".into(), color: None, is_pinned: None, ..Default::default() },
         )
         .await
         .unwrap();
         let sh2 = crate::shelves::create_shelf(
             db,
             uid,
-            crate::shelves::ShelfInput { name: "Neu".into(), color: None, is_pinned: None },
+            crate::shelves::ShelfInput { name: "Neu".into(), color: None, is_pinned: None, ..Default::default() },
         )
         .await
         .unwrap();
@@ -3889,21 +3889,21 @@ mod bench_tests {
         let fav = crate::shelves::create_shelf(
             &db,
             uid,
-            crate::shelves::ShelfInput { name: "Favoriten".into(), color: Some("yellow".into()), is_pinned: Some(true) },
+            crate::shelves::ShelfInput { name: "Favoriten".into(), color: Some("yellow".into()), is_pinned: Some(true), ..Default::default() },
         )
         .await
         .unwrap();
         let kindle = crate::shelves::create_shelf(
             &db,
             uid,
-            crate::shelves::ShelfInput { name: "Kindle".into(), color: Some("blue".into()), is_pinned: Some(true) },
+            crate::shelves::ShelfInput { name: "Kindle".into(), color: Some("blue".into()), is_pinned: Some(true), ..Default::default() },
         )
         .await
         .unwrap();
         let sach = crate::shelves::create_shelf(
             &db,
             uid,
-            crate::shelves::ShelfInput { name: "Sachbuch".into(), color: Some("ink".into()), is_pinned: Some(false) },
+            crate::shelves::ShelfInput { name: "Sachbuch".into(), color: Some("ink".into()), is_pinned: Some(false), ..Default::default() },
         )
         .await
         .unwrap();

@@ -3770,3 +3770,397 @@ body.is-night .circle-status-declined {
     transform: none !important;
   }
 }
+
+/* ─── T60: BAUHAUS BUNT-MODUS (TAG & NACHT, WCAG AA >= 4.5:1) ─── */
+body.is-bunt {
+  --red: #B21B1B;
+  --blue: #144DB3;
+  --yellow: #F2B705;
+  --yellow-deep: #734F00;
+  --ink: #111111;
+  --ink-2: #26231F;
+  --muted: #4E4942;
+
+  --bunt-surface-blue: color-mix(in srgb, var(--surface) 93%, var(--blue));
+  --bunt-surface-red: color-mix(in srgb, var(--surface) 93%, var(--red));
+  --bunt-surface-yellow: color-mix(in srgb, var(--surface) 90%, var(--yellow));
+  --bunt-paper-blue: color-mix(in srgb, var(--paper) 94%, var(--blue));
+  --bunt-paper-red: color-mix(in srgb, var(--paper) 95%, var(--red));
+  --bunt-paper-yellow: color-mix(in srgb, var(--paper) 93%, var(--yellow));
+  --bunt-border-blue: color-mix(in srgb, var(--line-strong) 62%, var(--blue));
+  --bunt-border-red: color-mix(in srgb, var(--line-strong) 62%, var(--red));
+  --bunt-border-yellow: color-mix(in srgb, var(--line-strong) 62%, var(--yellow-deep));
+
+  --glass-bg: color-mix(in srgb, var(--bunt-paper-yellow) 84%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--bunt-paper-blue) 90%, transparent);
+  --glass-border: var(--bunt-border-blue);
+
+  background: linear-gradient(
+    180deg,
+    var(--bunt-paper-yellow) 0%,
+    var(--paper) 220px,
+    var(--paper) calc(100% - 220px),
+    var(--bunt-paper-blue) 100%
+  );
+}
+
+body.is-night.is-bunt {
+  --red: #F56E6E;
+  --blue: #75A7FF;
+  --yellow: #F5C431;
+  --yellow-deep: #F5C431;
+  --ink: #F2EFE9;
+  --ink-2: #D5D0C6;
+  --muted: #A8A399;
+
+  --bunt-surface-blue: color-mix(in srgb, var(--surface) 91%, var(--blue));
+  --bunt-surface-red: color-mix(in srgb, var(--surface) 92%, var(--red));
+  --bunt-surface-yellow: color-mix(in srgb, var(--surface) 94%, var(--yellow));
+  --bunt-paper-blue: color-mix(in srgb, var(--paper) 93%, var(--blue));
+  --bunt-paper-red: color-mix(in srgb, var(--paper) 94%, var(--red));
+  --bunt-paper-yellow: color-mix(in srgb, var(--paper) 95%, var(--yellow));
+  --bunt-border-blue: color-mix(in srgb, var(--line-strong) 58%, var(--blue));
+  --bunt-border-red: color-mix(in srgb, var(--line-strong) 58%, var(--red));
+  --bunt-border-yellow: color-mix(in srgb, var(--line-strong) 58%, var(--yellow));
+
+  --glass-bg: color-mix(in srgb, var(--bunt-surface-blue) 84%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--bunt-paper-blue) 90%, transparent);
+  --glass-border: var(--bunt-border-blue);
+
+  background: linear-gradient(
+    180deg,
+    var(--bunt-paper-blue) 0%,
+    var(--paper) 220px,
+    var(--paper) calc(100% - 220px),
+    var(--bunt-paper-red) 100%
+  );
+}
+
+/* Header, Footer & Navigation */
+body.is-bunt .site-header {
+  background: var(--bunt-paper-yellow);
+  border-bottom: 3px solid var(--blue);
+  border-image: linear-gradient(90deg, var(--red) 0 33.33%, var(--blue) 33.33% 66.66%, var(--yellow) 66.66% 100%) 1;
+}
+body.is-night.is-bunt .site-header {
+  background: var(--bunt-paper-blue);
+}
+body.is-bunt .site-footer {
+  background: var(--bunt-paper-blue);
+  border-top: 2px solid var(--red);
+  border-image: linear-gradient(90deg, var(--yellow) 0 33.33%, var(--red) 33.33% 66.66%, var(--blue) 66.66% 100%) 1;
+}
+body.is-bunt .mobile-menu {
+  background: var(--bunt-paper-blue);
+  border-top: 2px solid var(--bunt-border-blue);
+}
+body.is-bunt .wordmark {
+  color: var(--blue);
+}
+body.is-bunt .nav-tab[aria-current="page"] {
+  color: var(--red);
+  border-bottom: 3px solid var(--blue);
+}
+@media (hover: hover) {
+  body.is-bunt .nav-tab:hover { color: var(--blue); }
+}
+
+/* Mode-Switch im Bunt-Modus */
+#btn-bunt .mode-ico,
+#btn-bunt-mob span[aria-hidden="true"] {
+  color: var(--red);
+}
+body.is-bunt .mode-switch {
+  border-color: var(--bunt-border-blue);
+}
+body.is-bunt .mode-switch #btn-day[aria-pressed="true"],
+body.is-bunt .mode-switch #btn-day-mob[aria-pressed="true"],
+body.is-bunt .mode-switch #btn-night[aria-pressed="true"],
+body.is-bunt .mode-switch #btn-night-mob[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--surface) 88%, var(--blue));
+  color: var(--ink-2);
+  box-shadow: inset 0 -2px 0 var(--blue);
+}
+body.is-bunt .mode-switch #btn-bunt[aria-pressed="true"],
+body.is-bunt .mode-switch #btn-bunt-mob[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--surface-2) 72%, var(--yellow));
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--red);
+}
+body.is-bunt #btn-bunt[aria-pressed="true"] .mode-ico,
+body.is-bunt #btn-bunt-mob[aria-pressed="true"] span[aria-hidden="true"] {
+  color: var(--blue);
+}
+body.is-night.is-bunt .mode-switch #btn-bunt[aria-pressed="true"],
+body.is-night.is-bunt .mode-switch #btn-bunt-mob[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--surface-2) 78%, var(--blue));
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--yellow);
+}
+body.is-night.is-bunt #btn-bunt[aria-pressed="true"] .mode-ico,
+body.is-night.is-bunt #btn-bunt-mob[aria-pressed="true"] span[aria-hidden="true"] {
+  color: var(--yellow);
+}
+
+/* Überschriften & Typo-Highlights */
+body.is-bunt .section-title {
+  color: var(--blue);
+  border-left: 5px solid var(--red);
+  padding-left: 12px;
+}
+body.is-bunt .shelf-title {
+  color: var(--ink);
+  border-left: 4px solid var(--yellow);
+  padding-left: 10px;
+}
+body.is-bunt .serif-heading {
+  color: var(--red);
+}
+body.is-bunt .detail-title {
+  color: var(--ink);
+  border-left: 5px solid var(--blue);
+  padding-left: 14px;
+}
+body.is-bunt .detail-authors {
+  color: var(--blue);
+}
+body.is-bunt .author-link {
+  color: var(--blue);
+}
+body.is-bunt .panel-head .meta-label,
+body.is-bunt .kpi-card .meta-label,
+body.is-bunt .book-foot {
+  color: var(--blue);
+}
+body.is-bunt .btn .meta-label {
+  color: inherit;
+}
+
+/* Panels */
+body.is-bunt .panel {
+  background: var(--bunt-surface-blue);
+  border: 1px solid var(--bunt-border-blue);
+  border-top: 3px solid var(--blue);
+}
+body.is-bunt .panel-head {
+  border-bottom-color: var(--bunt-border-blue);
+}
+body.is-bunt .panel-head .shelf-title,
+body.is-bunt .panel-head h2,
+body.is-bunt .panel-head h3 {
+  color: var(--blue);
+}
+body.is-bunt .panel:nth-of-type(3n+2) {
+  background: var(--bunt-surface-yellow);
+  border-color: var(--bunt-border-yellow);
+  border-top-color: var(--yellow);
+}
+body.is-bunt .panel:nth-of-type(3n+2) .panel-head {
+  border-bottom-color: var(--bunt-border-yellow);
+}
+body.is-bunt .panel:nth-of-type(3n+2) .panel-head .shelf-title,
+body.is-bunt .panel:nth-of-type(3n+2) .panel-head h2,
+body.is-bunt .panel:nth-of-type(3n+2) .panel-head h3 {
+  color: var(--yellow-deep);
+}
+body.is-bunt .panel:nth-of-type(3n+3) {
+  background: var(--bunt-surface-red);
+  border-color: var(--bunt-border-red);
+  border-top-color: var(--red);
+}
+body.is-bunt .panel:nth-of-type(3n+3) .panel-head {
+  border-bottom-color: var(--bunt-border-red);
+}
+body.is-bunt .panel:nth-of-type(3n+3) .panel-head .shelf-title,
+body.is-bunt .panel:nth-of-type(3n+3) .panel-head h2,
+body.is-bunt .panel:nth-of-type(3n+3) .panel-head h3 {
+  color: var(--red);
+}
+
+/* KPI-Karten */
+body.is-bunt .kpi-card {
+  background: var(--bunt-surface-blue);
+  border: 1px solid var(--bunt-border-blue);
+  border-top: 4px solid var(--blue);
+}
+body.is-bunt .kpi-card .kpi-value {
+  color: var(--blue);
+}
+body.is-bunt .kpi-card--blue,
+body.is-bunt .kpi-card:not(.kpi-card--red):not(.kpi-card--yellow):nth-child(3n+1) {
+  background: var(--bunt-surface-blue);
+  border-color: var(--bunt-border-blue);
+  border-top-color: var(--blue);
+}
+body.is-bunt .kpi-card--blue .kpi-value,
+body.is-bunt .kpi-card:not(.kpi-card--red):not(.kpi-card--yellow):nth-child(3n+1) .kpi-value {
+  color: var(--blue);
+}
+body.is-bunt .kpi-card--red,
+body.is-bunt .kpi-card:not(.kpi-card--blue):not(.kpi-card--yellow):nth-child(3n+2) {
+  background: var(--bunt-surface-red);
+  border-color: var(--bunt-border-red);
+  border-top-color: var(--red);
+}
+body.is-bunt .kpi-card--red .kpi-value,
+body.is-bunt .kpi-card:not(.kpi-card--blue):not(.kpi-card--yellow):nth-child(3n+2) .kpi-value {
+  color: var(--red);
+}
+body.is-bunt .kpi-card--yellow,
+body.is-bunt .kpi-card:not(.kpi-card--red):not(.kpi-card--blue):nth-child(3n+3) {
+  background: var(--bunt-surface-yellow);
+  border-color: var(--bunt-border-yellow);
+  border-top-color: var(--yellow);
+}
+body.is-bunt .kpi-card--yellow .kpi-value,
+body.is-bunt .kpi-card:not(.kpi-card--red):not(.kpi-card--blue):nth-child(3n+3) .kpi-value {
+  color: var(--yellow-deep);
+}
+
+/* Buchkarten */
+body.is-bunt .book-card {
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--bunt-surface-blue);
+  border: 1px solid var(--bunt-border-blue);
+  border-top: 3px solid var(--blue);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+body.is-bunt .book-card .book-cover-frame {
+  border-color: var(--bunt-border-blue);
+}
+body.is-bunt .book-card:nth-child(3n+2) {
+  background: var(--bunt-surface-yellow);
+  border-color: var(--bunt-border-yellow);
+  border-top-color: var(--yellow);
+}
+body.is-bunt .book-card:nth-child(3n+2) .book-cover-frame {
+  border-color: var(--bunt-border-yellow);
+}
+body.is-bunt .book-card:nth-child(3n+3) {
+  background: var(--bunt-surface-red);
+  border-color: var(--bunt-border-red);
+  border-top-color: var(--red);
+}
+body.is-bunt .book-card:nth-child(3n+3) .book-cover-frame {
+  border-color: var(--bunt-border-red);
+}
+body.is-bunt .book-card .book-title {
+  color: var(--ink);
+}
+@media (hover: hover) {
+  body.is-bunt .book-card:hover .book-title { color: var(--blue); }
+  body.is-bunt .book-card:nth-child(3n+2):hover .book-title { color: var(--yellow-deep); }
+  body.is-bunt .book-card:nth-child(3n+3):hover .book-title { color: var(--red); }
+}
+
+/* Zitatkarten */
+body.is-bunt .quote-card {
+  background: var(--bunt-paper-blue);
+  border: 1px solid var(--bunt-border-blue);
+  border-left: 4px solid var(--blue);
+}
+body.is-bunt .quote-card:nth-child(3n+2) {
+  background: var(--bunt-paper-yellow);
+  border-color: var(--bunt-border-yellow);
+  border-left-color: var(--yellow);
+}
+body.is-bunt .quote-card:nth-child(3n+3) {
+  background: var(--bunt-paper-red);
+  border-color: var(--bunt-border-red);
+  border-left-color: var(--red);
+}
+body.is-bunt .quote-card.is-favorite {
+  background: var(--bunt-surface-yellow);
+  border-color: var(--bunt-border-yellow);
+  border-left: 5px solid var(--yellow);
+}
+body.is-bunt .quote-card-foot {
+  border-top-color: var(--bunt-border-blue);
+}
+body.is-bunt .quote-note {
+  border-left-color: var(--red);
+  color: var(--ink-2);
+}
+body.is-bunt .quote-book-link strong {
+  color: var(--blue);
+}
+
+/* Werkzeug-Sektionen */
+body.is-bunt .tools-section {
+  background: var(--bunt-surface-blue);
+  border-color: var(--bunt-border-blue);
+  border-left: 4px solid var(--blue);
+}
+body.is-bunt .tools-section-head {
+  background: var(--bunt-paper-blue);
+}
+body.is-bunt .tools-section-title {
+  color: var(--blue);
+}
+body.is-bunt .tools-section-body {
+  background: var(--bunt-paper-yellow);
+  border-top-color: var(--bunt-border-blue);
+}
+body.is-bunt .tools-section:nth-of-type(3n+2) {
+  background: var(--bunt-surface-red);
+  border-color: var(--bunt-border-red);
+  border-left-color: var(--red);
+}
+body.is-bunt .tools-section:nth-of-type(3n+2) .tools-section-head {
+  background: var(--bunt-paper-red);
+}
+body.is-bunt .tools-section:nth-of-type(3n+2) .tools-section-title {
+  color: var(--red);
+}
+body.is-bunt .tools-section:nth-of-type(3n+2) .tools-section-body {
+  border-top-color: var(--bunt-border-red);
+}
+body.is-bunt .tools-section:nth-of-type(3n+3) {
+  background: var(--bunt-surface-yellow);
+  border-color: var(--bunt-border-yellow);
+  border-left-color: var(--yellow);
+}
+body.is-bunt .tools-section:nth-of-type(3n+3) .tools-section-head {
+  background: var(--bunt-paper-yellow);
+}
+body.is-bunt .tools-section:nth-of-type(3n+3) .tools-section-title {
+  color: var(--yellow-deep);
+}
+body.is-bunt .tools-section:nth-of-type(3n+3) .tools-section-body {
+  border-top-color: var(--bunt-border-yellow);
+}
+body.is-bunt .tools-section[open] {
+  border-color: var(--ink);
+}
+
+/* Modals & Mobile Anpassungen */
+body.is-bunt .modal-dialog {
+  background: var(--bunt-paper-blue);
+  border: 1px solid var(--bunt-border-blue);
+  border-top: 4px solid var(--red);
+}
+body.is-bunt .modal-head {
+  border-bottom-color: var(--bunt-border-blue);
+}
+body.is-bunt .modal-title {
+  color: var(--blue);
+}
+@media (max-width: 960px), (display-mode: standalone) {
+  body.is-bunt .mode-switch #btn-bunt[aria-pressed="true"],
+  body.is-bunt .mode-switch #btn-bunt-mob[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--surface-2) 72%, var(--yellow));
+    color: var(--ink);
+    box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 -3px 0 var(--red), 0 2px 6px rgba(17, 17, 17, 0.12);
+  }
+  body.is-night.is-bunt .mode-switch #btn-bunt[aria-pressed="true"],
+  body.is-night.is-bunt .mode-switch #btn-bunt-mob[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--surface-2) 78%, var(--blue));
+    color: var(--ink);
+    box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 -3px 0 var(--yellow), 0 2px 8px rgba(0, 0, 0, 0.28);
+  }
+  body.is-bunt #mobile-bottom-nav .mbn-item[aria-current="page"] {
+    color: var(--red);
+  }
+}
+

@@ -2,8 +2,15 @@
 import { api } from './api.js';
 import { formatDateTime } from './dates.js';
 import {
+  getOfflineBookInfo,
+  hydrateOfflineChapterAssets,
+  readOfflineCachedJson,
+  setOfflineUser,
+} from './offline-books.js';
+import {
   flushPending, onProgressStatus, pendingFor, queueProgress, resolveConflict,
 } from './progress-sync.js';
+import { fmtSize } from './ui.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -139,8 +146,39 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
 
     let book;
     let toc;
+    let offlineInfo = null;
     try {
-      [book, toc] = await Promise.all([api.getBook(bookId), api.readerToc(bookId, fileId)]);
+      const [meRes, bookRes, tocRes] = await Promise.allSettled([
+        api.me(),
+        api.getBook(bookId),
+        api.readerToc(bookId, fileId),
+      ]);
+      if (meRes.status === 'fulfilled' && meRes.value?.username) {
+        setOfflineUser(meRes.value.username);
+      } else {
+        const cachedMe = await readOfflineCachedJson('/api/me');
+        if (cachedMe?.username) setOfflineUser(cachedMe.username);
+      }
+      offlineInfo = getOfflineBookInfo(bookId);
+
+      if (bookRes.status === 'fulfilled') {
+        book = bookRes.value;
+      } else {
+        book = await readOfflineCachedJson(`/api/books/${encodeURIComponent(bookId)}`);
+        if (!book && offlineInfo && (!offlineInfo.fileId || offlineInfo.fileId === fileId)) {
+          book = { id: bookId, title: offlineInfo.title, current_chapter: 0 };
+        }
+        if (!book) throw bookRes.reason;
+      }
+
+      if (tocRes.status === 'fulfilled') {
+        toc = tocRes.value;
+      } else {
+        toc = await readOfflineCachedJson(
+          `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/toc`,
+        );
+        if (!toc) throw tocRes.reason;
+      }
     } catch (err) {
       if (disposed) return;
       container.innerHTML = `
@@ -164,6 +202,8 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
     }
     if (disposed) return;
 
+    const isOfflineAvailable = Boolean(offlineInfo && (!offlineInfo.fileId || offlineInfo.fileId === fileId));
+
     // Ein vorgemerkter, noch nicht bestätigter Stand dieses Geräts ist der jüngste lokale Stand.
     const startChapter = pending && pending.fileId === fileId ? pending.chapter : (book.current_chapter || 0);
     let currentIdx = Math.min(Math.max(0, startChapter), Math.max(0, toc.total_chapters - 1));
@@ -179,6 +219,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
       <div class="reader-shell">
         <div class="reader-bar">
           <a href="#/book/${esc(bookId)}" class="btn btn--outline btn--sm"><span aria-hidden="true">←</span> Buchdetails</a>
+          ${isOfflineAvailable ? `<span class="badge badge--read" id="reader-offline-badge" title="Buch ist vollständig offline verfügbar (${esc(fmtSize(offlineInfo.bytes))}). Fortschritt wird bei Verbindung synchronisiert.">Offline verfügbar</span>` : ''}
           <div class="reader-bar-center">
             <label for="reader-toc-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Kapitel auswählen</label>
             <select id="reader-toc-select" class="select" aria-label="Kapitel auswählen">
@@ -316,10 +357,27 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
       stateEl.innerHTML = '<p class="meta-label">Lade Kapitel …</p>';
 
       try {
-        const ch = await api.readerChapter(bookId, fileId, idx);
+        let ch;
+        let usedOfflineCache = false;
+        try {
+          ch = await api.readerChapter(bookId, fileId, idx);
+        } catch (netErr) {
+          const cachedCh = await readOfflineCachedJson(
+            `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/chapter/${idx}`,
+          );
+          if (!cachedCh) throw netErr;
+          ch = cachedCh;
+          usedOfflineCache = true;
+        }
         if (disposed || currentIdx !== idx) return;
 
-        currentChapterHtml = ch.html || '';
+        let html = ch.html || '';
+        if (usedOfflineCache || navigator.onLine === false) {
+          html = await hydrateOfflineChapterAssets(html, bookId, fileId);
+          if (disposed || currentIdx !== idx) return;
+        }
+
+        currentChapterHtml = html;
         stateEl.hidden = true;
         frameEl.hidden = false;
         renderChapterFrame();

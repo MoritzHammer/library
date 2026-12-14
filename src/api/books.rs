@@ -380,12 +380,19 @@ pub async fn bulk_action(
                 .as_deref()
                 .filter(|s| !s.trim().is_empty())
                 .ok_or_else(|| AppError::bad("Bitte ein Regal auswählen."))?;
-            let shelf_name: Option<String> = sqlx::query_scalar("SELECT name FROM shelves WHERE id = ? AND user_id = ?")
-                .bind(sid)
-                .bind(user.id)
-                .fetch_optional(&state.db)
-                .await?;
-            let shelf_name = shelf_name.ok_or(AppError::NotFound)?;
+            let shelf_row: Option<(String, Option<String>)> = sqlx::query_as(
+                "SELECT name, filter_rule FROM shelves WHERE id = ? AND user_id = ?",
+            )
+            .bind(sid)
+            .bind(user.id)
+            .fetch_optional(&state.db)
+            .await?;
+            let (shelf_name, filter_rule) = shelf_row.ok_or(AppError::NotFound)?;
+            if filter_rule.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+                return Err(AppError::bad(
+                    "Intelligente Regale werden automatisch über ihre Filterregel befüllt.",
+                ));
+            }
             let is_kindle = crate::shelves::is_kindle_shelf_name(&shelf_name);
             let now = now_iso();
             let gid = new_id();

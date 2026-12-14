@@ -201,13 +201,13 @@ export function renderDiscoverView(
     <section class="panel" style="margin-bottom:20px;" aria-label="Neue Entdeckungen per OpenLibrary">
       <div class="panel-head">
         <div>
-          <h2 class="shelf-title">OpenLibrary Tipps</h2>
+          <h2 class="shelf-title">OpenLibrary-Empfehlungen</h2>
           <span class="meta-label">Ähnliche Autoren &amp; Genres</span>
         </div>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-load-external" title="Passende Buchtipps über OpenLibrary laden">Tipps laden</button>
+        <button type="button" class="btn btn--primary btn--sm" id="btn-load-external" title="Passende Buchempfehlungen über OpenLibrary laden">Empfehlungen laden</button>
       </div>
       <div id="discover-external-body">
-        <p class="meta-label">Tipps on-demand laden.</p>
+        <p class="meta-label">Empfehlungen bei Bedarf laden.</p>
       </div>
     </section>
 
@@ -227,7 +227,7 @@ export function renderDiscoverView(
           <select id="uni-status-filter" class="select" aria-label="Status im Buchuniversum">
             <option value="all">Alle Status</option>
             <option value="read">Gelesen</option>
-            <option value="reading">Am Lesen</option>
+            <option value="reading">Wird gelesen</option>
             <option value="unread">Ungelesen</option>
           </select>
         </div>
@@ -312,7 +312,7 @@ export function renderDiscoverView(
         });
       });
     } catch (err) {
-      host.innerHTML = `<p class="meta-label">OpenLibrary-Tipps konnten nicht geladen werden: ${esc(err.message)}. Prüfe die Verbindung und versuche es erneut.</p>`;
+      host.innerHTML = `<p class="meta-label">OpenLibrary-Empfehlungen konnten nicht geladen werden: ${esc(err.message)}. Prüfe die Verbindung und versuche es erneut.</p>`;
     } finally {
       btn.disabled = false;
     }

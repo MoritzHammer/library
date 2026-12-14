@@ -92,7 +92,11 @@ export const api = {
   createShelf: (payload) => request('/api/shelves', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(
+      payload && typeof payload.filter_rule === 'object' && payload.filter_rule !== null
+        ? { ...payload, filter_rule: JSON.stringify(payload.filter_rule) }
+        : payload,
+    ),
   }),
   deleteShelf: (id) => request(`/api/shelves/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   pinShelf: (id, isPinned) => request(`/api/shelves/${encodeURIComponent(id)}/pin`, {

@@ -202,16 +202,101 @@ function allGenres() {
   return [...set].sort((a, b) => a.localeCompare(b, 'de'));
 }
 
+function parseSmartRule(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function matchesSmartRule(book, rule) {
+  if (!book || !rule) return false;
+  if (book.is_mine === false) return false;
+  if (rule.status && String(book.status || '').toLowerCase() !== String(rule.status).toLowerCase()) return false;
+  if (rule.ownership) {
+    const own = book.ownership || 'none';
+    const req = String(rule.ownership).toLowerCase();
+    if (req === 'physical' && own !== 'physical' && own !== 'both') return false;
+    if (req === 'digital' && own !== 'digital' && own !== 'both') return false;
+    if (req === 'both' && own !== 'both') return false;
+    if (req === 'library' && own !== 'library') return false;
+    if (req === 'none' && own !== 'none') return false;
+  }
+  if (rule.max_pages != null) {
+    if (!(book.page_count > 0 && book.page_count <= Number(rule.max_pages))) return false;
+  }
+  if (rule.min_rating != null) {
+    if (!(book.rating != null && book.rating >= Number(rule.min_rating))) return false;
+  }
+  if (rule.min_wishlist_rank != null) {
+    if (!(book.wishlist_rank != null && book.wishlist_rank >= Number(rule.min_wishlist_rank))) return false;
+  }
+  if (rule.genre) {
+    const gTarget = String(rule.genre).trim().toLowerCase();
+    if (!(book.genres || []).some((g) => String(g).trim().toLowerCase() === gTarget)) return false;
+  }
+  if (rule.q) {
+    const needle = String(rule.q).trim().toLowerCase();
+    if (needle) {
+      const hay = [book.title, book.subtitle, ...(book.authors || []), ...(book.genres || []), book.series]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(needle)) return false;
+    }
+  }
+  return true;
+}
+
+function bookInShelf(book, shelf) {
+  if (!shelf) return false;
+  if (shelf.filter_rule) {
+    if (book.is_mine === false) return false;
+    const rule = parseSmartRule(shelf.filter_rule);
+    if (rule) return matchesSmartRule(book, rule);
+    return Array.isArray(shelf.book_ids) && shelf.book_ids.includes(book.id);
+  }
+  return (book.shelf_ids || []).includes(shelf.id);
+}
+
+function smartRuleSummary(raw) {
+  const r = parseSmartRule(raw);
+  if (!r) return '';
+  const parts = [];
+  if (r.status) parts.push(statusLabel(r.status));
+  if (r.ownership) {
+    const ownMap = {
+      digital: 'Digital',
+      physical: 'Physisch',
+      both: 'Digital + Physisch',
+      library: 'Bücherei',
+      none: 'Ohne Besitz',
+    };
+    parts.push(ownMap[r.ownership] || r.ownership);
+  }
+  if (r.max_pages != null) parts.push(`max. ${r.max_pages} S.`);
+  if (r.min_rating != null) parts.push(`ab ${(r.min_rating / 2).toFixed(1).replace('.', ',')} ★`);
+  if (r.min_wishlist_rank != null) parts.push(`Prio ab ${r.min_wishlist_rank}`);
+  if (r.genre) parts.push(r.genre);
+  if (r.q) parts.push(`„${r.q}“`);
+  return parts.join(' · ');
+}
+
 const bookAgeLabel = (book) => bookAgeLabelBase(book, state.me?.wishlist_shelf_id);
 
 function filteredBooks() {
   const f = state.filter;
   const q = f.q.trim().toLowerCase();
   const wlId = state.me?.wishlist_shelf_id;
+  const activeShelf = f.shelf !== 'all' ? state.shelves.find((s) => s.id === f.shelf) : null;
   let list = state.books.filter((b) => {
     if (f.status !== 'all' && b.status !== f.status) return false;
     if (f.genre !== 'all' && !(b.genres || []).includes(f.genre)) return false;
-    if (f.shelf !== 'all' && !(b.shelf_ids || []).includes(f.shelf)) return false;
+    if (f.shelf !== 'all' && (!activeShelf || !bookInShelf(b, activeShelf))) return false;
     if (f.files === 'with' && !(b.formats && b.formats.length)) return false;
     if (f.files === 'without' && b.formats && b.formats.length) return false;
     if (f.files === 'physical' && b.ownership !== 'physical' && b.ownership !== 'both') return false;
@@ -327,11 +412,15 @@ function renderShelf(title, subtitle, books, opts = {}) {
   const pinBtn = opts.shelfId
     ? `<button type="button" class="btn btn--outline btn--sm shelf-pin-btn" data-toggle-pin="${esc(opts.shelfId)}" data-pinned="${opts.isPinned ? '1' : '0'}" aria-pressed="${opts.isPinned ? 'true' : 'false'}" title="${opts.isPinned ? 'Regal lösen' : 'Regal anpinnen'}">${opts.isPinned ? 'Angepinnt' : 'Anpinnen'}</button>`
     : '';
+  const smartBadge = opts.isSmart
+    ? '<span class="badge badge--reading">Intelligent</span>'
+    : '';
   return `
     <section class="shelf-section">
       <div class="shelf-header">
         <div class="shelf-header-left">
           <h2 class="shelf-title">${esc(title)}</h2>
+          ${smartBadge}
           <span class="meta-label">${esc(subtitle)}</span>
         </div>
         <div class="shelf-nav">
@@ -491,13 +580,18 @@ function buildOverviewContentHtml(list) {
     const pinnedShelves = state.shelves.filter((sh) => sh.is_pinned);
     const unpinnedShelves = state.shelves.filter((sh) => !sh.is_pinned && sh.book_count > 0);
     const pinnedRows = pinnedShelves.map((sh) => {
-      let items = state.books.filter((b) => (b.shelf_ids || []).includes(sh.id));
+      let items = state.books.filter((b) => bookInShelf(b, sh));
       if (sh.is_default) {
         items = [...items].sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || ''));
       }
-      return renderShelf(sh.name, `Angepinntes Regal · ${items.length}`, items, {
+      const ruleHint = sh.filter_rule ? smartRuleSummary(sh.filter_rule) : '';
+      const subtitle = sh.filter_rule
+        ? `${items.length} Treffer${ruleHint ? ` · ${ruleHint}` : ''}`
+        : `Angepinntes Regal · ${items.length}`;
+      return renderShelf(sh.name, subtitle, items, {
         shelfId: sh.id,
         isPinned: true,
+        isSmart: Boolean(sh.filter_rule),
         limit: SHELF_PREVIEW_LIMIT,
         openAll: { type: 'shelf', value: sh.id },
       });
@@ -513,9 +607,13 @@ function buildOverviewContentHtml(list) {
           <button type="button" class="btn btn--outline btn--sm" id="btn-strip-manage-shelves" title="Eigene Regale verwalten">Verwalten</button>
         </div>
         <div class="shelf-chip-group">
-          ${unpinnedShelves.map((sh) => `
-            <button type="button" class="shelf-toggle" data-quick-shelf="${esc(sh.id)}" title="Regal ${esc(sh.name)} filtern">${esc(sh.name)} (${sh.book_count})</button>
-          `).join('')}
+          ${unpinnedShelves.map((sh) => {
+            const ruleHint = sh.filter_rule ? smartRuleSummary(sh.filter_rule) : '';
+            const tip = sh.filter_rule
+              ? `Intelligentes Regal${ruleHint ? `: ${ruleHint}` : ''}`
+              : `Regal ${sh.name} filtern`;
+            return `<button type="button" class="shelf-toggle" data-quick-shelf="${esc(sh.id)}" title="${esc(tip)}">${sh.filter_rule ? '[Auto] ' : ''}${esc(sh.name)} (${sh.book_count})</button>`;
+          }).join('')}
         </div>
       </section>` : '';
 
@@ -566,11 +664,13 @@ function buildOverviewContentHtml(list) {
   }
 
   const activeShelf = f.shelf !== 'all' ? state.shelves.find((s) => s.id === f.shelf) : null;
+  const activeRuleHint = activeShelf?.filter_rule ? smartRuleSummary(activeShelf.filter_rule) : '';
   return `
     <div class="shelf-header">
       <div class="shelf-header-left">
         <h2 class="shelf-title">${activeShelf ? esc(activeShelf.name) : (hasActiveFilter() ? 'Suchergebnis' : 'Alle Bücher')}</h2>
-        <span class="meta-label">${list.length} von ${total}</span>
+        ${activeShelf?.filter_rule ? '<span class="badge badge--reading">Intelligent</span>' : ''}
+        <span class="meta-label">${list.length} von ${total}${activeRuleHint ? ` · ${esc(activeRuleHint)}` : ''}</span>
       </div>
       ${activeShelf ? `
         <button type="button" class="btn btn--outline btn--sm" data-toggle-pin="${esc(activeShelf.id)}" data-pinned="${activeShelf.is_pinned ? '1' : '0'}" aria-pressed="${activeShelf.is_pinned ? 'true' : 'false'}" title="${activeShelf.is_pinned ? 'Regal lösen' : 'Regal anpinnen'}">
@@ -591,7 +691,18 @@ function recomputeShelfCounts() {
     }
   }
   for (const sh of state.shelves) {
-    sh.book_count = counts.get(sh.id) || 0;
+    if (sh.filter_rule) {
+      const rule = parseSmartRule(sh.filter_rule);
+      if (rule) {
+        const ids = state.books.filter((b) => b.is_mine !== false && matchesSmartRule(b, rule)).map((b) => b.id);
+        sh.book_ids = ids;
+        sh.book_count = ids.length;
+      } else {
+        sh.book_count = Array.isArray(sh.book_ids) ? sh.book_ids.length : 0;
+      }
+    } else {
+      sh.book_count = counts.get(sh.id) || 0;
+    }
   }
 }
 
@@ -982,7 +1093,7 @@ function renderOverview() {
         ${state.shelves.length ? `
           <select id="filter-shelf" class="select" aria-label="Regal filtern">
             <option value="all">Alle Regale</option>
-            ${state.shelves.map((s) => `<option value="${esc(s.id)}" ${f.shelf === s.id ? 'selected' : ''}>${s.is_pinned ? '★ ' : ''}${esc(s.name)} (${s.book_count})</option>`).join('')}
+            ${state.shelves.map((s) => `<option value="${esc(s.id)}" ${f.shelf === s.id ? 'selected' : ''}>${s.is_pinned ? '★ ' : ''}${s.filter_rule ? '[Auto] ' : ''}${esc(s.name)} (${s.book_count})</option>`).join('')}
           </select>
         ` : ''}
         <select id="filter-genre" class="select" aria-label="Genre filtern">
@@ -1040,10 +1151,10 @@ function renderOverview() {
           <button type="button" class="btn btn--outline btn--sm" data-bulk-own="library" title="Besitzart auf Bücherei setzen" ${selCount ? '' : 'disabled'}>Bücherei</button>
           <button type="button" class="btn btn--outline btn--sm" data-bulk-private="1" title="Ausgewählte Bücher als privat markieren" ${selCount ? '' : 'disabled'}>Privat</button>
           <button type="button" class="btn btn--outline btn--sm" data-bulk-private="0" title="Ausgewählte Bücher öffentlich sichtbar machen" ${selCount ? '' : 'disabled'}>Öffentlich</button>
-          ${state.shelves.length ? `
+          ${state.shelves.some((s) => !s.filter_rule) ? `
             <select id="bulk-shelf-sel" class="select" aria-label="Zu Regal hinzufügen" ${selCount ? '' : 'disabled'}>
               <option value="">In Regal …</option>
-              ${state.shelves.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
+              ${state.shelves.filter((s) => !s.filter_rule).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
             </select>
           ` : ''}
           <button type="button" class="btn btn--danger btn--sm" id="bulk-delete" title="Ausgewählte Bücher endgültig löschen" ${selCount ? '' : 'disabled'}>Löschen</button>
@@ -2009,11 +2120,11 @@ function openQuickRateModal(book) {
         </label>
       </div>
 
-      ${state.shelves.length ? `
+      ${state.shelves.some((sh) => !sh.filter_rule) ? `
         <fieldset class="field-group">
           <legend class="field-legend">Regale</legend>
           <div class="shelf-chip-group">
-            ${state.shelves.map((sh) => `
+            ${state.shelves.filter((sh) => !sh.filter_rule).map((sh) => `
               <button type="button" class="shelf-toggle" data-qr-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}" title="Regal ${esc(sh.name)} umschalten">${esc(sh.name)}</button>
             `).join('')}
           </div>
@@ -2192,6 +2303,49 @@ function openQuickRateModal(book) {
 // ─── CUSTOM SHELVES MANAGER MODAL ───
 function openShelvesModal(onDone = null) {
   openModal('Eigene Regale verwalten', (body) => {
+    const genres = allGenres();
+
+    function buildRuleFromInputs() {
+      const rule = {};
+      const status = $('#smart-sh-status', body)?.value || '';
+      const ownership = $('#smart-sh-ownership', body)?.value || '';
+      const maxPagesRaw = $('#smart-sh-max-pages', body)?.value.trim() || '';
+      const minRatingRaw = $('#smart-sh-min-rating', body)?.value || '';
+      const minRankRaw = $('#smart-sh-min-rank', body)?.value || '';
+      const genre = $('#smart-sh-genre', body)?.value || '';
+      const q = $('#smart-sh-q', body)?.value.trim() || '';
+      if (status && status !== 'all') rule.status = status;
+      if (ownership && ownership !== 'all') rule.ownership = ownership;
+      if (maxPagesRaw) {
+        const n = Number(maxPagesRaw);
+        if (Number.isFinite(n) && n > 0) rule.max_pages = Math.floor(n);
+      }
+      if (minRatingRaw) {
+        const n = Number(minRatingRaw);
+        if (Number.isFinite(n) && n >= 1 && n <= 10) rule.min_rating = n;
+      }
+      if (minRankRaw) {
+        const n = Number(minRankRaw);
+        if (Number.isFinite(n) && n >= 1 && n <= 10) rule.min_wishlist_rank = n;
+      }
+      if (genre && genre !== 'all') rule.genre = genre;
+      if (q) rule.q = q;
+      return rule;
+    }
+
+    function updateSmartPreview() {
+      const previewEl = $('#smart-sh-preview', body);
+      if (!previewEl) return;
+      const rule = buildRuleFromInputs();
+      if (!Object.keys(rule).length) {
+        previewEl.textContent = 'Vorschau: Mindestens eine Filterbedingung wählen';
+        return;
+      }
+      const ownBooks = state.books.filter((b) => b.is_mine !== false);
+      const count = ownBooks.filter((b) => matchesSmartRule(b, rule)).length;
+      previewEl.textContent = `Vorschau: ${count} ${count === 1 ? 'Treffer' : 'Treffer'} in deiner Bibliothek`;
+    }
+
     function draw() {
       body.innerHTML = `
         <form id="shelf-create-form" class="form-grid">
@@ -2204,19 +2358,95 @@ function openShelvesModal(onDone = null) {
           </div>
         </form>
         <p class="body-copy">Angepinnte Regale erscheinen direkt oben auf deiner Startseite. „Favoriten“ und „Kindle“ werden beim Anlegen automatisch gepinnt.</p>
+
+        <section class="panel" aria-label="Intelligentes Regal (aus Filterregel)" style="margin:14px 0 18px;padding:14px;">
+          <div class="panel-head" style="margin-bottom:10px;">
+            <div>
+              <h3 class="shelf-title" style="font-size:15px;">Intelligentes Regal (aus Filterregel)</h3>
+              <span class="meta-label">Aktualisiert sich automatisch bei Änderungen an deinen Büchern</span>
+            </div>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-smart-from-current" title="Aktive Filter aus der Übersicht übernehmen">Aktuelle Filter als intelligentes Regal übernehmen</button>
+          </div>
+          <form id="smart-shelf-form" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="reading-grid" style="margin-bottom:0;">
+              <div class="field">
+                <label for="smart-sh-name">Regalname</label>
+                <input id="smart-sh-name" class="input" placeholder="z. B. Kurze Ungelesene" maxlength="50" required />
+              </div>
+              <div class="field">
+                <label for="smart-sh-status">Lesestatus</label>
+                <select id="smart-sh-status" class="select">
+                  <option value="all">Alle Status</option>
+                  <option value="unread">Ungelesen</option>
+                  <option value="reading">Wird gelesen</option>
+                  <option value="read">Gelesen</option>
+                  <option value="abandoned">Abgebrochen</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="smart-sh-ownership">Besitzart</label>
+                <select id="smart-sh-ownership" class="select">
+                  <option value="all">Alle Besitzarten</option>
+                  <option value="digital">Digital</option>
+                  <option value="physical">Physisch</option>
+                  <option value="both">Digital + Physisch</option>
+                  <option value="library">Bücherei</option>
+                  <option value="none">Ohne Besitz</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="smart-sh-max-pages">Max. Seitenzahl</label>
+                <input id="smart-sh-max-pages" type="number" min="1" max="100000" class="input" placeholder="z. B. 350" />
+              </div>
+              <div class="field">
+                <label for="smart-sh-min-rating">Min. Bewertung</label>
+                <select id="smart-sh-min-rating" class="select">
+                  <option value="">Alle Bewertungen</option>
+                  ${[2, 4, 5, 6, 7, 8, 9, 10].map((v) => `<option value="${v}">ab ${(v / 2).toFixed(1).replace('.', ',')} ★</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="smart-sh-min-rank">Min. Priorität</label>
+                <select id="smart-sh-min-rank" class="select">
+                  <option value="">Alle Prioritäten</option>
+                  ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => `<option value="${v}">ab ${v}/10</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="smart-sh-genre">Genre</label>
+                <select id="smart-sh-genre" class="select">
+                  <option value="all">Alle Genres</option>
+                  ${genres.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="smart-sh-q">Suchbegriff</label>
+                <input id="smart-sh-q" type="search" class="input" placeholder="Titel, Autor, Serie …" maxlength="100" />
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+              <span class="meta-label" id="smart-sh-preview" role="status" aria-live="polite">Vorschau: Mindestens eine Filterbedingung wählen</span>
+              <button type="submit" class="btn btn--primary btn--sm" title="Intelligentes Regal speichern">Intelligentes Regal anlegen</button>
+            </div>
+          </form>
+        </section>
+
         <div class="file-list">
-          ${state.shelves.length ? state.shelves.map((s) => `
+          ${state.shelves.length ? state.shelves.map((s) => {
+            const ruleHint = s.filter_rule ? smartRuleSummary(s.filter_rule) : '';
+            return `
             <div class="file-row">
               <div class="file-row-info">
-                <span class="file-row-name">${esc(s.name)}${s.is_default ? ' <span class="badge badge--nofile" style="margin-left:6px;">Standard</span>' : ''}${s.is_pinned ? ' <span class="badge badge--reading" style="margin-left:6px;">Angepinnt</span>' : ''}</span>
-                <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}</span>
+                <span class="file-row-name">${esc(s.name)}${s.is_default ? ' <span class="badge badge--nofile" style="margin-left:6px;">Standard</span>' : ''}${s.filter_rule ? ' <span class="badge badge--reading" style="margin-left:6px;">Intelligent</span>' : ''}${s.is_pinned ? ' <span class="badge badge--read" style="margin-left:6px;">Angepinnt</span>' : ''}</span>
+                <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}${ruleHint ? ` · ${esc(ruleHint)}` : ''}</span>
               </div>
               <div class="file-row-actions">
                 <button type="button" class="btn btn--outline btn--sm" data-pin-shelf="${esc(s.id)}" data-pinned="${s.is_pinned ? '1' : '0'}" aria-pressed="${s.is_pinned ? 'true' : 'false'}" title="${s.is_pinned ? 'Regal von der Startseite lösen' : 'Regal auf der Startseite anpinnen'}">${s.is_pinned ? 'Lösen' : 'Anpinnen'}</button>
                 ${s.is_default ? '' : `<button type="button" class="btn btn--danger btn--sm" data-del-shelf="${esc(s.id)}" title="Regal löschen">Löschen</button>`}
               </div>
             </div>
-          `).join('') : '<div class="empty-state"><strong>Noch keine eigenen Regale angelegt.</strong><span class="meta-label">Gib oben einen Namen ein, um dein erstes Regal anzulegen.</span></div>'}
+          `;
+          }).join('') : '<div class="empty-state"><strong>Noch keine eigenen Regale angelegt.</strong><span class="meta-label">Gib oben einen Namen ein, um dein erstes Regal anzulegen.</span></div>'}
         </div>
       `;
 
@@ -2226,6 +2456,113 @@ function openShelvesModal(onDone = null) {
           const created = await api.createShelf({ name: $('#sh-name', body).value });
           if (created) state.shelves.push(created);
           toast('Regal angelegt.', 'ok');
+          draw();
+          if (onDone) onDone();
+          else if (!location.hash || location.hash === '#/') renderOverview();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      for (const id of [
+        '#smart-sh-status',
+        '#smart-sh-ownership',
+        '#smart-sh-max-pages',
+        '#smart-sh-min-rating',
+        '#smart-sh-min-rank',
+        '#smart-sh-genre',
+        '#smart-sh-q',
+      ]) {
+        const el = $(id, body);
+        el?.addEventListener('input', updateSmartPreview);
+        el?.addEventListener('change', updateSmartPreview);
+      }
+
+      $('#btn-smart-from-current', body)?.addEventListener('click', () => {
+        const f = state.filter;
+        let adopted = false;
+        const statusEl = $('#smart-sh-status', body);
+        const ownEl = $('#smart-sh-ownership', body);
+        const maxPagesEl = $('#smart-sh-max-pages', body);
+        const minRatingEl = $('#smart-sh-min-rating', body);
+        const minRankEl = $('#smart-sh-min-rank', body);
+        const genreEl = $('#smart-sh-genre', body);
+        const qEl = $('#smart-sh-q', body);
+
+        if (statusEl) statusEl.value = 'all';
+        if (ownEl) ownEl.value = 'all';
+        if (maxPagesEl) maxPagesEl.value = '';
+        if (minRatingEl) minRatingEl.value = '';
+        if (minRankEl) minRankEl.value = '';
+        if (genreEl) genreEl.value = 'all';
+        if (qEl) qEl.value = '';
+
+        const activeSmart = f.shelf !== 'all' ? state.shelves.find((s) => s.id === f.shelf && s.filter_rule) : null;
+        if (activeSmart) {
+          const r = parseSmartRule(activeSmart.filter_rule);
+          if (r) {
+            if (r.status && statusEl) { statusEl.value = r.status; adopted = true; }
+            if (r.ownership && ownEl) { ownEl.value = r.ownership; adopted = true; }
+            if (r.max_pages != null && maxPagesEl) { maxPagesEl.value = String(r.max_pages); adopted = true; }
+            if (r.min_rating != null && minRatingEl) { minRatingEl.value = String(r.min_rating); adopted = true; }
+            if (r.min_wishlist_rank != null && minRankEl) { minRankEl.value = String(r.min_wishlist_rank); adopted = true; }
+            if (r.genre && genreEl) { genreEl.value = r.genre; adopted = true; }
+            if (r.q && qEl) { qEl.value = r.q; adopted = true; }
+          }
+        }
+        if (f.status && f.status !== 'all' && statusEl) {
+          statusEl.value = f.status;
+          adopted = true;
+        }
+        const filesMap = {
+          physical: 'physical',
+          digital: 'digital',
+          with: 'digital',
+          library: 'library',
+          wishlist: 'none',
+        };
+        if (f.files && filesMap[f.files] && ownEl) {
+          ownEl.value = filesMap[f.files];
+          adopted = true;
+        }
+        if (f.genre && f.genre !== 'all' && genreEl) {
+          genreEl.value = f.genre;
+          adopted = true;
+        }
+        if (f.q && f.q.trim() && qEl) {
+          qEl.value = f.q.trim();
+          adopted = true;
+        }
+
+        updateSmartPreview();
+        if (!adopted) {
+          toast('Aktuell sind keine übernehmbaren Filter in der Übersicht gesetzt.', 'info');
+          return;
+        }
+        const nameEl = $('#smart-sh-name', body);
+        if (nameEl && !nameEl.value.trim()) {
+          const summary = smartRuleSummary(buildRuleFromInputs());
+          if (summary) nameEl.value = summary.slice(0, 50);
+        }
+        nameEl?.focus();
+        toast('Aktuelle Filter übernommen.', 'ok');
+      });
+
+      $('#smart-shelf-form', body)?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = $('#smart-sh-name', body)?.value.trim() || '';
+        const rule = buildRuleFromInputs();
+        if (!Object.keys(rule).length) {
+          toast('Bitte mindestens eine Filterbedingung für das intelligente Regal wählen.', 'error');
+          return;
+        }
+        try {
+          const created = await api.createShelf({
+            name,
+            filter_rule: JSON.stringify(rule),
+          });
+          if (created) state.shelves.push(created);
+          toast('Intelligentes Regal angelegt.', 'ok');
           draw();
           if (onDone) onDone();
           else if (!location.hash || location.hash === '#/') renderOverview();
@@ -3036,7 +3373,7 @@ async function boot() {
         openToolsModal();
       };
     }
-    $('#footer-status').textContent = `AUTH: ${me.auth_mode.toUpperCase()} · USER: ${me.username.toUpperCase()}`;
+    $('#footer-status').textContent = '';
     if (me.auth_mode !== 'none') {
       document.querySelectorAll('[data-circle-nav]').forEach((el) => { el.hidden = false; });
       updateCircleBadges(me.circle_unread || 0);

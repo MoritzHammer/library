@@ -2,6 +2,14 @@
 
 import { api } from './api.js';
 import {
+  downloadBookOffline,
+  getOfflineBookInfo,
+  getOfflineStorageEstimate,
+  getTotalOfflineBytes,
+  removeBookOffline,
+  setOfflineUser,
+} from './offline-books.js';
+import {
   flushPending,
   onProgressStatus,
   pendingFor,
@@ -370,6 +378,34 @@ export function createBookDetailModule({
     }
     if (navToken !== activeDetailToken) return cleanup;
     syncBookInState(book);
+    const currentUsername = state.me?.username || '';
+    if (currentUsername) setOfflineUser(currentUsername);
+
+    function renderFileRowsHtml() {
+      const offlineInfo = getOfflineBookInfo(book.id, currentUsername);
+      return book.files.map((f, fIdx) => {
+        const isFirstEpub = f.format === 'epub' && !book.files.slice(0, fIdx).some((x) => x.format === 'epub');
+        const isFileOffline = Boolean(offlineInfo && offlineInfo.fileId === f.id);
+        const offlineBtnHtml = f.format === 'epub'
+          ? (isFileOffline
+            ? `<button type="button" class="btn btn--outline btn--sm" data-offline-remove="${esc(f.id)}" title="Offline gespeichertes Buch (${esc(fmtSize(offlineInfo.bytes))}) entfernen">Offline verfügbar (${esc(fmtSize(offlineInfo.bytes))}) · Entfernen</button>`
+            : `<button type="button" class="btn btn--outline btn--sm" data-offline-save="${esc(f.id)}" title="Alle Kapitel und Bilder dieses EPUBs für die Offline-Nutzung speichern">Offline speichern</button>`)
+          : '';
+        return `
+        <div class="file-row">
+          <div class="file-row-info">
+            <span class="file-row-name">${esc(f.original_name)}</span>
+            <span class="meta-label">${esc(f.format)} · ${fmtSize(f.file_size)}</span>
+          </div>
+          <div class="file-row-actions">
+            ${f.format === 'epub' ? `<a class="btn ${isFirstEpub ? 'btn--primary' : 'btn--outline'} btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}" title="EPUB im integrierten Browser-Reader öffnen">Lesen</a>` : ''}
+            ${offlineBtnHtml}
+            <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}" aria-label="Datei ${esc(f.original_name)} herunterladen" title="Datei herunterladen">Herunterladen</a>
+            ${book.is_mine === false ? '' : `<button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen" title="Datei aus diesem Buch entfernen"><span aria-hidden="true">✕</span></button>`}
+          </div>
+        </div>`;
+      }).join('');
+    }
 
     let draftStatus = book.status;
     let draftOwnership = book.ownership || 'none';
@@ -808,23 +844,10 @@ export function createBookDetailModule({
               <span class="meta-label">${book.files.length}</span>
             </div>
             ${book.files.length ? `
-              <div class="file-list">
-                ${book.files.map((f, fIdx) => {
-                  const isFirstEpub = f.format === 'epub' && !book.files.slice(0, fIdx).some((x) => x.format === 'epub');
-                  return `
-                  <div class="file-row">
-                    <div class="file-row-info">
-                      <span class="file-row-name">${esc(f.original_name)}</span>
-                      <span class="meta-label">${esc(f.format)} · ${fmtSize(f.file_size)}</span>
-                    </div>
-                    <div class="file-row-actions">
-                      ${f.format === 'epub' ? `<a class="btn ${isFirstEpub ? 'btn--primary' : 'btn--outline'} btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}" title="EPUB im integrierten Browser-Reader öffnen">Lesen</a>` : ''}
-                      <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}" aria-label="Datei ${esc(f.original_name)} herunterladen" title="Datei herunterladen">DL</a>
-                      ${book.is_mine === false ? '' : `<button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen" title="Datei aus diesem Buch entfernen"><span aria-hidden="true">✕</span></button>`}
-                    </div>
-                  </div>`;
-                }).join('')}
+              <div class="file-list" id="detail-files-list">
+                ${renderFileRowsHtml()}
               </div>
+              <p class="meta-label" id="detail-offline-summary" style="margin-top:8px;" hidden></p>
             ` : `
               <p class="meta-label" style="margin-bottom:10px;">Noch keine E-Book-Datei hinterlegt. Lade über „Datei“ eine EPUB-, MOBI- oder AZW3-Datei hoch.</p>
             `}
@@ -848,9 +871,9 @@ export function createBookDetailModule({
               <h2 class="shelf-title">Regale</h2>
               <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-new-shelf-inline" aria-label="Neues Regal" title="Neues Regal">${ICO.plus}<span class="btn-lbl">Neu</span></button>
             </div>
-            ${state.shelves.length ? `
+            ${state.shelves.some((sh) => !sh.filter_rule) ? `
               <div class="shelf-chip-group" id="book-shelf-chips">
-                ${state.shelves.map((sh) => `
+                ${state.shelves.filter((sh) => !sh.filter_rule).map((sh) => `
                   <button type="button" class="shelf-toggle" data-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}" title="Regal „${esc(sh.name)}“ zuordnen oder entfernen">
                     ${esc(sh.name)}
                   </button>
@@ -1988,18 +2011,123 @@ export function createBookDetailModule({
       }
     });
 
-    viewRoot.querySelectorAll('[data-del-file]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!confirm('Diese Datei wirklich entfernen? Der Bucheintrag bleibt erhalten.')) return;
-        try {
-          await api.deleteFile(book.id, btn.dataset.delFile);
-          toast('Datei entfernt.', 'ok');
-          if (isMounted()) renderBookDetail(book.id);
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+    async function updateOfflineSummary() {
+      const summaryEl = $('#detail-offline-summary');
+      if (!summaryEl || !isMounted()) return;
+      const totalBytes = getTotalOfflineBytes(currentUsername);
+      const est = await getOfflineStorageEstimate(currentUsername);
+      if (!isMounted()) return;
+      if (totalBytes <= 0 && !est.warning) {
+        summaryEl.hidden = true;
+        summaryEl.textContent = '';
+        return;
+      }
+      const parts = [];
+      if (totalBytes > 0) parts.push(`Offline-Speicher belegt: ${fmtSize(totalBytes)}`);
+      if (est.warning) parts.push(est.warning);
+      summaryEl.hidden = false;
+      summaryEl.textContent = parts.join(' · ');
+    }
+
+    function refreshFileList() {
+      const listEl = $('#detail-files-list');
+      if (!listEl || !isMounted()) return;
+      listEl.innerHTML = renderFileRowsHtml();
+      bindFileListHandlers();
+      updateOfflineSummary();
+    }
+
+    function bindFileListHandlers() {
+      const listEl = $('#detail-files-list');
+      if (!listEl) return;
+
+      listEl.querySelectorAll('[data-del-file]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Diese Datei wirklich entfernen? Der Bucheintrag bleibt erhalten.')) return;
+          const delId = btn.dataset.delFile;
+          try {
+            await api.deleteFile(book.id, delId);
+            const curOff = getOfflineBookInfo(book.id, currentUsername);
+            if (curOff && curOff.fileId === delId) {
+              await removeBookOffline(book.id, { username: currentUsername }).catch(() => {});
+            }
+            toast('Datei entfernt.', 'ok');
+            if (isMounted()) renderBookDetail(book.id);
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
       });
-    });
+
+      listEl.querySelectorAll('[data-offline-save]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const fileId = btn.dataset.offlineSave;
+          const actionsEl = btn.closest('.file-row-actions');
+          const controller = new AbortController();
+          btn.disabled = true;
+          btn.textContent = 'Speichere … 0%';
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'btn btn--outline btn--sm';
+          cancelBtn.textContent = 'Abbrechen';
+          cancelBtn.title = 'Laufenden Offline-Download abbrechen';
+          cancelBtn.addEventListener('click', () => {
+            cancelBtn.disabled = true;
+            controller.abort();
+          });
+          if (actionsEl) actionsEl.insertBefore(cancelBtn, btn.nextSibling);
+
+          try {
+            const info = await downloadBookOffline(
+              book.id,
+              fileId,
+              (p) => {
+                if (!isMounted()) return;
+                if (p.chaptersTotal > 0 && p.phase === 'chapters') {
+                  btn.textContent = `Speichere … ${p.percent}% (${p.chaptersDone}/${p.chaptersTotal})`;
+                } else if (p.assetsTotal > 0 && p.phase === 'assets') {
+                  btn.textContent = `Speichere … ${p.percent}% (Bilder ${p.assetsDone}/${p.assetsTotal})`;
+                } else {
+                  btn.textContent = `Speichere … ${p.percent}%`;
+                }
+              },
+              { title: book.title, username: currentUsername, signal: controller.signal },
+            );
+            if (!isMounted()) return;
+            refreshFileList();
+            toast(`„${book.title}“ offline gespeichert (${fmtSize(info.bytes)}).`, 'ok');
+            if (info.storageWarning) {
+              toast(info.storageWarning, 'info', { duration: 7000 });
+            }
+          } catch (err) {
+            if (!isMounted()) return;
+            cancelBtn.remove();
+            btn.disabled = false;
+            btn.textContent = 'Offline speichern';
+            toast(err?.message || 'Offline-Download fehlgeschlagen.', controller.signal.aborted ? 'info' : 'error');
+          }
+        });
+      });
+
+      listEl.querySelectorAll('[data-offline-remove]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            await removeBookOffline(book.id, { username: currentUsername });
+            if (!isMounted()) return;
+            refreshFileList();
+            toast(`Offline-Daten für „${book.title}“ entfernt.`, 'ok');
+          } catch (err) {
+            if (!isMounted()) return;
+            btn.disabled = false;
+            toast(err?.message || 'Offline-Daten konnten nicht entfernt werden.', 'error');
+          }
+        });
+      });
+    }
+
+    bindFileListHandlers();
+    updateOfflineSummary();
 
     $('#btn-change-cover')?.addEventListener('click', () => openCoverModal(book));
     $('#btn-edit-meta')?.addEventListener('click', () => openEditMetaModal(book));
@@ -2048,6 +2176,7 @@ export function createBookDetailModule({
       if (!confirm(`„${book.title}“ inklusive aller zugehörigen Dateien endgültig löschen?`)) return;
       try {
         await api.deleteBook(book.id);
+        await removeBookOffline(book.id, { username: currentUsername }).catch(() => {});
         toast('Buch gelöscht.', 'ok');
         await refreshLibrary();
         location.hash = '#/';

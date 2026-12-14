@@ -10,7 +10,174 @@ use crate::{
 
 pub const DEFAULT_WISHLIST_NAME: &str = "Wunschliste";
 
-#[derive(Debug, Serialize, FromRow)]
+#[derive(Debug, Serialize, Deserialize, Default, Clone, PartialEq, Eq)]
+pub struct SmartShelfRule {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ownership: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_pages: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_rating: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_wishlist_rank: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+}
+
+fn clean_rule_str(raw: Option<String>, treat_all_as_none: bool) -> Option<String> {
+    let trimmed = raw?.trim().to_string();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if treat_all_as_none && trimmed.eq_ignore_ascii_case("all") {
+        return None;
+    }
+    Some(trimmed)
+}
+
+impl SmartShelfRule {
+    pub fn parse_and_validate(raw: &str) -> AppResult<Self> {
+        let parsed: SmartShelfRule = serde_json::from_str(raw)
+            .map_err(|_| AppError::bad("Ungültige Filterregel (ungültiges JSON)."))?;
+        parsed.normalized()
+    }
+
+    pub fn normalized(self) -> AppResult<Self> {
+        let status = clean_rule_str(self.status, true).map(|s| s.to_ascii_lowercase());
+        if let Some(ref s) = status {
+            if !matches!(s.as_str(), "unread" | "reading" | "read" | "abandoned") {
+                return Err(AppError::bad("Ungültiger Lesestatus in der Filterregel."));
+            }
+        }
+        let ownership = clean_rule_str(self.ownership, true).map(|o| o.to_ascii_lowercase());
+        if let Some(ref o) = ownership {
+            if !matches!(o.as_str(), "none" | "physical" | "digital" | "both" | "library") {
+                return Err(AppError::bad("Ungültige Besitzart in der Filterregel."));
+            }
+        }
+        if let Some(p) = self.max_pages {
+            if !(1..=100_000).contains(&p) {
+                return Err(AppError::bad("Maximale Seitenzahl muss zwischen 1 und 100.000 liegen."));
+            }
+        }
+        if let Some(r) = self.min_rating {
+            if !(1..=10).contains(&r) {
+                return Err(AppError::bad("Mindestbewertung muss zwischen 1 und 10 liegen."));
+            }
+        }
+        if let Some(r) = self.min_wishlist_rank {
+            if !(1..=10).contains(&r) {
+                return Err(AppError::bad("Mindestpriorität muss zwischen 1 und 10 liegen."));
+            }
+        }
+        let genre = clean_rule_str(self.genre, true);
+        let q = clean_rule_str(self.q, false);
+
+        let rule = Self {
+            status,
+            ownership,
+            max_pages: self.max_pages,
+            min_rating: self.min_rating,
+            min_wishlist_rank: self.min_wishlist_rank,
+            genre,
+            q,
+        };
+        if rule.is_empty() {
+            return Err(AppError::bad(
+                "Bitte mindestens eine Filterbedingung für das intelligente Regal angeben.",
+            ));
+        }
+        Ok(rule)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.status.is_none()
+            && self.ownership.is_none()
+            && self.max_pages.is_none()
+            && self.min_rating.is_none()
+            && self.min_wishlist_rank.is_none()
+            && self.genre.is_none()
+            && self.q.is_none()
+    }
+
+    pub fn matches_book(&self, book: &crate::books::BookSummary) -> bool {
+        if let Some(ref status) = self.status {
+            if !book.status.eq_ignore_ascii_case(status) {
+                return false;
+            }
+        }
+        if let Some(ref ownership) = self.ownership {
+            let ok = match ownership.as_str() {
+                "physical" => matches!(book.ownership.as_str(), "physical" | "both"),
+                "digital" => matches!(book.ownership.as_str(), "digital" | "both"),
+                "both" => book.ownership == "both",
+                "library" => book.ownership == "library",
+                "none" => book.ownership == "none",
+                _ => false,
+            };
+            if !ok {
+                return false;
+            }
+        }
+        if let Some(max_pages) = self.max_pages {
+            match book.page_count {
+                Some(p) if p > 0 && p <= max_pages => {}
+                _ => return false,
+            }
+        }
+        if let Some(min_rating) = self.min_rating {
+            match book.rating {
+                Some(r) if r >= min_rating => {}
+                _ => return false,
+            }
+        }
+        if let Some(min_rank) = self.min_wishlist_rank {
+            match book.wishlist_rank {
+                Some(r) if r >= min_rank => {}
+                _ => return false,
+            }
+        }
+        if let Some(ref genre) = self.genre {
+            let target = genre.trim().to_lowercase();
+            if !book.genres.iter().any(|g| g.trim().to_lowercase() == target) {
+                return false;
+            }
+        }
+        if let Some(ref q) = self.q {
+            let needle = q.trim().to_lowercase();
+            if !needle.is_empty() {
+                let mut hay = String::new();
+                hay.push_str(&book.title);
+                if let Some(ref sub) = book.subtitle {
+                    hay.push(' ');
+                    hay.push_str(sub);
+                }
+                for a in &book.authors {
+                    hay.push(' ');
+                    hay.push_str(a);
+                }
+                for g in &book.genres {
+                    hay.push(' ');
+                    hay.push_str(g);
+                }
+                if let Some(ref ser) = book.series {
+                    hay.push(' ');
+                    hay.push_str(ser);
+                }
+                if !hay.to_lowercase().contains(&needle) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
+#[derive(Debug, Serialize, Clone)]
 pub struct Shelf {
     pub id: String,
     pub name: String,
@@ -19,15 +186,32 @@ pub struct Shelf {
     pub is_pinned: bool,
     pub book_count: i64,
     pub created_at: String,
+    pub filter_rule: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub book_ids: Option<Vec<String>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, FromRow)]
+struct ShelfRow {
+    id: String,
+    name: String,
+    color: String,
+    is_default: bool,
+    is_pinned: bool,
+    book_count: i64,
+    created_at: String,
+    filter_rule: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
 pub struct ShelfInput {
     pub name: String,
     #[serde(default)]
     pub color: Option<String>,
     #[serde(default)]
     pub is_pinned: Option<bool>,
+    #[serde(default)]
+    pub filter_rule: Option<String>,
 }
 
 pub fn is_auto_pinned_shelf_name(name: &str) -> bool {
@@ -78,10 +262,52 @@ pub async fn ensure_default_wishlist(db: &SqlitePool, user_id: i64) -> AppResult
     Ok(actual)
 }
 
+fn evaluate_smart_shelf_row(row: ShelfRow, own_books: Option<&[crate::books::BookSummary]>) -> Shelf {
+    let filter_rule = row
+        .filter_rule
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    if let Some(ref raw) = filter_rule {
+        let matching_ids: Vec<String> = match (SmartShelfRule::parse_and_validate(raw), own_books) {
+            (Ok(rule), Some(books)) => books
+                .iter()
+                .filter(|b| rule.matches_book(b))
+                .map(|b| b.id.clone())
+                .collect(),
+            _ => Vec::new(),
+        };
+        let book_count = matching_ids.len() as i64;
+        Shelf {
+            id: row.id,
+            name: row.name,
+            color: row.color,
+            is_default: row.is_default,
+            is_pinned: row.is_pinned,
+            book_count,
+            created_at: row.created_at,
+            filter_rule,
+            book_ids: Some(matching_ids),
+        }
+    } else {
+        Shelf {
+            id: row.id,
+            name: row.name,
+            color: row.color,
+            is_default: row.is_default,
+            is_pinned: row.is_pinned,
+            book_count: row.book_count,
+            created_at: row.created_at,
+            filter_rule: None,
+            book_ids: None,
+        }
+    }
+}
+
 pub async fn list_shelves(db: &SqlitePool, user_id: i64) -> AppResult<Vec<Shelf>> {
     let _ = ensure_default_wishlist(db, user_id).await;
-    let rows = sqlx::query_as::<_, Shelf>(
-        "SELECT s.id, s.name, s.color, s.is_default, s.is_pinned, s.created_at,
+    let rows = sqlx::query_as::<_, ShelfRow>(
+        "SELECT s.id, s.name, s.color, s.is_default, s.is_pinned, s.created_at, s.filter_rule,
                 (SELECT COUNT(*) FROM shelf_books sb WHERE sb.shelf_id = s.id) AS book_count
          FROM shelves s
          WHERE s.user_id = ?
@@ -90,7 +316,20 @@ pub async fn list_shelves(db: &SqlitePool, user_id: i64) -> AppResult<Vec<Shelf>
     .bind(user_id)
     .fetch_all(db)
     .await?;
-    Ok(rows)
+
+    let has_smart = rows
+        .iter()
+        .any(|r| r.filter_rule.as_deref().is_some_and(|s| !s.trim().is_empty()));
+    let own_books = if has_smart {
+        Some(crate::books::list_own(db, user_id).await?)
+    } else {
+        None
+    };
+
+    Ok(rows
+        .into_iter()
+        .map(|row| evaluate_smart_shelf_row(row, own_books.as_deref()))
+        .collect())
 }
 
 pub async fn create_shelf(db: &SqlitePool, user_id: i64, input: ShelfInput) -> AppResult<Shelf> {
@@ -102,17 +341,27 @@ pub async fn create_shelf(db: &SqlitePool, user_id: i64, input: ShelfInput) -> A
         c @ ("ink" | "red" | "blue" | "yellow" | "green") => c.to_string(),
         _ => "ink".into(),
     };
+    let filter_rule = match input.filter_rule.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => {
+            let rule = SmartShelfRule::parse_and_validate(raw)?;
+            let serialized = serde_json::to_string(&rule)
+                .map_err(|e| AppError::Internal(anyhow::anyhow!("Filterregel konnte nicht serialisiert werden: {e}")))?;
+            Some(serialized)
+        }
+        None => None,
+    };
     let is_pinned = input.is_pinned.unwrap_or_else(|| is_auto_pinned_shelf_name(&name));
     let id = new_id();
     let now = now_iso();
     let res = sqlx::query(
-        "INSERT INTO shelves (id, user_id, name, color, is_default, is_pinned, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)",
+        "INSERT INTO shelves (id, user_id, name, color, is_default, is_pinned, filter_rule, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)",
     )
     .bind(&id)
     .bind(user_id)
     .bind(&name)
     .bind(&color)
     .bind(is_pinned)
+    .bind(&filter_rule)
     .bind(&now)
     .execute(db)
     .await;
@@ -122,7 +371,26 @@ pub async fn create_shelf(db: &SqlitePool, user_id: i64, input: ShelfInput) -> A
         }
         return Err(err.into());
     }
-    Ok(Shelf { id, name, color, is_default: false, is_pinned, book_count: 0, created_at: now })
+
+    let own_books = if filter_rule.is_some() {
+        Some(crate::books::list_own(db, user_id).await?)
+    } else {
+        None
+    };
+
+    Ok(evaluate_smart_shelf_row(
+        ShelfRow {
+            id,
+            name,
+            color,
+            is_default: false,
+            is_pinned,
+            book_count: 0,
+            created_at: now,
+            filter_rule,
+        },
+        own_books.as_deref(),
+    ))
 }
 
 pub async fn set_shelf_pinned(db: &SqlitePool, user_id: i64, shelf_id: &str, pinned: bool) -> AppResult<Shelf> {
@@ -135,8 +403,8 @@ pub async fn set_shelf_pinned(db: &SqlitePool, user_id: i64, shelf_id: &str, pin
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound);
     }
-    let row = sqlx::query_as::<_, Shelf>(
-        "SELECT s.id, s.name, s.color, s.is_default, s.is_pinned, s.created_at,
+    let row = sqlx::query_as::<_, ShelfRow>(
+        "SELECT s.id, s.name, s.color, s.is_default, s.is_pinned, s.created_at, s.filter_rule,
                 (SELECT COUNT(*) FROM shelf_books sb WHERE sb.shelf_id = s.id) AS book_count
          FROM shelves s
          WHERE s.id = ? AND s.user_id = ?",
@@ -145,7 +413,13 @@ pub async fn set_shelf_pinned(db: &SqlitePool, user_id: i64, shelf_id: &str, pin
     .bind(user_id)
     .fetch_one(db)
     .await?;
-    Ok(row)
+
+    let own_books = if row.filter_rule.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+        Some(crate::books::list_own(db, user_id).await?)
+    } else {
+        None
+    };
+    Ok(evaluate_smart_shelf_row(row, own_books.as_deref()))
 }
 
 pub async fn delete_shelf(db: &SqlitePool, user_id: i64, shelf_id: &str) -> AppResult<()> {
@@ -268,11 +542,13 @@ pub async fn set_book_shelves(
     let mut attached_physical = false;
     let now = now_iso();
     for sid in shelf_ids {
-        let shelf_name: Option<String> = sqlx::query_scalar("SELECT name FROM shelves WHERE id = ? AND user_id = ?")
-            .bind(sid)
-            .bind(user_id)
-            .fetch_optional(&mut *tx)
-            .await?;
+        let shelf_name: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM shelves WHERE id = ? AND user_id = ? AND filter_rule IS NULL",
+        )
+        .bind(sid)
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
         if let Some(sname) = shelf_name {
             sqlx::query("INSERT OR IGNORE INTO shelf_books (shelf_id, book_id, added_at) VALUES (?, ?, ?)")
                 .bind(sid)
@@ -312,15 +588,18 @@ pub async fn ensure_and_attach(
     if name.is_empty() {
         return Ok(false);
     }
-    let existing: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM shelves WHERE user_id = ? AND name = ? COLLATE NOCASE",
+    let existing: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT id, filter_rule FROM shelves WHERE user_id = ? AND name = ? COLLATE NOCASE",
     )
     .bind(user_id)
     .bind(&name)
     .fetch_optional(db)
     .await?;
 
-    let (shelf_id, created) = if let Some(id) = existing {
+    let (shelf_id, created) = if let Some((id, rule)) = existing {
+        if rule.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+            return Ok(false);
+        }
         (id, false)
     } else {
         let valid_color = match color {
@@ -596,5 +875,317 @@ mod tests {
         assert_eq!(cleared.target_pages_per_day, None);
         assert_eq!(cleared.target_streak, None);
         assert!(get_goal(&db, uid, 2026).await.unwrap().is_none());
+    }
+
+    async fn insert_test_book(
+        db: &SqlitePool,
+        user_id: i64,
+        title: &str,
+        authors: &[&str],
+        genres: &[&str],
+        page_count: Option<i64>,
+        series: Option<&str>,
+        shared: bool,
+    ) -> String {
+        let input = crate::books::BookInput {
+            title: title.to_string(),
+            authors: authors.iter().map(|s| (*s).to_string()).collect(),
+            genres: genres.iter().map(|s| (*s).to_string()).collect(),
+            page_count,
+            series: series.map(str::to_string),
+            ..Default::default()
+        };
+        let mut tx = db.begin().await.unwrap();
+        let bid = crate::books::insert(&mut tx, &input, user_id).await.unwrap();
+        tx.commit().await.unwrap();
+        if shared {
+            sqlx::query("UPDATE books SET shared = 1 WHERE id = ?")
+                .bind(&bid)
+                .execute(db)
+                .await
+                .unwrap();
+        }
+        bid
+    }
+
+    #[tokio::test]
+    async fn smart_shelf_rule_evaluation_and_auto_updates() {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('smartuser') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+
+        // Book 1: matches (unread, digital, 280 pages, prio 8)
+        let b1 = insert_test_book(
+            &db,
+            uid,
+            "Kurzer Klassiker",
+            &["Ursula K. Le Guin"],
+            &["Sci-Fi"],
+            Some(280),
+            Some("Hainish"),
+            false,
+        )
+        .await;
+        crate::books::save_reading(
+            &db,
+            uid,
+            &b1,
+            crate::books::ReadingInput {
+                status: "unread".into(),
+                ownership: Some("digital".into()),
+                wishlist_rank: Some(Some(8)),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        // Book 2: matches 'both' ownership + <= 350 pages + prio 6, initially unread
+        let b2 = insert_test_book(
+            &db,
+            uid,
+            "Solaris",
+            &["Stanislaw Lem"],
+            &["Sci-Fi"],
+            Some(320),
+            None,
+            false,
+        )
+        .await;
+        crate::books::save_reading(
+            &db,
+            uid,
+            &b2,
+            crate::books::ReadingInput {
+                status: "unread".into(),
+                ownership: Some("both".into()),
+                wishlist_rank: Some(Some(6)),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        // Book 3: too long (500 pages) and already read with rating 9
+        let b3 = insert_test_book(
+            &db,
+            uid,
+            "Dune",
+            &["Frank Herbert"],
+            &["Sci-Fi", "Klassiker"],
+            Some(500),
+            Some("Dune"),
+            false,
+        )
+        .await;
+        crate::books::save_reading(
+            &db,
+            uid,
+            &b3,
+            crate::books::ReadingInput {
+                status: "read".into(),
+                ownership: Some("physical".into()),
+                rating: Some(9),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        // Create smart shelf: unread + digital + <=350 pages + prio >= 6
+        let smart1 = create_shelf(
+            &db,
+            uid,
+            ShelfInput {
+                name: "Kurze Digital-Prio".into(),
+                filter_rule: Some(
+                    r#"{"status":"unread","ownership":"digital","max_pages":350,"min_wishlist_rank":6}"#.into(),
+                ),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(smart1.book_count, 2);
+        let ids1 = smart1.book_ids.as_ref().unwrap();
+        assert!(ids1.contains(&b1));
+        assert!(ids1.contains(&b2));
+        assert!(!ids1.contains(&b3));
+
+        // Create smart shelf with min_rating, genre, and q
+        let smart2 = create_shelf(
+            &db,
+            uid,
+            ShelfInput {
+                name: "Top Herbert".into(),
+                filter_rule: Some(r#"{"min_rating":8,"genre":"klassiker","q":"herbert"}"#.into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(smart2.book_count, 1);
+        assert_eq!(smart2.book_ids.as_ref().unwrap(), &vec![b3.clone()]);
+
+        // Updating b2 to status='reading' automatically removes it from smart1 on next list_shelves
+        crate::books::save_reading(
+            &db,
+            uid,
+            &b2,
+            crate::books::ReadingInput {
+                status: "reading".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let listed = list_shelves(&db, uid).await.unwrap();
+        let reloaded1 = listed.iter().find(|s| s.id == smart1.id).unwrap();
+        assert_eq!(reloaded1.book_count, 1);
+        assert_eq!(reloaded1.book_ids.as_ref().unwrap(), &vec![b1.clone()]);
+
+        // Invalid rules are rejected
+        assert!(create_shelf(
+            &db,
+            uid,
+            ShelfInput {
+                name: "Leer".into(),
+                filter_rule: Some("{}".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .is_err());
+        assert!(create_shelf(
+            &db,
+            uid,
+            ShelfInput {
+                name: "Kaputt".into(),
+                filter_rule: Some("{not-json".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .is_err());
+        assert!(create_shelf(
+            &db,
+            uid,
+            ShelfInput {
+                name: "BadPages".into(),
+                filter_rule: Some(r#"{"max_pages":0}"#.into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn smart_shelf_isolation_and_manual_shelves_unchanged() {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+
+        let u1: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('alice') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let u2: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('bob') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+
+        // Alice owns 1 unread digital book
+        let a_book = insert_test_book(&db, u1, "Alice Buch", &["Autor A"], &["Roman"], Some(200), None, false).await;
+        crate::books::save_reading(
+            &db,
+            u1,
+            &a_book,
+            crate::books::ReadingInput {
+                status: "unread".into(),
+                ownership: Some("digital".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        // Bob owns 1 private book and 1 shared book that both match Alice's filter rule
+        let b_priv = insert_test_book(&db, u2, "Bob Privat", &["Autor B"], &["Roman"], Some(180), None, false).await;
+        let b_shared = insert_test_book(&db, u2, "Bob Geteilt", &["Autor B"], &["Roman"], Some(190), None, true).await;
+        for bid in [&b_priv, &b_shared] {
+            crate::books::save_reading(
+                &db,
+                u2,
+                bid,
+                crate::books::ReadingInput {
+                    status: "unread".into(),
+                    ownership: Some("digital".into()),
+                    is_private: Some(true),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
+
+        // Alice creates smart shelf and manual shelf
+        let smart = create_shelf(
+            &db,
+            u1,
+            ShelfInput {
+                name: "Ungelesen Digital".into(),
+                filter_rule: Some(r#"{"status":"unread","ownership":"digital"}"#.into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let manual = create_shelf(
+            &db,
+            u1,
+            ShelfInput {
+                name: "Handverlesen".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        // Passing smart shelf ID into set_book_shelves must NOT create manual shelf_books entries
+        let applied = set_book_shelves(&db, u1, &a_book, &[manual.id.clone(), smart.id.clone()])
+            .await
+            .unwrap();
+        assert_eq!(applied, vec![manual.id.clone()]);
+
+        let shelves = list_shelves(&db, u1).await.unwrap();
+        let s_smart = shelves.iter().find(|s| s.id == smart.id).unwrap();
+        assert_eq!(s_smart.book_count, 1);
+        assert_eq!(s_smart.book_ids.as_ref().unwrap(), &vec![a_book.clone()]);
+        assert!(!s_smart.book_ids.as_ref().unwrap().contains(&b_priv));
+        assert!(!s_smart.book_ids.as_ref().unwrap().contains(&b_shared));
+
+        let s_manual = shelves.iter().find(|s| s.id == manual.id).unwrap();
+        assert!(s_manual.filter_rule.is_none());
+        assert!(s_manual.book_ids.is_none());
+        assert_eq!(s_manual.book_count, 1);
+
+        // Pinning smart shelf preserves its evaluated book_ids and book_count
+        let pinned = set_shelf_pinned(&db, u1, &smart.id, true).await.unwrap();
+        assert!(pinned.is_pinned);
+        assert_eq!(pinned.book_count, 1);
+        assert_eq!(pinned.book_ids.as_ref().unwrap(), &vec![a_book]);
     }
 }

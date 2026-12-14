@@ -201,6 +201,13 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
     }
   }
 
+  function hasPendingOutgoing(bookId, requestType) {
+    if (!bookId) return false;
+    return (circleState.requests?.outgoing || []).some(
+      (r) => r.book_id === bookId && r.request_type === requestType && r.status === 'pending',
+    );
+  }
+
   async function handleCreateRequest(bookId, requestType, title) {
     try {
       await api.circleCreateRequest({ book_id: bookId, request_type: requestType });
@@ -212,8 +219,20 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       );
       circleState.requests = await api.circleRequests();
       updateSubtabBadges();
+      paint();
     } catch (err) {
       toast(err.message, 'error');
+      try {
+        circleState.requests = await api.circleRequests();
+        if (circleState.selectedMemberId != null) {
+          circleState.catalog = await api.circleMemberBooks(circleState.selectedMemberId, circleState.memberSearch);
+        } else if (circleState.tab === 'feed') {
+          const feedRes = await api.circleFeed();
+          circleState.feed = feedRes.items || [];
+          circleState.nextCursor = feedRes.next_cursor ?? null;
+        }
+        paint();
+      } catch { /* ignore refresh error */ }
     }
   }
 
@@ -250,6 +269,8 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
           const authors = Array.isArray(p.authors) ? p.authors : [];
           const rating = p.rating ? fmtStars(p.rating) : '';
           const quoteText = p.quote_text || '';
+          const pendingLoan = hasPendingOutgoing(ev.book_id, 'physical_loan');
+          const pendingEbook = hasPendingOutgoing(ev.book_id, 'ebook_copy');
           const coverHtml = (ev.book_id && ev.has_cover)
             ? `<img class="circle-feed-cover" src="${esc(api.circleCoverUrl(ev.book_id, ev.cover_version, true))}" alt="" loading="lazy" width="56" height="84" />`
             : `<div class="circle-feed-cover circle-feed-cover--empty" aria-hidden="true">${esc(title.slice(0, 1).toUpperCase())}</div>`;
@@ -266,6 +287,12 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                   </div>
                   <h3 class="circle-book-title">${esc(title)}</h3>
                   ${authors.length ? `<p class="meta-label">${esc(authors.join(', '))}</p>` : ''}
+                  ${(ev.is_lent || pendingLoan) ? `
+                    <div class="circle-pill-row">
+                      ${ev.is_lent ? '<span class="chip-meta">Aktuell verliehen</span>' : ''}
+                      ${!ev.is_lent && pendingLoan ? '<span class="chip-meta">Leihanfrage offen</span>' : ''}
+                    </div>
+                  ` : ''}
                   ${rating ? `<p class="circle-stars" aria-label="Bewertung ${(p.rating / 2).toFixed(1).replace('.', ',')} von 5 Sternen">${esc(rating)}</p>` : ''}
                   ${quoteText ? `<blockquote class="circle-quote">„${esc(quoteText)}“</blockquote>` : ''}
                 </div>
@@ -273,8 +300,14 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
               ${ev.book_id ? `
                 <div class="circle-card-actions">
                   ${ev.can_direct_clone ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-clone-book="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="Buch inklusive Datei direkt in eigene Bibliothek übernehmen">Übernehmen</button>` : ''}
-                  ${ev.can_request_ebook ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="E-Book-Kopie beim Besitzer anfragen">Kopie anfragen</button>` : ''}
-                  ${ev.can_request_loan ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>` : ''}
+                  ${ev.can_request_ebook ? (pendingEbook
+                    ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine Kopier-Anfrage ist noch offen">Kopie angefragt</button>'
+                    : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="E-Book-Kopie beim Besitzer anfragen">Kopie anfragen</button>`) : ''}
+                  ${ev.can_request_loan ? (ev.is_lent
+                    ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Dieses Buch ist aktuell bereits verliehen">Aktuell verliehen</button>'
+                    : (pendingLoan
+                      ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine Ausleih-Anfrage ist noch offen">Ausleihe angefragt</button>'
+                      : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>`)) : ''}
                   ${!ev.already_owned ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(title)}" data-wl-authors="${esc(JSON.stringify(authors))}" title="Buch auf deine Wunschliste setzen">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
                 </div>
               ` : ''}
@@ -317,6 +350,8 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         ${c.books.length ? `
           <div class="circle-catalog-grid">
             ${c.books.map((b) => {
+              const pendingLoan = hasPendingOutgoing(b.id, 'physical_loan');
+              const pendingEbook = hasPendingOutgoing(b.id, 'ebook_copy');
               const cover = b.has_cover
                 ? `<img class="circle-feed-cover" src="${esc(api.circleCoverUrl(b.id, b.cover_version, true))}" alt="" loading="lazy" width="56" height="84" />`
                 : `<div class="circle-feed-cover circle-feed-cover--empty" aria-hidden="true">${esc(b.title.slice(0, 1).toUpperCase())}</div>`;
@@ -333,16 +368,21 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                         ${b.formats?.length ? `<span class="chip-meta">${esc(b.formats.join(' / ').toUpperCase())}</span>` : ''}
                         ${b.ownership === 'physical' || b.ownership === 'both' ? '<span class="chip-meta">Physisch</span>' : ''}
                         ${b.is_lent ? '<span class="chip-meta">Aktuell verliehen</span>' : ''}
+                        ${!b.is_lent && pendingLoan ? '<span class="chip-meta">Leihanfrage offen</span>' : ''}
                       </div>
                       ${b.notes ? `<p class="quote-note">${esc(b.notes)}</p>` : ''}
                     </div>
                   </div>
                   <div class="circle-card-actions">
                     ${b.can_direct_clone ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-clone-book="${esc(b.id)}" data-book-title="${esc(b.title)}" title="Buch inklusive Datei direkt in eigene Bibliothek übernehmen">Übernehmen</button>` : ''}
-                    ${b.can_request_ebook ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(b.id)}" data-book-title="${esc(b.title)}" title="E-Book-Kopie beim Besitzer anfragen">E-Book anfragen</button>` : ''}
+                    ${b.can_request_ebook ? (pendingEbook
+                      ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine E-Book-Anfrage ist noch offen">E-Book angefragt</button>'
+                      : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(b.id)}" data-book-title="${esc(b.title)}" title="E-Book-Kopie beim Besitzer anfragen">E-Book anfragen</button>`) : ''}
                     ${b.can_request_loan ? (b.is_lent
-                      ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Dieses Buch ist aktuell verliehen">Aktuell verliehen</button>'
-                      : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(b.id)}" data-book-title="${esc(b.title)}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>`) : ''}
+                      ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Dieses Buch ist aktuell bereits verliehen">Aktuell verliehen</button>'
+                      : (pendingLoan
+                        ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine Ausleih-Anfrage ist noch offen">Ausleihe angefragt</button>'
+                        : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(b.id)}" data-book-title="${esc(b.title)}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>`)) : ''}
                     ${!b.already_owned ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(b.title)}" data-wl-authors="${esc(JSON.stringify(b.authors || []))}" data-wl-isbn="${esc(b.isbn13 || '')}" title="Buch auf deine Wunschliste setzen">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
                   </div>
                 </article>
@@ -406,7 +446,9 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
           </div>
           ${incoming.length ? `
             <div class="circle-req-list">
-              ${incoming.map((r) => `
+              ${incoming.map((r) => {
+                const blockedByLoan = r.status === 'pending' && r.request_type === 'physical_loan' && r.book_is_lent;
+                return `
                 <div class="circle-req-item">
                   <div class="circle-req-info">
                     <strong>${esc(r.book_title)}</strong>
@@ -415,11 +457,12 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                       ${r.request_type === 'ebook_copy' ? 'E-Book-Kopie' : 'Physische Ausleihe'} ·
                       ${esc(requestStatusLabel(r.status))} · ${esc(fmtTime(r.created_at))}
                     </span>
+                    ${blockedByLoan ? '<span class="chip-meta">Aktuell verliehen</span>' : ''}
                     ${r.note ? `<p class="quote-note">${esc(r.note)}</p>` : ''}
                   </div>
                   <div class="circle-req-actions">
                     ${r.status === 'pending' ? `
-                      <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="approve" title="Anfrage annehmen">Annehmen</button>
+                      <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="approve" ${blockedByLoan ? 'disabled title="Dieses Buch ist aktuell bereits verliehen"' : 'title="Anfrage annehmen"'}>Annehmen</button>
                       <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="decline" title="Anfrage ablehnen">Ablehnen</button>
                     ` : ''}
                     ${r.status === 'approved' && r.request_type === 'physical_loan' ? `
@@ -427,7 +470,8 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                     ` : ''}
                   </div>
                 </div>
-              `).join('')}
+              `;
+              }).join('')}
             </div>
           ` : '<p class="meta-label">Keine eingehenden Anfragen. Wenn andere Mitglieder im Kreis ein Buch von dir anfragen, erscheint es hier.</p>'}
         </section>

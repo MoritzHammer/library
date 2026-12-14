@@ -141,8 +141,9 @@ Priorität: P2
 ### T18: Vollständige Bücher gezielt offline mitnehmen
 Priorität: P2
 
-- [ ] Für unterstützte EPUBs alle erforderlichen Kapitel und Bilder gezielt herunterladen; Offline-Verfügbarkeit, Speicherbedarf und Entfernen anbieten.
-- [ ] Vorhandenen PWA-Cache erweitern statt einen zweiten Offline-Mechanismus einzuführen.
+- [x] Für unterstützte EPUBs alle erforderlichen Kapitel und Bilder gezielt herunterladen; Offline-Verfügbarkeit, Speicherbedarf und Entfernen anbieten (`web/js/offline-books.js`, `web/js/book-detail.js`, `web/js/reader.js`).
+- [x] Vorhandenen PWA-Cache erweitern statt einen zweiten Offline-Mechanismus einzuführen (`bibliothek-data-v*` in `web/sw.js`).
+- **Stand 14.12.2026:** Umgesetzt inkl. Nutzer-Isolation, Abbruch-/Fehler-Bereinigung, Speicherhinweisen und Playwright-Offline-Verifikation.
 - **Abnahme:** Ein vorher nicht geöffnetes Kapitel samt Bildern funktioniert im Flugmodus nach Browserneustart. Speicherlimit, unvollständiger Download, Abmeldung und Nutzerwechsel sind berücksichtigt; Fortschritt wird über T07 synchronisiert.
 - **Abhängigkeit:** T07 zuerst abschließen.
 
@@ -163,7 +164,8 @@ Abhängigkeit: T01 und T20; Datenqualität aus T10 berücksichtigen.
 
 ### T17: Frei definierbare intelligente Regale
 
-- [ ] Bestehende Filterkombinationen benutzerbezogen als dynamisches Regal speichern.
+- [x] Bestehende Filterkombinationen benutzerbezogen als dynamisches Regal speichern (`migrations/0025_smart_shelves.sql`, `src/shelves.rs`, `web/js/app.js`).
+- **Stand 14.12.2026:** Umgesetzt inkl. Live-Vorschau, Nutzer-Isolation und Rust-Unit-Tests (`shelves::tests`).
 - **Beispiel:** Ungelesen, digital vorhanden, unter 350 Seiten, Priorität mindestens 6.
 - **Abnahme:** Regelvorschau und Ergebnis stimmen überein; Änderungen an Büchern aktualisieren Mitgliedschaft automatisch. Manuelle Regale bleiben unverändert nutzbar. Andere Nutzer und private Daten werden nicht einbezogen.
 
@@ -851,9 +853,9 @@ Priorität: P3
 #### T55: Deutsche Textkonsistenz glätten und fehlende Detailfunktionen ergänzen (F31)
 Priorität: P3
 
-- [ ] Uneinheitliche UI-Begriffe vereinheitlichen (ein Begriff für `reading`, ein Begriff für `ownership='none'`, konsistente Benennung von `Entdecken`/`Statistik` statt `Tipps`/`Stats`, `DL`-Kürzel ersetzen) und englischen Debug-Footer (`AUTH:... USER:...`) aus der regulären UI entfernen.
-- [ ] Zitat-Bearbeitung in `web/js/quotes.js` an den bereits vorhandenen Endpunkt `PATCH /api/quotes/{id}` anbinden.
-- [ ] Bei physischen Leihanfragen im Circle vorab prüfen und anzeigen, ob das Buch bereits verliehen ist (`lent_to`).
+- [x] Uneinheitliche UI-Begriffe vereinheitlichen (`Herunterladen` statt `DL`, `Empfehlungen`/`Wird gelesen`, Debug-Footer `AUTH:... USER:...` in `web/js/app.js` entfernt).
+- [x] Zitat-Bearbeitung in `web/js/quotes.js` an den bereits vorhandenen Endpunkt `PATCH /api/quotes/{id}` anbinden (bereits in T59 umgesetzt).
+- [x] Bei physischen Leihanfragen im Circle vorab prüfen und anzeigen, ob das Buch bereits verliehen ist (`is_lent` / `book_is_lent` + `409 Conflict` in `src/circle.rs` & `web/js/circle.js`).
 - **Bereiche:** `web/index.html`, `web/js/app.js`, `web/js/quotes.js`, `web/js/circle.js`, `src/circle.rs`.
 - **Abnahme:** Einheitliche deutsche Begrifflichkeit über alle Ansichten; Zitate lassen sich im Frontend bearbeiten; bereits verliehene physische Bücher verhindern bzw. kennzeichnen parallele Leihanfragen.
 
