@@ -4,7 +4,7 @@
 // and book suggestion form.
 
 import { api } from './api.js';
-import { brandMarkSvg } from './brand.js';
+import { brandMarkGridSvg, brandMarkSvg } from './brand.js';
 import { formatDate } from './dates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -651,7 +651,7 @@ export async function bootPublicView({ viewRoot, toast }) {
       <section id="public-catalog" class="pub-picker-shell">
         <div class="page-head">
           <div class="pub-hero">
-            ${brandMarkSvg({ animated: true })}
+            ${brandMarkGridSvg({ animated: true })}
             <div class="page-head-titles">
               <p class="meta-label">Öffentliche Ansicht</p>
               <h1 class="section-title">BIBLIOTHEK AUSWÄHLEN</h1>

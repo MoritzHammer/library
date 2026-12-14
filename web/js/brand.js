@@ -12,6 +12,27 @@ export function brandMarkSvg({ animated = false, className = '' } = {}) {
   </svg>`;
 }
 
+export function brandMarkGridSvg({ animated = false, className = '' } = {}) {
+  const cls = ['brand-mark', 'brand-mark--grid', animated ? 'brand-mark--animated' : '', className].filter(Boolean).join(' ');
+  return `<svg class="${cls}" viewBox="42 42 428 428" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <rect class="bm-tile bm-blue" x="42" y="42" width="136" height="136" fill="#0A58EA"/>
+    <circle class="bm-tile bm-yellow" cx="256" cy="110" r="51" fill="none" stroke="#FBBF00" stroke-width="34"/>
+    <rect class="bm-tile bm-red" x="334" y="42" width="68" height="136" fill="#E6231C"/>
+    <g class="bm-tile bm-book">
+      <path d="M42 198L110 219V318L42 297Z" fill="currentColor"/>
+      <path d="M110 219L178 198V297L110 318Z" fill="currentColor" fill-opacity="0.72"/>
+    </g>
+    <circle class="bm-tile bm-blue" cx="256" cy="256" r="51" fill="none" stroke="#0A58EA" stroke-width="34"/>
+    <path class="bm-tile bm-red" d="M334 188A136 136 0 0 1 470 324H334Z" fill="#E6231C"/>
+    <rect class="bm-tile bm-yellow" x="42" y="388" width="136" height="68" fill="#FBBF00"/>
+    <path class="bm-tile bm-red" d="M188 334H324V456L256 422L188 456Z" fill="#E6231C"/>
+    <g class="bm-tile bm-l">
+      <rect x="335.5" y="335.5" width="133" height="133" fill="none" stroke="currentColor" stroke-opacity="0.38" stroke-width="3"/>
+      <path d="M402 334H470V470H334V388H402Z" fill="currentColor"/>
+    </g>
+  </svg>`;
+}
+
 // Favicon passend zum gewählten App-Thema setzen. Ohne Wahl folgt icon.svg
 // per prefers-color-scheme dem System.
 export function syncFavicon(night) {
