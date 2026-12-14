@@ -32,11 +32,13 @@
 - **Badges (R-09):** Used exclusively for real functional states (`Liest`, `Gelesen`, `EPUB`/`MOBI`, `Ohne Datei`, `Bereits vorhanden`), never for marketing labels.
 - **Cards & Variation (R-14):** Book cover cards use a uniform `2:3` poster ratio so covers scan like a bookshelf, while KPI tiles, detail panels, and search results each use distinct content-driven layouts.
 - **Border Radius (R-11):** Consistent small architectural radii (`--radius-sm: 2px` for covers/badges/chips, `--radius-md: 4px` for buttons/inputs/panels); zero pill-everything styling.
+- **Mobile & PWA Liquid Glass Layer (R-10, planned T61):** On mobile viewports (`<= 960px`) and standalone PWA mode (`display-mode: standalone`), floating navigation and control surfaces (`#mobile-bottom-nav`, `.site-header`, `.bulk-bar`, `.toast-stack`, action sheets) may use a deliberate Liquid Glass treatment (max 2-3 simultaneous `backdrop-filter: blur(...) saturate(...)` layers, `0.72-0.84` tinted surfaces for WCAG AA text contrast in Day/Night, crisp inset specular borders, plus `@supports` and `prefers-reduced-transparency` / `prefers-reduced-motion` fallbacks) while keeping the desktop Bauhaus/Swiss-Grid layout solid.
 
 ## 5. One-Line Justifications (R-31)
 
 - **Why warm paper / matte graphite palette?** Matches `MoritzHammer/info` directly and keeps colorful book covers as the natural focal point without visual competition.
 - **Why Netflix-style horizontal shelves + toggleable grid?** Shelves surface active reads, custom shelves, and recent additions immediately while the grid handles filtered catalog browsing.
 - **Why self-hosted WOFF2 fonts?** Preserves full DSGVO compliance and offline homelab operation with zero third-party requests.
-- **Why compact 16–44px fluid spacing?** Scales smoothly from 320px phones through tablets to 1360px desktops while keeping tap targets at ≥44×44px.
+- **Why compact 16-44px fluid spacing?** Scales smoothly from 320px phones through tablets to 1360px desktops while keeping tap targets at >= 44x44px.
 - **Why SVG charts instead of a JS chart library?** Zero external bundle weight, instant rendering, crisp vector lines, and direct inheritance of Day/Night CSS variables.
+- **Why Liquid Glass exclusively on mobile/PWA floating controls?** Keeps desktop Bauhaus clarity intact while giving thumb-driven phone navigation native iOS/Android PWA depth and clear separation over scrolling book covers.
