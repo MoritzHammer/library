@@ -5,6 +5,7 @@ import { esc } from './ui.js';
 
 const DEFAULT_NAMES = ['Abgebrochen', '0 bis 1 ★', '1 bis 2 ★', '2 bis 3 ★', '3 bis 4 ★', '4 bis 5 ★'];
 const COLORS = ['#6b6b6b', '#d62828', '#f77f00', '#fcbf49', '#7cb518', '#1d9a6c'];
+const ORDER = [5, 4, 3, 2, 1, 0]; // Anzeige: beste Bücher oben, abgebrochen unten
 const STORAGE_KEY = 'bibliothek-tierlist-names';
 
 function loadNames(saved) {
@@ -32,10 +33,16 @@ export function buildTiers(books, saved = null) {
     }
   }
   for (const t of tiers) t.sort((a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title, 'de'));
-  if (!saved || !Array.isArray(saved.layout)) return { tiers, unrated };
+  if (!saved || !Array.isArray(saved.layout)) return { tiers: [...tiers, []], unrated };
   const eligible = new Map(tiers.flat().map((b) => [b.id, b]));
   const placed = new Set();
-  const merged = Array.from({ length: 6 }, () => []);
+  const merged = Array.from({ length: 7 }, () => []);
+  for (const id of saved.removed || []) {
+    if (eligible.has(id) && !placed.has(id)) {
+      merged[6].push(eligible.get(id));
+      placed.add(id);
+    }
+  }
   saved.layout.slice(0, 6).forEach((ids, i) => {
     for (const id of ids || []) {
       if (eligible.has(id) && !placed.has(id)) {
@@ -81,18 +88,18 @@ function wrapText(ctx, text, maxWidth, maxLines) {
 }
 
 export async function renderTierlistPng(tiers, names) {
-  const W = 1400;
+  const W = 2000;
   const LABEL_W = 220;
-  const CW = 90;
-  const CH = 135;
+  const CW = 120;
+  const CH = 270;
   const GAP = 6;
   const PAD = 6;
   const perRow = Math.floor((W - LABEL_W - PAD) / (CW + GAP));
-  const rowHeights = tiers.map((t) => Math.max(1, Math.ceil(t.length / perRow)) * (CH + GAP) + PAD * 2);
+  const rowHeights = tiers.slice(0, 6).map((t) => Math.max(1, Math.ceil(t.length / perRow)) * (CH + GAP) + PAD * 2);
   const HEAD = 90;
   const H = HEAD + rowHeights.reduce((a, b) => a + b, 0);
 
-  const allBooks = tiers.flat();
+  const allBooks = tiers.slice(0, 6).flat();
   const imgs = new Map();
   await Promise.all(allBooks.map(async (b) => {
     if (b.has_cover) imgs.set(b.id, await loadImage(api.coverUrl(b, true)));
@@ -116,7 +123,8 @@ export async function renderTierlistPng(tiers, names) {
   ctx.textAlign = 'left';
 
   let y = HEAD;
-  tiers.forEach((list, i) => {
+  ORDER.forEach((i) => {
+    const list = tiers[i];
     const h = rowHeights[i];
     ctx.fillStyle = COLORS[i];
     ctx.fillRect(0, y, LABEL_W, h);
@@ -167,15 +175,19 @@ export async function mountTierlist(container, books) {
       <h2 class="shelf-title">Tierliste</h2>
       <span class="meta-label" id="tier-status" role="status">Gespeichert</span>
     </div>
-    <p class="meta-label">Bücher ziehen oder antippen, dann Ziel-Buch oder Rank antippen</p>
+    <p class="meta-label">Bücher ziehen oder antippen, dann Ziel-Buch oder Rank antippen. Entfernte Bücher unten ablegen.</p>
     <div class="tier-board">
-      ${names.map((n, i) => `
+      ${ORDER.map((i) => [i, names[i]]).map(([i, n]) => `
         <div class="tier-row">
           <div class="tier-label" style="background:${COLORS[i]};color:${i === 3 ? '#111' : '#fff'}">
             <input class="tier-name" maxlength="30" value="${esc(n)}" aria-label="Name von Rank ${i + 1}" />
           </div>
           <div class="tier-drop" data-tier="${i}"></div>
         </div>`).join('')}
+      <div class="tier-row tier-row--removed">
+        <div class="tier-label" style="background:#444;color:#fff"><span class="tier-name">Entfernt</span></div>
+        <div class="tier-drop" data-tier="6"></div>
+      </div>
     </div>
     ${unrated ? `<p class="meta-label">${unrated} gelesene ohne Wertung nicht enthalten</p>` : ''}
     <div class="form-actions">
@@ -184,7 +196,7 @@ export async function mountTierlist(container, books) {
     </div>
     <div id="tier-preview"></div>`;
 
-  const inputs = [...container.querySelectorAll('input.tier-name')];
+  const inputs = ORDER.map((i) => container.querySelector(`.tier-drop[data-tier="${i}"]`).closest('.tier-row').querySelector('input.tier-name'));
   const zones = [...container.querySelectorAll('.tier-drop')];
   const statusEl = container.querySelector('#tier-status');
   const currentNames = () => inputs.map((inp, i) => inp.value.trim() || DEFAULT_NAMES[i]);
@@ -195,7 +207,7 @@ export async function mountTierlist(container, books) {
     clearTimeout(timer);
     timer = setTimeout(async () => {
       try {
-        await api.saveTierlist({ names: currentNames(), layout: tiers.map((t) => t.map((b) => b.id)) });
+        await api.saveTierlist({ names: currentNames(), layout: tiers.slice(0, 6).map((t) => t.map((b) => b.id)), removed: tiers[6].map((b) => b.id) });
         statusEl.textContent = 'Gespeichert';
       } catch {
         statusEl.textContent = 'Speichern fehlgeschlagen';
@@ -204,10 +216,10 @@ export async function mountTierlist(container, books) {
   };
 
   const draw = () => {
-    zones.forEach((z, i) => {
-      z.innerHTML = tiers[i].map((b) => `
+    zones.forEach((z) => {
+      z.innerHTML = tiers[Number(z.dataset.tier)].map((b) => `
         <button type="button" class="tier-book${selected === b.id ? ' is-selected' : ''}" draggable="true" data-id="${esc(b.id)}" title="${esc(b.title)}">
-          ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="${esc(b.title)}" width="60" height="90" loading="lazy" draggable="false" />` : `<span>${esc(b.title)}</span>`}
+          ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="${esc(b.title)}" width="120" height="180" loading="lazy" draggable="false" />` : `<span>${esc(b.title)}</span>`}
         </button>`).join('');
     });
   };
