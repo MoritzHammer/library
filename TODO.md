@@ -919,5 +919,27 @@ Priorität: P2
 - **Bereiche:** `web/css/style.css`, `web/manifest.webmanifest`, `web/js/app.js`, `web/js/ui.js`.
 - **Abnahme:** In Tag- und Nachtmodus auf Mobile (`320 px`–`960 px`) sowie installiert als PWA wirken Steuerungselemente im Liquid-Glass-Stil konsistent, flüssig scrollend und kontrastkonform; Desktop-Bauhaus-Layout bleibt unberührt (oder gezielt abgestimmt).
 
+### T62: Einstellungen & Zugriffsrechte für Profil und Admin überarbeiten
+Priorität: P1
+Profileinstellungen sollen nur noch über den Namen anklickbar sein. Admin-Einstellungen dürfen ausschließlich für Administratoren sichtbar sein.
+### T63: Heute-Tab umbenennen und Bücher-Layout anpassen
+Priorität: P1
+Den „Heute“-Tab in „Dashboard“ oder „Übersicht“ umbenennen (finale Namensentscheidung noch offen). Den „Bücher“-Tab beibehalten, dort aber die Überschrift „Übersicht“ entfernen und durch „Bücher“ ersetzen.
+### T64: Lieblingszitat in Bücher unterhalb des Dashboards platzieren
+Priorität: P2
+Das Lieblingszitat im „Bücher“-Bereich unterhalb des Dashboards anzeigen.
+### T65: Top-100-Buchlisten in Entdecken mit Import- und Wunschlisten-Funktion integrieren
+Priorität: P1
+Im „Entdecken“-Bereich drei bis vier Buchlisten aus den Top-100-Büchern bereitstellen, aus denen sich Bücher direkt/automatisch importieren oder auf die Wunschliste setzen lassen.
+### T66: Eigene Posts im Kreis anzeigen und löschbar machen
+Priorität: P1
+Im „Kreis“ eigene Posts sichtbar machen und eine Löschfunktion ergänzen, damit Nutzer ihre eigenen Beiträge bei Bedarf entfernen können.
+### T67: Öffentliche Seite ohne Nutzerwahl mit zwei Buchreihen und Cover-Vorschau erweitern
+Priorität: P1
+Auf der öffentlichen Seite (ohne ausgewählten Benutzer) direkt unter „Bücherei auswählen“ zwei Regale bzw. Listen aus Top-100-Büchern mit sichtbaren Buchcovern integrieren, damit die Optik der Bücher direkt ins Auge fällt. Die Auswahl/Cover sollen sich idealerweise täglich oder zeitgesteuert wechseln können. Der Button für die eigene Verwaltung rutscht dabei nach unten.
+### T68: Nutzer-Abwahl und Icon-Darstellung auf der öffentlichen Seite überarbeiten
+Priorität: P1
+Auf der öffentlichen Seite bei ausgewähltem Nutzer den Button „Nutzer wechseln“ entfernen und durch ein „X“ bzw. eine Abwahl-Aktion ersetzen, über die man zurück auf die öffentliche Seite gelangt. Das kleine „B“-Icon neben dem Nutzernamen entfernen und stattdessen das große andere Icon (oder eine passende Alternative) verwenden.
+
 
 
