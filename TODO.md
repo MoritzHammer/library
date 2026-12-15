@@ -944,3 +944,20 @@ Auf der öffentlichen Seite bei ausgewähltem Nutzer den Button „Nutzer wechse
 Priorität: P1
 Bücher aus der Bibliothek per One-Click-Share über zwei unbeschriftete Icon-Buttons mit Tooltips in eigener Bibliothek in der Buch details seite (Share-Pfeil und QR-Code-Icon) teilbar machen. Beide führen auf eine eigene öffentliche/unangemeldete Buch-Seite mit Buchdetails, Download-Möglichkeit (falls eine Datei vorhanden ist) und QR-Code-Generierung zum direkten Abscannen statt nur bloßem Link-Teilen.
 
+### T70: Einstellungen aus Tools verlagern und als eigene Seiten außerhalb der Tabs bereitstellen
+Priorität: P1
+Die bisherigen Einstellungen unter „Tools“ über den Klick auf den Nutzer in zwei separate Seiten („Profileinstellungen“ und „Generelle Einstellungen“) aufteilen und außerhalb der Haupt-Tabs platzieren, um die Navigation übersichtlicher zu halten.
+
+### T71: Anpassbare Bookcover- und Format-Badge-Einstellungen implementieren
+Priorität: P1
+Eine Einstellungsoberfläche (inspiriert von BookOrbit - generierung auch direk von Bookorbit abscheuen) hinzufügen, über die sich farbcodierte Dateiformat-Badges (z. B. EPUB, PDF, CBZ) unten rechts auf den Bookcovern ein- und ausschalten sowie verschiedene Darstellungsstile für mehrere Formate auswählen lassen (z. B. Primary format, Count bubble, Underline, Pips, Seal, Dots, Read and listen), inklusive Anpassungsmöglichkeiten für die Bookcover-Darstellung.
+Auch Card Overlays & Book Cover Placeholder. (Es soll auch eine Einstellung geben für alle Bücher die Placeholder anzuzeigen ( aber die korrekten buchcover werden nicht überschrieben)in folgenden stilen: Bauhaus,Constructivist,Memphis,Clothbound,Poster,Aurora,Vista,Marbled, Paperback ) Kann man alles vom Bookorbit repo abschauen und das todo löschen wenn man fertig ist
+
+### T72: Eigene iOS App
+Priorität P2
+- Soll auf iOS laufen und sideloadbar sein
+- soll ohne entwicklerlizenz funktionieren
+- soll wie pwa app funktionieren und aussehen
+- für handynutzung optimiert sein
+
+
