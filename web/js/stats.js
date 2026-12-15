@@ -861,7 +861,7 @@ export function renderStatsView(
     });
   });
   container.querySelector('#btn-tierlist')?.addEventListener('click', () => {
-    openModal('Tierliste', (body) => { mountTierlist(body, books || []); }, { full: true });
+    openModal(`Tierliste ${goalYear}`, (body) => { mountTierlist(body, books || [], goalYear); }, { full: true });
   });
   container.querySelector('#btn-edit-goal')?.addEventListener('click', () => {
     if (onEditGoal) onEditGoal(goalYear, data.goal);

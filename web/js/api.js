@@ -421,7 +421,7 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
-  getTierlist: () => request('/api/tierlist'),
+  getTierlist: (year) => request(`/api/tierlist?year=${encodeURIComponent(year)}`),
   saveTierlist: (payload) => request('/api/tierlist', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

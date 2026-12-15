@@ -87,10 +87,10 @@ function wrapText(ctx, text, maxWidth, maxLines) {
   return lines;
 }
 
-export async function renderTierlistPng(tiers, names) {
+export async function renderTierlistPng(tiers, names, year) {
   const W = 2000;
   const LABEL_W = 220;
-  const CW = 120;
+  const CW = 180;
   const CH = 270;
   const GAP = 6;
   const PAD = 6;
@@ -115,7 +115,7 @@ export async function renderTierlistPng(tiers, names) {
   ctx.fillStyle = '#fff';
   ctx.font = `800 40px ${FONT}`;
   ctx.textBaseline = 'middle';
-  ctx.fillText('MEINE TIERLISTE', 24, 45);
+  ctx.fillText(year ? `LESEJAHR ${year}` : 'MEINE TIERLISTE', 24, 45);
   ctx.font = `500 20px ${FONT}`;
   ctx.fillStyle = '#aaa';
   ctx.textAlign = 'right';
@@ -142,7 +142,11 @@ export async function renderTierlistPng(tiers, names) {
       const cy = y + PAD + Math.floor(k / perRow) * (CH + GAP);
       const img = imgs.get(b.id);
       if (img) {
-        ctx.drawImage(img, x, cy, CW, CH);
+        // Zuschneiden statt Stauchen (wie object-fit: cover)
+        const scale = Math.max(CW / img.naturalWidth, CH / img.naturalHeight);
+        const sw = CW / scale;
+        const sh = CH / scale;
+        ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, cy, CW, CH);
       } else {
         ctx.fillStyle = COLORS[i];
         ctx.fillRect(x, cy, CW, CH);
@@ -160,9 +164,15 @@ export async function renderTierlistPng(tiers, names) {
 }
 
 // Eingebettetes, dauerhaft gespeichertes Tierlisten-Board (Entdecken-Tab).
-export async function mountTierlist(container, books) {
+function bookYear(b) {
+  const d = b.finished_at || b.started_at || b.added_at || '';
+  return Number(String(d).slice(0, 4)) || 0;
+}
+
+export async function mountTierlist(container, allBooks, year) {
+  const books = (allBooks || []).filter((b) => bookYear(b) === year);
   let saved = null;
-  try { saved = await api.getTierlist(); } catch { /* ohne Speicherstand starten */ }
+  try { saved = await api.getTierlist(year); } catch { /* ohne Speicherstand starten */ }
   const { tiers, unrated } = buildTiers(books, saved);
   const names = loadNames(saved);
   const initial = buildTiers(books).tiers;
@@ -172,7 +182,7 @@ export async function mountTierlist(container, books) {
 
   container.innerHTML = `
     <div class="panel-head">
-      <h2 class="shelf-title">Tierliste</h2>
+      <h2 class="shelf-title">Tierliste ${year}</h2>
       <span class="meta-label" id="tier-status" role="status">Gespeichert</span>
     </div>
     <p class="meta-label">Bücher ziehen oder antippen, dann Ziel-Buch oder Rank antippen. Entfernte Bücher unten ablegen.</p>
@@ -196,7 +206,7 @@ export async function mountTierlist(container, books) {
     </div>
     <div id="tier-preview"></div>`;
 
-  const inputs = ORDER.map((i) => container.querySelector(`.tier-drop[data-tier="${i}"]`).closest('.tier-row').querySelector('input.tier-name'));
+  const inputs = [0, 1, 2, 3, 4, 5].map((i) => container.querySelector(`.tier-drop[data-tier="${i}"]`).closest('.tier-row').querySelector('input.tier-name'));
   const zones = [...container.querySelectorAll('.tier-drop')];
   const statusEl = container.querySelector('#tier-status');
   const currentNames = () => inputs.map((inp, i) => inp.value.trim() || DEFAULT_NAMES[i]);
@@ -207,7 +217,7 @@ export async function mountTierlist(container, books) {
     clearTimeout(timer);
     timer = setTimeout(async () => {
       try {
-        await api.saveTierlist({ names: currentNames(), layout: tiers.slice(0, 6).map((t) => t.map((b) => b.id)), removed: tiers[6].map((b) => b.id) });
+        await api.saveTierlist({ year, names: currentNames(), layout: tiers.slice(0, 6).map((t) => t.map((b) => b.id)), removed: tiers[6].map((b) => b.id) });
         statusEl.textContent = 'Gespeichert';
       } catch {
         statusEl.textContent = 'Speichern fehlgeschlagen';
@@ -281,13 +291,21 @@ export async function mountTierlist(container, books) {
     const go = e.currentTarget;
     go.disabled = true;
     go.textContent = 'Erstelle …';
-    const blob = await renderTierlistPng(tiers, currentNames());
-    go.disabled = false;
-    go.textContent = 'PNG erstellen';
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    container.querySelector('#tier-preview').innerHTML = `
-      <img src="${url}" alt="Tierliste" style="width:100%;height:auto" />
-      <a class="btn" href="${url}" download="tierliste.png">Herunterladen</a>`;
+    const prev = container.querySelector('#tier-preview');
+    try {
+      const blob = await renderTierlistPng(tiers.slice(0, 6), currentNames(), year);
+      if (!blob) throw new Error('PNG konnte nicht erzeugt werden.');
+      const url = URL.createObjectURL(blob);
+      prev.innerHTML = `
+        <img src="${url}" alt="Tierliste ${year}" style="width:100%;height:auto" />
+        <a class="btn" id="tier-dl" href="${url}" download="tierliste-${year}.png">Herunterladen</a>`;
+      prev.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      prev.querySelector('#tier-dl').click();
+    } catch (err) {
+      prev.innerHTML = `<p class="meta-label" role="alert">Fehler: ${esc(err.message || err)}</p>`;
+    } finally {
+      go.disabled = false;
+      go.textContent = 'PNG erstellen';
+    }
   });
 }
