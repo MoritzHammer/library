@@ -960,4 +960,7 @@ Priorität P2
 - soll wie pwa app funktionieren und aussehen
 - für handynutzung optimiert sein
 
-
+### T73: Hintergrund anpassbar machen
+Priorität P1
+- Hintergrund soll ein leichter farbverlauf sein
+- Anpassbar in den einstellungen
