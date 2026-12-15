@@ -4187,3 +4187,8 @@ body.is-bunt .modal-title {
 .tier-row--removed .tier-drop { min-height: 80px; opacity: 0.8; }
 .tier-row--removed .tier-name { text-align: center; width: 100%; font-weight: 800; }
 @media (max-width: 600px) { .tier-book { width: 84px; height: 126px; } .tier-drop { min-height: 136px; } }
+
+.modal-dialog--full {
+  width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh;
+  max-height: 100vh; max-height: 100dvh; border-radius: 0; margin: 0;
+}

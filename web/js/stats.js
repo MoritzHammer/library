@@ -3,6 +3,8 @@
 
 import { goalProgress } from './goals.js';
 import { formatDate } from './dates.js';
+import { openModal } from './ui.js';
+import { mountTierlist } from './tierlist.js';
 
 const MONTHS_DE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -635,6 +637,9 @@ function renderWrappedSection(wrapped) {
           ${wrapped.topRated.map((b) => `<a href="#/book/${esc(b.id)}" class="wrapped-chip">${esc(b.title)} (${fmtDec(b.rating / 2, 1)} ★)</a>`).join('')}
         </div>
       ` : ''}
+      <div class="form-actions" style="margin-top:14px;">
+        <button type="button" class="btn btn--sm" id="btn-tierlist">Tierliste der gelesenen Bücher erstellen</button>
+      </div>
     </section>
   `;
 }
@@ -666,7 +671,6 @@ export function renderStatsView(
       <div class="page-head-meta">
         <label class="meta-label" for="stats-year">Jahr</label>
         <select id="stats-year" class="select">${yearsOptions}</select>
-        <a class="btn btn--outline btn--sm" href="#/discover" title="Tierliste im Tab Entdecken">Tierliste</a>
         <div class="seg-group" role="group" aria-label="Seiten-Zuordnung">
           <button type="button" data-mode="finished" aria-pressed="${mode === 'finished'}" title="Seiten vollständig dem Abschlussmonat zurechnen">Abschlussmonat</button>
           <button type="button" data-mode="spread" aria-pressed="${mode === 'spread'}" title="Seiten anteilig auf die Lesetage verteilen">Anteilig / Tag</button>
@@ -855,6 +859,9 @@ export function renderStatsView(
     btn.addEventListener('click', () => {
       onFilterChange({ year, mode: btn.dataset.mode });
     });
+  });
+  container.querySelector('#btn-tierlist')?.addEventListener('click', () => {
+    openModal('Tierliste', (body) => { mountTierlist(body, books || []); }, { full: true });
   });
   container.querySelector('#btn-edit-goal')?.addEventListener('click', () => {
     if (onEditGoal) onEditGoal(goalYear, data.goal);

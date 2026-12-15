@@ -167,6 +167,7 @@ export function openModal(title, renderFn, opts = {}) {
   lastFocusedEl = prev instanceof HTMLElement ? prev : null;
   const dialog = modalBackdrop.querySelector('.modal-dialog');
   if (dialog) dialog.classList.toggle('modal-dialog--wide', Boolean(opts.wide));
+  if (dialog) dialog.classList.toggle('modal-dialog--full', Boolean(opts.full));
   modalTitle.textContent = title;
   modalBody.innerHTML = '';
   renderFn(modalBody);
@@ -185,7 +186,7 @@ export function closeModal(restoreFocus = true) {
   const modalBody = $('#modal-body');
   document.removeEventListener('keydown', handleModalTab);
   const dialog = modalBackdrop.querySelector('.modal-dialog');
-  if (dialog) dialog.classList.remove('modal-dialog--wide');
+  if (dialog) dialog.classList.remove('modal-dialog--wide', 'modal-dialog--full');
   modalBackdrop.hidden = true;
   modalBody.innerHTML = '';
   document.body.style.overflow = '';

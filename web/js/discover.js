@@ -145,7 +145,7 @@ function renderUniverseSvg(universe, filterGenre, filterStatus) {
 
 export function renderDiscoverView(
   container,
-  { recs, universe, mood, coverUrlFn, onMoodChange, onLoadExternal, onAddWishlist, onMountTierlist },
+  { recs, universe, mood, coverUrlFn, onMoodChange, onLoadExternal, onAddWishlist },
 ) {
   let activeGenre = 'all';
   let activeStatus = 'all';
@@ -171,8 +171,6 @@ export function renderDiscoverView(
         ${(recs.favorite_authors || []).slice(0, 3).map((a) => `<span class="continent-chip">Autor: <strong>${esc(a)}</strong></span>`).join('')}
       </div>
     ` : ''}
-
-    <section class="panel" style="margin-bottom:20px;" id="discover-tierlist" aria-label="Tierliste"></section>
 
     <section class="panel" style="margin-bottom:20px;" aria-label="Empfehlungen aus deinem Regal">
       <div class="panel-head">
@@ -237,8 +235,6 @@ export function renderDiscoverView(
       <div id="universe-canvas-host">${renderUniverseSvg(universe, activeGenre, activeStatus)}</div>
     </section>
   `;
-
-  if (onMountTierlist) onMountTierlist(container.querySelector('#discover-tierlist'));
 
   container.querySelectorAll('[data-mood]').forEach((btn) => {
     btn.addEventListener('click', () => onMoodChange(btn.dataset.mood));
