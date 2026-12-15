@@ -36,6 +36,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/me/sync-token/rotate", post(extra::rotate_sync_token))
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
+        .route("/tierlist", get(crate::tierlist::get_tierlist).put(crate::tierlist::put_tierlist))
         .route("/admin/drops", get(crate::public_drops::admin_list_drops))
         .route("/admin/drops/zip", get(crate::public_drops::admin_download_drops_zip))
         .route("/admin/drops/{id}/download", get(crate::public_drops::admin_download_drop_file))

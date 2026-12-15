@@ -1,0 +1,60 @@
+//! Gespeicherte Tierliste (Rank-Namen und manuelle Reihenfolge) pro Nutzer.
+
+use axum::{extract::{Extension, State}, Json};
+use serde::{Deserialize, Serialize};
+
+use crate::{auth::CurrentUser, error::{AppError, AppResult}, state::AppState};
+
+const TIERS: usize = 6;
+
+#[derive(Serialize, Deserialize)]
+pub struct Tierlist {
+    pub names: Vec<String>,
+    pub layout: Vec<Vec<String>>,
+}
+
+pub async fn get_tierlist(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<Option<Tierlist>>> {
+    let row: Option<(String, String)> =
+        sqlx::query_as("SELECT names, layout FROM tierlists WHERE user_id = ?")
+            .bind(user.id)
+            .fetch_optional(&state.db)
+            .await?;
+    let parsed = row.and_then(|(n, l)| {
+        Some(Tierlist {
+            names: serde_json::from_str(&n).ok()?,
+            layout: serde_json::from_str(&l).ok()?,
+        })
+    });
+    Ok(Json(parsed))
+}
+
+pub async fn put_tierlist(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Json(input): Json<Tierlist>,
+) -> AppResult<Json<Tierlist>> {
+    if input.names.len() != TIERS || input.layout.len() != TIERS {
+        return Err(AppError::bad("Tierliste braucht genau 6 Ranks."));
+    }
+    let names: Vec<String> = input
+        .names
+        .iter()
+        .map(|n| n.trim().chars().take(30).collect())
+        .collect();
+    if input.layout.iter().map(Vec::len).sum::<usize>() > 20_000 {
+        return Err(AppError::bad("Zu viele Einträge."));
+    }
+    sqlx::query(
+        "INSERT INTO tierlists (user_id, names, layout, updated_at) VALUES (?, ?, ?, datetime('now'))
+         ON CONFLICT(user_id) DO UPDATE SET names = excluded.names, layout = excluded.layout, updated_at = excluded.updated_at",
+    )
+    .bind(user.id)
+    .bind(serde_json::to_string(&names).map_err(|e| AppError::Internal(e.into()))?)
+    .bind(serde_json::to_string(&input.layout).map_err(|e| AppError::Internal(e.into()))?)
+    .execute(&state.db)
+    .await?;
+    Ok(Json(Tierlist { names, layout: input.layout }))
+}

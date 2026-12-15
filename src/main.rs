@@ -25,6 +25,7 @@ mod reader;
 mod shelves;
 mod state;
 mod stats;
+mod tierlist;
 mod transfer;
 mod util;
 mod visibility;

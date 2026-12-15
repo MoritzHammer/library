@@ -421,6 +421,12 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  getTierlist: () => request('/api/tierlist'),
+  saveTierlist: (payload) => request('/api/tierlist', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   rotateSyncToken: () => request('/api/me/sync-token/rotate', { method: 'POST' }),
   getActivity: (days = 365, year = null) => {
     const p = new URLSearchParams({ days: String(days) });

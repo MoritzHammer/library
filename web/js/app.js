@@ -1,6 +1,7 @@
 import { api, ApiError } from './api.js';
 import { renderDashboardView } from './dashboard.js';
 import { renderDiscoverView } from './discover.js';
+import { mountTierlist } from './tierlist.js';
 import { createFeatureModals } from './modals.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
@@ -3058,6 +3059,7 @@ async function renderDiscoverRoute() {
         renderDiscoverRoute();
       },
       onLoadExternal: (m) => api.discoverExternal(m),
+      onMountTierlist: (el) => mountTierlist(el, state.books),
       onAddWishlist: async (item) => {
         const wlId = state.me?.wishlist_shelf_id || null;
         const created = await api.createBook({
