@@ -940,6 +940,7 @@ Auf der öffentlichen Seite (ohne ausgewählten Benutzer) direkt unter „Büche
 ### T68: Nutzer-Abwahl und Icon-Darstellung auf der öffentlichen Seite überarbeiten
 Priorität: P1
 Auf der öffentlichen Seite bei ausgewähltem Nutzer den Button „Nutzer wechseln“ entfernen und durch ein „X“ bzw. eine Abwahl-Aktion ersetzen, über die man zurück auf die öffentliche Seite gelangt. Das kleine „B“-Icon neben dem Nutzernamen entfernen und stattdessen das große andere Icon (oder eine passende Alternative) verwenden.
-
-
+### T69: One-Click-Share mit Extra-Seite für Buchdetails, Download und QR-Code umsetzen
+Priorität: P1
+Bücher aus der Bibliothek per One-Click-Share über zwei unbeschriftete Icon-Buttons mit Tooltips in eigener Bibliothek in der Buch details seite (Share-Pfeil und QR-Code-Icon) teilbar machen. Beide führen auf eine eigene öffentliche/unangemeldete Buch-Seite mit Buchdetails, Download-Möglichkeit (falls eine Datei vorhanden ist) und QR-Code-Generierung zum direkten Abscannen statt nur bloßem Link-Teilen.
 
