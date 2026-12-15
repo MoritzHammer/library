@@ -136,14 +136,20 @@ export async function renderTierlistPng(tiers, names) {
 export function openTierlistModal(books) {
   const { tiers, unrated } = buildTiers(books);
   const names = loadNames();
+  let selected = null;
   openModal('Tierliste', (body) => {
     body.innerHTML = `
       <form id="tier-form" class="stack">
-        <p class="meta-label">Namen der Ranks anpassen</p>
-        ${names.map((n, i) => `
-          <label class="meta-label" for="tier-name-${i}">${tiers[i].length} ${tiers[i].length === 1 ? 'Buch' : 'Bücher'}</label>
-          <input class="input" id="tier-name-${i}" maxlength="30" value="${esc(n)}" />
-        `).join('')}
+        <p class="meta-label">Bücher ziehen oder antippen, dann Rank antippen</p>
+        <div class="tier-board">
+          ${names.map((n, i) => `
+            <div class="tier-row">
+              <div class="tier-label" style="background:${COLORS[i]};color:${i === 3 ? '#111' : '#fff'}">
+                <input class="tier-name" id="tier-name-${i}" maxlength="30" value="${esc(n)}" aria-label="Name von Rank ${i + 1}" />
+              </div>
+              <div class="tier-drop" data-tier="${i}"></div>
+            </div>`).join('')}
+        </div>
         ${unrated ? `<p class="meta-label">${unrated} gelesene ohne Wertung nicht enthalten</p>` : ''}
         <div id="tier-preview"></div>
         <div class="form-actions">
@@ -151,9 +157,60 @@ export function openTierlistModal(books) {
           <button type="submit" class="btn" id="tier-go">PNG erstellen</button>
         </div>
       </form>`;
-    const inputs = [...body.querySelectorAll('input.input')];
+    const inputs = [...body.querySelectorAll('input.tier-name')];
+    const zones = [...body.querySelectorAll('.tier-drop')];
+    const initial = tiers.map((t) => [...t]);
+
+    const draw = () => {
+      zones.forEach((z, i) => {
+        z.innerHTML = tiers[i].map((b) => `
+          <button type="button" class="tier-book${selected === b.id ? ' is-selected' : ''}" draggable="true" data-id="${esc(b.id)}" title="${esc(b.title)}">
+            ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="${esc(b.title)}" width="60" height="90" loading="lazy" draggable="false" />` : `<span>${esc(b.title)}</span>`}
+          </button>`).join('');
+      });
+    };
+    const move = (id, to) => {
+      let book = null;
+      tiers.forEach((t) => {
+        const k = t.findIndex((b) => b.id === id);
+        if (k >= 0) [book] = t.splice(k, 1);
+      });
+      if (book) tiers[to].push(book);
+      selected = null;
+      draw();
+    };
+    draw();
+
+    zones.forEach((z) => {
+      const to = Number(z.dataset.tier);
+      z.addEventListener('click', (e) => {
+        const btn = e.target.closest('.tier-book');
+        if (btn) {
+          selected = selected === btn.dataset.id ? null : btn.dataset.id;
+          draw();
+        } else if (selected) {
+          move(selected, to);
+        }
+      });
+      z.addEventListener('dragover', (e) => { e.preventDefault(); z.classList.add('is-over'); });
+      z.addEventListener('dragleave', () => z.classList.remove('is-over'));
+      z.addEventListener('drop', (e) => {
+        e.preventDefault();
+        z.classList.remove('is-over');
+        const id = e.dataTransfer.getData('text/plain');
+        if (id) move(id, to);
+      });
+      z.addEventListener('dragstart', (e) => {
+        const btn = e.target.closest('.tier-book');
+        if (btn) e.dataTransfer.setData('text/plain', btn.dataset.id);
+      });
+    });
+
     body.querySelector('#tier-reset').addEventListener('click', () => {
       inputs.forEach((inp, i) => { inp.value = DEFAULT_NAMES[i]; });
+      initial.forEach((t, i) => { tiers[i] = [...t]; });
+      selected = null;
+      draw();
     });
     body.querySelector('#tier-form').addEventListener('submit', async (e) => {
       e.preventDefault();

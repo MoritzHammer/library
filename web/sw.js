@@ -1,7 +1,7 @@
 // Service Worker for Offline-PWA support (App Shell + Covers + Read-Only API Cache).
-const SHELL_CACHE = 'bibliothek-shell-v55';
-const DATA_CACHE = 'bibliothek-data-v55';
-const COVER_CACHE = 'bibliothek-covers-v55';
+const SHELL_CACHE = 'bibliothek-shell-v56';
+const DATA_CACHE = 'bibliothek-data-v56';
+const COVER_CACHE = 'bibliothek-covers-v56';
 
 const SHELL_URLS = [
   '/app',
