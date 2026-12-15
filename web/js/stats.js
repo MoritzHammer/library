@@ -3,6 +3,7 @@
 
 import { goalProgress } from './goals.js';
 import { formatDate } from './dates.js';
+import { openTierlistModal } from './tierlist.js';
 
 const MONTHS_DE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -666,6 +667,7 @@ export function renderStatsView(
       <div class="page-head-meta">
         <label class="meta-label" for="stats-year">Jahr</label>
         <select id="stats-year" class="select">${yearsOptions}</select>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-tierlist">Tierliste</button>
         <div class="seg-group" role="group" aria-label="Seiten-Zuordnung">
           <button type="button" data-mode="finished" aria-pressed="${mode === 'finished'}" title="Seiten vollständig dem Abschlussmonat zurechnen">Abschlussmonat</button>
           <button type="button" data-mode="spread" aria-pressed="${mode === 'spread'}" title="Seiten anteilig auf die Lesetage verteilen">Anteilig / Tag</button>
@@ -855,6 +857,7 @@ export function renderStatsView(
       onFilterChange({ year, mode: btn.dataset.mode });
     });
   });
+  container.querySelector('#btn-tierlist')?.addEventListener('click', () => openTierlistModal(books));
   container.querySelector('#btn-edit-goal')?.addEventListener('click', () => {
     if (onEditGoal) onEditGoal(goalYear, data.goal);
   });
