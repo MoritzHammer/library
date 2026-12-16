@@ -1313,9 +1313,16 @@ pub fn spawn_scheduler(state: AppState) {
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         // Skip the immediate startup tick so boot stays instant.
         interval.tick().await;
+        let mut cover_day: Option<chrono::NaiveDate> = None;
         loop {
             interval.tick().await;
             let now = chrono::Local::now().naive_local();
+            // Bestenlisten-Cover: beim Start (erster Tick) und danach einmal pro Tag, im Hintergrund.
+            if cover_day != Some(now.date()) {
+                cover_day = Some(now.date());
+                let cover_state = state.clone();
+                tokio::spawn(async move { crate::booklists::run_cover_pass(&cover_state).await });
+            }
             let decision = scheduler_tick(&state, now).await;
             if matches!(decision, SchedulerDecision::GiveUpToday) {
                 tracing::debug!("nightly cycle gave up for today after max attempts");

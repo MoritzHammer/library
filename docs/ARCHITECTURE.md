@@ -63,6 +63,8 @@ SQLite im WAL-Modus mit `FOREIGN KEY`-Enforcement. Migrationen sind nummeriert, 
 - Listen liegen als JSON unter `src/booklists/` (Felder `id`, `title`, `source_label`, `source_url`, `language`, `ranked`, `entries` mit `rank`, `title`, `author`, optional `year` und `isbn`) und werden per `include_str!` eingebettet. Einmal geparst (`OnceLock`).
 - Neue Liste ergänzen: JSON-Datei anlegen und eine Zeile in `SOURCES` (`src/booklists.rs`) eintragen. `"pending": true` blendet die Liste mit „Liste folgt“ ein, bis die Einträge da sind.
 - Abgleich mit eigenen Büchern: erst ISBN, sonst Schlüssel aus Titel (ohne Untertitel, Artikel und Diakritika) und Nachname des ersten Autors. Ein Eintrag gehört höchstens einem Buch; Wunschbücher zählen nicht als Besitz.
+- Startseiten-Regale (`GET /api/public/featured-shelves`) sind generisch und ohne Nutzerdaten. Die Auswahl hängt vom Datum ab. Cache bis Mitternacht.
+- Listencover (Tabelle `booklist_covers`) werden beim Start und danach einmal täglich im Hintergrund aufgelöst, höchstens 120 je Lauf, über die Cover-Semaphore. Fehlschläge werden mit wachsendem Abstand wiederholt, nach fünf Versuchen nicht mehr.
 
 ### Nachtlauf (`src/jobs.rs`)
 

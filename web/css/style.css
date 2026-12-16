@@ -4229,3 +4229,11 @@ body.is-bunt .modal-title {
   .booklist-actions { grid-column: 1 / -1; justify-content: flex-start; padding-left: 48px; }
 }
 
+/* === T67: Regale aus den Bestenlisten auf der öffentlichen Startseite === */
+.pub-featured { margin: 18px 0 0; }
+.pub-featured .featured-shelf { margin-bottom: 28px; }
+.featured-row:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+.featured-card-title { display: block; font-size: 15px; font-weight: 700; }
+.pub-picker-foot { display: flex; justify-content: flex-start; margin: 4px 0 28px; }
+.pub-picker-foot .btn { min-height: 44px; }
+

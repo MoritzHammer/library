@@ -188,7 +188,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/public/drops/unlock", post(crate::public_drops::unlock_public_drops))
         .route("/public/drops/zip", get(crate::public_drops::download_public_drops_zip))
         .route("/public/drops/{id}/download", get(crate::public_drops::download_public_drop))
-        .route("/public/requests", post(crate::public_drops::submit_public_requests));
+        .route("/public/requests", post(crate::public_drops::submit_public_requests))
+        .route("/public/featured-shelves", get(crate::booklists::featured_shelves))
+        .route("/public/booklist-covers/{list_id}/{rank}", get(crate::booklists::get_booklist_cover));
 
     Router::new()
         .route("/health", get(health))
