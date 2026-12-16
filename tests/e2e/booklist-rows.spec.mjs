@@ -86,9 +86,9 @@ test('Zeile ist per Tastatur erreichbar und zeigt Fokus', async ({ page }) => {
   await page.locator('.booklist-row[data-row="2"] .booklist-link').focus();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
-  const bg = await page.locator('.booklist-row[data-row="2"]').evaluate((el) => getComputedStyle(el).backgroundColor);
-  const plain = await page.locator('.booklist-row[data-row="0"]').evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(bg).not.toBe(plain);
+  const bgOf = (n) => page.locator(`.booklist-row[data-row="${n}"]`).evaluate((el) => getComputedStyle(el).backgroundColor);
+  const plain = await bgOf(0);
+  await expect.poll(() => bgOf(2)).not.toBe(plain); // Überblendung abwarten
 });
 
 test('Knöpfe in der Zeile lösen keine Navigation aus', async ({ page }) => {
