@@ -37,7 +37,7 @@ import {
 import { createBookDetailModule } from './book-detail.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
-import { applyBackgroundPrefs } from './ui-prefs.js';
+import { applyBackgroundPrefs, applyPageWidthPrefs } from './ui-prefs.js';
 import { initSidebar, refreshSidebar, closeDrawer, revealAccount } from './sidebar.js';
 import { coverMetaHtml, formatChipHtml } from './cover-badges.js';
 import { createAddBookModule } from './add-book.js';
@@ -74,10 +74,13 @@ function quickAddKey() {
   return `mh_quickadd_hidden:${state.me?.username || '_'}`;
 }
 
+// Standard: auf dem Desktop ausgeblendet, auf dem Handy eingeblendet. Eine gespeicherte Wahl ('1' ausgeblendet, '0' eingeblendet) gewinnt immer.
+const QUICK_ADD_PHONE_MQ = window.matchMedia('(max-width: 960px)');
 function isQuickAddHidden() {
   if (state.quickAddHidden !== null) return state.quickAddHidden;
-  let hidden = false;
-  try { hidden = localStorage.getItem(quickAddKey()) === '1'; } catch { /* Standard: sichtbar */ }
+  let stored = null;
+  try { stored = localStorage.getItem(quickAddKey()); } catch { /* Standard gilt */ }
+  const hidden = stored === null ? !QUICK_ADD_PHONE_MQ.matches : stored === '1';
   // Erst nach dem Laden des Nutzers merken, sonst würde der Schlüssel ohne Namen gelten.
   if (state.me) state.quickAddHidden = hidden;
   return hidden;
@@ -3327,6 +3330,7 @@ function wirePublicMenu() {
 
 async function boot() {
   applyBackgroundPrefs();
+  applyPageWidthPrefs();
   initUserMenus({ onOpen: revealAccount });
   initTheme();
   initImageFallback();

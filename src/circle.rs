@@ -516,7 +516,7 @@ pub async fn list_member_books(
     let settings = get_settings(db, target_user_id).await?;
     if viewer_id != target_user_id && settings.catalog_mode == "private" {
         return Err(AppError::Forbidden(
-            "Dieser Nutzer hat seinen Katalog nicht für den Kreis freigegeben.".into(),
+            "Dieser Nutzer hat seinen Katalog nicht für den Lesekreis freigegeben.".into(),
         ));
     }
 
@@ -885,7 +885,7 @@ pub async fn list_book_peers(db: &SqlitePool, viewer_id: i64, book_id: &str) -> 
     Ok(out)
 }
 
-/// Prueft, ob ein Buch-Cover fuer den Betrachter im Kreis sichtbar ist.
+/// Prueft, ob ein Buch-Cover fuer den Betrachter im Lesekreis sichtbar ist.
 pub async fn can_view_circle_cover(db: &SqlitePool, viewer_id: i64, book_id: &str) -> AppResult<bool> {
     let row: Option<(Option<i64>, String, bool, Option<String>)> = sqlx::query_as(
         r#"

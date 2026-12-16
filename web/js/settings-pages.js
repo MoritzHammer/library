@@ -2,10 +2,10 @@
 // Wird per dynamischem import() aus app.js geladen. Admin-Abschnitte erscheinen nur für Admins;
 // die Rechte prüft das Backend zusätzlich bei jedem Aufruf.
 
-import { esc, $, toast } from './ui.js';
-import { modeSegmentHtml } from './user-menu.js';
+import { esc, $ } from './ui.js';
+import { modeSegmentHtml, logoutButtonHtml, performLogout } from './user-menu.js';
 import { createSettingsSections } from './tools.js';
-import { renderBackgroundBlock, renderSidebarBlock } from './ui-prefs.js';
+import { renderBackgroundBlock, renderSidebarBlock, renderPageWidthBlock } from './ui-prefs.js';
 
 const TITLES = {
   profile: 'PROFILEINSTELLUNGEN',
@@ -48,6 +48,7 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
     S.renderMaintenanceBlock(host());
     S.renderTransferBlock(host());
     renderBackgroundBlock(host());
+    renderPageWidthBlock(host());
     renderSidebarBlock(host());
     // Cover-, Format-Badge- und Platzhalter-Einstellungen (T71), nur auf dieser Seite nachgeladen.
     stack.insertAdjacentHTML('beforeend', '<section class="panel" id="settings-covers-slot" data-settings-slot="covers" aria-label="Cover und Formate"></section>');
@@ -90,27 +91,7 @@ function renderLogout(host, state) {
   host.innerHTML = `
     <div class="settings-logout">
       <span class="meta-label">Angemeldet als <strong>${esc(state.me?.display_name || state.me?.username || '')}</strong></span>
-      <button type="button" class="btn btn--danger btn--sm" id="btn-tools-logout" title="Von der aktuellen Sitzung abmelden">Abmelden</button>
+      ${logoutButtonHtml('btn-tools-logout')}
     </div>`;
-  $('#btn-tools-logout', host)?.addEventListener('click', () => {
-    if (state.me?.auth_mode === 'none') {
-      toast('Im Single-User-Modus (AUTH_MODE=none) ist keine Abmeldung erforderlich.', 'info');
-      return;
-    }
-    const rd = encodeURIComponent(`${location.origin}/`);
-    let target = state.me?.logout_url || '';
-    if (target) {
-      if (!/[?&]rd=/.test(target)) {
-        target += (target.includes('?') ? '&' : '?') + `rd=${rd}`;
-      }
-    } else {
-      const parts = location.hostname.split('.');
-      if (parts.length >= 3) {
-        target = `${location.protocol}//auth.${parts.slice(1).join('.')}/logout?rd=${rd}`;
-      } else {
-        target = `/authelia/logout?rd=${rd}`;
-      }
-    }
-    window.location.assign(target);
-  });
+  $('#btn-tools-logout', host)?.addEventListener('click', () => performLogout(state.me));
 }

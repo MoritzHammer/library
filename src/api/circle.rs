@@ -33,7 +33,7 @@ use crate::{
 fn ensure_multi_user(state: &AppState) -> AppResult<()> {
     if state.config.auth_mode == AuthMode::None {
         return Err(AppError::Forbidden(
-            "Bibliotheks-Kreise sind im Single-User-Modus deaktiviert.".into(),
+            "Lesekreise sind im Single-User-Modus deaktiviert.".into(),
         ));
     }
     Ok(())

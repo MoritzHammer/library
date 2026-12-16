@@ -13,6 +13,7 @@ export const PLACEHOLDER_STYLES = [
 ];
 const SHADOWS = ['standard', 'strong'];
 const SPINES = ['off', 'subtle', 'strong'];
+export const COVER_SIZES = ['klein', 'mittel', 'gross'];
 // Diese Schlüssel verändern das Markup (Neu-Rendern nötig), alle übrigen nur CSS-Attribute.
 const MARKUP_KEYS = ['formatMode', 'placeholderStyle', 'placeholdersForAll'];
 
@@ -24,6 +25,7 @@ export const COVER_PREF_DEFAULTS = Object.freeze({
   placeholdersForAll: false,
   shadow: 'standard',
   spine: 'off',
+  coverSize: 'mittel',
 });
 
 function sanitize(raw) {
@@ -39,6 +41,7 @@ function sanitize(raw) {
   if (typeof raw.placeholdersForAll === 'boolean') out.placeholdersForAll = raw.placeholdersForAll;
   if (SHADOWS.includes(raw.shadow)) out.shadow = raw.shadow;
   if (SPINES.includes(raw.spine)) out.spine = raw.spine;
+  if (COVER_SIZES.includes(raw.coverSize)) out.coverSize = raw.coverSize;
   return out;
 }
 
@@ -67,6 +70,7 @@ export function applyCoverPrefsToRoot() {
   root.dataset.coverOv = p.overlays.join(' ');
   root.dataset.coverShadow = p.shadow;
   root.dataset.coverSpine = p.spine;
+  root.dataset.coverSize = p.coverSize;
   if (p.placeholdersForAll) root.dataset.coverPhAll = 'on';
   else delete root.dataset.coverPhAll;
 }

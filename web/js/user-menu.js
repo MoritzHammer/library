@@ -1,8 +1,39 @@
 // Name im Header (T74, überarbeitet): Konto, Einstellungen und Darstellung liegen in der Seitenleiste.
 // Der Name-Button öffnet die Seitenleiste und springt zum Abschnitt „Konto“ (onOpen aus app.js).
 
-import { esc } from './ui.js';
+import { esc, toast } from './ui.js';
 import { syncModeButtons } from './bunt-mode.js';
+
+// Abmelde-Knopf. Die Logik liegt in performLogout und wird von Seitenleiste und Profileinstellungen genutzt.
+export function logoutButtonHtml(id) {
+  return `<button type="button" class="btn btn--danger btn--sm" id="${esc(id)}" title="Von der aktuellen Sitzung abmelden">Abmelden</button>`;
+}
+
+// Meldet ab: Login-Dienst (Authelia) mit Rücksprung auf die Startseite. Ohne Anmeldung (AUTH_MODE=none) nur ein Hinweis.
+export function performLogout(me) {
+  if (me?.auth_mode === 'none') {
+    toast('Im Single-User-Modus (AUTH_MODE=none) ist keine Abmeldung erforderlich.', 'info');
+    return;
+  }
+  const rd = encodeURIComponent(`${location.origin}/`);
+  let target = me?.logout_url || '';
+  if (target) {
+    if (!/[?&]rd=/.test(target)) {
+      target += (target.includes('?') ? '&' : '?') + `rd=${rd}`;
+    }
+  } else {
+    // Auth-Host aus dem Domainnamen ableiten. Bei IP-Adressen oder kurzen Namen gilt der Pfad am eigenen Host.
+    const host = location.hostname;
+    const parts = host.split('.');
+    const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+    if (!isIp && parts.length >= 3) {
+      target = `${location.protocol}//auth.${parts.slice(1).join('.')}/logout?rd=${rd}`;
+    } else {
+      target = `/authelia/logout?rd=${rd}`;
+    }
+  }
+  window.location.assign(target);
+}
 
 // Gemeinsamer Tag/Nacht/Bunt-Umschalter (Seitenleiste und Profileinstellungen).
 export function modeSegmentHtml(extraClass = '') {
