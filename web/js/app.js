@@ -15,6 +15,7 @@ import {
   ICO,
   bookAgeLabel as bookAgeLabelBase,
   closeModal,
+  coverFallbackHtml,
   daysSince,
   daysUntilDue,
   esc,
@@ -34,6 +35,7 @@ import {
   toast,
 } from './ui.js';
 import { createBookDetailModule } from './book-detail.js';
+import { coverMetaHtml, formatChipHtml } from './cover-badges.js';
 import { createToolsModule } from './tools.js';
 import { createAddBookModule } from './add-book.js';
 
@@ -132,8 +134,10 @@ function renderBookCard(book) {
   const prioCfg = priorityConfig(book.status, book.ownership, onWishlist);
   const dueBadge = book.ownership === 'library' && book.library_due_at ? renderDueBadge(book.library_due_at) : '';
   const isWishlistOnly = book.ownership === 'none' && !(book.formats && book.formats.length) && onWishlist;
-  const formatBadge = (book.formats && book.formats.length)
-    ? `<span class="badge">${esc(book.ownership === 'both' ? 'Physisch + ' + book.formats.join('/') : book.formats.join(' / '))}</span>`
+  // Dateiformate stehen als Chip unten rechts (formatChipHtml); oben bleibt nur der Besitz-Badge ohne Dateien.
+  const hasFormats = Boolean(book.formats && book.formats.length);
+  const formatBadge = hasFormats
+    ? ''
     : book.ownership === 'physical'
       ? '<span class="badge badge--nofile">Physisch</span>'
       : book.ownership === 'both'
@@ -183,10 +187,12 @@ function renderBookCard(book) {
       <div class="book-cover-wrap">
         <div class="book-cover-frame">
           ${renderCoverMarkup(book, true)}
+          ${formatChipHtml(book)}
+          ${coverMetaHtml(book)}
           ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
           <div class="cover-badges">
             <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}`}</span>
-            <span>${formatBadge}</span>
+            ${hasFormats ? '' : `<span>${formatBadge}</span>`}
           </div>
           ${pct !== null ? `<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" style="width:${pct}%"></div></div>` : ''}
         </div>
@@ -3239,22 +3245,30 @@ function initGlobalDrop() {
   });
 }
 
+// Platzhalter- und Vorschau-Optionen ändern das Markup: Katalog neu zeichnen, außer die Einstellungsseite ist offen
+// (sie aktualisiert ihre Vorschau selbst und darf dabei nicht verloren gehen).
+function initCoverPrefs() {
+  document.addEventListener('bib:cover-prefs', (e) => {
+    if (!e.detail?.markupChanged) return;
+    if (document.querySelector('[data-cover-settings]')) return;
+    route();
+  });
+}
+
 function initImageFallback() {
   document.addEventListener('error', (e) => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement)) return;
     if (img.classList.contains('book-cover-img')) {
-      const fb = document.createElement('div');
-      fb.className = 'cover-fallback';
-      fb.dataset.accent = img.dataset.accent || 'ink';
-      const titleEl = document.createElement('span');
-      titleEl.className = 'cover-fallback-title';
-      titleEl.textContent = img.dataset.title || img.alt.replace(/^Cover von\s+/i, '') || 'Buch';
-      const authorEl = document.createElement('span');
-      authorEl.className = 'cover-fallback-author';
-      authorEl.textContent = img.dataset.author || 'Ohne Autor';
-      fb.append(titleEl, authorEl);
-      img.replaceWith(fb);
+      // Platzhalter gemäß Cover-Einstellungen (T71); das Typografie-Cover bleibt der Standard.
+      const tpl = document.createElement('template');
+      tpl.innerHTML = coverFallbackHtml({
+        id: img.dataset.bookId || '',
+        title: img.dataset.title || img.alt.replace(/^Cover von\s+/i, '') || 'Buch',
+        author: img.dataset.author || 'Ohne Autor',
+        accent: img.dataset.accent || 'ink',
+      });
+      img.replaceWith(tpl.content);
     } else if (img.closest('.cover-option')) {
       // Remove broken external cover preview options from the cover picker grid.
       img.closest('.cover-option').remove();
@@ -3276,6 +3290,7 @@ function initImageFallback() {
 async function boot() {
   initTheme();
   initImageFallback();
+  initCoverPrefs();
   initOfflineSupport();
 
   // Ein einziger Schalter öffnet und schließt das Mobilmenü (T29). Die

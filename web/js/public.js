@@ -6,6 +6,8 @@
 import { api } from './api.js';
 import { brandMarkGridSvg, brandMarkSvg } from './brand.js';
 import { formatDate } from './dates.js';
+import { coverFallbackHtml } from './ui.js';
+import { getCoverPrefs } from './cover-prefs.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -65,12 +67,9 @@ function setOwnReserveToken(username, bookId, token) {
 
 function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', username = '') {
   const authors = (book.authors || []).join(', ') || 'Unbekannter Autor';
-  const cover = book.has_cover
-    ? `<img class="book-cover-img" src="${api.publicCoverUrl(book)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" loading="lazy" width="360" height="540" />`
-    : `<div class="cover-fallback" data-accent="${accentFor(book.title)}">
-         <div class="cover-fallback-title">${esc(book.title)}</div>
-         <div class="cover-fallback-author">${esc(authors)}</div>
-       </div>`;
+  const cover = book.has_cover && !getCoverPrefs().placeholdersForAll
+    ? `<img class="book-cover-img" src="${api.publicCoverUrl(book)}" alt="Cover von ${esc(book.title)}" data-book-id="${esc(book.id)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" loading="lazy" width="360" height="540" />`
+    : coverFallbackHtml({ id: book.id, title: book.title, author: authors, accent: accentFor(book.title) });
 
   const leftBadge = mode === 'reading'
     ? '<span class="badge badge--reading">Liest</span>'
@@ -928,12 +927,9 @@ export async function bootPublicView({ viewRoot, toast }) {
     const titleAuthors = rawAuthors.join(', ');
     document.title = [book.title, titleAuthors, book.user.display_name, 'Bibliothek'].filter(Boolean).join(' · ');
     const authors = titleAuthors || 'Unbekannter Autor';
-    const coverHtml = book.has_cover
-      ? `<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" width="360" height="540" />`
-      : `<div class="cover-fallback" data-accent="${accentFor(book.title)}">
-           <div class="cover-fallback-title">${esc(book.title)}</div>
-           <div class="cover-fallback-author">${esc(authors)}</div>
-         </div>`;
+    const coverHtml = book.has_cover && !getCoverPrefs().placeholdersForAll
+      ? `<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-book-id="${esc(book.id)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" width="360" height="540" />`
+      : coverFallbackHtml({ id: book.id, title: book.title, author: authors, accent: accentFor(book.title) });
 
     const eyebrowParts = [statusTextDe(book.status)];
     const ownLabel = ownershipTextDe(book.ownership, book.on_wishlist);
