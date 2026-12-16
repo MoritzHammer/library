@@ -35,7 +35,9 @@ test('Aktuell am Lesen: Fortschritt unten über die volle Kartenbreite, Cover li
   expect(geo.thumbLeftOfInfo).toBe(true);
   expect(Math.abs(geo.bar[0] - geo.card[0])).toBeLessThan(2);
   expect(Math.abs(geo.bar[1] - geo.card[1])).toBeLessThan(2);
-  expect(Math.abs(geo.bar[2] - geo.card[2])).toBeLessThan(2);
+  // Kachel hat 14 px Innenabstand: der Fortschritt schließt unten mit dem Innenrand ab.
+  expect(geo.card[2] - geo.bar[2]).toBeGreaterThanOrEqual(0);
+  expect(geo.card[2] - geo.bar[2]).toBeLessThanOrEqual(16);
   expect(geo.pct[0]).toBeLessThanOrEqual(geo.bar[2] - geo.barHeight);
   await expect(card.locator('.dash-reading-progress')).toContainText('40%');
   await expect(card.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '40');

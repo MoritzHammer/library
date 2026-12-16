@@ -40,12 +40,12 @@ test('Anpassen: Galerie mit Vorschau, Hinzufügen speichert das Layout', async (
   await page.goto('/app#/dashboard');
   await page.locator('#dash-customize').click();
   await expect(page.locator('.dash-gallery')).toBeVisible();
-  await expect(page.locator('.dash-gallery-item')).toHaveCount(await page.locator('.dash-gallery-item').count());
-  expect(await page.locator('.dash-gallery-item').count()).toBeGreaterThanOrEqual(8);
-  await page.locator('[data-add="heatmap"]').click();
-  await expect(page.locator('[data-widget-id="heatmap"]')).toBeVisible();
+  // Standardanordnung nutzt 17 von 20 Widgets; die Galerie zeigt die übrigen (plus Regal/Tag mit Auswahl).
+  expect(await page.locator('.dash-gallery-item').count()).toBeGreaterThanOrEqual(5);
+  await page.locator('[data-add="per_month"]').click();
+  await expect(page.locator('[data-widget-id="per_month"]')).toBeVisible();
   await expect.poll(() => puts.length).toBeGreaterThan(0);
-  expect(puts.at(-1).layout.map((s) => s.id)).toContain('heatmap');
+  expect(puts.at(-1).layout.map((s) => s.id)).toContain('per_month');
 });
 
 test('Entfernen, Größe und Zurücksetzen', async ({ page }) => {
@@ -58,8 +58,8 @@ test('Entfernen, Größe und Zurücksetzen', async ({ page }) => {
   await page.locator('#dash-customize').click();
   await page.locator('[data-widget-id="streak"] [data-remove]').click();
   await expect(page.locator('[data-widget-id="streak"]')).toHaveCount(0);
-  await page.locator('[data-widget-id="goal"] [data-size="l"]').click();
-  await expect(page.locator('[data-widget-id="goal"]')).toHaveClass(/dash-w--l/);
+  await page.locator('[data-widget-id="goal"] [data-size="m"]').click();
+  await expect(page.locator('[data-widget-id="goal"]')).toHaveClass(/dash-w--m/);
   page.once('dialog', (d) => d.accept());
   await page.locator('#dash-reset').click();
   await expect.poll(() => puts.at(-1)?.layout).toBeNull();
@@ -76,7 +76,7 @@ test('Reihenfolge per Knopf und Alt + Pfeiltaste, gespeichert und nach Neuladen 
   await page.locator('[data-widget-id="streak"] [data-move="1"]').focus();
   await page.keyboard.press('Alt+ArrowUp');
   await expect.poll(async () => (await cardIds(page)).indexOf('streak')).toBe(mid.indexOf('streak') - 1);
-  await page.locator('#dash-done').click();
+  await page.locator('#dash-customize').click();
   const after = await cardIds(page);
   await page.reload();
   await expect(page.locator('[data-widget-id="reading"]').first()).toBeVisible();
@@ -125,3 +125,29 @@ test('Widgets einbinden: Schlüssel erzeugen zeigt ihn einmal und baut den Code'
   await page.locator('#wk-art').selectOption('ziel');
   await expect(page.locator('#wk-iframe')).toHaveValue(/\/widget\/ziel\?/);
 });
+
+// Lückenmessung: Die Summe der Kachelflächen (je um den halben Zwischenraum aufgeblasen,
+// am Raster begrenzt) muss mindestens 92 % der Rasterfläche in der Standardanordnung füllen.
+for (const width of [1280, 1920]) {
+  test(`Standardanordnung füllt das Raster lückenlos (${width} px, mindestens 92 %)`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Lückenmessung nur auf dem Desktop-Projekt');
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/app#/dashboard');
+    await expect(page.locator('[data-widget-id="reading"] .dash-reading-card').first()).toBeVisible();
+    const ratio = await page.evaluate(() => {
+      const grid = document.querySelector('#dash-grid');
+      const g = grid.getBoundingClientRect();
+      const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+      const half = gap / 2;
+      let covered = 0;
+      for (const el of grid.querySelectorAll('.dash-w')) {
+        const r = el.getBoundingClientRect();
+        const l = Math.max(g.left, r.left - half), t = Math.max(g.top, r.top - half);
+        const rr = Math.min(g.right, r.right + half), b = Math.min(g.bottom, r.bottom + half);
+        if (rr > l && b > t) covered += (rr - l) * (b - t);
+      }
+      return covered / (g.width * g.height);
+    });
+    expect(ratio, `Abdeckung ${Math.round(ratio * 1000) / 10} %`).toBeGreaterThanOrEqual(0.92);
+  });
+}
