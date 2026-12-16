@@ -978,6 +978,24 @@ function renderOverview() {
       </div>
     </div>
 
+    ${featuredQuote ? `
+      <aside class="quote-spotlight" aria-label="Lieblingszitat">
+        <div class="quote-spotlight-head">
+          <span class="meta-label">${featuredQuote.is_favorite ? '<span aria-hidden="true">★</span> Lieblingszitat' : 'Zitat'}</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${quotePool.length > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
+            <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
+          </div>
+        </div>
+        <blockquote class="quote-spotlight-text">„${esc(featuredQuote.quote_text)}“</blockquote>
+        <div class="quote-spotlight-meta">
+          <a href="#/book/${esc(featuredQuote.book_id)}" style="font-weight:700;text-decoration:underline;text-underline-offset:0.2em;">${esc(featuredQuote.book_title)}</a>
+          ${featuredQuote.book_authors?.length ? `<span class="meta-label">${esc(featuredQuote.book_authors.join(', '))}</span>` : ''}
+          ${featuredQuote.page_ref ? `<span class="meta-label">${esc(featuredQuote.page_ref)}</span>` : ''}
+        </div>
+      </aside>
+    ` : ''}
+
     ${(state.me?.pending_suggestions || 0) > 0 ? `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--red);padding:12px 14px;">
         <strong style="font-size:14px;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
@@ -1025,24 +1043,6 @@ function renderOverview() {
         </div>
         <button type="button" class="btn btn--outline btn--sm" id="btn-filter-lent-banner" title="Alle verliehenen Bücher filtern">Alle verliehenen</button>
       </div>
-    ` : ''}
-
-    ${featuredQuote ? `
-      <aside class="quote-spotlight" aria-label="Lieblingszitat">
-        <div class="quote-spotlight-head">
-          <span class="meta-label">${featuredQuote.is_favorite ? '<span aria-hidden="true">★</span> Lieblingszitat' : 'Zitat'}</span>
-          <div style="display:flex;gap:6px;align-items:center;">
-            ${quotePool.length > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
-            <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
-          </div>
-        </div>
-        <blockquote class="quote-spotlight-text">„${esc(featuredQuote.quote_text)}“</blockquote>
-        <div class="quote-spotlight-meta">
-          <a href="#/book/${esc(featuredQuote.book_id)}" style="font-weight:700;text-decoration:underline;text-underline-offset:0.2em;">${esc(featuredQuote.book_title)}</a>
-          ${featuredQuote.book_authors?.length ? `<span class="meta-label">${esc(featuredQuote.book_authors.join(', '))}</span>` : ''}
-          ${featuredQuote.page_ref ? `<span class="meta-label">${esc(featuredQuote.page_ref)}</span>` : ''}
-        </div>
-      </aside>
     ` : ''}
 
     <div class="quick-add-bar" id="quick-add-bar" role="region" aria-label="Schnell hinzufügen"${isQuickAddHidden() ? ' hidden' : ''}>
