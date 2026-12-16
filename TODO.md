@@ -840,13 +840,14 @@ Priorität: P2
 #### T53: Backend-Monolithen aufteilen und Frontend-Helfer zentralisieren (F29, setzt T11 fort)
 Priorität: P2
 
-- [ ] Große Backend-Module (`src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`) schrittweise in fachliche Untermodule aufteilen ohne API-Verhalten zu ändern.
+- [x] Große Backend-Module (`src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`) schrittweise in fachliche Untermodule aufteilen ohne API-Verhalten zu ändern.
 - [x] Verbleibende Verwaltungsabläufe in `web/js/app.js` weiter entschlacken und 6-fach duplizierte Helfer (`esc`, `$`, `statusLabel`) konsequent aus `web/js/ui.js` importieren.
 - **Stand 13.12.2026:** Frontend-Helfer (`esc`, `$`, `statusLabel`) konsequent in `web/js/ui.js` zentralisiert; Restumfang offen: Aufteilung der großen Backend-Module (`src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`).
 - **Bereiche:** `src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`, `web/js/*.js`.
 - **Abnahme:** Keine zyklischen Imports, keine duplizierten Standard-UI-Helfer über die Module hinweg; bestehende Rust- und E2E-Tests bleiben vollständig grün.
 
 ### P3 / Low Prio: CI/CD-Wartung, Container-Hardening und Feinschliff
+- **Stand 16.12.2026:** Abgeschlossen. `books`, `circle`, `public`, `quotes` und `jobs` sind Verzeichnisse mit fachlichen Untermodulen (höchstens 531 Zeilen je Datei); reine Verschiebung, per Zeilenvergleich geprüft.
 
 #### T54: CI/CD auf Node-24-Actions und `--locked` umstellen, Nginx-`resolver` und Container-Hardening ergänzen (F30)
 Priorität: P3
