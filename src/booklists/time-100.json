@@ -1,0 +1,510 @@
+{
+ "id": "time-100",
+ "title": "TIME All-Time 100 Novels",
+ "source_label": "TIME, Liste auf Goodreads",
+ "source_url": "https://www.goodreads.com/list/show/2681.Time_Magazine_s_All_Time_100_Novels",
+ "language": "en",
+ "ranked": false,
+ "entries": [
+  {
+   "rank": 1,
+   "title": "To Kill a Mockingbird",
+   "author": "Harper Lee"
+  },
+  {
+   "rank": 2,
+   "title": "1984",
+   "author": "George Orwell"
+  },
+  {
+   "rank": 3,
+   "title": "The Lord of the Rings",
+   "author": "J. R. R. Tolkien"
+  },
+  {
+   "rank": 4,
+   "title": "The Catcher in the Rye",
+   "author": "J. D. Salinger"
+  },
+  {
+   "rank": 5,
+   "title": "The Great Gatsby",
+   "author": "F. Scott Fitzgerald"
+  },
+  {
+   "rank": 6,
+   "title": "The Lion, the Witch and the Wardrobe",
+   "author": "C. S. Lewis"
+  },
+  {
+   "rank": 7,
+   "title": "Lord of the Flies",
+   "author": "William Golding"
+  },
+  {
+   "rank": 8,
+   "title": "Animal Farm",
+   "author": "George Orwell"
+  },
+  {
+   "rank": 9,
+   "title": "Catch-22",
+   "author": "Joseph Heller"
+  },
+  {
+   "rank": 10,
+   "title": "The Grapes of Wrath",
+   "author": "John Steinbeck"
+  },
+  {
+   "rank": 11,
+   "title": "Gone with the Wind",
+   "author": "Margaret Mitchell"
+  },
+  {
+   "rank": 12,
+   "title": "Slaughterhouse-Five",
+   "author": "Kurt Vonnegut"
+  },
+  {
+   "rank": 13,
+   "title": "One Flew Over the Cuckoo's Nest",
+   "author": "Ken Kesey"
+  },
+  {
+   "rank": 14,
+   "title": "A Clockwork Orange",
+   "author": "Anthony Burgess"
+  },
+  {
+   "rank": 15,
+   "title": "Lolita",
+   "author": "Vladimir Nabokov"
+  },
+  {
+   "rank": 16,
+   "title": "Are You There God? It's Me, Margaret",
+   "author": "Judy Blume"
+  },
+  {
+   "rank": 17,
+   "title": "Atonement",
+   "author": "Ian McEwan"
+  },
+  {
+   "rank": 18,
+   "title": "Watchmen",
+   "author": "Alan Moore"
+  },
+  {
+   "rank": 19,
+   "title": "Never Let Me Go",
+   "author": "Kazuo Ishiguro"
+  },
+  {
+   "rank": 20,
+   "title": "Things Fall Apart",
+   "author": "Chinua Achebe"
+  },
+  {
+   "rank": 21,
+   "title": "Invisible Man",
+   "author": "Ralph Ellison"
+  },
+  {
+   "rank": 22,
+   "title": "Mrs. Dalloway",
+   "author": "Virginia Woolf"
+  },
+  {
+   "rank": 23,
+   "title": "Beloved",
+   "author": "Toni Morrison"
+  },
+  {
+   "rank": 24,
+   "title": "On the Road",
+   "author": "Jack Kerouac"
+  },
+  {
+   "rank": 25,
+   "title": "The Sun Also Rises",
+   "author": "Ernest Hemingway"
+  },
+  {
+   "rank": 26,
+   "title": "The Big Sleep",
+   "author": "Raymond Chandler"
+  },
+  {
+   "rank": 27,
+   "title": "Possession",
+   "author": "A. S. Byatt"
+  },
+  {
+   "rank": 28,
+   "title": "A Passage to India",
+   "author": "E. M. Forster"
+  },
+  {
+   "rank": 29,
+   "title": "The Sound and the Fury",
+   "author": "William Faulkner"
+  },
+  {
+   "rank": 30,
+   "title": "I, Claudius",
+   "author": "Robert Graves"
+  },
+  {
+   "rank": 31,
+   "title": "Their Eyes Were Watching God",
+   "author": "Zora Neale Hurston"
+  },
+  {
+   "rank": 32,
+   "title": "All the King's Men",
+   "author": "Robert Penn Warren"
+  },
+  {
+   "rank": 33,
+   "title": "The Blind Assassin",
+   "author": "Margaret Atwood"
+  },
+  {
+   "rank": 34,
+   "title": "Native Son",
+   "author": "Richard Wright"
+  },
+  {
+   "rank": 35,
+   "title": "Ragtime",
+   "author": "E. L. Doctorow"
+  },
+  {
+   "rank": 36,
+   "title": "Light in August",
+   "author": "William Faulkner"
+  },
+  {
+   "rank": 37,
+   "title": "To the Lighthouse",
+   "author": "Virginia Woolf"
+  },
+  {
+   "rank": 38,
+   "title": "The French Lieutenant's Woman",
+   "author": "John Fowles"
+  },
+  {
+   "rank": 39,
+   "title": "The Spy Who Came In from the Cold",
+   "author": "John le Carré"
+  },
+  {
+   "rank": 40,
+   "title": "The Heart Is a Lonely Hunter",
+   "author": "Carson McCullers"
+  },
+  {
+   "rank": 41,
+   "title": "Blood Meridian",
+   "author": "Cormac McCarthy"
+  },
+  {
+   "rank": 42,
+   "title": "Brideshead Revisited",
+   "author": "Evelyn Waugh"
+  },
+  {
+   "rank": 43,
+   "title": "White Noise",
+   "author": "Don DeLillo"
+  },
+  {
+   "rank": 44,
+   "title": "Infinite Jest",
+   "author": "David Foster Wallace"
+  },
+  {
+   "rank": 45,
+   "title": "Naked Lunch",
+   "author": "William S. Burroughs"
+  },
+  {
+   "rank": 46,
+   "title": "Revolutionary Road",
+   "author": "Richard Yates"
+  },
+  {
+   "rank": 47,
+   "title": "Snow Crash",
+   "author": "Neal Stephenson"
+  },
+  {
+   "rank": 48,
+   "title": "Midnight's Children",
+   "author": "Salman Rushdie"
+  },
+  {
+   "rank": 49,
+   "title": "The Prime of Miss Jean Brodie",
+   "author": "Muriel Spark"
+  },
+  {
+   "rank": 50,
+   "title": "Death Comes for the Archbishop",
+   "author": "Willa Cather"
+  },
+  {
+   "rank": 51,
+   "title": "The Bridge of San Luis Rey",
+   "author": "Thornton Wilder"
+  },
+  {
+   "rank": 52,
+   "title": "American Pastoral",
+   "author": "Philip Roth"
+  },
+  {
+   "rank": 53,
+   "title": "The Power and the Glory",
+   "author": "Graham Greene"
+  },
+  {
+   "rank": 54,
+   "title": "The Crying of Lot 49",
+   "author": "Thomas Pynchon"
+  },
+  {
+   "rank": 55,
+   "title": "Portnoy's Complaint",
+   "author": "Philip Roth"
+  },
+  {
+   "rank": 56,
+   "title": "Wide Sargasso Sea",
+   "author": "Jean Rhys"
+  },
+  {
+   "rank": 57,
+   "title": "Neuromancer",
+   "author": "William Gibson"
+  },
+  {
+   "rank": 58,
+   "title": "Red Harvest",
+   "author": "Dashiell Hammett"
+  },
+  {
+   "rank": 59,
+   "title": "The Corrections",
+   "author": "Jonathan Franzen"
+  },
+  {
+   "rank": 60,
+   "title": "Gravity's Rainbow",
+   "author": "Thomas Pynchon"
+  },
+  {
+   "rank": 61,
+   "title": "Under the Volcano",
+   "author": "Malcolm Lowry"
+  },
+  {
+   "rank": 62,
+   "title": "The Painted Bird",
+   "author": "Jerzy Kosiński"
+  },
+  {
+   "rank": 63,
+   "title": "Go Tell It on the Mountain",
+   "author": "James Baldwin"
+  },
+  {
+   "rank": 64,
+   "title": "A House for Mr Biswas",
+   "author": "V. S. Naipaul"
+  },
+  {
+   "rank": 65,
+   "title": "Play It as It Lays",
+   "author": "Joan Didion"
+  },
+  {
+   "rank": 66,
+   "title": "Lucky Jim",
+   "author": "Kingsley Amis"
+  },
+  {
+   "rank": 67,
+   "title": "Ubik",
+   "author": "Philip K. Dick"
+  },
+  {
+   "rank": 68,
+   "title": "Rabbit, Run",
+   "author": "John Updike"
+  },
+  {
+   "rank": 69,
+   "title": "White Teeth",
+   "author": "Zadie Smith"
+  },
+  {
+   "rank": 70,
+   "title": "The Golden Notebook",
+   "author": "Doris Lessing"
+  },
+  {
+   "rank": 71,
+   "title": "The Heart of the Matter",
+   "author": "Graham Greene"
+  },
+  {
+   "rank": 72,
+   "title": "Pale Fire",
+   "author": "Vladimir Nabokov"
+  },
+  {
+   "rank": 73,
+   "title": "The Moviegoer",
+   "author": "Walker Percy"
+  },
+  {
+   "rank": 74,
+   "title": "The Confessions of Nat Turner",
+   "author": "William Styron"
+  },
+  {
+   "rank": 75,
+   "title": "Tropic of Cancer",
+   "author": "Henry Miller"
+  },
+  {
+   "rank": 76,
+   "title": "Appointment in Samarra",
+   "author": "John O'Hara"
+  },
+  {
+   "rank": 77,
+   "title": "Money",
+   "author": "Martin Amis"
+  },
+  {
+   "rank": 78,
+   "title": "Deliverance",
+   "author": "James Dickey"
+  },
+  {
+   "rank": 79,
+   "title": "Housekeeping",
+   "author": "Marilynne Robinson"
+  },
+  {
+   "rank": 80,
+   "title": "The Man Who Loved Children",
+   "author": "Christina Stead"
+  },
+  {
+   "rank": 81,
+   "title": "The Adventures of Augie March",
+   "author": "Saul Bellow"
+  },
+  {
+   "rank": 82,
+   "title": "Herzog",
+   "author": "Saul Bellow"
+  },
+  {
+   "rank": 83,
+   "title": "At Swim-Two-Birds",
+   "author": "Flann O'Brien"
+  },
+  {
+   "rank": 84,
+   "title": "Call It Sleep",
+   "author": "Henry Roth"
+  },
+  {
+   "rank": 85,
+   "title": "The Sheltering Sky",
+   "author": "Paul Bowles"
+  },
+  {
+   "rank": 86,
+   "title": "A Handful of Dust",
+   "author": "Evelyn Waugh"
+  },
+  {
+   "rank": 87,
+   "title": "The Day of the Locust",
+   "author": "Nathanael West"
+  },
+  {
+   "rank": 88,
+   "title": "The Berlin Stories",
+   "author": "Christopher Isherwood"
+  },
+  {
+   "rank": 89,
+   "title": "The Sot-Weed Factor",
+   "author": "John Barth"
+  },
+  {
+   "rank": 90,
+   "title": "A Death in the Family",
+   "author": "James Agee"
+  },
+  {
+   "rank": 91,
+   "title": "The Recognitions",
+   "author": "William Gaddis"
+  },
+  {
+   "rank": 92,
+   "title": "Dog Soldiers",
+   "author": "Robert Stone"
+  },
+  {
+   "rank": 93,
+   "title": "The Sportswriter",
+   "author": "Richard Ford"
+  },
+  {
+   "rank": 94,
+   "title": "The Assistant",
+   "author": "Bernard Malamud"
+  },
+  {
+   "rank": 95,
+   "title": "Loving",
+   "author": "Henry Green"
+  },
+  {
+   "rank": 96,
+   "title": "Under the Net",
+   "author": "Iris Murdoch"
+  },
+  {
+   "rank": 97,
+   "title": "A Dance to the Music of Time",
+   "author": "Anthony Powell"
+  },
+  {
+   "rank": 98,
+   "title": "An American Tragedy",
+   "author": "Theodore Dreiser"
+  },
+  {
+   "rank": 99,
+   "title": "Falconer",
+   "author": "John Cheever"
+  },
+  {
+   "rank": 100,
+   "title": "The Death of the Heart",
+   "author": "Elizabeth Bowen"
+  }
+ ]
+}

@@ -35,7 +35,7 @@ const SOURCES: &[&str] = &[
     include_str!("booklists/nyt-21st-century.json"),
     include_str!("booklists/guardian-100-novels.json"),
     include_str!("booklists/modern-library-100.json"),
-    include_str!("booklists/bokklubben-100.json"),
+    include_str!("booklists/time-100.json"),
     include_str!("booklists/greatest-books.json"),
     include_str!("booklists/bbc-100-novels.json"),
 ];

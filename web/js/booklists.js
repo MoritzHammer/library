@@ -3,6 +3,7 @@
 // DOM wird je Ansicht in einem Rutsch geschrieben, Ereignisse laufen über Delegation.
 
 import { api } from './api.js';
+import { accentFor, coverFallbackHtml } from './ui.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -251,14 +252,16 @@ export function renderFeaturedShelves(host, shelves) {
     </section>`).join('');
 }
 
-function featuredCardHtml(book) {
+function featuredCardHtml(book, idx) {
+  // Gleicher 2:3-Rahmen und Platzhalter-Stil wie die Karten der Bibliothek (DESIGN.md R-14, T71).
+  const key = `featured-${book.list_id || ''}-${book.rank ?? idx}-${book.title}`;
   const cover = book.cover_url
     ? `<img class="book-cover-img" src="${esc(book.cover_url)}" alt="Cover von ${esc(book.title)}" loading="lazy" decoding="async" width="360" height="540" />`
-    : `<div class="cover-fallback"><div class="cover-fallback-title">${esc(book.title)}</div><div class="cover-fallback-author">${esc(book.author)}</div></div>`;
+    : coverFallbackHtml({ id: key, title: book.title, author: book.author, accent: accentFor(key) });
   const meta = [book.author, book.year].filter(Boolean).join(' · ');
   return `
     <article class="book-card featured-card">
-      <div class="book-cover-wrap">${cover}</div>
+      <div class="book-cover-frame">${cover}</div>
       <span class="booklist-title featured-card-title">${esc(book.title)}</span>
       <span class="meta-label">${esc(meta)}</span>
     </article>`;

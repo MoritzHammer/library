@@ -1,10 +1,510 @@
 {
-  "id": "guardian-100-novels",
-  "title": "The 100 best novels written in English (Guardian)",
-  "source_label": "The Guardian",
-  "source_url": "https://www.theguardian.com/books/2015/aug/17/the-100-best-novels-written-in-english-the-full-list",
-  "language": "en",
-  "ranked": true,
-  "pending": true,
-  "entries": []
+ "id": "guardian-100-novels",
+ "title": "The 100 best novels of all time (Guardian, 2026)",
+ "source_label": "The Guardian, Liste auf Goodreads",
+ "source_url": "https://www.goodreads.com/list/show/415750.Guardian_100_best_novels_of_all_time_2026_",
+ "language": "en",
+ "ranked": false,
+ "entries": [
+  {
+   "rank": 1,
+   "title": "Middlemarch",
+   "author": "George Eliot"
+  },
+  {
+   "rank": 2,
+   "title": "Beloved",
+   "author": "Toni Morrison"
+  },
+  {
+   "rank": 3,
+   "title": "Ulysses",
+   "author": "James Joyce"
+  },
+  {
+   "rank": 4,
+   "title": "To the Lighthouse",
+   "author": "Virginia Woolf"
+  },
+  {
+   "rank": 5,
+   "title": "In Search of Lost Time",
+   "author": "Marcel Proust"
+  },
+  {
+   "rank": 6,
+   "title": "Anna Karenina",
+   "author": "Leo Tolstoy"
+  },
+  {
+   "rank": 7,
+   "title": "War and Peace",
+   "author": "Leo Tolstoy"
+  },
+  {
+   "rank": 8,
+   "title": "Jane Eyre",
+   "author": "Charlotte Brontë"
+  },
+  {
+   "rank": 9,
+   "title": "Pride and Prejudice",
+   "author": "Jane Austen"
+  },
+  {
+   "rank": 10,
+   "title": "Madame Bovary",
+   "author": "Gustave Flaubert"
+  },
+  {
+   "rank": 11,
+   "title": "The Great Gatsby",
+   "author": "F. Scott Fitzgerald"
+  },
+  {
+   "rank": 12,
+   "title": "Bleak House",
+   "author": "Charles Dickens"
+  },
+  {
+   "rank": 13,
+   "title": "Emma",
+   "author": "Jane Austen"
+  },
+  {
+   "rank": 14,
+   "title": "Mrs. Dalloway",
+   "author": "Virginia Woolf"
+  },
+  {
+   "rank": 15,
+   "title": "Moby-Dick",
+   "author": "Herman Melville"
+  },
+  {
+   "rank": 16,
+   "title": "1984",
+   "author": "George Orwell"
+  },
+  {
+   "rank": 17,
+   "title": "One Hundred Years of Solitude",
+   "author": "Gabriel García Márquez"
+  },
+  {
+   "rank": 18,
+   "title": "Persuasion",
+   "author": "Jane Austen"
+  },
+  {
+   "rank": 19,
+   "title": "Tristram Shandy",
+   "author": "Laurence Sterne"
+  },
+  {
+   "rank": 20,
+   "title": "Wuthering Heights",
+   "author": "Emily Brontë"
+  },
+  {
+   "rank": 21,
+   "title": "The Portrait of a Lady",
+   "author": "Henry James"
+  },
+  {
+   "rank": 22,
+   "title": "Things Fall Apart",
+   "author": "Chinua Achebe"
+  },
+  {
+   "rank": 23,
+   "title": "Midnight's Children",
+   "author": "Salman Rushdie"
+  },
+  {
+   "rank": 24,
+   "title": "The Remains of the Day",
+   "author": "Kazuo Ishiguro"
+  },
+  {
+   "rank": 25,
+   "title": "Lolita",
+   "author": "Vladimir Nabokov"
+  },
+  {
+   "rank": 26,
+   "title": "Don Quixote",
+   "author": "Miguel de Cervantes"
+  },
+  {
+   "rank": 27,
+   "title": "The Trial",
+   "author": "Franz Kafka"
+  },
+  {
+   "rank": 28,
+   "title": "The Brothers Karamazov",
+   "author": "Fyodor Dostoevsky"
+  },
+  {
+   "rank": 29,
+   "title": "Pale Fire",
+   "author": "Vladimir Nabokov"
+  },
+  {
+   "rank": 30,
+   "title": "Frankenstein",
+   "author": "Mary Shelley"
+  },
+  {
+   "rank": 31,
+   "title": "The Prime of Miss Jean Brodie",
+   "author": "Muriel Spark"
+  },
+  {
+   "rank": 32,
+   "title": "The God of Small Things",
+   "author": "Arundhati Roy"
+  },
+  {
+   "rank": 33,
+   "title": "David Copperfield",
+   "author": "Charles Dickens"
+  },
+  {
+   "rank": 34,
+   "title": "Wolf Hall",
+   "author": "Hilary Mantel"
+  },
+  {
+   "rank": 35,
+   "title": "Great Expectations",
+   "author": "Charles Dickens"
+  },
+  {
+   "rank": 36,
+   "title": "The Handmaid's Tale",
+   "author": "Margaret Atwood"
+  },
+  {
+   "rank": 37,
+   "title": "Invisible Man",
+   "author": "Ralph Ellison"
+  },
+  {
+   "rank": 38,
+   "title": "The Age of Innocence",
+   "author": "Edith Wharton"
+  },
+  {
+   "rank": 39,
+   "title": "Their Eyes Were Watching God",
+   "author": "Zora Neale Hurston"
+  },
+  {
+   "rank": 40,
+   "title": "Song of Solomon",
+   "author": "Toni Morrison"
+  },
+  {
+   "rank": 41,
+   "title": "Heart of Darkness",
+   "author": "Joseph Conrad"
+  },
+  {
+   "rank": 42,
+   "title": "The Magic Mountain",
+   "author": "Thomas Mann"
+  },
+  {
+   "rank": 43,
+   "title": "Housekeeping",
+   "author": "Marilynne Robinson"
+  },
+  {
+   "rank": 44,
+   "title": "Giovanni's Room",
+   "author": "James Baldwin"
+  },
+  {
+   "rank": 45,
+   "title": "The Golden Notebook",
+   "author": "Doris Lessing"
+  },
+  {
+   "rank": 46,
+   "title": "The Leopard",
+   "author": "Giuseppe Tomasi di Lampedusa"
+  },
+  {
+   "rank": 47,
+   "title": "Vanity Fair",
+   "author": "William Makepeace Thackeray"
+  },
+  {
+   "rank": 48,
+   "title": "The Metamorphosis",
+   "author": "Franz Kafka"
+  },
+  {
+   "rank": 49,
+   "title": "A Fine Balance",
+   "author": "Rohinton Mistry"
+  },
+  {
+   "rank": 50,
+   "title": "Wide Sargasso Sea",
+   "author": "Jean Rhys"
+  },
+  {
+   "rank": 51,
+   "title": "My Brilliant Friend",
+   "author": "Elena Ferrante"
+  },
+  {
+   "rank": 52,
+   "title": "The Golden Bowl",
+   "author": "Henry James"
+  },
+  {
+   "rank": 53,
+   "title": "The Transit of Venus",
+   "author": "Shirley Hazzard"
+  },
+  {
+   "rank": 54,
+   "title": "Orlando",
+   "author": "Virginia Woolf"
+  },
+  {
+   "rank": 55,
+   "title": "The Waves",
+   "author": "Virginia Woolf"
+  },
+  {
+   "rank": 56,
+   "title": "Mansfield Park",
+   "author": "Jane Austen"
+  },
+  {
+   "rank": 57,
+   "title": "The Sound and the Fury",
+   "author": "William Faulkner"
+  },
+  {
+   "rank": 58,
+   "title": "Disgrace",
+   "author": "J. M. Coetzee"
+  },
+  {
+   "rank": 59,
+   "title": "Never Let Me Go",
+   "author": "Kazuo Ishiguro"
+  },
+  {
+   "rank": 60,
+   "title": "Howards End",
+   "author": "E. M. Forster"
+  },
+  {
+   "rank": 61,
+   "title": "The Rings of Saturn",
+   "author": "W. G. Sebald"
+  },
+  {
+   "rank": 62,
+   "title": "Half of a Yellow Sun",
+   "author": "Chimamanda Ngozi Adichie"
+  },
+  {
+   "rank": 63,
+   "title": "White Teeth",
+   "author": "Zadie Smith"
+  },
+  {
+   "rank": 64,
+   "title": "The Good Soldier",
+   "author": "Ford Madox Ford"
+  },
+  {
+   "rank": 65,
+   "title": "The Color Purple",
+   "author": "Alice Walker"
+  },
+  {
+   "rank": 66,
+   "title": "The Master and Margarita",
+   "author": "Mikhail Bulgakov"
+  },
+  {
+   "rank": 67,
+   "title": "The Man Without Qualities",
+   "author": "Robert Musil"
+  },
+  {
+   "rank": 68,
+   "title": "Blood Meridian",
+   "author": "Cormac McCarthy"
+  },
+  {
+   "rank": 69,
+   "title": "Crime and Punishment",
+   "author": "Fyodor Dostoevsky"
+  },
+  {
+   "rank": 70,
+   "title": "Jude the Obscure",
+   "author": "Thomas Hardy"
+  },
+  {
+   "rank": 71,
+   "title": "Kindred",
+   "author": "Octavia E. Butler"
+  },
+  {
+   "rank": 72,
+   "title": "Our Mutual Friend",
+   "author": "Charles Dickens"
+  },
+  {
+   "rank": 73,
+   "title": "Austerlitz",
+   "author": "W. G. Sebald"
+  },
+  {
+   "rank": 74,
+   "title": "Nervous Conditions",
+   "author": "Tsitsi Dangarembga"
+  },
+  {
+   "rank": 75,
+   "title": "The Bluest Eye",
+   "author": "Toni Morrison"
+  },
+  {
+   "rank": 76,
+   "title": "Dracula",
+   "author": "Bram Stoker"
+  },
+  {
+   "rank": 77,
+   "title": "The Rainbow",
+   "author": "D. H. Lawrence"
+  },
+  {
+   "rank": 78,
+   "title": "A House for Mr Biswas",
+   "author": "V. S. Naipaul"
+  },
+  {
+   "rank": 79,
+   "title": "Go Tell It on the Mountain",
+   "author": "James Baldwin"
+  },
+  {
+   "rank": 80,
+   "title": "Rebecca",
+   "author": "Daphne du Maurier"
+  },
+  {
+   "rank": 81,
+   "title": "Buddenbrooks",
+   "author": "Thomas Mann"
+  },
+  {
+   "rank": 82,
+   "title": "The End of the Affair",
+   "author": "Graham Greene"
+  },
+  {
+   "rank": 83,
+   "title": "A Farewell to Arms",
+   "author": "Ernest Hemingway"
+  },
+  {
+   "rank": 84,
+   "title": "The Talented Mr Ripley",
+   "author": "Patricia Highsmith"
+  },
+  {
+   "rank": 85,
+   "title": "The Vegetarian",
+   "author": "Han Kang"
+  },
+  {
+   "rank": 86,
+   "title": "The Turn of the Screw",
+   "author": "Henry James"
+  },
+  {
+   "rank": 87,
+   "title": "The Line of Beauty",
+   "author": "Alan Hollinghurst"
+  },
+  {
+   "rank": 88,
+   "title": "Ragtime",
+   "author": "E. L. Doctorow"
+  },
+  {
+   "rank": 89,
+   "title": "The Left Hand of Darkness",
+   "author": "Ursula K. Le Guin"
+  },
+  {
+   "rank": 90,
+   "title": "Jacob's Room",
+   "author": "Virginia Woolf"
+  },
+  {
+   "rank": 91,
+   "title": "Life and Fate",
+   "author": "Vasily Grossman"
+  },
+  {
+   "rank": 92,
+   "title": "Sentimental Education",
+   "author": "Gustave Flaubert"
+  },
+  {
+   "rank": 93,
+   "title": "Invisible Cities",
+   "author": "Italo Calvino"
+  },
+  {
+   "rank": 94,
+   "title": "The Known World",
+   "author": "Edward P. Jones"
+  },
+  {
+   "rank": 95,
+   "title": "The Return of the Native",
+   "author": "Thomas Hardy"
+  },
+  {
+   "rank": 96,
+   "title": "Pedro Páramo",
+   "author": "Juan Rulfo"
+  },
+  {
+   "rank": 97,
+   "title": "Catch-22",
+   "author": "Joseph Heller"
+  },
+  {
+   "rank": 98,
+   "title": "The Road",
+   "author": "Cormac McCarthy"
+  },
+  {
+   "rank": 99,
+   "title": "The Go-Between",
+   "author": "L. P. Hartley"
+  },
+  {
+   "rank": 100,
+   "title": "My Ántonia",
+   "author": "Willa Cather"
+  }
+ ]
 }

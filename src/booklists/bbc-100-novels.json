@@ -1,10 +1,510 @@
 {
-  "id": "bbc-100-novels",
-  "title": "100 Novels That Shaped Our World (BBC)",
-  "source_label": "BBC",
-  "source_url": "https://www.bbc.co.uk/arts/50128193",
-  "language": "en",
-  "ranked": false,
-  "pending": true,
-  "entries": []
+ "id": "bbc-100-novels",
+ "title": "100 Novels That Shaped Our World (BBC)",
+ "source_label": "BBC, Liste auf Goodreads",
+ "source_url": "https://www.goodreads.com/list/show/141372.BBC_s_100_Novels_That_Shaped_Our_World_",
+ "language": "en",
+ "ranked": false,
+ "entries": [
+  {
+   "rank": 1,
+   "title": "To Kill a Mockingbird",
+   "author": "Harper Lee"
+  },
+  {
+   "rank": 2,
+   "title": "Dune",
+   "author": "Frank Herbert"
+  },
+  {
+   "rank": 3,
+   "title": "Brave New World",
+   "author": "Aldous Huxley"
+  },
+  {
+   "rank": 4,
+   "title": "Harry Potter and the Philosopher's Stone",
+   "author": "J. K. Rowling"
+  },
+  {
+   "rank": 5,
+   "title": "The Bell Jar",
+   "author": "Sylvia Plath"
+  },
+  {
+   "rank": 6,
+   "title": "Giovanni's Room",
+   "author": "James Baldwin"
+  },
+  {
+   "rank": 7,
+   "title": "For Whom the Bell Tolls",
+   "author": "Ernest Hemingway"
+  },
+  {
+   "rank": 8,
+   "title": "His Dark Materials",
+   "author": "Philip Pullman"
+  },
+  {
+   "rank": 9,
+   "title": "The Chronicles of Narnia",
+   "author": "C. S. Lewis"
+  },
+  {
+   "rank": 10,
+   "title": "Frankenstein",
+   "author": "Mary Shelley"
+  },
+  {
+   "rank": 11,
+   "title": "The Earthsea Trilogy",
+   "author": "Ursula K. Le Guin"
+  },
+  {
+   "rank": 12,
+   "title": "The Color Purple",
+   "author": "Alice Walker"
+  },
+  {
+   "rank": 13,
+   "title": "Strumpet City",
+   "author": "James Plunkett"
+  },
+  {
+   "rank": 14,
+   "title": "The Prime of Miss Jean Brodie",
+   "author": "Muriel Spark"
+  },
+  {
+   "rank": 15,
+   "title": "The Outsiders",
+   "author": "S. E. Hinton"
+  },
+  {
+   "rank": 16,
+   "title": "Twilight",
+   "author": "Stephenie Meyer"
+  },
+  {
+   "rank": 17,
+   "title": "Small Island",
+   "author": "Andrea Levy"
+  },
+  {
+   "rank": 18,
+   "title": "The Hound of the Baskervilles",
+   "author": "Arthur Conan Doyle"
+  },
+  {
+   "rank": 19,
+   "title": "Orlando",
+   "author": "Virginia Woolf"
+  },
+  {
+   "rank": 20,
+   "title": "Their Eyes Were Watching God",
+   "author": "Zora Neale Hurston"
+  },
+  {
+   "rank": 21,
+   "title": "Riders",
+   "author": "Jilly Cooper"
+  },
+  {
+   "rank": 22,
+   "title": "1984",
+   "author": "George Orwell"
+  },
+  {
+   "rank": 23,
+   "title": "Things Fall Apart",
+   "author": "Chinua Achebe"
+  },
+  {
+   "rank": 24,
+   "title": "Beloved",
+   "author": "Toni Morrison"
+  },
+  {
+   "rank": 25,
+   "title": "The Hunger Games",
+   "author": "Suzanne Collins"
+  },
+  {
+   "rank": 26,
+   "title": "The Lord of the Rings",
+   "author": "J. R. R. Tolkien"
+  },
+  {
+   "rank": 27,
+   "title": "Discworld",
+   "author": "Terry Pratchett"
+  },
+  {
+   "rank": 28,
+   "title": "The Sandman",
+   "author": "Neil Gaiman"
+  },
+  {
+   "rank": 29,
+   "title": "V for Vendetta",
+   "author": "Alan Moore"
+  },
+  {
+   "rank": 30,
+   "title": "Cannery Row",
+   "author": "John Steinbeck"
+  },
+  {
+   "rank": 31,
+   "title": "Wide Sargasso Sea",
+   "author": "Jean Rhys"
+  },
+  {
+   "rank": 32,
+   "title": "The Remains of the Day",
+   "author": "Kazuo Ishiguro"
+  },
+  {
+   "rank": 33,
+   "title": "Tales of the City",
+   "author": "Armistead Maupin"
+  },
+  {
+   "rank": 34,
+   "title": "The Witches",
+   "author": "Roald Dahl"
+  },
+  {
+   "rank": 35,
+   "title": "Rebecca",
+   "author": "Daphne du Maurier"
+  },
+  {
+   "rank": 36,
+   "title": "A Confederacy of Dunces",
+   "author": "John Kennedy Toole"
+  },
+  {
+   "rank": 37,
+   "title": "The Quiet American",
+   "author": "Graham Greene"
+  },
+  {
+   "rank": 38,
+   "title": "Pride and Prejudice",
+   "author": "Jane Austen"
+  },
+  {
+   "rank": 39,
+   "title": "Bridget Jones's Diary",
+   "author": "Helen Fielding"
+  },
+  {
+   "rank": 40,
+   "title": "White Teeth",
+   "author": "Zadie Smith"
+  },
+  {
+   "rank": 41,
+   "title": "The God of Small Things",
+   "author": "Arundhati Roy"
+  },
+  {
+   "rank": 42,
+   "title": "Psmith, Journalist",
+   "author": "P. G. Wodehouse"
+  },
+  {
+   "rank": 43,
+   "title": "Days Without End",
+   "author": "Sebastian Barry"
+  },
+  {
+   "rank": 44,
+   "title": "Homegoing",
+   "author": "Yaa Gyasi"
+  },
+  {
+   "rank": 45,
+   "title": "Fugitive Pieces",
+   "author": "Anne Michaels"
+  },
+  {
+   "rank": 46,
+   "title": "Half of a Yellow Sun",
+   "author": "Chimamanda Ngozi Adichie"
+  },
+  {
+   "rank": 47,
+   "title": "Zami: A New Spelling of My Name",
+   "author": "Audre Lorde"
+  },
+  {
+   "rank": 48,
+   "title": "Forever",
+   "author": "Judy Blume"
+  },
+  {
+   "rank": 49,
+   "title": "The Far Pavilions",
+   "author": "M. M. Kaye"
+  },
+  {
+   "rank": 50,
+   "title": "The Forty Rules of Love",
+   "author": "Elif Shafak"
+  },
+  {
+   "rank": 51,
+   "title": "The Passion",
+   "author": "Jeanette Winterson"
+  },
+  {
+   "rank": 52,
+   "title": "The Slaves of Solitude",
+   "author": "Patrick Hamilton"
+  },
+  {
+   "rank": 53,
+   "title": "City of Bohane",
+   "author": "Kevin Barry"
+  },
+  {
+   "rank": 54,
+   "title": "Eye of the Needle",
+   "author": "Ken Follett"
+  },
+  {
+   "rank": 55,
+   "title": "Ivanhoe",
+   "author": "Walter Scott"
+  },
+  {
+   "rank": 56,
+   "title": "Mr Standfast",
+   "author": "John Buchan"
+  },
+  {
+   "rank": 57,
+   "title": "The Big Sleep",
+   "author": "Raymond Chandler"
+  },
+  {
+   "rank": 58,
+   "title": "Desolation Island",
+   "author": "Patrick O'Brian"
+  },
+  {
+   "rank": 59,
+   "title": "A Game of Thrones",
+   "author": "George R. R. Martin"
+  },
+  {
+   "rank": 60,
+   "title": "Astonishing the Gods",
+   "author": "Ben Okri"
+  },
+  {
+   "rank": 61,
+   "title": "Gilead",
+   "author": "Marilynne Robinson"
+  },
+  {
+   "rank": 62,
+   "title": "The Road",
+   "author": "Cormac McCarthy"
+  },
+  {
+   "rank": 63,
+   "title": "A Thousand Splendid Suns",
+   "author": "Khaled Hosseini"
+  },
+  {
+   "rank": 64,
+   "title": "Home Fire",
+   "author": "Kamila Shamsie"
+  },
+  {
+   "rank": 65,
+   "title": "Lord of the Flies",
+   "author": "William Golding"
+  },
+  {
+   "rank": 66,
+   "title": "Noughts & Crosses",
+   "author": "Malorie Blackman"
+  },
+  {
+   "rank": 67,
+   "title": "Unless",
+   "author": "Carol Shields"
+  },
+  {
+   "rank": 68,
+   "title": "A House for Mr Biswas",
+   "author": "V. S. Naipaul"
+  },
+  {
+   "rank": 69,
+   "title": "Disgrace",
+   "author": "J. M. Coetzee"
+  },
+  {
+   "rank": 70,
+   "title": "Our Mutual Friend",
+   "author": "Charles Dickens"
+  },
+  {
+   "rank": 71,
+   "title": "Poor Cow",
+   "author": "Nell Dunn"
+  },
+  {
+   "rank": 72,
+   "title": "Saturday Night and Sunday Morning",
+   "author": "Alan Sillitoe"
+  },
+  {
+   "rank": 73,
+   "title": "The Lonely Passion of Judith Hearne",
+   "author": "Brian Moore"
+  },
+  {
+   "rank": 74,
+   "title": "Emily of New Moon",
+   "author": "L. M. Montgomery"
+  },
+  {
+   "rank": 75,
+   "title": "Golden Child",
+   "author": "Claire Adam"
+  },
+  {
+   "rank": 76,
+   "title": "Oryx and Crake",
+   "author": "Margaret Atwood"
+  },
+  {
+   "rank": 77,
+   "title": "So Long, See You Tomorrow",
+   "author": "William Maxwell"
+  },
+  {
+   "rank": 78,
+   "title": "Swami and Friends",
+   "author": "R. K. Narayan"
+  },
+  {
+   "rank": 79,
+   "title": "The Country Girls",
+   "author": "Edna O'Brien"
+  },
+  {
+   "rank": 80,
+   "title": "The Secret Diary of Adrian Mole, Aged 13¾",
+   "author": "Sue Townsend"
+  },
+  {
+   "rank": 81,
+   "title": "A Suitable Boy",
+   "author": "Vikram Seth"
+  },
+  {
+   "rank": 82,
+   "title": "Ballet Shoes",
+   "author": "Noel Streatfeild"
+  },
+  {
+   "rank": 83,
+   "title": "Cloudstreet",
+   "author": "Tim Winton"
+  },
+  {
+   "rank": 84,
+   "title": "Cold Comfort Farm",
+   "author": "Stella Gibbons"
+  },
+  {
+   "rank": 85,
+   "title": "I Capture the Castle",
+   "author": "Dodie Smith"
+  },
+  {
+   "rank": 86,
+   "title": "Middlemarch",
+   "author": "George Eliot"
+  },
+  {
+   "rank": 87,
+   "title": "The Shipping News",
+   "author": "Annie Proulx"
+  },
+  {
+   "rank": 88,
+   "title": "The Tenant of Wildfell Hall",
+   "author": "Anne Brontë"
+  },
+  {
+   "rank": 89,
+   "title": "American Tabloid",
+   "author": "James Ellroy"
+  },
+  {
+   "rank": 90,
+   "title": "American War",
+   "author": "Omar El Akkad"
+  },
+  {
+   "rank": 91,
+   "title": "Ice Candy Man",
+   "author": "Bapsi Sidhwa"
+  },
+  {
+   "rank": 92,
+   "title": "Regeneration",
+   "author": "Pat Barker"
+  },
+  {
+   "rank": 93,
+   "title": "The Children of Men",
+   "author": "P. D. James"
+  },
+  {
+   "rank": 94,
+   "title": "The Reluctant Fundamentalist",
+   "author": "Mohsin Hamid"
+  },
+  {
+   "rank": 95,
+   "title": "The Talented Mr Ripley",
+   "author": "Patricia Highsmith"
+  },
+  {
+   "rank": 96,
+   "title": "Bartleby, the Scrivener",
+   "author": "Herman Melville"
+  },
+  {
+   "rank": 97,
+   "title": "Habibi",
+   "author": "Craig Thompson"
+  },
+  {
+   "rank": 98,
+   "title": "How to Be Both",
+   "author": "Ali Smith"
+  },
+  {
+   "rank": 99,
+   "title": "Nights at the Circus",
+   "author": "Angela Carter"
+  },
+  {
+   "rank": 100,
+   "title": "The Moor's Last Sigh",
+   "author": "Salman Rushdie"
+  }
+ ]
 }

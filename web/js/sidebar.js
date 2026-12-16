@@ -41,8 +41,9 @@ function template(state) {
         <span class="meta-label sb-label">Ansicht</span>
         <div class="seg-group sb-view" role="group" aria-label="Regale oder normale Ansicht">
           <button type="button" data-sb-view="shelves" aria-pressed="false" title="Als horizontale Regale anzeigen">Regale</button>
-          <button type="button" data-sb-view="grid" aria-pressed="false" title="Normale Ansicht als Cover-Raster">Normale Ansicht</button>
+          <button type="button" data-sb-view="grid" aria-pressed="false" title="Normale Ansicht als Cover-Raster" aria-label="Normale Ansicht">Normal</button>
         </div>
+        <nav class="sb-shelves" id="sb-shelves" aria-label="Regal auswählen" hidden></nav>
       </section>
       <section class="sb-section" aria-label="Aktionen">
         <span class="meta-label sb-label">Aktionen</span>
@@ -85,6 +86,30 @@ export function refreshSidebar() {
     const isShelves = b.dataset.sbView === 'shelves';
     b.setAttribute('aria-pressed', String(isShelves ? view === 'shelves' : view === 'grid'));
   });
+  renderShelfList(state, view === 'shelves');
+}
+
+// Regalauswahl unter „Ansicht“, nur im Regale-Modus. Neu geschrieben wird nur bei geänderten Daten.
+let shelfListKey = '';
+function renderShelfList(state, visible) {
+  const host = $('#sb-shelves');
+  if (!host) return;
+  host.hidden = !visible;
+  if (!visible) return;
+  const active = state.filter?.shelf || 'all';
+  const shelves = state.shelves || [];
+  const key = active + '|' + shelves.map((sh) => `${sh.id}:${sh.name}:${sh.book_count}:${sh.is_pinned ? 1 : 0}`).join(',');
+  if (key === shelfListKey) return;
+  shelfListKey = key;
+  const item = (id, label, count, pinned) => `
+    <button type="button" class="sb-shelf" data-sb-shelf="${esc(id)}" aria-pressed="${active === id}"${active === id ? ' aria-current="true"' : ''}>
+      <span class="sb-shelf-name">${pinned ? '<span aria-hidden="true">★ </span>' : ''}${esc(label)}</span>
+      ${count == null ? '' : `<span class="sb-shelf-count">${count}</span>`}
+    </button>`;
+  const total = (state.books || []).filter((b) => b.is_mine !== false).length;
+  const sorted = [...shelves].sort((a, b) => (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0));
+  host.innerHTML = item('all', 'Alle Regale', total, false)
+    + sorted.map((sh) => item(sh.id, sh.name || 'Regal', sh.book_count ?? 0, sh.is_pinned)).join('');
 }
 
 function isDrawerLayout() {
@@ -149,6 +174,12 @@ function toggleDesktop() {
 function onClick(e) {
   const t = e.target instanceof Element ? e.target : null;
   if (!t) return;
+  const shelf = t.closest('[data-sb-shelf]');
+  if (shelf) {
+    closeDrawer(false);
+    ctx.setShelf?.(shelf.dataset.sbShelf);
+    return;
+  }
   const view = t.closest('[data-sb-view]');
   if (view) {
     ctx.setView(view.dataset.sbView === 'shelves' ? 'shelves' : 'grid');

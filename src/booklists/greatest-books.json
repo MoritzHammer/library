@@ -1,10 +1,610 @@
 {
-  "id": "greatest-books",
-  "title": "The Greatest Books of All Time",
-  "source_label": "thegreatestbooks.org",
-  "source_url": "https://thegreatestbooks.org/",
-  "language": "en",
-  "ranked": true,
-  "pending": true,
-  "entries": []
+ "id": "greatest-books",
+ "title": "The Greatest Books of All Time",
+ "source_label": "thegreatestbooks.org",
+ "source_url": "https://thegreatestbooks.org/",
+ "language": "en",
+ "ranked": true,
+ "entries": [
+  {
+   "rank": 1,
+   "title": "Ulysses",
+   "author": "James Joyce",
+   "year": 1922
+  },
+  {
+   "rank": 2,
+   "title": "In Search of Lost Time",
+   "author": "Marcel Proust",
+   "year": 1913
+  },
+  {
+   "rank": 3,
+   "title": "The Great Gatsby",
+   "author": "F. Scott Fitzgerald",
+   "year": 1925
+  },
+  {
+   "rank": 4,
+   "title": "One Hundred Years of Solitude",
+   "author": "Gabriel García Márquez",
+   "year": 1967
+  },
+  {
+   "rank": 5,
+   "title": "The Catcher in the Rye",
+   "author": "J. D. Salinger",
+   "year": 1951
+  },
+  {
+   "rank": 6,
+   "title": "Moby-Dick",
+   "author": "Herman Melville",
+   "year": 1851
+  },
+  {
+   "rank": 7,
+   "title": "Nineteen Eighty Four",
+   "author": "George Orwell",
+   "year": 1949
+  },
+  {
+   "rank": 8,
+   "title": "Don Quixote",
+   "author": "Miguel de Cervantes",
+   "year": 1605
+  },
+  {
+   "rank": 9,
+   "title": "The Sound and the Fury",
+   "author": "William Faulkner",
+   "year": 1929
+  },
+  {
+   "rank": 10,
+   "title": "Anna Karenina",
+   "author": "Leo Tolstoy",
+   "year": 1877
+  },
+  {
+   "rank": 11,
+   "title": "Lolita",
+   "author": "Vladimir Nabokov",
+   "year": 1955
+  },
+  {
+   "rank": 12,
+   "title": "War and Peace",
+   "author": "Leo Tolstoy",
+   "year": 1869
+  },
+  {
+   "rank": 13,
+   "title": "Crime and Punishment",
+   "author": "Fyodor Dostoevsky",
+   "year": 1866
+  },
+  {
+   "rank": 14,
+   "title": "Wuthering Heights",
+   "author": "Emily Brontë",
+   "year": 1847
+  },
+  {
+   "rank": 15,
+   "title": "Pride and Prejudice",
+   "author": "Jane Austen",
+   "year": 1813
+  },
+  {
+   "rank": 16,
+   "title": "To Kill a Mockingbird",
+   "author": "Harper Lee",
+   "year": 1960
+  },
+  {
+   "rank": 17,
+   "title": "The Lord Of The Rings",
+   "author": "J. R. R. Tolkien",
+   "year": 1959
+  },
+  {
+   "rank": 18,
+   "title": "The Brothers Karamazov",
+   "author": "Fyodor Dostoevsky",
+   "year": 1880
+  },
+  {
+   "rank": 19,
+   "title": "Madame Bovary",
+   "author": "Gustave Flaubert",
+   "year": 1857
+  },
+  {
+   "rank": 20,
+   "title": "The Trial",
+   "author": "Franz Kafka",
+   "year": 1925
+  },
+  {
+   "rank": 21,
+   "title": "The Bible",
+   "author": "Unknown",
+   "year": -1400
+  },
+  {
+   "rank": 22,
+   "title": "Adventures of Huckleberry Finn",
+   "author": "Mark Twain",
+   "year": 1884
+  },
+  {
+   "rank": 23,
+   "title": "The Stranger",
+   "author": "Albert Camus",
+   "year": 1942
+  },
+  {
+   "rank": 24,
+   "title": "Middlemarch",
+   "author": "George Eliot",
+   "year": 1871
+  },
+  {
+   "rank": 25,
+   "title": "To the Lighthouse",
+   "author": "Virginia Woolf",
+   "year": 1927
+  },
+  {
+   "rank": 26,
+   "title": "The Odyssey",
+   "author": "Homer",
+   "year": -740
+  },
+  {
+   "rank": 27,
+   "title": "The Grapes of Wrath",
+   "author": "John Steinbeck",
+   "year": 1939
+  },
+  {
+   "rank": 28,
+   "title": "The Divine Comedy",
+   "author": "Dante Alighieri",
+   "year": 1308
+  },
+  {
+   "rank": 29,
+   "title": "The Magic Mountain",
+   "author": "Thomas Mann",
+   "year": 1924
+  },
+  {
+   "rank": 30,
+   "title": "Jane Eyre",
+   "author": "Charlotte Brontë",
+   "year": 1847
+  },
+  {
+   "rank": 31,
+   "title": "Heart of Darkness",
+   "author": "Joseph Conrad",
+   "year": 1899
+  },
+  {
+   "rank": 32,
+   "title": "Mrs. Dalloway",
+   "author": "Virginia Woolf",
+   "year": 1925
+  },
+  {
+   "rank": 33,
+   "title": "Invisible Man",
+   "author": "Ralph Ellison",
+   "year": 1952
+  },
+  {
+   "rank": 34,
+   "title": "The Master and Margarita",
+   "author": "Mikhail Bulgakov",
+   "year": 1967
+  },
+  {
+   "rank": 35,
+   "title": "Catch-22",
+   "author": "Joseph Heller",
+   "year": 1961
+  },
+  {
+   "rank": 36,
+   "title": "Alice's Adventures in Wonderland",
+   "author": "Lewis Carroll",
+   "year": 1865
+  },
+  {
+   "rank": 37,
+   "title": "The Iliad",
+   "author": "Homer",
+   "year": -750
+  },
+  {
+   "rank": 38,
+   "title": "Great Expectations",
+   "author": "Charles Dickens",
+   "year": 1860
+  },
+  {
+   "rank": 39,
+   "title": "Frankenstein",
+   "author": "Mary Shelley",
+   "year": 1818
+  },
+  {
+   "rank": 40,
+   "title": "Les Misérables",
+   "author": "Victor Hugo",
+   "year": 1862
+  },
+  {
+   "rank": 41,
+   "title": "On the Road",
+   "author": "Jack Kerouac",
+   "year": 1957
+  },
+  {
+   "rank": 42,
+   "title": "Absalom, Absalom!",
+   "author": "William Faulkner",
+   "year": 1936
+  },
+  {
+   "rank": 43,
+   "title": "The Red and the Black",
+   "author": "Stendhal",
+   "year": 1830
+  },
+  {
+   "rank": 44,
+   "title": "The Little Prince",
+   "author": "Antoine de Saint-Exupéry",
+   "year": 1943
+  },
+  {
+   "rank": 45,
+   "title": "Beloved",
+   "author": "Toni Morrison",
+   "year": 1987
+  },
+  {
+   "rank": 46,
+   "title": "Fictions",
+   "author": "Jorge Luis Borges",
+   "year": 1944
+  },
+  {
+   "rank": 47,
+   "title": "One Thousand and One Nights",
+   "author": "Unknown",
+   "year": 800
+  },
+  {
+   "rank": 48,
+   "title": "David Copperfield",
+   "author": "Charles Dickens",
+   "year": 1849
+  },
+  {
+   "rank": 49,
+   "title": "Journey to the End of The Night",
+   "author": "Louis-Ferdinand Céline",
+   "year": 1932
+  },
+  {
+   "rank": 50,
+   "title": "Brave New World",
+   "author": "Aldous Huxley",
+   "year": 1932
+  },
+  {
+   "rank": 51,
+   "title": "Lord of the Flies",
+   "author": "William Golding",
+   "year": 1954
+  },
+  {
+   "rank": 52,
+   "title": "The Old Man and the Sea",
+   "author": "Ernest Hemingway",
+   "year": 1952
+  },
+  {
+   "rank": 53,
+   "title": "Animal Farm",
+   "author": "George Orwell",
+   "year": 1945
+  },
+  {
+   "rank": 54,
+   "title": "The Life And Opinions Of Tristram Shandy",
+   "author": "Laurence Sterne",
+   "year": 1759
+  },
+  {
+   "rank": 55,
+   "title": "Rebecca",
+   "author": "Daphne du Maurier",
+   "year": 1938
+  },
+  {
+   "rank": 56,
+   "title": "Dracula",
+   "author": "Bram Stoker",
+   "year": 1897
+  },
+  {
+   "rank": 57,
+   "title": "The Sun Also Rises",
+   "author": "Ernest Hemingway",
+   "year": 1926
+  },
+  {
+   "rank": 58,
+   "title": "Midnight's Children",
+   "author": "Salman Rushdie",
+   "year": 1981
+  },
+  {
+   "rank": 59,
+   "title": "The Idiot",
+   "author": "Fyodor Dostoevsky",
+   "year": 1869
+  },
+  {
+   "rank": 60,
+   "title": "Things Fall Apart",
+   "author": "Chinua Achebe",
+   "year": 1958
+  },
+  {
+   "rank": 61,
+   "title": "The Leopard",
+   "author": "Giuseppe Tomasi di Lampedusa",
+   "year": 1958
+  },
+  {
+   "rank": 62,
+   "title": "Under the Volcano",
+   "author": "Malcolm Lowry",
+   "year": 1947
+  },
+  {
+   "rank": 63,
+   "title": "The Golden Notebook",
+   "author": "Doris May Lessing",
+   "year": 1962
+  },
+  {
+   "rank": 64,
+   "title": "Their Eyes Were Watching God",
+   "author": "Zora Neale Hurston",
+   "year": 1937
+  },
+  {
+   "rank": 65,
+   "title": "Gulliver's Travels",
+   "author": "Jonathan Swift",
+   "year": 1726
+  },
+  {
+   "rank": 66,
+   "title": "The Portrait of a Lady",
+   "author": "Henry James",
+   "year": 1881
+  },
+  {
+   "rank": 67,
+   "title": "Gone With the Wind",
+   "author": "Margaret Mitchell",
+   "year": 1936
+  },
+  {
+   "rank": 68,
+   "title": "The Scarlet Letter",
+   "author": "Nathaniel Hawthorne",
+   "year": 1850
+  },
+  {
+   "rank": 69,
+   "title": "Robinson Crusoe",
+   "author": "Daniel Defoe",
+   "year": 1719
+  },
+  {
+   "rank": 70,
+   "title": "Pale Fire",
+   "author": "Vladimir Nabokov",
+   "year": 1962
+  },
+  {
+   "rank": 71,
+   "title": "A Farewell to Arms",
+   "author": "Ernest Hemingway",
+   "year": 1929
+  },
+  {
+   "rank": 72,
+   "title": "The Plague",
+   "author": "Albert Camus",
+   "year": 1947
+  },
+  {
+   "rank": 73,
+   "title": "The Aeneid",
+   "author": "Virgil",
+   "year": -19
+  },
+  {
+   "rank": 74,
+   "title": "Candide",
+   "author": "Voltaire",
+   "year": 1759
+  },
+  {
+   "rank": 75,
+   "title": "Hamlet",
+   "author": "William Shakespeare",
+   "year": 1600
+  },
+  {
+   "rank": 76,
+   "title": "Emma",
+   "author": "Jane Austen",
+   "year": 1815
+  },
+  {
+   "rank": 77,
+   "title": "Slaughterhouse-Five",
+   "author": "Kurt Vonnegut",
+   "year": 1969
+  },
+  {
+   "rank": 78,
+   "title": "The Metamorphosis",
+   "author": "Franz Kafka",
+   "year": 1915
+  },
+  {
+   "rank": 79,
+   "title": "A Passage to India",
+   "author": "E. M. Forster",
+   "year": 1924
+  },
+  {
+   "rank": 80,
+   "title": "Essays",
+   "author": "Michel de Montaigne",
+   "year": 1580
+  },
+  {
+   "rank": 81,
+   "title": "A Portrait of the Artist as a Young Man",
+   "author": "James Joyce",
+   "year": 1916
+  },
+  {
+   "rank": 82,
+   "title": "The Castle",
+   "author": "Franz Kafka",
+   "year": 1926
+  },
+  {
+   "rank": 83,
+   "title": "The Man Without Qualities",
+   "author": "Robert Musil",
+   "year": 1930
+  },
+  {
+   "rank": 84,
+   "title": "The Tin Drum",
+   "author": "Günter Grass",
+   "year": 1959
+  },
+  {
+   "rank": 85,
+   "title": "Leaves of Grass",
+   "author": "Walt Whitman",
+   "year": 1855
+  },
+  {
+   "rank": 86,
+   "title": "As I Lay Dying",
+   "author": "William Faulkner",
+   "year": 1930
+  },
+  {
+   "rank": 87,
+   "title": "All Quiet on the Western Front",
+   "author": "Erich Maria Remarque",
+   "year": 1928
+  },
+  {
+   "rank": 88,
+   "title": "Buddenbrooks",
+   "author": "Thomas Mann",
+   "year": 1901
+  },
+  {
+   "rank": 89,
+   "title": "The Good Soldier",
+   "author": "Ford Madox Ford",
+   "year": 1915
+  },
+  {
+   "rank": 90,
+   "title": "Little Women",
+   "author": "Louisa May Alcott",
+   "year": 1868
+  },
+  {
+   "rank": 91,
+   "title": "The Picture of Dorian Gray",
+   "author": "Oscar Wilde",
+   "year": 1890
+  },
+  {
+   "rank": 92,
+   "title": "The Count of Monte Cristo",
+   "author": "Alexandre Dumas",
+   "year": 1844
+  },
+  {
+   "rank": 93,
+   "title": "Demons",
+   "author": "Fyodor Dostoevsky",
+   "year": 1872
+  },
+  {
+   "rank": 94,
+   "title": "Faust",
+   "author": "Johann Wolfgang von Goethe",
+   "year": 1808
+  },
+  {
+   "rank": 95,
+   "title": "The Age of Innocence",
+   "author": "Edith Wharton",
+   "year": 1920
+  },
+  {
+   "rank": 96,
+   "title": "The Bell Jar",
+   "author": "Sylvia Plath",
+   "year": 1963
+  },
+  {
+   "rank": 97,
+   "title": "Dead Souls",
+   "author": "Nikolai Gogol",
+   "year": 1842
+  },
+  {
+   "rank": 98,
+   "title": "The Unbearable Lightness of Being",
+   "author": "Milan Kundera",
+   "year": 1984
+  },
+  {
+   "rank": 99,
+   "title": "Orlando",
+   "author": "Virginia Woolf",
+   "year": 1928
+  },
+  {
+   "rank": 100,
+   "title": "Waiting for Godot",
+   "author": "Samuel Beckett",
+   "year": 1953
+  }
+ ]
 }

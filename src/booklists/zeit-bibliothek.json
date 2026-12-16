@@ -1,10 +1,510 @@
 {
-  "id": "zeit-bibliothek",
-  "title": "ZEIT-Bibliothek der 100 Bücher",
-  "source_label": "ZEIT",
-  "source_url": "https://de.wikipedia.org/wiki/ZEIT-Bibliothek_der_100_B%C3%BCcher",
-  "language": "de",
-  "ranked": true,
-  "pending": true,
-  "entries": []
+ "id": "zeit-bibliothek",
+ "title": "ZEIT-Bibliothek der 100 Bücher",
+ "source_label": "DIE ZEIT, via thegreatestbooks.org",
+ "source_url": "https://thegreatestbooks.org/lists/112",
+ "language": "de",
+ "ranked": false,
+ "entries": [
+  {
+   "rank": 1,
+   "title": "Die Bibel",
+   "author": "Unbekannt"
+  },
+  {
+   "rank": 2,
+   "title": "Odyssee",
+   "author": "Homer"
+  },
+  {
+   "rank": 3,
+   "title": "Apologie des Sokrates",
+   "author": "Platon"
+  },
+  {
+   "rank": 4,
+   "title": "Aeneis",
+   "author": "Vergil"
+  },
+  {
+   "rank": 5,
+   "title": "Germania",
+   "author": "Tacitus"
+  },
+  {
+   "rank": 6,
+   "title": "Daphnis und Chloe",
+   "author": "Longos"
+  },
+  {
+   "rank": 7,
+   "title": "Bekenntnisse",
+   "author": "Augustinus"
+  },
+  {
+   "rank": 8,
+   "title": "Tausendundeine Nacht",
+   "author": "Unbekannt"
+  },
+  {
+   "rank": 9,
+   "title": "Parzival",
+   "author": "Wolfram von Eschenbach"
+  },
+  {
+   "rank": 10,
+   "title": "Tristan",
+   "author": "Gottfried von Straßburg"
+  },
+  {
+   "rank": 11,
+   "title": "Das Nibelungenlied",
+   "author": "Unbekannt"
+  },
+  {
+   "rank": 12,
+   "title": "Die Göttliche Komödie",
+   "author": "Dante Alighieri"
+  },
+  {
+   "rank": 13,
+   "title": "Decamerone",
+   "author": "Giovanni Boccaccio"
+  },
+  {
+   "rank": 14,
+   "title": "Utopia",
+   "author": "Thomas Morus"
+  },
+  {
+   "rank": 15,
+   "title": "Gargantua und Pantagruel",
+   "author": "François Rabelais"
+  },
+  {
+   "rank": 16,
+   "title": "Essais",
+   "author": "Michel de Montaigne"
+  },
+  {
+   "rank": 17,
+   "title": "Der abenteuerliche Simplicissimus",
+   "author": "Hans Jakob Christoffel von Grimmelshausen"
+  },
+  {
+   "rank": 18,
+   "title": "Gedanken",
+   "author": "Blaise Pascal"
+  },
+  {
+   "rank": 19,
+   "title": "Robinson Crusoe",
+   "author": "Daniel Defoe"
+  },
+  {
+   "rank": 20,
+   "title": "Gullivers Reisen",
+   "author": "Jonathan Swift"
+  },
+  {
+   "rank": 21,
+   "title": "Tom Jones",
+   "author": "Henry Fielding"
+  },
+  {
+   "rank": 22,
+   "title": "Tristram Shandy",
+   "author": "Laurence Sterne"
+  },
+  {
+   "rank": 23,
+   "title": "Candide",
+   "author": "Voltaire"
+  },
+  {
+   "rank": 24,
+   "title": "Die Leiden des jungen Werthers",
+   "author": "Johann Wolfgang von Goethe"
+  },
+  {
+   "rank": 25,
+   "title": "Jacques der Fatalist und sein Herr",
+   "author": "Denis Diderot"
+  },
+  {
+   "rank": 26,
+   "title": "Siebenkäs",
+   "author": "Jean Paul"
+  },
+  {
+   "rank": 27,
+   "title": "Hyperion",
+   "author": "Friedrich Hölderlin"
+  },
+  {
+   "rank": 28,
+   "title": "Sudelbücher",
+   "author": "Georg Christoph Lichtenberg"
+  },
+  {
+   "rank": 29,
+   "title": "Die Wahlverwandtschaften",
+   "author": "Johann Wolfgang von Goethe"
+  },
+  {
+   "rank": 30,
+   "title": "Erzählungen",
+   "author": "Heinrich von Kleist"
+  },
+  {
+   "rank": 31,
+   "title": "Schatzkästlein des rheinischen Hausfreundes",
+   "author": "Johann Peter Hebel"
+  },
+  {
+   "rank": 32,
+   "title": "Kinder- und Hausmärchen",
+   "author": "Brüder Grimm"
+  },
+  {
+   "rank": 33,
+   "title": "Lebens-Ansichten des Katers Murr",
+   "author": "E. T. A. Hoffmann"
+  },
+  {
+   "rank": 34,
+   "title": "Geschichte meines Lebens",
+   "author": "Giacomo Casanova"
+  },
+  {
+   "rank": 35,
+   "title": "Aus dem Leben eines Taugenichts",
+   "author": "Joseph von Eichendorff"
+  },
+  {
+   "rank": 36,
+   "title": "Rot und Schwarz",
+   "author": "Stendhal"
+  },
+  {
+   "rank": 37,
+   "title": "Lenz",
+   "author": "Georg Büchner"
+  },
+  {
+   "rank": 38,
+   "title": "Verlorene Illusionen",
+   "author": "Honoré de Balzac"
+  },
+  {
+   "rank": 39,
+   "title": "Oliver Twist",
+   "author": "Charles Dickens"
+  },
+  {
+   "rank": 40,
+   "title": "Die toten Seelen",
+   "author": "Nikolai Gogol"
+  },
+  {
+   "rank": 41,
+   "title": "Entweder - Oder",
+   "author": "Søren Kierkegaard"
+  },
+  {
+   "rank": 42,
+   "title": "Deutschland. Ein Wintermärchen",
+   "author": "Heinrich Heine"
+  },
+  {
+   "rank": 43,
+   "title": "Erzählungen",
+   "author": "Edgar Allan Poe"
+  },
+  {
+   "rank": 44,
+   "title": "Moby Dick",
+   "author": "Herman Melville"
+  },
+  {
+   "rank": 45,
+   "title": "Der achtzehnte Brumaire des Louis Bonaparte",
+   "author": "Karl Marx"
+  },
+  {
+   "rank": 46,
+   "title": "Märchen",
+   "author": "Hans Christian Andersen"
+  },
+  {
+   "rank": 47,
+   "title": "Der grüne Heinrich",
+   "author": "Gottfried Keller"
+  },
+  {
+   "rank": 48,
+   "title": "Madame Bovary",
+   "author": "Gustave Flaubert"
+  },
+  {
+   "rank": 49,
+   "title": "Oblomow",
+   "author": "Iwan Gontscharow"
+  },
+  {
+   "rank": 50,
+   "title": "Die Elenden",
+   "author": "Victor Hugo"
+  },
+  {
+   "rank": 51,
+   "title": "Alice im Wunderland",
+   "author": "Lewis Carroll"
+  },
+  {
+   "rank": 52,
+   "title": "Väter und Söhne",
+   "author": "Iwan Turgenjew"
+  },
+  {
+   "rank": 53,
+   "title": "Abu Telfan oder Die Heimkehr vom Mondgebirge",
+   "author": "Wilhelm Raabe"
+  },
+  {
+   "rank": 54,
+   "title": "Krieg und Frieden",
+   "author": "Leo Tolstoi"
+  },
+  {
+   "rank": 55,
+   "title": "Erzählungen",
+   "author": "Adalbert Stifter"
+  },
+  {
+   "rank": 56,
+   "title": "Menschliches, Allzumenschliches",
+   "author": "Friedrich Nietzsche"
+  },
+  {
+   "rank": 57,
+   "title": "Germinal",
+   "author": "Émile Zola"
+  },
+  {
+   "rank": 58,
+   "title": "Der Sohn einer Magd",
+   "author": "August Strindberg"
+  },
+  {
+   "rank": 59,
+   "title": "Hunger",
+   "author": "Knut Hamsun"
+  },
+  {
+   "rank": 60,
+   "title": "Das Bildnis des Dorian Gray",
+   "author": "Oscar Wilde"
+  },
+  {
+   "rank": 61,
+   "title": "Ulysses",
+   "author": "James Joyce"
+  },
+  {
+   "rank": 62,
+   "title": "Manhattan Transfer",
+   "author": "John Dos Passos"
+  },
+  {
+   "rank": 63,
+   "title": "Das Schloss",
+   "author": "Franz Kafka"
+  },
+  {
+   "rank": 64,
+   "title": "Der Steppenwolf",
+   "author": "Hermann Hesse"
+  },
+  {
+   "rank": 65,
+   "title": "Erzählungen",
+   "author": "Anton Tschechow"
+  },
+  {
+   "rank": 66,
+   "title": "Buddenbrooks",
+   "author": "Thomas Mann"
+  },
+  {
+   "rank": 67,
+   "title": "Der Stechlin",
+   "author": "Theodor Fontane"
+  },
+  {
+   "rank": 68,
+   "title": "Die Verwirrungen des Zöglings Törleß",
+   "author": "Robert Musil"
+  },
+  {
+   "rank": 69,
+   "title": "Die Aufzeichnungen des Malte Laurids Brigge",
+   "author": "Rainer Maria Rilke"
+  },
+  {
+   "rank": 70,
+   "title": "Der Untertan",
+   "author": "Heinrich Mann"
+  },
+  {
+   "rank": 71,
+   "title": "Auf der Suche nach der verlorenen Zeit",
+   "author": "Marcel Proust"
+  },
+  {
+   "rank": 72,
+   "title": "Die Abenteuer des braven Soldaten Schwejk",
+   "author": "Jaroslav Hašek"
+  },
+  {
+   "rank": 73,
+   "title": "Berlin Alexanderplatz",
+   "author": "Alfred Döblin"
+  },
+  {
+   "rank": 74,
+   "title": "Spuren",
+   "author": "Ernst Bloch"
+  },
+  {
+   "rank": 75,
+   "title": "Das Unbehagen in der Kultur",
+   "author": "Sigmund Freud"
+  },
+  {
+   "rank": 76,
+   "title": "Mein Leben",
+   "author": "Leo Trotzki"
+  },
+  {
+   "rank": 77,
+   "title": "Licht im August",
+   "author": "William Faulkner"
+  },
+  {
+   "rank": 78,
+   "title": "Erzählungen",
+   "author": "Franz Kafka"
+  },
+  {
+   "rank": 79,
+   "title": "Tagebuch",
+   "author": "André Gide"
+  },
+  {
+   "rank": 80,
+   "title": "Das siebte Kreuz",
+   "author": "Anna Seghers"
+  },
+  {
+   "rank": 81,
+   "title": "Der Fremde",
+   "author": "Albert Camus"
+  },
+  {
+   "rank": 82,
+   "title": "Erzählungen",
+   "author": "Heinrich Böll"
+  },
+  {
+   "rank": 83,
+   "title": "Querelle",
+   "author": "Jean Genet"
+  },
+  {
+   "rank": 84,
+   "title": "Der alte Mann und das Meer",
+   "author": "Ernest Hemingway"
+  },
+  {
+   "rank": 85,
+   "title": "Stiller",
+   "author": "Max Frisch"
+  },
+  {
+   "rank": 86,
+   "title": "Traurige Tropen",
+   "author": "Claude Lévi-Strauss"
+  },
+  {
+   "rank": 87,
+   "title": "Das letzte Band",
+   "author": "Samuel Beckett"
+  },
+  {
+   "rank": 88,
+   "title": "Die Blechtrommel",
+   "author": "Günter Grass"
+  },
+  {
+   "rank": 89,
+   "title": "Die Wörter",
+   "author": "Jean-Paul Sartre"
+  },
+  {
+   "rank": 90,
+   "title": "Geschichten vom Herrn Keuner",
+   "author": "Bertolt Brecht"
+  },
+  {
+   "rank": 91,
+   "title": "Jahrestage",
+   "author": "Uwe Johnson"
+  },
+  {
+   "rank": 92,
+   "title": "Don Quijote",
+   "author": "Miguel de Cervantes"
+  },
+  {
+   "rank": 93,
+   "title": "Die Dämonen",
+   "author": "Fjodor Dostojewski"
+  },
+  {
+   "rank": 94,
+   "title": "Aphorismen zur Lebensweisheit",
+   "author": "Arthur Schopenhauer"
+  },
+  {
+   "rank": 95,
+   "title": "Zum ewigen Frieden",
+   "author": "Immanuel Kant"
+  },
+  {
+   "rank": 96,
+   "title": "Anti-Goeze",
+   "author": "Gotthold Ephraim Lessing"
+  },
+  {
+   "rank": 97,
+   "title": "Bekenntnisse",
+   "author": "Jean-Jacques Rousseau"
+  },
+  {
+   "rank": 98,
+   "title": "Anton Reiser",
+   "author": "Karl Philipp Moritz"
+  },
+  {
+   "rank": 99,
+   "title": "Lebensgeschichte und natürliche Ebentheuer des Armen Mannes im Tockenburg",
+   "author": "Ulrich Bräker"
+  },
+  {
+   "rank": 100,
+   "title": "Über die ästhetische Erziehung des Menschen",
+   "author": "Friedrich Schiller"
+  }
+ ]
 }

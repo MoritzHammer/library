@@ -1035,7 +1035,7 @@ function renderOverview() {
     <div class="toolbar${state.mobileFiltersOpen ? ' is-filters-open' : ''}">
       <div class="toolbar-primary">
         <div class="search-field">
-          <input type="search" id="filter-q" class="input" placeholder="Bibliothek filtern (/) …" value="${esc(f.q)}" aria-label="Bibliothek durchsuchen" />
+          <input type="search" id="filter-q" class="input" placeholder="Bibliothek filtern …" value="${esc(f.q)}" aria-label="Bibliothek durchsuchen" />
         </div>
         <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}" title="Filter ein- oder ausblenden">
           Filter${filterCnt ? ` (${filterCnt})` : ''}
@@ -3366,6 +3366,15 @@ async function boot() {
         resetGridLimit();
         if (!location.hash || location.hash === '#/') renderOverview();
         else location.hash = '#/';
+      },
+      setShelf: (shelfId) => {
+        state.filter.shelf = shelfId === 'all' || state.shelves.some((s) => s.id === shelfId) ? shelfId : 'all';
+        resetGridLimit();
+        if (!location.hash || location.hash === '#/') {
+          renderOverview();
+          window.scrollTo({ top: 0 });
+        } else location.hash = '#/';
+        refreshSidebar();
       },
       actions: {
         surprise: () => openSurpriseModal(),

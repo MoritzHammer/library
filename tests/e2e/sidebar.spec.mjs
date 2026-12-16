@@ -102,3 +102,29 @@ test.describe('Seitenleiste (T75)', () => {
     await expect(page.locator('#btn-open-public-view')).toHaveCount(0);
   });
 });
+
+test.describe('Seitenleiste: Regalauswahl', () => {
+  test('Im Regale-Modus lässt sich ein Regal wählen und wieder auf alle zurücksetzen', async ({ page }, testInfo) => {
+    test.skip(isMobile(testInfo), 'Desktop-Spalte');
+    const shelves = [
+      { id: 's-fav', name: 'Favoriten', book_count: 2, is_pinned: true },
+      { id: 's-next', name: 'Als Nächstes', book_count: 1, is_pinned: false },
+    ];
+    const books = fx.appBooks.map((b, i) => ({ ...b, shelf_ids: i < 2 ? ['s-fav'] : (i === 2 ? ['s-next'] : []) }));
+    await page.route('**/api/shelves', (route) => route.fulfill({ json: shelves }));
+    await page.route('**/api/books', (route) => route.fulfill({ json: books }));
+    await page.goto('/app#/');
+    const picker = page.locator('#sb-shelves');
+    await page.locator('[data-sb-view="grid"]').click();
+    await expect(picker).toBeHidden();
+    await page.locator('[data-sb-view="shelves"]').click();
+    await expect(picker).toBeVisible();
+    await expect(picker.locator('[data-sb-shelf]')).toHaveCount(3);
+    await expect(picker.locator('[data-sb-shelf="all"]')).toHaveAttribute('aria-pressed', 'true');
+    await picker.locator('[data-sb-shelf="s-fav"]').click();
+    await expect(picker.locator('[data-sb-shelf="s-fav"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#view-root .shelf-title', { hasText: 'Favoriten' }).first()).toBeVisible();
+    await picker.locator('[data-sb-shelf="all"]').click();
+    await expect(picker.locator('[data-sb-shelf="all"]')).toHaveAttribute('aria-pressed', 'true');
+  });
+});

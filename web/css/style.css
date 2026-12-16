@@ -4640,3 +4640,20 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
 .share-qr-modal { display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center; }
 .share-qr-img { width: min(320px, 80vw); height: auto; aspect-ratio: 1 / 1; border-radius: var(--radius-sm); }
 .share-qr-url { margin: 0; word-break: break-all; }
+
+/* === T75: Regalauswahl in der Seitenleiste (nur im Regale-Modus) === */
+.sb-shelves { display: flex; flex-direction: column; margin-top: 4px; border-top: 1px solid var(--border); max-height: min(44vh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+.sb-shelf {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-height: 44px; padding: 8px 10px 8px 12px;
+  background: transparent; color: var(--ink-2); border: 0; border-bottom: 1px solid var(--border);
+  border-left: 3px solid transparent; text-align: left; font: inherit; font-size: 14px; cursor: pointer;
+}
+.sb-shelf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-shelf-count { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sb-shelf[aria-pressed="true"] { color: var(--ink); font-weight: 700; border-left-color: var(--red); background: color-mix(in srgb, var(--surface) 60%, var(--paper)); }
+.sb-shelf:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sb-shelf { transition: background-color .15s ease; }
+  .sb-shelf:hover { background: color-mix(in srgb, var(--surface) 80%, var(--ink) 4%); color: var(--ink); }
+}
