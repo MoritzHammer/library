@@ -34,6 +34,7 @@ mod tierlist;
 mod transfer;
 mod util;
 mod visibility;
+mod works;
 #[cfg(test)]
 mod test_support;
 

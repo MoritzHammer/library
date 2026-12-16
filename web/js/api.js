@@ -352,6 +352,19 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ book_a: bookA, book_b: bookB }),
   }),
+  // Werke (T16): Ausgaben derselben Gruppe, Vorschläge und Trennen.
+  getWorkView: (id) => request(`/api/books/${encodeURIComponent(id)}/editions`),
+  linkEditions: (id, otherId) => request(`/api/books/${encodeURIComponent(id)}/editions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_id: otherId }),
+  }),
+  detachEdition: (id) => request(`/api/books/${encodeURIComponent(id)}/editions`, { method: 'DELETE' }),
+  rejectWorkSuggestion: (bookA, bookB) => request('/api/works/rejections', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_a: bookA, book_b: bookB }),
+  }),
   mergeDuplicates: (keepId, dropId) => request('/api/duplicates/merge', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

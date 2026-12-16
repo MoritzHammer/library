@@ -57,6 +57,12 @@ pub struct BookSummary {
     /// Lesezeit aus dem persönlichen Tempo (nur in Antworten an den eigenen Nutzer, T86).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading_time: Option<crate::stats::ReadingTime>,
+    /// Werk-Gruppe des Nutzers (T16); nur für eigene Bücher gesetzt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_id: Option<String>,
+    /// Anzahl der Ausgaben in dieser Werk-Gruppe (T16).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_size: Option<i64>,
 }
 
 #[derive(FromRow)]
@@ -167,6 +173,8 @@ impl SummaryRow {
             is_shared: self.shared,
             is_mine: self.owner_id == Some(user_id),
             reading_time: None,
+            work_id: None,
+            work_size: None,
         }
     }
 }
@@ -390,7 +398,9 @@ pub async fn list(db: &SqlitePool, user_id: i64, scope: crate::visibility::Scope
     } else {
         kindle_shelf_ids(db, user_id).await?
     };
-    Ok(into_summaries(rows, user_id, &kindle_ids))
+    let mut out = into_summaries(rows, user_id, &kindle_ids);
+    crate::works::attach(db, user_id, &mut out).await?;
+    Ok(out)
 }
 
 /// Eigene Bücher des Nutzers (für Statistik, Empfehlungen, Serienabgleich, Exporte).
@@ -417,7 +427,9 @@ pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookS
     } else {
         Vec::new()
     };
-    Ok(r.into_summary(user_id, &kindle_ids))
+    let mut out = vec![r.into_summary(user_id, &kindle_ids)];
+    crate::works::attach(db, user_id, &mut out).await?;
+    Ok(out.remove(0))
 }
 
 pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDetail> {
@@ -2521,6 +2533,16 @@ pub async fn find_duplicate_candidates(db: &SqlitePool, user_id: i64) -> AppResu
     .await
     .unwrap_or_default();
     let dismissed: std::collections::HashSet<(String, String)> = dismissed_rows.into_iter().collect();
+    // Ausgaben desselben Werks (T16) sind keine Dubletten.
+    let work_of: std::collections::HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
+        "SELECT book_id, work_id FROM work_books WHERE user_id = ?",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .collect();
 
     let mut out: Vec<DuplicateCandidate> = Vec::new();
     for i in 0..all.len() {
@@ -2533,6 +2555,9 @@ pub async fn find_duplicate_candidates(db: &SqlitePool, user_id: i64) -> AppResu
                 (b.id.clone(), a.id.clone())
             };
             if dismissed.contains(&key) {
+                continue;
+            }
+            if work_of.get(&a.id).is_some() && work_of.get(&a.id) == work_of.get(&b.id) {
                 continue;
             }
             if let Some((score, reason)) = loose_title_duplicate_score(&a.title, &b.title) {
@@ -2871,6 +2896,15 @@ pub async fn merge_books(
     .bind(keep_id)
     .execute(&mut *tx)
     .await?;
+
+    // 4b. Werk-Zuordnung (T16): Übernimmt das Behaltene die Gruppe des entfernten Buchs,
+    // sofern es noch keine hat. Sonst fällt die Zuordnung mit dem Löschen weg.
+    sqlx::query("UPDATE OR IGNORE work_books SET book_id = ? WHERE book_id = ? AND user_id = ?")
+        .bind(keep_id)
+        .bind(drop_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
 
     // 5. Delete the merged duplicate book row (cascading obsolete joins).
     sqlx::query("DELETE FROM books WHERE id = ?")

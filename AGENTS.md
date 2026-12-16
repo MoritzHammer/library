@@ -46,6 +46,7 @@ src/
 ├── circle.rs               # Kreis: internes Teilen, Folgen, Anfragen, Feed
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
 ├── tags.rs                 # Tags: farbige Schlagwörter pro Nutzer, Zuordnung zu Büchern
+├── works.rs                # Werke (T16): Ausgaben desselben Werks verbinden, Vorschläge, Zählung für Bestenlisten (Migration 0038)
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
 ├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs)
 ├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Live-Mirrors & Member-API)
@@ -85,6 +86,7 @@ web/
     ├── shortcuts.js        # Globale Tastenbefehle (g + Buchstabe, ?) und Tastenübersicht
     ├── stats-export.js     # PNG-Export der Statistik
     ├── reading-time.js     # Lesezeit pro Buch: Formatierung der Server-Werte (T86)
+    ├── works.js            # Weitere Ausgaben (Detailseite), Vorschläge und Zusammenfassen in der Bücherübersicht (T16)
     ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 

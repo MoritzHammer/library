@@ -50,6 +50,7 @@ const SHELL_URLS = [
   '/js/tour.js',
   '/js/ui-prefs.js',
   '/js/reading-time.js',
+  '/js/works.js',
   '/js/user-menu.js',
   '/manifest.webmanifest',
   '/favicon.svg',

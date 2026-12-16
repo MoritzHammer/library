@@ -10,7 +10,7 @@ const json = (route, body, status = 200) => route.fulfill({
 
 export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
   // Zustand der Tags (pro Test neu): Tags und Zuordnungen je Buch-ID.
-  const store = { tags: [], bookTags: {}, seq: 0 };
+  const store = { tags: [], bookTags: {}, seq: 0, works: { of: {}, rejected: [] } };
   const tagOut = (t) => ({
     id: t.id,
     name: t.name,
@@ -79,8 +79,57 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
       store.bookTags[m[1]] = [...new Set(ids)];
       return json(route, bookTagsOut(m[1]));
     }
+    // Werke (T16): Gruppen je Buch-ID, Vorschläge nur bei gleichem Titel und Autor.
+    const works = store.works;
+    const cardOf = (b) => ({
+      id: b.id, title: b.title, subtitle: null, authors: b.authors || [], language: b.language || null,
+      formats: b.formats || [], ownership: b.ownership || 'none', status: b.status || 'unread',
+      has_cover: Boolean(b.has_cover), cover_version: b.cover_version || 0,
+    });
+    const editionsOf = (wid) => fx.appBooks.filter((b) => works.of[b.id] === wid);
+    const sizeOf = (wid) => editionsOf(wid).length;
+    const worksView = (bookId) => {
+      const book = fx.appBooks.find((b) => b.id === bookId);
+      if (!book) return null;
+      const wid = works.of[bookId];
+      const suggestions = fx.appBooks
+        .filter((b) => b.id !== bookId && b.title === book.title && b.authors[0] === book.authors[0])
+        .filter((b) => !(wid && works.of[b.id] === wid))
+        .filter((b) => !works.rejected.includes([bookId, b.id].sort().join('|')))
+        .map((b) => ({ edition: cardOf(b), reason: 'Gleicher Titel und Autor' }));
+      return { work_id: wid || null, editions: wid ? editionsOf(wid).map(cardOf) : [], suggestions };
+    };
     if (p === '/api/books') {
-      return json(route, fx.appBooks.map((b) => ({ ...b, tags: bookTagsOut(b.id) })));
+      return json(route, fx.appBooks.map((b) => ({
+        ...b,
+        tags: bookTagsOut(b.id),
+        ...(works.of[b.id] ? { work_id: works.of[b.id], work_size: sizeOf(works.of[b.id]) } : {}),
+      })));
+    }
+    m = p.match(/^\/api\/books\/([^/]+)\/editions$/);
+    if (m) {
+      const id = decodeURIComponent(m[1]);
+      if (method === 'GET') {
+        const view = worksView(id);
+        return view ? json(route, view) : json(route, { message: 'nicht gefunden' }, 404);
+      }
+      if (method === 'DELETE') {
+        delete works.of[id];
+        return route.fulfill({ status: 204, body: '' });
+      }
+      if (method === 'POST') {
+        const other = route.request().postDataJSON().book_id;
+        const wid = works.of[id] || works.of[other] || `w${++store.seq}`;
+        for (const [bid, w] of Object.entries(works.of)) if (w === works.of[other]) works.of[bid] = wid;
+        works.of[id] = wid;
+        works.of[other] = wid;
+        return json(route, worksView(id));
+      }
+    }
+    if (p === '/api/works/rejections' && method === 'POST') {
+      const body = route.request().postDataJSON();
+      works.rejected.push([body.book_a, body.book_b].sort().join('|'));
+      return route.fulfill({ status: 204, body: '' });
     }
     m = p.match(/^\/api\/books\/([^/]+)$/);
     if (m && method === 'GET') {

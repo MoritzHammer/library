@@ -44,6 +44,7 @@ import { initShortcuts } from './shortcuts.js';
 import { coverMetaHtml, coverTimeHtml, formatChipHtml } from './cover-badges.js';
 import { totalMinutesForSort } from './reading-time.js';
 import { createAddBookModule } from './add-book.js';
+import { groupEditionsOn, setGroupEditionsOn, collapseEditions, workBadgeHtml } from './works.js';
 import { openTagsModal, tagChipHtml } from './tags.js';
 
 const state = {
@@ -200,7 +201,7 @@ function renderBookCard(book) {
           ${coverTimeHtml(book)}
           ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
           <div class="cover-badges">
-            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}`}</span>
+            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}${workBadgeHtml(book, editionsGrouped())}`}</span>
             ${hasFormats ? '' : `<span>${formatBadge}</span>`}
           </div>
           ${pct !== null ? `<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" style="width:${pct}%"></div></div>` : ''}
@@ -437,10 +438,16 @@ function gridMoreButtonHtml(shown, total, step) {
   return `<div class="pub-more" id="overview-grid-more-wrap"><button type="button" class="btn btn--outline btn--sm" id="overview-grid-more" title="Weitere Bücher im Raster laden">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
 }
 
+// Ausgaben zusammenfassen (T16): eine Karte je Werk; Zähler und „Weitere“ rechnen mit Karten.
+function editionsGrouped() {
+  return groupEditionsOn(state.me?.username);
+}
+
 function overviewGridHtml(list) {
   const limit = state.gridLimit ?? defaultGridLimit();
-  const shown = list.slice(0, limit);
-  return `<div class="book-grid" id="overview-book-grid">${shown.map(renderBookCard).join('')}</div>${gridMoreButtonHtml(shown.length, list.length, gridStepSize())}`;
+  const cards = collapseEditions(list, editionsGrouped());
+  const shown = cards.slice(0, limit);
+  return `<div class="book-grid" id="overview-book-grid">${shown.map(renderBookCard).join('')}</div>${gridMoreButtonHtml(shown.length, cards.length, gridStepSize())}`;
 }
 
 function renderShelf(title, subtitle, books, opts = {}) {
@@ -1234,7 +1241,7 @@ function renderOverview() {
 
   function wireOverviewMore(container) {
     $('#overview-grid-more', container)?.addEventListener('click', () => {
-      const currentList = filteredBooks();
+      const currentList = collapseEditions(filteredBooks(), editionsGrouped());
       const grid = $('#overview-book-grid', container);
       if (!grid) return;
       const prev = Math.min(state.gridLimit ?? defaultGridLimit(), currentList.length);
@@ -3528,6 +3535,13 @@ async function boot() {
       setView: (view) => {
         state.filter.view = view;
         resetGridLimit();
+        if (!location.hash || location.hash === '#/') renderOverview();
+        else location.hash = '#/';
+      },
+      toggleEditions: () => {
+        setGroupEditionsOn(state.me?.username, !editionsGrouped());
+        resetGridLimit();
+        refreshSidebar();
         if (!location.hash || location.hash === '#/') renderOverview();
         else location.hash = '#/';
       },

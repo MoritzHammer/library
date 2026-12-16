@@ -648,6 +648,7 @@ input[type="datetime-local"].input {
 .badge--foreign { background: var(--paper-2); color: var(--ink); border: 1px dashed var(--ink); }
 .book-card:has(.badge--foreign) .book-cover-frame { outline: 2px dashed var(--blue); outline-offset: -2px; }
 .badge--nofile { background: var(--paper); color: var(--ink); border: 1px solid var(--line-strong); }
+.badge--work { background: var(--paper); color: var(--ink); border: 1px solid var(--ink); }
 body.is-night .badge--reading, body.is-night .badge--read, body.is-night .badge--abandoned, body.is-night .badge--shared { color: #101113; }
 body.is-night .badge--rank, body.is-night .badge--prio { background: #F08A4B; color: #101113; }
 body.is-night .badge--wish { background: #DC7AB4; color: #101113; }
@@ -2742,6 +2743,28 @@ a.continent-chip {
   }
 }
 
+/* Weitere Ausgaben eines Werks (T16) */
+.dup-pair-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.edition-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.edition-card {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 8px; background: var(--paper); border: 1px solid var(--line-strong);
+}
+.edition-cover-img, .edition-cover-empty {
+  width: 48px; height: 72px; object-fit: cover; display: flex; align-items: center; justify-content: center;
+  background: var(--paper-2); color: var(--ink); font-weight: 700;
+}
+.edition-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.edition-title { font-weight: 700; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.edition-meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.edition-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.edition-suggest, .edition-add { margin-top: 14px; display: grid; gap: 8px; }
+.edition-reason { align-self: center; }
+@media (max-width: 600px) {
+  .edition-card { grid-template-columns: 48px minmax(0, 1fr); }
+  .edition-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+}
+
 /* ─── PUBLIC E-BOOK REQUESTS & ADMIN DROP-BOX ─── */
 .pub-picker-shell > .panel {
   margin-bottom: 18px;
@@ -4482,6 +4505,8 @@ body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); 
 .sb-label { font-size: 11px; }
 .sb-search { position: relative; }
 .sb-view { width: 100%; }
+.sb-editions { width: 100%; margin-top: 8px; justify-content: center; min-height: 40px; }
+.sb-editions[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .sb-view button { flex: 1 1 0; justify-content: center; min-height: 44px; }
 .sb-actions { display: flex; flex-direction: column; gap: 6px; }
 .sb-action {
