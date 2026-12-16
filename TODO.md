@@ -121,8 +121,9 @@ Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 
 ### T14: CSP-Konflikt im Deployment auflösen (F13)
 
-- [ ] Herkunft und Notwendigkeit der blockierten Cloudflare-/Inline-Skripte bestimmen.
-- [ ] Nicht benötigte Einbindung deaktivieren oder benötigte Einbindung gezielt CSP-kompatibel gestalten.
+- [x] Herkunft und Notwendigkeit der blockierten Cloudflare-/Inline-Skripte bestimmen.
+- [x] Nicht benötigte Einbindung deaktivieren oder benötigte Einbindung gezielt CSP-kompatibel gestalten.
+- **Stand 16.12.2026:** Vom Nutzer als behoben bestätigt.
 - **Abnahme:** Kein entsprechender CSP-Fehler bei öffentlichen Seiten und `/app`; keine pauschale Freigabe mit `unsafe-inline` oder Wildcards. Deployment-spezifische Lösung dokumentieren.
 
 ### T15: Architektur- und Betriebsdokumentation abgleichen (F14)
@@ -133,8 +134,9 @@ Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 ### T16: Werke, Ausgaben und vorhandene Exemplare/Dateien unterscheiden
 Priorität: P2
 
-- [ ] Datenmodell und Migration für gemeinsames Werk, getrennte Sprach-/Format-Ausgaben und vorhandene Exemplare/Dateien entwerfen und umsetzen.
-- [ ] Vorhandene Bücher kontrolliert zuordnen; manuelle Korrektur von Zuordnungen ermöglichen.
+- [x] Datenmodell und Migration für gemeinsames Werk, getrennte Sprach-/Format-Ausgaben und vorhandene Exemplare/Dateien entwerfen und umsetzen.
+- [x] Vorhandene Bücher kontrolliert zuordnen; manuelle Korrektur von Zuordnungen ermöglichen.
+- **Stand 16.12.2026:** Umgesetzt (`src/works.rs`, Migration `0038`). Ausgaben bleiben eigene Bücher und werden nur als Werk verbunden; Schalter „Ausgaben zusammenfassen“ (Standard aus). Der Datenexport enthält die Zuordnung noch nicht.
 - **Abnahme:** Deutsche und englische Ausgabe bleiben erhalten, sind aber als dasselbe Werk erkennbar. Dateien, ISBNs, Lesedurchgänge, Notizen und Nutzerzuordnungen gehen nicht verloren. Zählregeln für Statistiken/Ziele explizit festlegen und testen.
 - **Abhängigkeit:** T05 und T06 vor Datenmigration abschließen; anschließend T09 um ausgabenübergreifende Reihenfortsetzung ergänzen.
 
@@ -174,6 +176,7 @@ Abhängigkeit: T01 und T20; Datenqualität aus T10 berücksichtigen.
 ### T19: Bibliotheksintegration für KOReader, Onleihe und OverDrive
 
 Priorität: P3. Zunächst technische Machbarkeit und lesende Integration, anschließend nur nachgewiesen unterstützte Ausleihe-/Dateiabläufe umsetzen.
+- **Stand 16.12.2026:** Auf Wunsch zurückgestellt.
 
 #### Ziel
 
@@ -249,13 +252,15 @@ Die Anwendung soll externe Bibliotheksangebote als zusätzliche Medienquelle int
 Priorität: P2. Bestehende Anforderung aus diesem Backlog.
 
 - [x] Sichtbare Datumsangaben einheitlich in der gewünschten Reihenfolge `TT/MM/JJJJ` ausgeben; gemeinsame Formatierung verwenden. (`web/js/dates.js`, Smoke-Test mit `de-DE` und `en-US`; "heute" wird lokal statt in UTC bestimmt)
-- [ ] Native `input[type=date]` gesondert prüfen: Die Darstellung hängt von Browser und Betriebssystem ab, der übermittelte Wert bleibt ISO `YYYY-MM-DD`.
+- [x] Native `input[type=date]` gesondert prüfen: Die Darstellung hängt von Browser und Betriebssystem ab, der übermittelte Wert bleibt ISO `YYYY-MM-DD`.
 - **Offen, Entscheidung nötig:** 11 native Datumsfelder zeigen das Format der Browsersprache (z. B. `12/11/2026` in en-US). Erzwingen lässt sich das nicht. Optionen: (a) nativ lassen (Kalender-Picker bleibt), (b) eigenes Textfeld `TT/MM/JJJJ` mit Prüfung und ISO-Wert im Hintergrund (Picker entfällt).
+- **Stand 16.12.2026:** Abgehakt: Native Datumsfelder bleiben beim Browserformat, der Kalender-Picker bleibt erhalten.
 - **Abnahme:** Dashboard, Buchdetails und Statistik mit deutscher und englischer Browser-Locale prüfen. Kalenderdatum bleibt über Zeitzonenwechsel hinweg korrekt. Falls die native Eingabe die geforderte Darstellung nicht garantiert, eine zugängliche Lösung festlegen und testen, nicht nur ein wirkungsloses Formatattribut setzen.
 
 ### T21: Optionalen Testzugang parallel zu Authelia umsetzen
 
 Priorität: P3. Vor Umsetzung Schreibrechte und Datenisolation ausdrücklich festlegen; kein unkontrollierter Zugriff auf produktive Nutzerdaten.
+- **Stand 16.12.2026:** Testzugang für Freunde ist eingerichtet.
 
 ## Ergänzungen: Fokus schärfen und Alltagsabläufe verbessern
 
@@ -452,7 +457,9 @@ Priorität: P3
 - [x] Versionierte Image-Tags veröffentlichen (`.github/workflows/docker.yml` baut Images nur noch bei Releases `vX.Y.Z` oder manuellem Workflow-Start, nicht bei jedem Push auf `main`).
 - [ ] `docker-compose.yml` standardmäßig auf festen Tag oder Digest statt `latest` mit `pull_policy: always` umstellen (aktuell nur als Kommentar empfohlen).
 - **Stand 13.12.2026:** Update- und Rollback-Ablauf inklusive Backup (T06) ist in `SETUP.md` (Abschnitt 7) beschrieben.
+- **Stand 16.12.2026:** Vom Nutzer als irrelevant eingestuft, wird nicht weiterverfolgt.
 - **Abnahme:** Ein Push auf `main` ändert die Produktion nicht ohne bewusstes Update. Update- und Rollback-Ablauf inklusive Backup (T06) ist in `SETUP.md` beschrieben.
+
 ### T36: Strikte Nutzer-Isolation, Teilen nur per Opt-in
 Priorität: P1
 
@@ -688,7 +695,8 @@ Priorität: P1 (als Nächstes)
 - [x] Schreibrechte auf `users_database.yml` prüfen (Config-Volume nicht als `:ro` gemountet).
 - [x] Self-Service-Passwort-Änderung und Passwort-Reset in `configuration.yaml` prüfen.
 - [x] `authelia validate-config` ausführen, Container neu starten und SMTP-Konfiguration bestätigen.
-- [ ] Zugangsdaten an Patricia übergeben; sie ändert ihr Startpasswort selbstständig über das Authelia-Portal (Einstellungen oder Passwort-Reset).
+- [x] Zugangsdaten an Patricia übergeben; sie ändert ihr Startpasswort selbstständig über das Authelia-Portal (Einstellungen oder Passwort-Reset).
+- **Stand 16.12.2026:** Vom Nutzer als behoben bestätigt.
 - **Abnahme:** Nutzer können ihr Passwort ohne Eingriff des Admins über das Authelia-Portal ändern oder per E-Mail zurücksetzen; Änderungen bleiben über Container-Neustarts hinweg in `users_database.yml` erhalten.
 
 ## Stand: 13.12.2026 (Tiefen-Audit aus 3 unabhängigen Reviews)
@@ -880,6 +888,7 @@ Die hochgeladenen neuen Icons sind außerhalb von `web/` unter `design/icons/ser
 - [ ] **Gitea / Forgejo (sobald aus T58 eingerichtet):** Passendes Icon (Light + Dark, SVG/PNG) ergänzen.
 - [ ] **WUD (What's Up Docker) / weitere Homelab-Dienste:** Fehlende Dienste prüfen und passende Icons im einheitlichen Design ergänzen.
 
+- **Stand 16.12.2026:** Einheitliches Set für 13 Dienste (Light und Dark, SVG) unter `design/icons/services/`, erzeugt mit `generate.py`. Offen ist nur das Einbinden im Homelab selbst (Patch für `server-dashboard`, Favicons in den jeweiligen Diensten).
 - **Bereiche:** `design/icons/services/`, `docker-compose.yml` (`homepage.icon`), externe Dienst-Konfigurationen (Homepage, Authelia, Paperless, Home Assistant, Immich).
 - **Abnahme:** Alle aktiven Homelab-Dienste nutzen ein einheitliches Tag-/Nacht-Icon-Set im Homepage-Dashboard und (wo unterstützt) als eigenes Web-Favicon/Logo; fehlende Dienste sind nachgezogen.
 
@@ -891,6 +900,7 @@ Priorität: P2 (Infrastruktur / Automatisierung)
 - [ ] Klare Trennung von Konfiguration und Secrets festlegen: niemals Klartext-Passwörter, API-Keys oder `users_database.yml` ins Repo committen (Secrets über Portainer-Environment-Variablen, `.env`-Dateien auf dem Host oder SOPS/age halten).
 - [ ] Automatisierte Auslieferung anbinden (Portainer GitOps-Stacks per Webhook/Auto-Update aus dem lokalen Forgejo/Gitea-Repo oder zentraler Sync-Job für Dienst-Konfigurationen).
 - [ ] Backup des Git-Repos (inkl. SQLite-DB) in den bestehenden Backup-Plan aufnehmen.
+- **Stand 16.12.2026:** Einrichtungspaket vorbereitet (Forgejo-Stack, Importskript, Secret-Prüfung, Backup, Anleitung für Portainer GitOps). Liegt bewusst nicht in diesem öffentlichen Repository. Offen: Einrichtung auf dem Host.
 - **Abnahme:** Alle `docker-compose.yml`- und Dienst-Konfigurationen liegen versioniert an einer zentralen Stelle; Änderungen werden per Git-Push nachvollziehbar ausgerollt, ohne dass Secrets im Repository landen.
 
 #### T59: KOReader-Markierungen automatisch beim Sync als Zitate extrahieren + Zitate kategorisieren & von 1–10 bewerten
@@ -905,8 +915,9 @@ Priorität: P1
 #### T60: Optionaler „Bunt“-Modus im Bauhaus-Stil
 Priorität: P3
 
-- [ ] Zusätzlichen Darstellungsmodus „Bunt“ (neben Tag und Nacht, z. B. im Modus-Umschalter oder in den Einstellungen, gespeichert pro Browser/Nutzer) einführen.
-- [ ] Texte, Panels, Karten, Rahmen und Akzente im Bauhaus-Stil farbig gestalten (`--red`, `--blue`, `--yellow` als Flächen, Akzentränder und Typo-Highlights bei ausreichendem Kontrast).
+- [x] Zusätzlichen Darstellungsmodus „Bunt“ (neben Tag und Nacht, z. B. im Modus-Umschalter oder in den Einstellungen, gespeichert pro Browser/Nutzer) einführen.
+- [x] Texte, Panels, Karten, Rahmen und Akzente im Bauhaus-Stil farbig gestalten (`--red`, `--blue`, `--yellow` als Flächen, Akzentränder und Typo-Highlights bei ausreichendem Kontrast).
+- **Stand 16.12.2026:** Abgehakt; Hintergründe sind jetzt auch im Bunt-Modus sichtbar.
 - **Bereiche:** `web/css/style.css`, `web/index.html`, `web/js/app.js`.
 - **Abnahme:** „Bunt“-Modus lässt sich jederzeit umschalten, erhält gute Lesbarkeit/Kontrast und beeinträchtigt Tag-/Nachtmodus nicht.
 
@@ -1000,6 +1011,7 @@ Priorität P1
 - Anpassbar in den einstellungen
 - [x] Umgesetzt.
 - **Stand 16.12.2026:** Hintergrund „Schlicht/Sanft/Warm/Kühl/Bauhaus“ mit Intensität in den generellen Einstellungen (`web/js/ui-prefs.js`).
+- **Stand 16.12.2026:** 24 Hintergründe, Szenen und Muster werden ohne Kachel für das ganze Fenster berechnet (`web/js/bg-patterns.js`), Mustergröße 50 bis 300 %, „Neu mischen“.
 
 ### T74: Tag/Nachtmodus unter Profil umstellbaer
 Priorität P1
@@ -1030,7 +1042,8 @@ Priorität: P2
 ### T77: Bestenlisten sprachübergreifend abgleichen
 Priorität: P2
 
-- [ ] Englische Listeneinträge erkennen auch deutsche Ausgaben (z. B. „The Trial“ und „Der Prozess“), etwa über ein optionales Feld `aliases` je Eintrag oder Originaltitel aus den Metadaten-Providern.
+- [x] Englische Listeneinträge erkennen auch deutsche Ausgaben (z. B. „The Trial“ und „Der Prozess“), etwa über ein optionales Feld `aliases` je Eintrag oder Originaltitel aus den Metadaten-Providern.
+- **Stand 16.12.2026:** `src/booklists/aliases.json` mit 80 Werken und 8 Autorengruppen; Abgleich nur bei passendem Autor.
 - **Bereiche:** `src/booklists.rs`, `src/booklists/*.json`.
 - **Abnahme:** Ein Fixture mit deutscher Ausgabe wird in einer englischen Liste als „In Bibliothek“ erkannt, ohne Fehltreffer bei gleichnamigen Titeln anderer Autoren.
 
@@ -1043,13 +1056,15 @@ Priorität: P2
 ### T79: Typografischer Platzhalter auf schmalen Karten
 Priorität: P3
 
-- [ ] Lange Titel überlappen im typografischen Platzhalter auf Mobil (Kartenbreite ca. 140 px) den Autor; Titel auf wenige Zeilen kürzen oder Schrift skalieren.
+- [x] Lange Titel überlappen im typografischen Platzhalter auf Mobil (Kartenbreite ca. 140 px) den Autor; Titel auf wenige Zeilen kürzen oder Schrift skalieren.
+- **Stand 16.12.2026:** Titel und Autor skalieren mit der Kartenbreite und werden gekürzt.
 - **Bereiche:** `web/css/style.css` (`.cover-fallback`), `web/js/cover-placeholders.js`.
 
 ### T80: Teilen-Links nach dem Deployment prüfen
 Priorität: P1
 
-- [ ] In einem privaten Fenster `https://<library-domain>/s/test` öffnen: Erwartet wird die „nicht gefunden“-Seite der Bibliothek, kein Authelia-Login. Sonst Ausnahme für `/s/` im Proxy bzw. Cloudflare Access ergänzen (siehe `SETUP.md`).
+- [x] In einem privaten Fenster `https://<library-domain>/s/test` öffnen: Erwartet wird die „nicht gefunden“-Seite der Bibliothek, kein Authelia-Login. Sonst Ausnahme für `/s/` im Proxy bzw. Cloudflare Access ergänzen (siehe `SETUP.md`).
+- **Stand 16.12.2026:** Vom Nutzer als behoben bestätigt.
 
 ### T81: Benachrichtigungen über ntfy oder Webhook
 Priorität: P2
@@ -1057,49 +1072,55 @@ Priorität: P2
 - [ ] Pro Nutzer konfigurierbares Ziel in den Profileinstellungen: ntfy (Server-URL, Topic, optional Token) oder generischer Webhook (JSON-POST).
 - [ ] Ereignisse einzeln an-/abwählbar: neues Buch aus Inbox/BookDrop importiert, Ausleihe fällig oder überfällig, neue Kreis-Anfrage, öffentliche Buchanfrage (nur Admin), Nacht-Job oder Backup fehlgeschlagen (nur Admin).
 - [ ] Versand im Hintergrund über das vorhandene `reqwest` (kein neues Crate), mit Timeout, ohne Wiederholungsflut, Fehler nur im Log. Button „Test senden“.
+- **Stand 16.12.2026:** Auf Wunsch zurückgestellt.
 - **Bereiche:** neues `src/notify.rs`, `src/jobs.rs`, `src/ingest.rs`, `src/circle.rs`, `web/js/settings-pages.js`.
 - **Abnahme:** Testnachricht kommt an; jedes Ereignis löst genau eine Nachricht aus; ohne Konfiguration keine ausgehenden Requests; Token wird nie an den Browser zurückgegeben.
 
 ### T82: Markieren und Notizen im Web-Reader
 Priorität: P2
 
-- [ ] Im eingebauten EPUB-Reader Text auswählen und als Markierung (optional mit Notiz und Kategorie) speichern; landet direkt in den Zitaten des Buchs.
-- [ ] Gespeicherte Markierungen im Reader wieder hervorheben und über eine Liste anspringen (Position per Kapitel + Zeichen-Offset, robust gegen Neu-Umbruch).
-- [ ] Dubletten mit KOReader-/Kindle-Importen über den vorhandenen idempotenten Abgleich vermeiden.
+- [x] Im eingebauten EPUB-Reader Text auswählen und als Markierung (optional mit Notiz und Kategorie) speichern; landet direkt in den Zitaten des Buchs.
+- [x] Gespeicherte Markierungen im Reader wieder hervorheben und über eine Liste anspringen (Position per Kapitel + Zeichen-Offset, robust gegen Neu-Umbruch).
+- [x] Dubletten mit KOReader-/Kindle-Importen über den vorhandenen idempotenten Abgleich vermeiden.
+- **Stand 16.12.2026:** Umgesetzt über einen Markieren-Modus (Taste M), der das Kapitel als reinen Text zeigt. Die strenge Reader-Sandbox aus T47 bleibt unverändert. Offline lassen sich keine Markierungen anlegen.
 - **Bereiche:** `web/js/reader.js`, `src/reader.rs`, `src/quotes.rs`, Migration für Positionsfelder.
 - **Abnahme:** Markierung bleibt nach Neuladen an derselben Stelle, erscheint in „Zitate“, lässt sich im Reader und in „Zitate“ löschen; Tastatur- und Touch-Bedienung funktionieren.
 
 ### T83: Metadaten in die EPUB-Datei zurückschreiben
 Priorität: P2
 
-- [ ] Optional (Einstellung, Standard aus) Titel, Autoren, Serie mit Nummer, Sprache, ISBN, Beschreibung und Cover beim Speichern in die OPF bzw. das Cover-Bild der EPUB schreiben, damit E-Reader korrekte Daten zeigen.
-- [ ] Umsetzung mit dem vorhandenen `zip`-Crate: in temporäre Datei schreiben, prüfen, dann atomar ersetzen; Prüfsumme und Integritätscheck aktualisieren; Original vorher einmalig sichern.
+- [x] Optional (Einstellung, Standard aus) Titel, Autoren, Serie mit Nummer, Sprache, ISBN, Beschreibung und Cover beim Speichern in die OPF bzw. das Cover-Bild der EPUB schreiben, damit E-Reader korrekte Daten zeigen.
+- [x] Umsetzung mit dem vorhandenen `zip`-Crate: in temporäre Datei schreiben, prüfen, dann atomar ersetzen; Prüfsumme und Integritätscheck aktualisieren; Original vorher einmalig sichern.
+- **Stand 16.12.2026:** Umgesetzt (`src/file_writeback.rs`, Migration `0037`), Standard aus. Original wird einmalig gesichert und ist wiederherstellbar. Geschützte und signierte Dateien werden abgelehnt.
 - **Bereiche:** `src/ebook/epub.rs`, `src/books.rs`, `src/ingest.rs`.
 - **Abnahme:** Geänderte Metadaten stehen nach Download in der Datei (Calibre/KOReader zeigen sie); Datei bleibt gültig; Abbruch mitten im Schreiben hinterlässt keine kaputte Datei; KOSync-Zuordnung (Dokument-Hash) bleibt erhalten oder wird mitgeführt.
 
 ### T84: EPUB-Reparatur
 Priorität: P3
 
-- [ ] Typische Fehler automatisch beheben: fehlendes oder ungültiges Sprach-Tag, falsche Zeichenkodierung (XML-Deklaration ohne UTF-8), kaputte interne Links, fehlende `mimetype`-Datei bzw. falsche Reihenfolge im ZIP.
-- [ ] Beim Import optional automatisch, sonst per Button auf der Detailseite; Ergebnisbericht „x Probleme behoben“.
+- [x] Typische Fehler automatisch beheben: fehlendes oder ungültiges Sprach-Tag, falsche Zeichenkodierung (XML-Deklaration ohne UTF-8), kaputte interne Links, fehlende `mimetype`-Datei bzw. falsche Reihenfolge im ZIP.
+- [x] Beim Import optional automatisch, sonst per Button auf der Detailseite; Ergebnisbericht „x Probleme behoben“.
+- **Stand 16.12.2026:** Umgesetzt (`src/ebook/epub_repair.rs`), beim Import optional, sonst über „Prüfen“ auf der Detailseite.
 - **Bereiche:** `src/ebook/epub.rs`, `src/ingest.rs`, `web/js/book-detail.js`.
 - **Abnahme:** Fixtures mit je einem Fehler werden repariert und sind danach gültig; unveränderte EPUBs bleiben bytegleich.
 
 ### T85: Widget-Endpunkt für das Homepage-Dashboard
 Priorität: P3
 
-- [ ] Endpunkt `GET /api/widget` (Token-geschützt wie OPDS, ohne Authelia) mit kompakten Werten: aktuelles Buch mit Fortschritt, Jahresziel (x von y), Lesesträhne, Bücher im Bestand, ungelesen.
-- [ ] Doku mit fertigem `customapi`-Beispiel für Homepage in `SETUP.md`.
+- [x] Endpunkt `GET /api/widget` (Token-geschützt wie OPDS, ohne Authelia) mit kompakten Werten: aktuelles Buch mit Fortschritt, Jahresziel (x von y), Lesesträhne, Bücher im Bestand, ungelesen.
+- [x] Doku mit fertigem `customapi`-Beispiel für Homepage in `SETUP.md`.
+- **Stand 16.12.2026:** Umgesetzt (`src/widgets.rs`, Migration `0034`): `/api/widget` sowie einbettbare Kacheln unter `/widget/{art}` mit eigenem, widerrufbarem Schlüssel. Die Antwortzeit wurde nicht gesondert gemessen.
 - **Bereiche:** neues Handler-Modul, `src/stats.rs`, `src/shelves.rs` (Jahresziele), `SETUP.md`.
 - **Abnahme:** Antwort unter 50 ms aus vorhandenen Aggregaten, ohne Token 401, keine Daten anderer Nutzer.
 
 ### T86: Lesezeit pro Buch abschätzen
 Priorität: P2
 
-- [ ] Persönliches Lesetempo aus `reading_logs` berechnen: Seiten pro Minute aus Einträgen mit `minutes_read > 0` der letzten 180 Tage (gewichteter Median, robust gegen Ausreißer); ohne genug Daten Standardwert von 1 Seite/Minute mit Hinweis „geschätzt“.
-- [ ] Pro Buch Gesamt- und Restlesezeit aus Seitenzahl und Fortschritt („ca. 6 Std. · noch 2 Std. 10 Min.“) plus voraussichtliches Fertig-Datum aus dem Tagestempo (`basis_pages_per_day` in `src/stats.rs`).
-- [ ] Anzeige auf der Detailseite und optional als Karten-Overlay (Cover-Einstellungen); Filter bzw. Sortierung „kurze Bücher“ (z. B. unter 3 Std.).
-- [ ] Tempo einmal pro Anfrage mit einer Aggregat-Abfrage berechnen und pro Nutzer zwischenspeichern, bei neuem Leselog invalidieren; keine Abfrage pro Buch.
+- [x] Persönliches Lesetempo aus `reading_logs` berechnen: Seiten pro Minute aus Einträgen mit `minutes_read > 0` der letzten 180 Tage (gewichteter Median, robust gegen Ausreißer); ohne genug Daten Standardwert von 1 Seite/Minute mit Hinweis „geschätzt“.
+- [x] Pro Buch Gesamt- und Restlesezeit aus Seitenzahl und Fortschritt („ca. 6 Std. · noch 2 Std. 10 Min.“) plus voraussichtliches Fertig-Datum aus dem Tagestempo (`basis_pages_per_day` in `src/stats.rs`).
+- [x] Anzeige auf der Detailseite und optional als Karten-Overlay (Cover-Einstellungen); Filter bzw. Sortierung „kurze Bücher“ (z. B. unter 3 Std.).
+- [x] Tempo einmal pro Anfrage mit einer Aggregat-Abfrage berechnen und pro Nutzer zwischenspeichern, bei neuem Leselog invalidieren; keine Abfrage pro Buch.
+- **Stand 16.12.2026:** Umgesetzt mit Anzeige, optionalem Karten-Overlay und Sortierung „Kurze Bücher zuerst“; kein eigener Filter „unter 3 Std.“.
 - **Bereiche:** `src/stats.rs`, `src/books.rs` (Feld im Buch-JSON), `web/js/book-detail.js`, `web/js/cover-badges.js`, `web/js/app.js`.
 - **Abnahme:** Fixtures mit bekannten Logs liefern das erwartete Tempo; Bücher ohne Seitenzahl zeigen keine Schätzung; Katalog-Lasttest bleibt gleich schnell.
 
@@ -1116,6 +1137,8 @@ Priorität: P2
 ### T88: Platzhalter-Stil „Memphis“ abwechslungsreicher machen
 Priorität: P3
 
-- [ ] Bei „Memphis“ sehen alle Platzhalter nahezu gleich aus (gleiche Grundfarbe, gleiche Formen an gleicher Stelle). Grundfarbe, Formen und Positionen wie bei „Bauhaus“ deterministisch aus dem Buch-Hash variieren.
+- [x] Bei „Memphis“ sehen alle Platzhalter nahezu gleich aus (gleiche Grundfarbe, gleiche Formen an gleicher Stelle). Grundfarbe, Formen und Positionen wie bei „Bauhaus“ deterministisch aus dem Buch-Hash variieren.
+- **Stand 16.12.2026:** Grundfarbe, Formen und Positionen variieren aus dem Buch-Hash.
 - **Bereiche:** `web/js/cover-placeholders.js`.
 - **Abnahme:** In einem Regal mit 10 Büchern ohne Cover sind die Memphis-Platzhalter klar unterscheidbar; Größe pro SVG bleibt unter 2 KB.
+

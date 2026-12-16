@@ -2470,7 +2470,7 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 
 /* Lieblingszitat: übergroßes Anführungszeichen */
 .dash-quote-host { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; padding-top: 18px; }
-.dash-quote-mark { position: absolute; left: -6px; top: -26px; font-family: Georgia, "Times New Roman", serif; font-size: 130px; line-height: 1; color: #C42222; opacity: 0.9; pointer-events: none; }
+.dash-quote-mark { position: absolute; right: 2px; bottom: -4px; font-family: Georgia, "Times New Roman", serif; font-size: 130px; line-height: 1; color: #C42222; opacity: 0.9; pointer-events: none; }
 .dash-quote-host .quote-spotlight { background: transparent; border: 0; padding: 0; position: relative; }
 
 /* Begrüßung: Sonne oder Mond */
@@ -2535,16 +2535,15 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
   .dash-cover-wall .cover-fallback-title { font-size: 13px; }
 }
 
-/* Anpassen: Leiste über der Kachel, die Größe bleibt gleich */
-.dash-grid.is-editing .dash-w { outline: 2px dashed var(--ink); outline-offset: -5px; cursor: grab; }
+/* Anpassen: Leiste als erste Zeile der Kachel. Alle Zeilen wachsen um ihre Höhe, Name und Inhalt bleiben sichtbar. */
+.dash-grid.is-editing { --dash-unit: 224px; }
+.dash-grid.is-editing .dash-w { border: 1px dashed var(--ink); cursor: grab; }
 .dash-w-tools {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  right: 6px;
+  order: -1;
+  flex: 0 0 auto;
+  margin: -6px -6px 0;
   z-index: 3;
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
   justify-content: flex-end;
@@ -2561,16 +2560,23 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 .dash-tool[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .dash-tool:disabled { opacity: 0.35; cursor: default; }
 .dash-tool--danger { margin-left: 4px; }
+@media (max-width: 699px) {
+  .dash-grid.is-editing { --dash-unit: 206px; }
+  .dash-grip { display: none; }
+  .dash-w-tools { gap: 2px; padding: 3px; }
+  .dash-tool { min-width: 28px; padding: 0 4px; }
+  .dash-tool--danger { margin-left: 0; }
+}
 .dash-edit-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 10px 14px; background: var(--paper-2); border: 1px dashed var(--ink); border-radius: var(--radius-sm); }
 
 /* Galerie unter der Leiste: echte Vorschau, skaliert auf Kachelgröße */
 .dash-gallery { margin-bottom: 18px; padding: 14px; background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .dash-gallery-title { margin: 0 0 10px; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
-.dash-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.dash-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px 12px; align-items: stretch; }
 .dash-gallery-item { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.dash-gallery-preview { --dash-unit: 176px; --dash-gap: 14px; position: relative; display: flex; padding: 14px; background: var(--paper); border: 1px solid var(--line); width: 420px; height: 176px; zoom: 0.44; overflow: hidden; pointer-events: none; }
-.dash-gallery-preview.dash-w--tall { height: 366px; }
-.dash-gallery-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 699px) { .dash-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dash-gallery-preview { --dash-unit: 176px; --dash-gap: 14px; position: relative; display: flex; padding: 14px; background: var(--paper); border: 1px solid var(--line); width: 420px; max-width: 100%; height: 230px; zoom: 0.44; overflow: hidden; pointer-events: none; }
+.dash-gallery-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .dash-embed-preview { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: var(--paper-2); }
 
 /* ─── PAKET 3: GITHUB READING HEATMAP, CONTINENTS & READING DNA ─── */
@@ -4983,6 +4989,8 @@ html[data-cover-spine="strong"] .book-cover-frame::after {
 }
 html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
 .cover-badges { z-index: 3; }
+/* Besitzart ohne Datei: unten rechts wie das Format, damit sie Titel und Status nicht verdeckt. */
+.cover-own { position: absolute; right: 8px; bottom: 12px; z-index: 3; max-width: calc(100% - 16px); pointer-events: none; }
 
 /* Format-Element unten rechts: eine Variante je Modus, Farben kommen als --fc/--fct/--c1..--c4 inline. */
 .cover-fmt {

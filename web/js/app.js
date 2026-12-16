@@ -202,8 +202,8 @@ function renderBookCard(book) {
           ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
           <div class="cover-badges">
             <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}${workBadgeHtml(book, editionsGrouped())}`}</span>
-            ${hasFormats ? '' : `<span>${formatBadge}</span>`}
           </div>
+          ${hasFormats || !formatBadge ? '' : `<span class="cover-own">${formatBadge}</span>`}
           ${pct !== null ? `<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" style="width:${pct}%"></div></div>` : ''}
         </div>
       </div>
