@@ -953,7 +953,7 @@ Folgende Buchlisten (wenn du kein Zugriff drauf hast hol ich dir den text/büche
 
   
 - [x] Umgesetzt.
-- **Stand 16.12.2026:** 8 Bestenlisten mit je 100 Einträgen unter `src/booklists/` (`src/booklists.rs`, `web/js/booklists.js`): Import, Wunschliste, „Fehlende auf Wunschliste“, Badge „In Bibliothek“, Hinweis auf der Detailseite. Abgleich über ISBN, sonst Titel + Nachname; Listen in anderer Sprache als die eigene Ausgabe werden daher nicht erkannt. Statt „Bokklubben“ ist die TIME-Liste eingebunden.
+- **Stand 16.12.2026:** Einträge sind anklickbar und öffnen eine Detailseite (`#/booklist/{liste}/{index}`, `GET /api/booklists/{id}/entries/{index}`) mit Cover, Beschreibung aus der Metadaten-Suche, „Steht auch in“ und „Auf die Wunschliste“/„Importieren“. 8 Bestenlisten mit je 100 Einträgen unter `src/booklists/` (`src/booklists.rs`, `web/js/booklists.js`): Import, Wunschliste, „Fehlende auf Wunschliste“, Badge „In Bibliothek“, Hinweis auf der Detailseite. Abgleich über ISBN, sonst Titel + Nachname; Listen in anderer Sprache als die eigene Ausgabe werden daher nicht erkannt. Statt „Bokklubben“ ist die TIME-Liste eingebunden.
 
 ### T66: Eigene Posts im Kreis anzeigen und löschbar machen
 Priorität: P1
@@ -965,7 +965,7 @@ Im „Kreis“ eigene Posts sichtbar machen und eine Löschfunktion ergänzen, d
 Priorität: P1
 Auf der öffentlichen Seite (ohne ausgewählten Benutzer) direkt unter „Bücherei auswählen“ zwei Regale bzw. Listen aus Top-100-Büchern mit sichtbaren Buchcovern integrieren, damit die Optik der Bücher direkt ins Auge fällt. Die Auswahl/Cover sollen sich idealerweise täglich oder zeitgesteuert wechseln können. Der Button für die eigene Verwaltung rutscht dabei nach unten.
 - [x] Umgesetzt.
-- **Stand 16.12.2026:** Zwei täglich wechselnde Regale aus den Bestenlisten (`GET /api/public/featured-shelves`), Cover werden im Hintergrund aufgelöst (Migration 0029).
+- **Stand 16.12.2026:** Nach Test wieder entfernt: Die Regale auf der öffentlichen Startseite ergaben keinen Sinn. „Zur eigenen Verwaltung“ steht wieder oben. Der Hintergrund-Job für Listen-Cover (Migration 0029) bleibt, er liefert Cover für die Detailseite der Bestenlisten. Der ungenutzte Endpunkt `GET /api/public/featured-shelves` kann entfernt werden.
 
 ### T68: Nutzer-Abwahl und Icon-Darstellung auf der öffentlichen Seite überarbeiten
 Priorität: P1
@@ -1112,3 +1112,10 @@ Priorität: P2
 - [ ] Fortschritt pro Nutzer serverseitig speichern (`onboarding_done_at`, `tour_version_seen`), damit er auf allen Geräten gilt; Admin-Schritte nur für Admins.
 - [ ] Eigenes Modul `web/js/tour.js` per dynamischem `import()`, ohne Bibliothek; Fokusfalle, Esc, Tastatur; mobil als Bottom-Sheet; Hervorhebung ohne Animation bei `prefers-reduced-motion`.
 - **Abnahme:** Neuer Nutzer sieht die Einrichtung genau einmal; Tour läuft auf Desktop und Mobil durch und endet sauber; keine zusätzlichen Requests für Nutzer, die beides abgeschlossen haben.
+
+### T88: Platzhalter-Stil „Memphis“ abwechslungsreicher machen
+Priorität: P3
+
+- [ ] Bei „Memphis“ sehen alle Platzhalter nahezu gleich aus (gleiche Grundfarbe, gleiche Formen an gleicher Stelle). Grundfarbe, Formen und Positionen wie bei „Bauhaus“ deterministisch aus dem Buch-Hash variieren.
+- **Bereiche:** `web/js/cover-placeholders.js`.
+- **Abnahme:** In einem Regal mit 10 Büchern ohne Cover sind die Memphis-Platzhalter klar unterscheidbar; Größe pro SVG bleibt unter 2 KB.

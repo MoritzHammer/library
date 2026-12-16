@@ -41,6 +41,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/tierlist", get(crate::tierlist::get_tierlist).put(crate::tierlist::put_tierlist))
         .route("/booklists", get(crate::booklists::list_booklists))
         .route("/booklists/{id}", get(crate::booklists::get_booklist))
+        .route("/booklists/{id}/entries/{index}", get(crate::booklists::get_booklist_entry))
         .route("/books/{id}/booklists", get(crate::booklists::book_booklists))
         .route("/books/{id}/share", post(crate::shares::create_share).delete(crate::shares::revoke_share))
         .route("/admin/drops", get(crate::public_drops::admin_list_drops))

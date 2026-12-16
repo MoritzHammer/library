@@ -68,7 +68,7 @@ function template(state) {
         ${modeSegmentHtml('sb-mode')}
         <nav class="sb-links" aria-label="Schnellzugriff">
           <a href="${esc(pubHref)}" target="_blank" rel="noopener" class="sb-link" title="Öffentliche Seite im neuen Tab öffnen">Öffentliche Seite <span aria-hidden="true">↗</span></a>
-          <a href="#/dashboard" class="sb-link" title="Startseite">Startseite</a>
+          <a href="/" class="sb-link" title="Öffentliche Startseite der Bibliothek">Startseite</a>
         </nav>
       </section>
     </div>`;

@@ -1,3 +1,5 @@
+import { accentFor, coverFallbackHtml } from './ui.js';
+
 // Discover Tab (Paket 5): Deterministic Recommendation Engine (zero AI/ML) & Book Universe Map.
 
 function esc(s) {
@@ -23,7 +25,7 @@ const CLUSTER_COLORS = [
 function renderRecCard(b, coverUrlFn) {
   const thumb = b.has_cover
     ? `<img src="${coverUrlFn(b, true)}" alt="Cover von ${esc(b.title)}" loading="lazy" width="120" height="180" />`
-    : `<div class="cover-fallback"><span class="cover-fallback-title">${esc(b.title)}</span></div>`;
+    : coverFallbackHtml({ id: b.id || b.title, title: b.title, author: (b.authors || [])[0] || '', accent: accentFor(b.id || b.title) });
   return `
     <article class="dash-reading-card">
       <a class="dash-reading-thumb" href="#/book/${esc(b.id)}">${thumb}</a>
@@ -295,7 +297,7 @@ export function renderDiscoverView(
           ${items.map((it, idx) => `
             <article class="dash-reading-card">
               <div class="dash-reading-thumb">
-                ${it.cover_url ? `<img src="${esc(it.cover_url)}" alt="Cover von ${esc(it.title)}" loading="lazy" width="120" height="180" />` : `<div class="cover-fallback"><span class="cover-fallback-title">${esc(it.title)}</span></div>`}
+                ${it.cover_url ? `<img src="${esc(it.cover_url)}" alt="Cover von ${esc(it.title)}" loading="lazy" width="120" height="180" />` : coverFallbackHtml({ id: it.id || it.title, title: it.title, author: (it.authors || [])[0] || it.author || '', accent: accentFor(it.id || it.title) })}
               </div>
               <div class="dash-reading-info">
                 <span class="dash-reading-title">${esc(it.title)}</span>

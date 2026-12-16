@@ -40,6 +40,10 @@ src/
 ├── quotes.rs               # Kindle My Clippings.txt Parser & Zitate
 ├── public.rs               # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
+├── booklists.rs            # Bestenlisten (src/booklists/*.json), Abgleich mit der Bibliothek, Regale der öffentlichen Startseite
+├── shares.rs               # One-Click-Share: Teilen-Links /s/{token} mit Download und QR-Code
+├── qr.rs                   # Eigener QR-Encoder (Byte-Modus, ECC M, Versionen 1-10) als SVG
+├── circle.rs               # Kreis: internes Teilen, Folgen, Anfragen, Feed
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
 ├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs)
 ├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Live-Mirrors & Member-API)
@@ -50,11 +54,18 @@ web/
 ├── sw.js                   # Service Worker (bei Frontend-Änderungen Cache-Version `vXX` erhöhen!)
 ├── css/style.css           # Gesamtes Tag-/Nacht-Designsystem & Mobile-Styles
 └── js/
-    ├── app.js              # Haupt-Router, Übersicht, Detailseite, Tools-Modal, Upload, Scanner
+    ├── app.js              # Haupt-Router, Bücher-Ansicht, Detailseite, Upload, Scanner
     ├── api.js              # HTTP-Client + Browser-ZIP-Streaming
     ├── zip.js              # Zero-Dependency Lazy ZIP/Zip64-Entpacker im Browser
     ├── modals.js           # Öffentliche Ablage/Anfragen, Nacht-Jobs/Backups, Anna's-Status, Duplikate & Überrasch-mich
-    ├── dashboard.js        # Minimalistisches „Heute“-Dashboard + Live OPDS/KOSync-Status
+    ├── dashboard.js        # Übersicht (#/dashboard): Kennzahlen, Lieblingszitat, Live OPDS/KOSync-Status
+    ├── sidebar.js          # Seitenleiste: Suche, Ansicht und Regalauswahl, Aktionen, Konto; mobil als Drawer
+    ├── global-search.js    # Clientseitige Suche über Bücher, Regale, Seiten und Einstellungen
+    ├── settings-pages.js   # Profileinstellungen und Generelle Einstellungen (#/settings/...)
+    ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter
+    ├── ui-prefs.js         # Hintergrund und Seitenleisten-Einstellungen (localStorage)
+    ├── cover-*.js          # Cover-Einstellungen, Format-Badges, Platzhalter-Stile
+    ├── booklists.js        # Bestenlisten in Entdecken und Regale der öffentlichen Startseite
     ├── discover.js         # Empfehlungen & interaktives SVG-Buchuniversum
     ├── stats.js            # Heatmap, Jahresrückblick, Multi-Ziele, Kontinente & Reading DNA
     ├── public.js           # Öffentliche Ansicht, Buchanfragen, PIN-Ablage, ZIP-Download, Reservierungen & Vorschläge
@@ -67,6 +78,8 @@ web/
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 
 migrations/                 # Sequenzielle SQLite-Migrationen (nur ergänzen, nie ändern)
+ios/                        # iOS-WebView-App (XcodeGen), Build per .github/workflows/ios.yml (pausiert)
+docs/screenshots/           # README-Screenshots (Demo-Daten, Platzhalter-Cover)
 tests/e2e/                  # Playwright-Smoke-Tests mit isolierten Fixtures und gemockter API
 scripts/check-js.sh         # JS-Syntaxcheck je Datei (Module als ESM)
 design/icons/               # Icon-Quellen, nicht ausgeliefert

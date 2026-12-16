@@ -2,44 +2,96 @@
 
 Leichtgewichtige, selbst gehostete E-Book-Bibliothek, E-Reader-Auslieferung und Lesestatistik in **Rust (Axum)** und **SQLite (WAL-Modus)** für Docker-Umgebungen mit **Authelia ForwardAuth** (optimiert für <= 5 Nutzer bei minimalem CPU- und RAM-Bedarf).
 
-Gestaltet im Bauhaus-/Swiss-Grid-Design mit lokal gehosteten Schriften (`Big Shoulders Display`, `Instrument Sans`, `Instrument Serif`), Tag-/Nachtmodus und mobiloptimierter Icon-Bedienung.
+Gestaltet im Bauhaus-/Swiss-Grid-Design mit lokal gehosteten Schriften (`Big Shoulders Display`, `Instrument Sans`, `Instrument Serif`), Tag-, Nacht- und Bunt-Modus und mobiloptimierter Bedienung. Gestaltungsregeln: [DESIGN.md](DESIGN.md), offene Aufgaben: [TODO.md](TODO.md).
 
 ## Screenshots
 
-### Öffentliche Ansicht (`/`) & Buchvorschläge
-Besucher sehen ohne Anmeldung aktuelle Lektüre, freigegebene Bücher (inkl. schreibgeschützter Buchübersicht), die Wunschliste sowie das Multi-User-Vorschlagsformular:
+> Alle Screenshots zeigen eine Demo-Bibliothek mit gemeinfreien Klassikern. Die Cover sind die eingebauten Platzhalter (Stil „Bauhaus“ bzw. „Poster“), keine Verlags-Cover.
 
-![Öffentliche Bibliothek ohne Anmeldung](docs/screenshots/public-storefront.png)
+### Bücher (`/app`, Tag- & Nachtmodus)
+Regale im Netflix-Stil, Seitenleiste mit globaler Suche, Regalauswahl, Aktionen und Konto:
 
-![Buchvorschlags-Formular mit Benutzerauswahl und Pflichtfeld Name](docs/screenshots/public-suggestions.png)
+![Bücher-Ansicht im Tagmodus mit Seitenleiste](docs/screenshots/app-overview.png)
 
-### Verwaltungs-Übersicht (`/app`, Tag- & Nachtmodus)
-Eingeloggte Benutzer verwalten Regale, physische und digitale Bücher, Bewertungen, E-Reader-Profile und Buchvorschläge:
+![Bücher-Ansicht im Nachtmodus mit Platzhalter-Stil Poster](docs/screenshots/app-overview-dark.png)
 
-![Bibliotheks-Übersicht im Tagmodus](docs/screenshots/app-overview.png)
+### Übersicht (`/app#/dashboard`)
+Lesesträhne, Tagesfortschritt, Jahresziel, Lieblingszitat und aktuelle Bücher auf einen Blick:
 
-![Bibliotheks-Übersicht im Nachtmodus](docs/screenshots/app-overview-dark.png)
+![Übersicht mit Kennzahlen und Lieblingszitat](docs/screenshots/app-dashboard.png)
 
-### Lesestatistik & Jahresziele (`/app#/stats`)
-GitHub-Heatmap, Reading Streaks, Multi-Ziele (Bücher, Seiten, Autoren, Genres, Kontinente), Reading DNA, Backlog-Kennzahlen und Monatsdiagramme:
+### Entdecken & Bestenlisten (`/app#/discover`)
+Regelbasierte Empfehlungen und acht Bestenlisten (DW, ZEIT, NYT, Guardian, Modern Library, TIME, The Greatest Books, BBC) mit Abgleich gegen die eigene Bibliothek. Jeder Eintrag öffnet eine Detailseite mit Beschreibung, weiteren Listen und „Auf die Wunschliste“:
 
-![Lesestatistik mit Jahresziel und Monatsdiagrammen](docs/screenshots/app-stats.png)
+![Bestenlisten mit Import, Wunschliste und Hinweis In Bibliothek](docs/screenshots/app-discover-booklists.png)
+
+![Detailseite eines Bestenlisten-Eintrags](docs/screenshots/app-booklist-entry.png)
+
+### Lesestatistik (`/app#/stats`)
+Heatmap, Streaks, Multi-Ziele, Reading DNA, Backlog und Monatsdiagramme:
+
+![Lesestatistik mit Heatmap und Jahreszielen](docs/screenshots/app-stats.png)
+
+### Buchdetails & Teilen
+Detailseite mit Teilen-Link und QR-Code; die geteilte Seite funktioniert ohne Anmeldung:
+
+![Buchdetailseite](docs/screenshots/app-book-detail.png)
+
+![Geteilte Buchseite mit QR-Code](docs/screenshots/public-share.png)
+
+### Cover & Formate (Generelle Einstellungen)
+Format-Badges in sieben Stilen, Karten-Overlays, zehn Platzhalter-Stile, Schatten und Buchrücken, mit Live-Vorschau:
+
+![Einstellungen für Cover, Format-Badges und Platzhalter](docs/screenshots/app-cover-settings.png)
+
+### Öffentliche Ansicht (`/` und `/u/<name>`)
+Startseite mit Auswahl der freigegebenen Bibliotheken sowie Profile mit Bestand, Wunschliste und Buchvorschlägen:
+
+![Öffentliche Startseite](docs/screenshots/public-storefront.png)
+
+![Öffentliches Profil](docs/screenshots/public-profile.png)
+
+### Mobil & PWA
+Bottom-Navigation, Seitenleiste als Menü-Drawer, 44px-Tap-Ziele und Liquid-Glass-Bedienelemente:
+
+<p>
+  <img src="docs/screenshots/mobile-overview.png" alt="Mobile Bücher-Ansicht" width="300" />
+  <img src="docs/screenshots/mobile-menu.png" alt="Mobiles Menü mit Regalen, Aktionen und Konto" width="300" />
+</p>
 
 ## Features
 
-- **Minimalistisches Heute-Dashboard (`#/dashboard`):** BookOrbit-inspiriertes Dashboard mit `+ Heute gelesen`-Quick-Action, Direkt-Fortschritt für aktive Bücher, Streak-/Ziel-KPIs und automatischem Regal **„Als Nächstes“** (alle ungelesenen Bücher mit Lesepriorität).
-- **E-Book-Bibliothek (`.epub`, `.mobi`, `.azw3`):** Multi-File-Upload (fehlertolerant pro Datei), Drag & Drop, **BookDrop-Inbox** (`/data/inbox` mit optionalem Auto-Import), SHA-256-Deduplizierung, eingebauter EPUB-Browser-Reader (`#/read/{id}/{file_id}`), ISBN-Kamera-Scanner, Serien-Erkennung per Wikidata/OpenLibrary inkl. manueller Buchauswahl sowie **🎲 Überrasch mich**-Zufallsauswahl und Aufräum-Filter (*Ungelesen > 1 Jahr*, *Wunschliste > 6 Monate*, *Angefangen > 90 Tage*).
-- **Optionale Datei-Ablage & Anfragen (standardmäßig deaktiviert):** Der Admin (`ADMIN_USER`, Standard: `moritz`) kann unter **Tools** Dateien isoliert von der Hauptbibliothek verwalten. Auf der öffentlichen Startseite (`/`) sind Ablage und Anfrageformular standardmäßig abgeschaltet und werden erst per PIN (`PUBLIC_DROPS_PIN`) oder ausdrücklicher Freigabe (`PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true`) sichtbar.
-- **User-basiertes OPDS 1.2 & KOSync mit Multi-Device-Historie:** Persönliche OPDS-URLs (`/opds/u/<token>`) und user-basierter KOReader-Fortschrittssync (`/koreader`) inkl. append-only Sync-Historie, automatischer Lesesession-Erkennung (`<= 45 Min.`), Geräte-Meilensteinen und Anzeige des zuletzt aktiven Geräts.
-- **GitHub-Heatmap, Streaks, Multi-Ziele, Reading DNA & Backlog (`#/stats`):** Vergangenheitskompatible 12-Monats- bzw. Jahres-Heatmap (aus KOSync, historischen Lesezeiträumen & analogem Nachtragen), aktuelle/längste Serie, Ziele für **Bücher, Seiten, Autoren, Genres & Kontinente** (on-demand Wikidata-Cache), **Leseprofil (Reading DNA)** und **Backlog-Kennzahlen** (ungelesene Seiten & Restzeit in Jahren).
-- **Community Book-Score & Wikidata-Enrichment:** On-demand gecachter Book-Score (OpenLibrary & Google Books) für Bücher und eingehende Vorschläge sowie Wikidata-Fakten (**Auszeichnungen**, **Verfilmungen** mit Jahr & Regie, **Originaltitel**, **Originalsprache**, **Autoren-Pseudonyme**).
-- **Deterministische Empfehlungen & Buchuniversum (`#/discover`):** Regelbasierte Empfehlungen ohne KI/ML (Lieblingsautoren, Top-Genres, Reihen, Auszeichnungen, Mood-Filter, Empfehlungen aus freigegebenen Büchern & OpenLibrary-Entdeckungen) plus interaktive **Buchuniversum-Karte** (SVG-Galaxie nach Genre-Clustern).
-- **Lieblingszitate (`#/quotes`):** Eigener Tab für Zitate inkl. Kindle `My Clippings.txt`-Import. (Der frühere RSS-/BookTok-Feeds-Bereich wurde entfernt; alte `#/feeds`-Links führen zu Entdecken.)
-- **BookBuddy+ & Goodreads Kompatibilität:** Bidirektionaler CSV-Import & -Export (DE & EN), JSON-Export (Katalogdaten, kein Gesamtbackup; siehe SETUP.md Abschnitt 6) und automatischer Cover-Nachlader (DNB/VLB, Goodreads, Apple Books, OpenLibrary).
-- **Strikte Nutzer-Isolation:** Jeder Nutzer (`Remote-User`) sieht standardmäßig nur seine eigenen Bücher. Bücher anderer Nutzer erscheinen erst, wenn der Besitzer sie ausdrücklich freigibt, und nur über den Filter „Geteilt“ bzw. „Alle“ (mit Besitzerfilter und Kennzeichnung).
-- **Öffentliche Ansicht (`/`) & Multi-User:** Getrennte Sichtbarkeits-Schalter für öffentliche Bibliothek und Wunschliste (inkl. anonymer Geschenk-Reservierung), schreibgeschützte Buchübersicht und Besucher-Buchvorschläge mit 1-Klick-Übernahme.
-- **Mobile-First PWA:** Offline-Service-Worker, Bottom-Navigation, 44px-Icon-Buttons auf Mobilgeräten und kompakte UI-Texte.
-- **iOS-App (sideloadbar, ohne Entwicklerlizenz):** Vollbild-WebView um die Web-App, Build über GitHub Actions. Siehe [docs/IOS.md](docs/IOS.md).
+### Bibliothek & Lesen
+- **E-Books und physische Bücher (`.epub`, `.mobi`, `.azw3`):** Multi-File-Upload, Drag & Drop, **BookDrop-Inbox** (`/data/inbox`), SHA-256-Deduplizierung, Dubletten-Merge, ISBN-Kamera-Scanner und eingebauter EPUB-Reader (`#/read/{id}/{file_id}`).
+- **Regale & Ansichten:** Eigene und intelligente Regale, „Als Nächstes“ nach Lesepriorität, Wunschliste, Serien-Erkennung (Wikidata/OpenLibrary), Zufallsauswahl und Aufräum-Filter.
+- **Schnellbewertung per Longpress** (am Desktop Rechtsklick): Status, Besitzart, Regale und Bewertung ohne die Detailseite zu öffnen.
+- **Zitate (`#/quotes`):** Kategorien, 1-10-Bewertung, Kindle `My Clippings.txt` und KOReader-Highlights (inkl. Plugin); das Lieblingszitat erscheint in der Übersicht.
+- **Ausleihen, Fälligkeiten (ICS), Wiederlesen und Lesesessions.**
+
+### Navigation & Darstellung
+- **Seitenleiste** (ein-/ausblendbar, links oder rechts): globale Suche über Bücher, Regale, Seiten und Einstellungen (`/`, Strg/Cmd+K), Regale oder normale Ansicht mit Regalauswahl, Aktionen und Konto mit Tag/Nacht/Bunt. Mobil wird sie zum Menü-Drawer.
+- **Einstellungen als eigene Seiten:** Profileinstellungen und Generelle Einstellungen; Admin-Bereiche (Ablage, Nacht-Jobs, Anna's Archive) sehen nur Admins.
+- **Cover & Formate:** Farbcodierte Format-Badges (EPUB, PDF, CBZ, MOBI, Audio) in sieben Stilen, Karten-Overlays und Platzhalter-Cover in zehn Stilen (Bauhaus, Konstruktivistisch, Memphis, Leinen, Poster, Aurora, Vista, Marmoriert, Taschenbuch, Typografisch). Echte Cover werden nie überschrieben.
+- **Bauhaus-/Swiss-Grid-Design** mit Tag-, Nacht- und Bunt-Modus, einstellbarem Hintergrund-Farbverlauf und lokal gehosteten Schriften.
+
+### Statistik & Entdecken
+- **Übersicht (`#/dashboard`):** „Heute gelesen“-Eintrag, Lesesträhne, Jahresziel, aktuelle Bücher und Lieblingszitat.
+- **Statistik (`#/stats`):** Vergangenheitskompatible Heatmap, Streaks, Ziele für Bücher, Seiten, Autoren, Genres und Kontinente, Reading DNA, Backlog-Restzeit und Tier-Liste pro Jahr.
+- **Entdecken (`#/discover`):** Regelbasierte Empfehlungen ohne KI, interaktives Buchuniversum und **Bestenlisten** mit Import, Wunschliste, Hinweis „In Bibliothek“ und Detailseite pro Eintrag.
+- **Metadaten:** DNB, Google Books, OpenLibrary, Hardcover und Wikidata (Auszeichnungen, Verfilmungen, Originaltitel), Community-Score und automatisches Cover-Nachladen.
+
+### Teilen & Mehrbenutzer
+- **Strikte Nutzer-Isolation:** Jeder sieht nur seine Bücher; Freigaben sind Opt-in.
+- **Kreis:** Internes Teilen mit Folgen, Anfragen und Feed; eigene Beiträge lassen sich löschen.
+- **Öffentliche Ansicht:** Startseite mit Auswahl der Bibliotheken, freigegebene Profile, Wunschliste mit anonymer Reservierung und Buchvorschläge.
+- **One-Click-Share:** Teilen-Link (`/s/<token>`) mit Buchdetails, Download (falls Datei vorhanden) und QR-Code, jederzeit widerrufbar.
+- **Optionale Datei-Ablage & Anfragen:** Standardmäßig aus; nur per PIN (`PUBLIC_DROPS_PIN`) oder ausdrücklicher Freigabe, strikt getrennt von der Bibliothek.
+
+### E-Reader & Apps
+- **OPDS 1.2 und KOSync:** Persönliche OPDS-URLs (`/opds/u/<token>`), KOReader-Fortschrittssync mit Multi-Device-Historie und automatischer Session-Erkennung, EPUB->MOBI-Ablage für Kindle.
+- **Import & Export:** BookBuddy+ und Goodreads (CSV, DE & EN), JSON-Export, SQLite-Backups im Nachtlauf.
+- **PWA:** Offline-Service-Worker, installierbar, mobile Bottom-Navigation.
+- **iOS-App (sideloadbar, ohne Entwicklerlizenz):** WebView um die Web-App, Build über GitHub Actions. Siehe [docs/IOS.md](docs/IOS.md).
 
 ## Architektur
 

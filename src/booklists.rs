@@ -471,6 +471,92 @@ pub async fn book_booklists(
     Ok(Json(out))
 }
 
+/// Andere Listen, in denen derselbe Eintrag (ISBN oder Titel + Nachname) vorkommt.
+pub fn other_hits(index: &Index, lists: &[BookList], li: usize, ei: usize) -> Vec<Hit> {
+    let e = &lists[li].entries[ei];
+    let mut out: Vec<Hit> = Vec::new();
+    if let Some(i13) = &e.isbn13 {
+        if let Some(h) = index.by_isbn.get(i13) {
+            out.extend(h.iter().copied());
+        }
+    }
+    if let Some(h) = index.by_key.get(&e.key) {
+        out.extend(h.iter().copied());
+    }
+    out.retain(|h| h.list != li);
+    out.sort_by_key(|h| (h.list, h.entry));
+    out.dedup_by_key(|h| h.list);
+    out
+}
+
+#[derive(Serialize)]
+pub struct EntryDetail {
+    pub list: ListSummary,
+    pub index: usize,
+    pub entry: EntryOut,
+    pub cover_url: Option<String>,
+    pub also_in: Vec<BookListHit>,
+}
+
+/// Ein einzelner Listeneintrag für die Detailseite (Besitz/Wunschliste des Nutzers, Cover, weitere Listen).
+pub async fn get_booklist_entry(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path((id, ei)): Path<(String, usize)>,
+) -> AppResult<Json<EntryDetail>> {
+    let all = lists();
+    let (li, list) = all.iter().enumerate().find(|(_, l)| l.id == id).ok_or(AppError::NotFound)?;
+    let e = list.entries.get(ei).ok_or(AppError::NotFound)?;
+    let books = load_owned_books(&state.db, user.id).await?;
+    let m = match_books(index(), &books);
+    let hit = Hit { list: li, entry: ei };
+    let has_cover: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM booklist_covers WHERE list_id = ? AND rank = ? AND status = 'ok'",
+    )
+    .bind(&list.id)
+    .bind(e.rank as i64)
+    .fetch_optional(&state.db)
+    .await?;
+    let also_in = other_hits(index(), all, li, ei)
+        .into_iter()
+        .map(|h| {
+            let l = &all[h.list];
+            BookListHit {
+                list_id: l.id.clone(),
+                title: l.title.clone(),
+                ranked: l.ranked,
+                rank: l.ranked.then(|| l.entries[h.entry].rank),
+            }
+        })
+        .collect();
+    Ok(Json(EntryDetail {
+        list: ListSummary {
+            id: list.id.clone(),
+            title: list.title.clone(),
+            source_label: list.source_label.clone(),
+            source_url: list.source_url.clone(),
+            language: list.language.clone(),
+            ranked: list.ranked,
+            pending: list.pending,
+            count: list.entries.len(),
+            owned_count: owned_count(li, list, &m),
+        },
+        index: ei,
+        entry: EntryOut {
+            rank: list.ranked.then_some(e.rank),
+            title: e.title.clone(),
+            author: e.author.clone(),
+            year: e.year,
+            isbn13: e.isbn13.clone(),
+            owned_book_id: m.owned.get(&hit).map(|&bi| books[bi].id.clone()),
+            on_wishlist: m.wished.contains_key(&hit),
+            wishlist_book_id: m.wished.get(&hit).map(|&bi| books[bi].id.clone()),
+        },
+        cover_url: has_cover.map(|_| format!("/api/public/booklist-covers/{}/{}", list.id, e.rank)),
+        also_in,
+    }))
+}
+
 // ─── STARTSEITE: REGALE OHNE NUTZER (T67) ───
 
 #[derive(Serialize)]
@@ -806,6 +892,25 @@ mod tests {
             in_library,
             on_wishlist,
         }
+    }
+
+    #[test]
+    fn other_hits_finds_same_book_in_other_lists_only() {
+        const LIST_C: &str = r#"{
+            "id": "test-c", "title": "Testliste C", "source_label": "Test", "source_url": "https://example.invalid/c",
+            "language": "de", "ranked": true,
+            "entries": [
+                {"rank": 1, "title": "Der Testroman", "author": "M. Muster"},
+                {"rank": 2, "title": "Ganz anderes Buch", "author": "Max Muster"}
+            ]
+        }"#;
+        let lists = synthetic(&[LIST_A, LIST_B, LIST_C]);
+        let idx = build_index(&lists);
+        // „Der Testroman: Ein Untertitel“ (A, Eintrag 0) steht auch in C als Eintrag 0.
+        let hits = other_hits(&idx, &lists, 0, 0);
+        assert_eq!(hits, vec![Hit { list: 2, entry: 0 }]);
+        // Kein Treffer in der eigenen Liste und keiner für ein Buch, das nur einmal vorkommt.
+        assert!(other_hits(&idx, &lists, 1, 0).is_empty());
     }
 
     #[test]

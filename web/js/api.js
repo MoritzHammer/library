@@ -303,8 +303,8 @@ export const api = {
   discoverUniverse: () => request('/api/discover/universe'),
   booklists: () => request('/api/booklists'),
   booklist: (id) => request(`/api/booklists/${encodeURIComponent(id)}`),
+  booklistEntry: (id, index) => request(`/api/booklists/${encodeURIComponent(id)}/entries/${encodeURIComponent(index)}`),
   bookBooklists: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/booklists`),
-  featuredShelves: () => request('/api/public/featured-shelves'),
   createBookShare: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/share`, { method: 'POST' }),
   revokeBookShare: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/share`, { method: 'DELETE' }),
   importCsv: (file, opts = {}) => {

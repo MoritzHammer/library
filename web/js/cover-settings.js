@@ -39,11 +39,11 @@ const STYLE_OPTIONS = [
   ['paperback', 'Taschenbuch'],
 ];
 
-// Beispielbücher für die Vorschau: mit Bild (vorhandenes Icon-Asset), ohne Cover, mit mehreren Formaten.
+// Beispielbücher für die Vorschau: mit Bild (Beispiel-Cover web/img/sample-cover.svg), ohne Cover, mit mehreren Formaten.
 const SAMPLES = [
   {
     id: 'cs-sample-1', caption: 'Mit Cover', title: 'Wind über dem Kanal', author: 'L. Brandt',
-    image: '/icons/icon-192.png', formats: ['epub', 'pdf'], status: 'reading', pct: 37, rating: 8,
+    image: '/img/sample-cover.svg', formats: ['epub', 'pdf'], status: 'reading', pct: 37, rating: 8,
     series: 'Kanal-Saga', series_index: 2,
   },
   {
