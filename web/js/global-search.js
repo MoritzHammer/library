@@ -16,6 +16,7 @@ const SETTINGS_INDEX = [
   { label: 'Import & Export', route: '#/settings/general', sec: 'sec-import', kw: 'csv json goodreads bookbuddy export import' },
   { label: 'Hintergrund', route: '#/settings/general', sec: 'sec-hintergrund', kw: 'farbverlauf schlicht sanft warm kühl bauhaus intensität' },
   { label: 'Seitenleiste', route: '#/settings/general', sec: 'sec-seitenleiste', kw: 'menü links rechts ein ausblenden sidebar' },
+  { label: 'Einrichtung & Tour', route: '#/settings/general', sec: 'sec-einrichtung', kw: 'einrichtung tour funktionen kennenlernen willkommen assistent setup' },
   { label: 'Version', route: '#/settings/general', sec: 'sec-version', kw: 'version app release build' },
   { label: 'Tastenbefehle', route: '#/settings/general', sec: 'sec-tastenbefehle', kw: 'tastenbefehle tasten tastatur shortcuts hotkeys kurzbefehle' },
   { label: 'Cover & Formate', route: '#/settings/general', sec: 'settings-covers-slot', kw: 'cover badge format epub pdf platzhalter overlay schatten buchrücken bauhaus memphis' },
@@ -216,6 +217,7 @@ export function initGlobalSearch({ root, state, go, ensureVisible }) {
 
   // `/` und Strg+K (Cmd+K) fokussieren die Suche, außer man tippt schon in einem Feld.
   document.addEventListener('keydown', (e) => {
+    if (document.body.classList.contains('is-guided')) return;
     const t = e.target;
     const typing = t instanceof Element && (t.closest('input, textarea, select, [contenteditable="true"]'));
     const cmdK = (e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K');

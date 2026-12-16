@@ -32,6 +32,8 @@ async function seedTags(page) {
 
 async function openTagsDialog(page) {
   const action = page.locator('[data-sb-action="tags"]');
+  // Nach dem Reload erst warten, bis Seitenleiste oder Menü-Knopf sichtbar sind (sonst Race).
+  await expect(page.locator('[data-sb-action="tags"]:visible, #menu-btn:visible').first()).toBeVisible();
   if (!(await action.isVisible())) await page.locator('#menu-btn').click();
   await action.click();
   await expect(page.locator('#modal-title')).toHaveText('Tags verwalten');

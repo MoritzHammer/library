@@ -439,6 +439,11 @@ export const api = {
     if (refresh) p.set('refresh', 'true');
     return request(`/api/score?${p.toString()}`);
   },
+  setOnboarding: (payload) => request('/api/me/onboarding', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   updateMySettings: (payload) => request('/api/me/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

@@ -129,6 +129,9 @@ export const me = {
   auth_mode: 'single',
   is_admin: false,
   sync_status: {},
+  // Einrichtung und Tour erledigt: andere Tests bleiben unberührt (T87).
+  onboarding_done: true,
+  tour_done: true,
 };
 
 export const GOAL_TARGET = 10;

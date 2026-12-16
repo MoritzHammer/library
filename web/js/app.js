@@ -3407,6 +3407,27 @@ function wirePublicMenu() {
 
 }
 
+// Klicks auf „Einrichtung starten“ und „Funktionen kennenlernen“ (Seitenleiste, Einstellungen).
+document.addEventListener('click', (e) => {
+  const t = e.target instanceof Element ? e.target.closest('[data-onb-start],[data-tour-start]') : null;
+  if (!t) return;
+  e.preventDefault();
+  if (t.hasAttribute('data-onb-start')) {
+    import('./onboarding.js')
+      .then((m) => m.openOnboarding({ state, deps: settingsDeps, manual: true, startTour: startTourFromApp }))
+      .catch(() => toast('Die Einrichtung konnte nicht geladen werden.', 'error'));
+  } else {
+    startTourFromApp();
+  }
+});
+
+// Startet die Funktions-Tour (dynamisch geladen). Ohne Bibliothek, nur für angemeldete Nutzer.
+function startTourFromApp() {
+  import('./tour.js')
+    .then((m) => m.startTour({ state }))
+    .catch(() => toast('Die Tour konnte nicht geladen werden.', 'error'));
+}
+
 async function boot() {
   applyBackgroundPrefs();
   applyPageWidthPrefs();
@@ -3471,6 +3492,7 @@ async function boot() {
     }
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (!modalBackdrop.hidden) return;
+    if (document.body.classList.contains('is-guided')) return;
     if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       openAddModal('upload');
@@ -3530,6 +3552,12 @@ async function boot() {
       updateCircleBadges(me.circle_unread || 0);
     }
     await route();
+    // Einrichtung für neue Nutzer (T87): nur bei strikt false, nie im Reader.
+    if (me.onboarding_done === false && !location.hash.startsWith('#/read/')) {
+      import('./onboarding.js')
+        .then((m) => m.openOnboarding({ state, deps: settingsDeps, startTour: startTourFromApp }))
+        .catch(() => {});
+    }
   } catch (err) {
     const isUnauth = err instanceof ApiError && err.status === 401;
     viewRoot.innerHTML = `
