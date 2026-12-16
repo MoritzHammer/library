@@ -3,6 +3,7 @@
 // (Hauptformat, Zähler, Unterstrich, Pips, Siegel, Punkte, Lesen & Hören) füllt CSS über Pseudo-Elemente
 // und Hintergründe, damit die DOM-Zahl im Katalog nicht steigt.
 import { getCoverPrefs } from './cover-prefs.js';
+import { readingTimeShort } from './reading-time.js';
 
 const ORDER = ['epub', 'pdf', 'cbz', 'mobi', 'audio', 'other'];
 // [Hintergrund, Textfarbe]: Gelb behält dunkle Schrift in beiden Modi.
@@ -90,4 +91,11 @@ export function coverMetaHtml(book) {
   }
   if (!attrs.length) return '';
   return `<span class="cover-meta" aria-hidden="true" ${attrs.join(' ')}></span>`;
+}
+
+// Lesezeit-Overlay unten links (nur eigene Bücher mit bekannter Seitenzahl). Die Sichtbarkeit steuert CSS über data-cover-ov.
+export function coverTimeHtml(book) {
+  const text = readingTimeShort(book && book.reading_time);
+  if (!text) return '';
+  return `<span class="cover-time" aria-hidden="true" data-time="${escAttr(text)}"></span>`;
 }

@@ -1,6 +1,7 @@
 // Book detail view and its associated modals (cover picker, metadata edit, metadata enrich).
 
 import { api } from './api.js';
+import { readingTimeSummary } from './reading-time.js';
 import { navBack } from './nav-memory.js';
 import { safeTagColor, tagChipHtml, tagPaletteHtml, TAG_PALETTE } from './tags.js';
 
@@ -531,6 +532,10 @@ export function createBookDetailModule({
                 <span class="meta-label">Seiten</span>
                 <strong>${book.page_count ? `${book.page_count}${book.page_count_source === 'estimate' ? ' (geschätzt)' : ''}` : '–'}</strong>
               </div>
+              ${book.reading_time ? `<div class="meta-cell">
+                <span class="meta-label">Lesezeit</span>
+                <strong>${esc(readingTimeSummary(book.reading_time))}</strong>
+              </div>` : ''}
               <div class="meta-cell">
                 <span class="meta-label">ISBN-13</span>
                 <strong>${esc(book.isbn13 || '–')}</strong>

@@ -41,7 +41,8 @@ import { applyBackgroundPrefs, applyPageWidthPrefs } from './ui-prefs.js';
 import { initSidebar, refreshSidebar, closeDrawer } from './sidebar.js';
 import { initNavMemory, beginRoute, finishRoute } from './nav-memory.js';
 import { initShortcuts } from './shortcuts.js';
-import { coverMetaHtml, formatChipHtml } from './cover-badges.js';
+import { coverMetaHtml, coverTimeHtml, formatChipHtml } from './cover-badges.js';
+import { totalMinutesForSort } from './reading-time.js';
 import { createAddBookModule } from './add-book.js';
 import { openTagsModal, tagChipHtml } from './tags.js';
 
@@ -196,6 +197,7 @@ function renderBookCard(book) {
           ${renderCoverMarkup(book, true)}
           ${formatChipHtml(book)}
           ${coverMetaHtml(book)}
+          ${coverTimeHtml(book)}
           ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
           <div class="cover-badges">
             <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}`}</span>
@@ -364,6 +366,8 @@ function filteredBooks() {
     title: (a, b) => a.title.localeCompare(b.title, 'de'),
     rating: (a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title, 'de'),
     finished: (a, b) => (b.finished_at || '').localeCompare(a.finished_at || '') || b.created_at.localeCompare(a.created_at),
+    // Kurze Bücher zuerst (nach Gesamtlesezeit); ohne Seitenzahl ans Ende.
+    time_short: (a, b) => totalMinutesForSort(a) - totalMinutesForSort(b) || a.title.localeCompare(b.title, 'de'),
     wishlist_rank: (a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at),
     // Alphabetisch nach dem ersten Tag; Bücher ohne Tag ans Ende.
     tag: (a, b) => {
@@ -754,7 +758,9 @@ function normalizeBookSummary(bookObj, prev = null) {
       ? bookObj.shelves.map((s) => s.id)
       : (prev?.shelf_ids || []);
   const tags = Array.isArray(bookObj.tags) ? bookObj.tags : (prev?.tags || []);
-  return { ...(prev || {}), ...bookObj, formats, shelf_ids: shelfIds, tags };
+  // Lesezeit ist nicht in jeder Antwort enthalten; ohne Angabe bleibt der bekannte Wert.
+  const readingTime = bookObj.reading_time !== undefined ? bookObj.reading_time : (prev?.reading_time ?? null);
+  return { ...(prev || {}), ...bookObj, formats, shelf_ids: shelfIds, tags, reading_time: readingTime };
 }
 
 function upsertBookInState(bookObj) {
@@ -765,6 +771,17 @@ function upsertBookInState(bookObj) {
   else state.books.unshift(next);
   recomputeShelfCounts();
   return next;
+}
+
+// Holt die Lesezeit nach einer Fortschrittsänderung neu (Restzeit und Fertig-Datum ändern sich).
+async function refreshReadingTime(bookId) {
+  try {
+    const fresh = await api.getBook(bookId);
+    const b = state.books.find((x) => x.id === bookId);
+    if (b && fresh) b.reading_time = fresh.reading_time ?? null;
+  } catch {
+    // Ohne Netz bleibt die alte Schätzung stehen; sie wird beim nächsten Laden aktualisiert.
+  }
 }
 
 function applyReadingStateToBook(bookId, saved) {
@@ -782,6 +799,7 @@ function applyReadingStateToBook(bookId, saved) {
   b.library_due_at = saved.library_due_at;
   b.lent_to = saved.lent_to;
   b.lent_at = saved.lent_at;
+  refreshReadingTime(bookId);
   if (saved.status === 'read' && prevStatus !== 'read') {
     b.read_count = (b.read_count || 0) + 1;
   }
@@ -1169,6 +1187,7 @@ function renderOverview() {
           <option value="title" ${f.sort === 'title' ? 'selected' : ''}>Titel A–Z</option>
           <option value="rating" ${f.sort === 'rating' ? 'selected' : ''}>Beste Bewertung</option>
           <option value="finished" ${f.sort === 'finished' ? 'selected' : ''}>Zuletzt beendet</option>
+          <option value="time_short" ${f.sort === 'time_short' ? 'selected' : ''}>Kurze Bücher zuerst</option>
           <option value="wishlist_rank" ${f.sort === 'wishlist_rank' ? 'selected' : ''}>Priorität (10 → 1)</option>
           <option value="tag" ${f.sort === 'tag' ? 'selected' : ''}>Tag (A–Z)</option>
         </select>

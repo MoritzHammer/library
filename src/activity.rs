@@ -248,6 +248,8 @@ pub async fn log_reading(
         }
     }
 
+    crate::stats::invalidate_pace(user_id);
+
     tracing::info!(
         user_id,
         book_id = book_id.as_deref().unwrap_or("-"),
@@ -279,6 +281,7 @@ pub async fn delete_log(db: &SqlitePool, user_id: i64, log_id: &str) -> AppResul
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound);
     }
+    crate::stats::invalidate_pace(user_id);
     Ok(())
 }
 

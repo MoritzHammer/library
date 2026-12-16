@@ -48,6 +48,7 @@ const SHELL_URLS = [
   '/js/tags.js',
   '/js/tour.js',
   '/js/ui-prefs.js',
+  '/js/reading-time.js',
   '/js/user-menu.js',
   '/manifest.webmanifest',
   '/favicon.svg',

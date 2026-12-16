@@ -54,6 +54,9 @@ pub struct BookSummary {
     pub is_shared: bool,
     /// Das Buch gehört dem anfragenden Nutzer.
     pub is_mine: bool,
+    /// Lesezeit aus dem persönlichen Tempo (nur in Antworten an den eigenen Nutzer, T86).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_time: Option<crate::stats::ReadingTime>,
 }
 
 #[derive(FromRow)]
@@ -163,6 +166,7 @@ impl SummaryRow {
             owner_name: self.owner_name,
             is_shared: self.shared,
             is_mine: self.owner_id == Some(user_id),
+            reading_time: None,
         }
     }
 }

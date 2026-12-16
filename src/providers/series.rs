@@ -938,6 +938,7 @@ mod tests {
             owner_name: None,
             is_shared: false,
             is_mine: true,
+            reading_time: None,
             status: "unread".into(),
             ownership: "physical".into(),
             rating: None,
