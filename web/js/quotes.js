@@ -151,7 +151,7 @@ function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
           ${circleEnabled ? `
             <label class="checkbox-row">
               <input type="checkbox" id="qe-shared"${quote.is_shared ? ' checked' : ''} />
-              <span>Im Kreis teilen</span>
+              <span>Im Lesekreis teilen</span>
             </label>
           ` : ''}
         </div>
@@ -322,7 +322,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
             ${circleEnabled ? `
               <label class="checkbox-row">
                 <input type="checkbox" id="qa-shared" />
-                <span>Im Kreis teilen</span>
+                <span>Im Lesekreis teilen</span>
               </label>
             ` : ''}
           </div>
@@ -389,8 +389,8 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
                 ${q.rating != null ? `<span class="quote-rating-badge" title="Bewertung ${q.rating} von 10">${q.rating}/10</span>` : ''}
                 ${q.category ? `<button type="button" class="quote-cat-chip" data-qcat="${esc(q.category)}" title="Nach Kategorie ${esc(q.category)} filtern">${esc(q.category)}</button>` : ''}
                 ${circleEnabled ? `
-                  <button type="button" class="btn btn--outline btn--sm" data-share-quote="${esc(q.id)}" aria-pressed="${q.is_shared ? 'true' : 'false'}" title="${q.is_shared ? 'Im Kreis geteilt (klicken zum Zurückziehen)' : 'Im Kreis teilen'}">
-                    ${q.is_shared ? 'Im Kreis geteilt' : 'Im Kreis teilen'}
+                  <button type="button" class="btn btn--outline btn--sm" data-share-quote="${esc(q.id)}" aria-pressed="${q.is_shared ? 'true' : 'false'}" title="${q.is_shared ? 'Im Lesekreis geteilt (klicken zum Zurückziehen)' : 'Im Lesekreis teilen'}">
+                    ${q.is_shared ? 'Im Lesekreis geteilt' : 'Im Lesekreis teilen'}
                   </button>
                 ` : ''}
                 <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-fav-quote="${esc(q.id)}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
@@ -581,7 +581,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
         const updated = await api.updateQuote(id, { is_shared: !cur.is_shared });
         quotesState.items = quotesState.items.map((x) => (x.id === id ? updated : x));
         onQuotesChanged?.(quotesState.items);
-        toast(updated.is_shared ? 'Zitat im Kreis geteilt.' : 'Zitat nicht mehr im Kreis geteilt.', 'ok');
+        toast(updated.is_shared ? 'Zitat im Lesekreis geteilt.' : 'Zitat nicht mehr im Lesekreis geteilt.', 'ok');
         paint({ viewRoot, books, me, toast, onQuotesChanged });
       } catch (err) {
         toast(err.message, 'error');

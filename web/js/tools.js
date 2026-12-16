@@ -48,12 +48,12 @@ export function createSettingsSections(deps) {
     if (!location.hash || location.hash === '#/') renderOverview();
   };
 
-  // ─── PROFIL & ÖFFENTLICHE ANSICHT (inkl. Kreis-Freigaben) ───
+  // ─── PROFIL & ÖFFENTLICHE ANSICHT (inkl. Lesekreis-Freigaben) ───
   function renderProfileBlock(host, { open = true } = {}) {
     const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
     const circleBody = (state.me?.auth_mode && state.me.auth_mode !== 'none') ? `
       <div id="sec-kreis" class="settings-subblock">
-        <h4 class="shelf-title" style="font-size:15px;margin-bottom:8px;">Internes Sharing (Kreis)</h4>
+        <h4 class="shelf-title" style="font-size:15px;margin-bottom:8px;">Internes Sharing (Lesekreis)</h4>
         <form id="circle-settings-form" style="display:flex;flex-direction:column;gap:10px;">
           <div class="field">
             <label for="circle-catalog-mode">Katalog-Freigabe</label>
@@ -74,15 +74,15 @@ export function createSettingsSections(deps) {
             </label>
             <label class="checkbox-row">
               <input type="checkbox" id="circle-share-quotes" />
-              <span>Geteilte Zitate im Kreis anzeigen</span>
+              <span>Geteilte Zitate im Lesekreis anzeigen</span>
             </label>
             <label class="checkbox-row">
               <input type="checkbox" id="circle-share-wishlist" />
-              <span>Wunschliste im Kreis anzeigen</span>
+              <span>Wunschliste im Lesekreis anzeigen</span>
             </label>
           </div>
           <div class="form-actions" style="justify-content:flex-start;">
-            <button type="submit" class="btn btn--primary btn--sm" title="Kreis-Freigaben speichern">Kreis-Einstellungen speichern</button>
+            <button type="submit" class="btn btn--primary btn--sm" title="Lesekreis-Freigaben speichern">Lesekreis-Einstellungen speichern</button>
           </div>
         </form>
       </div>` : '';
@@ -223,7 +223,7 @@ export function createSettingsSections(deps) {
             share_quotes: $('#circle-share-quotes', root).checked,
             share_wishlist: $('#circle-share-wishlist', root).checked,
           });
-          toast('Kreis-Einstellungen gespeichert.', 'ok');
+          toast('Lesekreis-Einstellungen gespeichert.', 'ok');
           if (typeof onCircleSaved === 'function') onCircleSaved(saved);
         } catch (err) {
           toast(err.message, 'error');

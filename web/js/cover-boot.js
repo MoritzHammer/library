@@ -9,6 +9,7 @@
     r.dataset.coverOv = ['progress', 'format', 'rating', 'status', 'series'].filter(function (o) { return ov.indexOf(o) !== -1; }).join(' ');
     r.dataset.coverShadow = p.shadow === 'strong' ? 'strong' : 'standard';
     r.dataset.coverSpine = p.spine === 'subtle' || p.spine === 'strong' ? p.spine : 'off';
+    r.dataset.coverSize = p.coverSize === 'klein' || p.coverSize === 'gross' ? p.coverSize : 'mittel';
     if (p.placeholdersForAll === true) r.dataset.coverPhAll = 'on';
   } catch (e) {
     // Ohne Speicherzugriff gelten die CSS-Standardwerte.

@@ -637,15 +637,15 @@ export function createBookDetailModule({
                 ${book.is_mine === false ? '' : `
                 <label class="checkbox-row">
                   <input type="checkbox" id="input-shared" ${book.is_shared ? 'checked' : ''} />
-                  <span>Direkt in der Bibliothek teilen (sonst siehst nur du dieses Buch; getrennt vom Kreis)</span>
+                  <span>Direkt in der Bibliothek teilen (sonst siehst nur du dieses Buch; getrennt vom Lesekreis)</span>
                 </label>
                 ${state.me?.auth_mode && state.me.auth_mode !== 'none' ? `
                 <div class="field">
-                  <label for="input-internal-vis">Sichtbarkeit im Kreis</label>
+                  <label for="input-internal-vis">Sichtbarkeit im Lesekreis</label>
                   <select id="input-internal-vis" class="select" style="width:100%;">
-                    <option value="inherit" ${(book.internal_visibility || 'inherit') === 'inherit' ? 'selected' : ''}>Wie globale Kreis-Einstellung</option>
-                    <option value="private" ${book.internal_visibility === 'private' ? 'selected' : ''}>Privat (im Kreis verbergen)</option>
-                    <option value="internal" ${book.internal_visibility === 'internal' ? 'selected' : ''}>Im Kreis sichtbar</option>
+                    <option value="inherit" ${(book.internal_visibility || 'inherit') === 'inherit' ? 'selected' : ''}>Wie globale Lesekreis-Einstellung</option>
+                    <option value="private" ${book.internal_visibility === 'private' ? 'selected' : ''}>Privat (im Lesekreis verbergen)</option>
+                    <option value="internal" ${book.internal_visibility === 'internal' ? 'selected' : ''}>Im Lesekreis sichtbar</option>
                   </select>
                 </div>` : ''}`}
               </div>
@@ -1887,7 +1887,7 @@ export function createBookDetailModule({
         await api.setBookInternalVisibility(book.id, next);
         if (!isMounted()) return;
         book.internal_visibility = next;
-        toast('Kreis-Sichtbarkeit gespeichert.', 'ok');
+        toast('Lesekreis-Sichtbarkeit gespeichert.', 'ok');
       } catch (err) {
         sel.value = prev;
         toast(err.message, 'error');
@@ -1902,7 +1902,7 @@ export function createBookDetailModule({
         api.circleBookPeers(book.id).then((peers) => {
           if (!isMounted() || !Array.isArray(peers) || !peers.length) return;
           peersBox.hidden = false;
-          peersBox.innerHTML = `<span class="meta-label">Auch im Kreis bei</span>` + peers.map((p) => {
+          peersBox.innerHTML = `<span class="meta-label">Auch im Lesekreis bei</span>` + peers.map((p) => {
             const name = (p.display_name && p.display_name.trim()) ? p.display_name.trim() : p.username;
             const stars = p.rating ? ` (${fmtStars(p.rating)})` : '';
             return `<a href="#/circle" class="chip-meta">${esc(name)}${esc(stars)}</a>`;

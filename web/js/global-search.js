@@ -9,7 +9,7 @@ const DEBOUNCE_MS = 100;
 // Einstellungs-Index: Route + Abschnitts-ID. `admin` und `auth` steuern die Sichtbarkeit.
 const SETTINGS_INDEX = [
   { label: 'Profil & Öffentliche Ansicht', route: '#/settings/profile', sec: 'sec-profil', kw: 'profil name anzeige öffentlich sichtbarkeit wunschliste vorschläge' },
-  { label: 'Kreis-Freigaben', route: '#/settings/profile', sec: 'sec-kreis', kw: 'kreis sharing freigabe lesestatus zitate', auth: true },
+  { label: 'Lesekreis-Freigaben', route: '#/settings/profile', sec: 'sec-kreis', kw: 'kreis sharing freigabe lesestatus zitate', auth: true },
   { label: 'E-Reader Sync (OPDS & KOSync)', route: '#/settings/profile', sec: 'sec-sync', kw: 'opds kosync koreader token e-reader' },
   { label: 'Darstellung (Tag, Nacht, Bunt)', route: '#/settings/profile', sec: 'sec-darstellung', kw: 'tag nacht bunt modus theme hell dunkel' },
   { label: 'Bibliothek & Wartung', route: '#/settings/general', sec: 'sec-wartung', kw: 'duplikate qualität cover inbox metadaten' },
@@ -28,7 +28,7 @@ const PAGES = [
   { label: 'Bücher', hash: '#/', kw: 'bibliothek bücher liste' },
   { label: 'Entdecken', hash: '#/discover', kw: 'empfehlungen buchuniversum' },
   { label: 'Zitate', hash: '#/quotes', kw: 'zitate notizen clippings' },
-  { label: 'Kreis', hash: '#/circle', kw: 'lesekreis freunde', circle: true },
+  { label: 'Lesekreis', hash: '#/circle', kw: 'lesekreis freunde', circle: true },
   { label: 'Statistik', hash: '#/stats', kw: 'lesestatistik ziele heatmap' },
   { label: 'Profileinstellungen', hash: '#/settings/profile', kw: 'profil einstellungen' },
   { label: 'Generelle Einstellungen', hash: '#/settings/general', kw: 'einstellungen generell wartung' },
