@@ -15,11 +15,11 @@ Dieses Dokument beschreibt den **Ist-Zustand**. Offene Aufgaben stehen ausschlie
 | Bereich | Module | Verantwortung |
 | :--- | :--- | :--- |
 | Kern & HTTP | `main.rs`, `config.rs`, `state.rs`, `auth.rs`, `error.rs`, `assets.rs`, `net.rs`, `util.rs` | Router, Logging, Authelia-Header-Auth, SSRF-Schutz, eingebettete Assets; `main.rs` enthält auch den Wartungsbefehl `verify-restore` |
-| Bibliothek & Dateien | `books.rs`, `shelves.rs`, `covers.rs`, `ingest.rs`, `reader.rs`, `ebook/*`, `transfer.rs` | Bücher und Lesestände, Regale und Ziele, Cover, Import mit Konsistenzschutz und Integritätscheck, EPUB/MOBI, Browser-Reader und dessen Fortschritt, CSV/JSON-Import und -Export |
-| Betrieb | `jobs.rs`, `backup_verify.rs` | Nachtlauf (Queue, Ablage-Bereinigung, SQLite-Snapshot, Integritätscheck, Scheduler mit Nachholen und Wiederholungen), Restore-Prüfung |
+| Bibliothek & Dateien | `books/` (Untermodule je Fachbereich, `mod.rs` re-exportiert), `shelves.rs`, `covers.rs`, `ingest.rs`, `reader.rs`, `ebook/*`, `transfer.rs` | Bücher und Lesestände, Regale und Ziele, Cover, Import mit Konsistenzschutz und Integritätscheck, EPUB/MOBI, Browser-Reader und dessen Fortschritt, CSV/JSON-Import und -Export |
+| Betrieb | `jobs/` (Untermodule), `backup_verify.rs` | Nachtlauf (Queue, Ablage-Bereinigung, SQLite-Snapshot, Integritätscheck, Scheduler mit Nachholen und Wiederholungen), Restore-Prüfung |
 | Sync & Auslieferung | `opds.rs`, `koreader.rs`, `public_drops.rs` | OPDS je Nutzer, KOSync mit Historie, öffentliche Anfragen und Admin-Ablage |
 | Tracking & Auswertung | `activity.rs`, `stats.rs`, `discover.rs` | Leselogs, Heatmap und Streaks, Ziele (`goal_progress` als einzige Quelle für Jahresziele), Reading DNA, Empfehlungen mit Reihenfolge der Bände, Buchuniversum |
-| Inhalte & Öffentlich | `quotes.rs`, `public.rs` | Zitate und Kindle-Clippings, öffentliches Profil, Vorschläge, Wunschlisten-Reservierung |
+| Inhalte & Öffentlich | `quotes/`, `public/`, `circle/` | Zitate und Kindle-Clippings, öffentliches Profil, Vorschläge, Wunschlisten-Reservierung |
 | Bestenlisten | `booklists.rs`, `booklists/*.json` | Eingebettete Top-100-Listen, Abgleich mit der Bibliothek (ISBN, sonst Titel und Nachname), Startseiten-Regale und Listencover |
 | Teilen | `shares.rs`, `qr.rs` | Öffentliche Buchseite `/s/{token}` mit Download und QR-Code; eigener QR-Encoder ohne Abhängigkeit |
 | Externe Provider | `providers/*` | Metadaten, Cover, Reihen, Community-Score, Wikidata, optional Anna's Archive |
@@ -67,7 +67,7 @@ SQLite im WAL-Modus mit `FOREIGN KEY`-Enforcement. Migrationen sind nummeriert, 
 - Startseiten-Regale (`GET /api/public/featured-shelves`) sind generisch und ohne Nutzerdaten. Die Auswahl hängt vom Datum ab. Cache bis Mitternacht.
 - Listencover (Tabelle `booklist_covers`) werden beim Start und danach einmal täglich im Hintergrund aufgelöst, höchstens 120 je Lauf, über die Cover-Semaphore. Fehlschläge werden mit wachsendem Abstand wiederholt, nach fünf Versuchen nicht mehr.
 
-### Nachtlauf (`src/jobs.rs`)
+### Nachtlauf (`src/jobs/`, Scheduler in `scheduler.rs`, Lauf in `run.rs`)
 
 - Ein 1-Minuten-Takt prüft per `scheduler_decision`, ob der Tageslauf fällig ist: ab der eingestellten Uhrzeit (`nightly_job_time`, Standard `03:00`, `off` deaktiviert), solange für den lokalen Tag kein Erfolg gespeichert ist. Ein Neustart holt einen verpassten Lauf nach; mehrere verpasste Tage ergeben einen Lauf.
 - Getrennt gespeichert: letzter Versuch (`nightly_last_attempt_at`), Versuche pro Tag (`nightly_attempts`), letzter Erfolg (`nightly_last_run_date`), letzter Fehler (`nightly_last_error`). Sichtbar unter Tools > Nacht-Jobs.

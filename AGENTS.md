@@ -24,11 +24,11 @@ src/
 ├── state.rs                # AppState (SqlitePool, reqwest::Client, Cover-Semaphore)
 ├── assets.rs               # rust-embed für web/ (WICHTIG: nach web/-Änderungen `touch src/assets.rs`!)
 ├── auth.rs                 # Authelia-Header-Auth & Single-User-Modus
-├── books.rs                # Bücher, Reading States, Besitzart, Duplikaterkennung & Merge
+├── books/                  # Bücher, Reading States, Besitzart, Duplikaterkennung & Merge (mod.rs re-exportiert; model, list, matching, duplicates, write, metadata, ownership, reading, sessions, undo, progress, merge; tests/ & bench_tests.rs)
 ├── shelves.rs              # Regale (Wunschliste, Kindle, Favoriten, Als Nächstes) & Jahresziele
 ├── ingest.rs               # E-Book-Import (Transaktion + Aufräumen bei Teilfehlern), Integritätscheck, ZIP-Extraktion, Inbox-Scanner
 ├── file_writeback.rs       # EPUB-Rückschreiben der Metadaten (T83) & EPUB-Reparatur (T84): Original-Sicherung, atomares Ersetzen, Absturz-Abgleich
-├── jobs.rs                 # Nacht-Job-Queue, Scheduler (Nachholen, Wiederholungen), EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung
+├── jobs/                   # Nacht-Job-Queue, Scheduler (Nachholen, Wiederholungen), EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung (settings, backups, drops, queue, run, scheduler, handlers, tests)
 ├── backup_verify.rs        # Restore-Prüfung (integrity_check, Prüfsummen, fehlende Medien)
 ├── test_support.rs         # Gemeinsame isolierte Testumgebung (nur cfg(test))
 ├── transfer.rs             # BookBuddy+/Goodreads CSV- & JSON-Import/Export
@@ -38,13 +38,13 @@ src/
 ├── activity.rs             # Leselogs, vergangenheitskompatible Heatmap & Streaks
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
 ├── discover.rs             # Deterministische Empfehlungen (ohne ML) & Buchuniversum-Graph
-├── quotes.rs               # Kindle My Clippings.txt Parser & Zitate
-├── public.rs               # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge
+├── quotes/                 # Kindle My Clippings.txt Parser & Zitate (model, list, reader_highlights, clippings, koreader_highlights, koreader_lua, tests)
+├── public/                 # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge (catalog, detail, meta, cover, search, suggestions, settings, wishlist, ratelimit, tests/)
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
 ├── booklists.rs            # Bestenlisten (src/booklists/*.json), Abgleich mit der Bibliothek, Regale der öffentlichen Startseite
 ├── shares.rs               # One-Click-Share: Teilen-Links /s/{token} mit Download und QR-Code
 ├── qr.rs                   # Eigener QR-Encoder (Byte-Modus, ECC M, Versionen 1-10) als SVG
-├── circle.rs               # Kreis: internes Teilen, Folgen, Anfragen, Feed
+├── circle/                 # Kreis: internes Teilen, Folgen, Anfragen, Feed (settings, members, catalog, clone, requests, feed, tests/)
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
 ├── tags.rs                 # Tags: farbige Schlagwörter pro Nutzer, Zuordnung zu Büchern
 ├── widgets.rs              # Übersicht-Layout pro Nutzer (`/api/me/widgets`), Widget-Schlüssel, `/api/widget` (JSON) und `/widget/{art}` (iframe-HTML)
