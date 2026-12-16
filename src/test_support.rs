@@ -99,7 +99,18 @@ impl Drop for IsolatedApp {
 }
 
 pub async fn isolated_app(tag: &str) -> IsolatedApp {
-    let (state, uid) = test_state(tag).await;
+    isolated_app_as(tag, "moritz").await
+}
+
+/// Wie `isolated_app`, aber alle Anfragen laufen als `username` (AUTH_MODE=none).
+/// Mit einem Nicht-Admin-Namen lassen sich Admin-Sperren testen.
+pub async fn isolated_app_as(tag: &str, username: &str) -> IsolatedApp {
+    let (mut state, uid) = test_state(tag).await;
+    if username != state.config.default_user {
+        let mut cfg = (*state.config).clone();
+        cfg.default_user = username.to_string();
+        state.config = Arc::new(cfg);
+    }
     let app = axum::Router::new()
         .nest("/api", crate::api::router(state.clone()))
         .with_state(state.clone());

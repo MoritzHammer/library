@@ -1346,8 +1346,10 @@ pub async fn api_list_jobs(
         Vec::new()
     };
     let missing_physical_count = count_missing_physical_books(&state.db, user.id).await;
+    // Nachtzeit-Einstellungen sind Admin-Verwaltung und gehen Nicht-Admins nicht an.
+    let settings_out = if is_admin { json!(settings) } else { Value::Null };
     Ok(Json(json!({
-        "settings": settings,
+        "settings": settings_out,
         "jobs": jobs,
         "running": is_queue_running(),
         "backups": backups,
