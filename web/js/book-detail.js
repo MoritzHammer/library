@@ -2,6 +2,7 @@
 
 import { api } from './api.js';
 import { navBack } from './nav-memory.js';
+import { safeTagColor, tagChipHtml, tagPaletteHtml, TAG_PALETTE } from './tags.js';
 
 // Schlichte Strichsymbole für die beiden Teilen-Buttons (unbeschriftet, mit title und aria-label).
 const SHARE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
@@ -161,6 +162,7 @@ export function createBookDetailModule({
       subtitle: freshBook.subtitle,
       authors: freshBook.authors || [],
       genres: freshBook.genres || [],
+      tags: freshBook.tags || state.books[idx].tags || [],
       page_count: freshBook.page_count,
       page_count_source: freshBook.page_count_source,
       isbn13: freshBook.isbn13,
@@ -492,6 +494,8 @@ export function createBookDetailModule({
     let planTargetDate = book.plan_target_date || '';
     let planPaused = Boolean(book.plan_paused);
     let assignedShelves = new Set(book.shelf_ids || []);
+    let assignedTagIds = new Set((book.tags || []).map((t) => t.id));
+    let newTagColor = TAG_PALETTE[0];
     const wlId = state.me?.wishlist_shelf_id;
     const ageLabel = bookAgeLabel(book, wlId);
 
@@ -545,11 +549,10 @@ export function createBookDetailModule({
               </div>
             </div>
 
-            ${(book.genres && book.genres.length) ? `
-              <div class="genre-list">
-                ${book.genres.map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('')}
-              </div>
-            ` : ''}
+            <div class="genre-list" id="book-genre-list" ${(book.genres?.length || book.tags?.length) ? '' : 'hidden'}>
+              ${(book.genres || []).map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('')}
+              ${(book.tags || []).map((t) => tagChipHtml(t, { tag: 'button', extra: `data-tag-filter="${esc(t.id)}" title="Alle Bücher mit „${esc(t.name)}“ anzeigen"` })).join('')}
+            </div>
 
             ${(book.suggested_by && book.suggested_by.length) ? `
               <div class="suggestion-origin-box">
@@ -964,6 +967,33 @@ export function createBookDetailModule({
                 `).join('')}
               </div>
             ` : '<p class="meta-label">Noch keine eigenen Regale angelegt. Erstelle über „Neu“ dein erstes Regal.</p>'}
+          </section>
+
+          <section class="panel" aria-label="Tags" id="book-tag-card">
+            <div class="panel-head">
+              <h2 class="shelf-title">Tags</h2>
+              <span class="meta-label">Nur für dich sichtbar</span>
+            </div>
+            ${(state.tags || []).length ? `
+              <div class="shelf-chip-group" id="book-tag-toggles">
+                ${state.tags.map((t) => `
+                  <button type="button" class="shelf-toggle tag-toggle" data-tag-toggle="${esc(t.id)}" aria-pressed="${assignedTagIds.has(t.id)}" title="Tag „${esc(t.name)}“ zuordnen oder entfernen">
+                    <span class="tag-dot" style="--tag-bg:${safeTagColor(t.color)}" aria-hidden="true"></span>${esc(t.name)}
+                  </button>
+                `).join('')}
+              </div>
+            ` : '<p class="meta-label">Noch keine Tags angelegt. Lege unten einen neuen an.</p>'}
+            <form id="book-tag-form" class="tag-inline-form">
+              <div class="field">
+                <label for="book-tag-new">Neuer Tag</label>
+                <input id="book-tag-new" class="input" maxlength="40" placeholder="z. B. Sommerlektüre" />
+              </div>
+              <div class="field">
+                <span class="meta-label">Farbe</span>
+                ${tagPaletteHtml('neuen Tag', newTagColor)}
+              </div>
+              <button type="submit" class="btn btn--outline btn--sm" title="Tag anlegen und diesem Buch zuweisen">Anlegen &amp; zuweisen</button>
+            </form>
           </section>
         </aside>
       </div>
@@ -1958,6 +1988,84 @@ export function createBookDetailModule({
     });
 
     $('#btn-new-shelf-inline')?.addEventListener('click', () => openShelvesModal(() => renderBookDetail(book.id)));
+
+    // Tags: Chips oben und Karte unten teilen sich `assignedTagIds`; Änderungen werden sofort gespeichert.
+    const tagsNow = () => (state.tags || []).filter((t) => assignedTagIds.has(t.id));
+    const genreChipsHtml = (book.genres || []).map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('');
+    function refreshDetailTagChips() {
+      const host = $('#book-genre-list');
+      if (!host) return;
+      const tags = tagsNow();
+      host.hidden = !((book.genres || []).length || tags.length);
+      host.innerHTML = genreChipsHtml + tags.map((t) => tagChipHtml(t, { tag: 'button', extra: `data-tag-filter="${esc(t.id)}" title="Alle Bücher mit „${esc(t.name)}“ anzeigen"` })).join('');
+    }
+    function updateTagToggles() {
+      viewRoot.querySelectorAll('[data-tag-toggle]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(assignedTagIds.has(b.dataset.tagToggle)));
+      });
+    }
+    async function saveBookTags(nextIds) {
+      const prev = new Set(assignedTagIds);
+      assignedTagIds = new Set(nextIds);
+      updateTagToggles();
+      refreshDetailTagChips();
+      try {
+        const saved = await api.setBookTags(book.id, [...assignedTagIds]);
+        if (!isMounted()) return;
+        assignedTagIds = new Set(saved.map((t) => t.id));
+        const entry = state.books.find((x) => x.id === book.id);
+        if (entry) entry.tags = saved;
+        updateTagToggles();
+        refreshDetailTagChips();
+      } catch (err) {
+        if (!isMounted()) return;
+        assignedTagIds = prev;
+        updateTagToggles();
+        refreshDetailTagChips();
+        toast(err.message, 'error');
+      }
+    }
+    $('#book-genre-list')?.addEventListener('click', (e) => {
+      const chip = e.target instanceof Element ? e.target.closest('[data-tag-filter]') : null;
+      if (!chip) return;
+      state.filter.tags = [chip.dataset.tagFilter];
+      state.gridLimit = null;
+      location.hash = '#/';
+    });
+    viewRoot.querySelectorAll('[data-tag-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.tagToggle;
+        const next = new Set(assignedTagIds);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        saveBookTags([...next]);
+      });
+    });
+    const tagForm = $('#book-tag-form');
+    tagForm?.addEventListener('click', (e) => {
+      const sw = e.target instanceof Element ? e.target.closest('[data-tag-color]') : null;
+      if (!sw) return;
+      newTagColor = sw.dataset.tagColor;
+      tagForm.querySelectorAll('[data-tag-color]').forEach((b) => b.setAttribute('aria-checked', String(b === sw)));
+    });
+    tagForm?.querySelector('[data-tag-free]')?.addEventListener('change', (e) => {
+      newTagColor = safeTagColor(e.target.value);
+    });
+    tagForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('#book-tag-new');
+      const name = input?.value.trim() || '';
+      if (!name) return;
+      try {
+        const created = await api.createTag({ name, color: newTagColor });
+        if (!isMounted()) return;
+        state.tags = await api.listTags();
+        input.value = '';
+        await saveBookTags([...assignedTagIds, created.id]);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
 
     // Lazy-load cached Community Score & Wikidata Enrichment (awards, adaptations, original title, pseudonyms)
     const enrichBody = $('#detail-enrichment-body');

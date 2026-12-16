@@ -88,6 +88,23 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  listTags: () => request('/api/tags'),
+  createTag: (payload) => request('/api/tags', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  updateTag: (id, payload) => request(`/api/tags/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  deleteTag: (id) => request(`/api/tags/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  setBookTags: (bookId, tagIds) => request(`/api/books/${encodeURIComponent(bookId)}/tags`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tag_ids: tagIds }),
+  }),
   listShelves: () => request('/api/shelves'),
   createShelf: (payload) => request('/api/shelves', {
     method: 'POST',

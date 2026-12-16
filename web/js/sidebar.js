@@ -16,6 +16,7 @@ let lastFocus = null;
 const ICO = {
   dice: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="16" cy="16" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
   inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  tag: '<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
   layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
   sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>',
@@ -62,6 +63,7 @@ function template(state) {
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-surprise" data-sb-action="surprise" title="Zufallsauswahl">${svg('dice')}<span class="btn-lbl">Zufall</span></button>
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-suggestions" data-sb-action="suggestions" title="Buchvorschläge">${svg('inbox')}<span class="btn-lbl">Vorschläge</span><span class="btn-badge" id="sb-sug-badge" hidden></span></button>
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-shelves" data-sb-action="shelves" title="Regale verwalten">${svg('layers')}<span class="btn-lbl">Regale (<span id="sb-shelf-count">0</span>)</span></button>
+          <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-tags" data-sb-action="tags" title="Tags verwalten">${svg('tag')}<span class="btn-lbl">Tags (<span id="sb-tag-count">0</span>)</span></button>
           ${isAdmin ? `<button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-public-requests" data-sb-action="public-requests" title="Öffentliche Buchanfragen &amp; Ablage">${svg('upload')}<span class="btn-lbl">Anfragen</span><span class="btn-badge" id="sb-req-badge" hidden></span></button>` : ''}
         </div>
         <div class="sb-actions sb-mobile-only">
@@ -90,6 +92,8 @@ export function refreshSidebar() {
   setBadge('#sb-req-badge', state.me?.is_admin ? (state.me?.open_public_requests || 0) : 0);
   const shelfCount = $('#sb-shelf-count');
   if (shelfCount) shelfCount.textContent = String(state.shelves?.length || 0);
+  const tagCount = $('#sb-tag-count');
+  if (tagCount) tagCount.textContent = String(state.tags?.length || 0);
   const view = state.filter?.view;
   document.querySelectorAll('[data-sb-view]').forEach((b) => {
     const isShelves = b.dataset.sbView === 'shelves';

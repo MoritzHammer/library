@@ -28,6 +28,8 @@ pub struct BookSummary {
     pub genres: Vec<String>,
     pub formats: Vec<String>,
     pub shelf_ids: Vec<String>,
+    /// Tags des anfragenden Nutzers (fremde Tags sind nie enthalten).
+    pub tags: Vec<crate::tags::BookTag>,
     pub status: String,
     pub ownership: String,
     pub rating: Option<i64>,
@@ -92,6 +94,7 @@ struct SummaryRow {
     genres: Option<String>,
     formats: Option<String>,
     shelf_ids: Option<String>,
+    tags: Option<String>,
 }
 
 impl SummaryRow {
@@ -134,6 +137,11 @@ impl SummaryRow {
             genres: self.genres.map(|g| g.split(LIST_SEP).map(str::to_string).collect()).unwrap_or_default(),
             formats,
             shelf_ids,
+            tags: self
+                .tags
+                .as_deref()
+                .and_then(|t| serde_json::from_str::<Vec<crate::tags::BookTag>>(t).ok())
+                .unwrap_or_default(),
             status: self.status.unwrap_or_else(|| "unread".into()),
             ownership,
             rating: self.rating,
@@ -348,7 +356,10 @@ const SUMMARY_SELECT: &str = "
            (SELECT group_concat(f.format) FROM book_files f WHERE f.book_id = b.id) AS formats,
            (SELECT group_concat(sb.shelf_id, char(31)) FROM shelf_books sb
               JOIN shelves s ON s.id = sb.shelf_id
-             WHERE sb.book_id = b.id AND s.user_id = ?) AS shelf_ids
+             WHERE sb.book_id = b.id AND s.user_id = ?) AS shelf_ids,
+           (SELECT json_group_array(json_object('id', t.id, 'name', t.name, 'color', t.color))
+              FROM book_tags bt JOIN tags t ON t.id = bt.tag_id
+             WHERE bt.book_id = b.id AND t.user_id = ?) AS tags
     FROM books b
     LEFT JOIN users u ON u.id = b.added_by
     LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?";
@@ -364,6 +375,7 @@ pub async fn list(db: &SqlitePool, user_id: i64, scope: crate::visibility::Scope
         "{SUMMARY_SELECT} WHERE {cond} ORDER BY COALESCE(b.added_at, substr(b.created_at, 1, 10)) DESC, b.created_at DESC"
     );
     let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
+        .bind(user_id)
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
@@ -386,6 +398,7 @@ pub async fn list_own(db: &SqlitePool, user_id: i64) -> AppResult<Vec<BookSummar
 pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookSummary> {
     let sql = format!("{SUMMARY_SELECT} WHERE b.id = ? AND {}", crate::visibility::accessible("b", user_id));
     let row: Option<SummaryRow> = sqlx::query_as(&sql)
+        .bind(user_id)
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
@@ -454,6 +467,7 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
             crate::visibility::accessible("b", user_id)
         );
         let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
+            .bind(user_id)
             .bind(user_id)
             .bind(user_id)
             .bind(user_id)
@@ -2633,6 +2647,18 @@ pub async fn merge_books(
     )
     .bind(keep_id)
     .bind(drop_id)
+    .execute(&mut *tx)
+    .await?;
+
+    // Eigene Tags des Nutzers wandern mit (fremde Tags bleiben beim Nutzer der Zuordnung).
+    sqlx::query(
+        "INSERT OR IGNORE INTO book_tags (book_id, tag_id)
+         SELECT ?, bt.tag_id FROM book_tags bt JOIN tags t ON t.id = bt.tag_id
+         WHERE bt.book_id = ? AND t.user_id = ?",
+    )
+    .bind(keep_id)
+    .bind(drop_id)
+    .bind(user_id)
     .execute(&mut *tx)
     .await?;
 

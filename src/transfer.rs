@@ -32,6 +32,7 @@ pub struct ExportRow {
     pub series_index: Option<f64>,
     pub genres: Option<String>,
     pub shelves: Option<String>,
+    pub tags: Option<String>,
     pub formats: Option<String>,
     pub status: String,
     pub rating: Option<i64>,
@@ -55,12 +56,15 @@ async fn load_export_rows(db: &SqlitePool, user_id: i64) -> AppResult<Vec<Export
                   WHERE bg.book_id = b.id) AS genres,
                 (SELECT group_concat(s.name, '; ') FROM shelf_books sb JOIN shelves s ON s.id = sb.shelf_id
                   WHERE sb.book_id = b.id AND s.user_id = ?) AS shelves,
+                (SELECT group_concat(t.name, '; ') FROM book_tags bt JOIN tags t ON t.id = bt.tag_id
+                  WHERE bt.book_id = b.id AND t.user_id = ?) AS tags,
                 (SELECT group_concat(f.format, ', ') FROM book_files f WHERE f.book_id = b.id) AS formats
          FROM books b
          LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
          WHERE b.added_by = ?
          ORDER BY b.title COLLATE NOCASE",
     )
+    .bind(user_id)
     .bind(user_id)
     .bind(user_id)
     .bind(user_id)

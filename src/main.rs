@@ -28,6 +28,7 @@ mod shares;
 mod shelves;
 mod state;
 mod stats;
+mod tags;
 mod tierlist;
 mod transfer;
 mod util;

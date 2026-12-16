@@ -123,6 +123,7 @@ export const appBooks = Array.from({ length: 12 }, (_, i) => {
 });
 
 export const me = {
+  version: '9.9.9',
   username: 'tester',
   display_name: 'Tester',
   auth_mode: 'single',
