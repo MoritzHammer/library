@@ -1,39 +1,12 @@
-// Minimalist BookOrbit-inspired reading dashboard ("Heute") with 1-click "Heute gelesen" quick-action,
-// live reading cards, reading streak status, and "Als Nächstes" priority queue.
+// Übersicht (#/dashboard) als Widget-Fläche. Die Widgets und ihre Daten stehen in `widgets.js`;
+// hier liegen Layout (Server: GET/PUT /api/me/widgets), Anpassen-Modus und das Lese-Panel "Heute gelesen".
 
-import { coverFallbackHtml } from './ui.js';
 import { api } from './api.js';
 import { goalProgress } from './goals.js';
-import { formatDate, todayIso } from './dates.js';
+import { todayIso } from './dates.js';
+import { WIDGETS, WIDGET_IDS, DEFAULT_LAYOUT, SIZE_LABELS, normalizeLayout, availableSizes, canAddAgain, esc, fmtDate } from './widgets.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
-
-function esc(str) {
-  return String(str ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
-function fmtDateDe(ymd) {
-  return formatDate(ymd, '');
-}
-
-function accentFor(str) {
-  let h = 0;
-  for (let i = 0; i < str.length; i += 1) h = (h * 31 + str.charCodeAt(i)) >>> 0;
-  return ['red', 'blue', 'yellow', 'ink'][h % 4];
-}
-
-function coverThumb(book) {
-  const author = (book.authors || [])[0] || '';
-  if (book.has_cover) {
-    return `<img class="book-cover-img" src="${api.coverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(author || 'Ohne Autor')}" data-accent="${accentFor(book.title)}" loading="lazy" width="84" height="126" />`;
-  }
-  return coverFallbackHtml({ id: book.id, title: book.title, author, accent: accentFor(book.title) });
-}
 
 export async function renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml = '', wireQuote = null }) {
   viewRoot.innerHTML = `
@@ -47,6 +20,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
   `;
 
   const reading = books.filter((b) => b.status === 'reading');
+  const year = new Date().getFullYear();
   const epubFileIds = new Map();
   const needDetailIds = [];
   for (const b of reading) {
@@ -59,94 +33,65 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     }
   }
 
-  const year = new Date().getFullYear();
-  let activity = null;
-  let stats = null;
-  let freshMe = me;
-  let details = [];
-  try {
-    [activity, stats, freshMe, ...details] = await Promise.all([
-      api.getActivity(365),
-      api.getStats(year, 'finished').catch(() => null),
-      api.me().catch(() => me),
-      ...needDetailIds.map((id) => api.getBook(id).catch(() => null)),
-    ]);
-  } catch (err) {
-    viewRoot.innerHTML = `
-      <div class="alert-box" role="alert">
-        <strong>Dashboard konnte nicht geladen werden</strong>
-        <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
-        <div class="form-actions" style="justify-content:flex-start;padding-top:4px;">
-          <button type="button" class="btn btn--outline btn--sm" id="dash-retry" title="Dashboard erneut laden">Erneut versuchen</button>
-          <a href="#/" class="btn btn--outline btn--sm" title="Zur Bücher-Übersicht wechseln">Zur Übersicht</a>
-        </div>
-      </div>`;
-    $('#dash-retry', viewRoot)?.addEventListener('click', async () => {
-      try {
-        if (onRefresh) await onRefresh();
-        else await renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd });
-      } catch (retryErr) {
-        toast?.(retryErr?.message || 'Erneuter Versuch fehlgeschlagen.', 'error');
-      }
-    });
-    return;
-  }
+  // Jede Quelle wird genau einmal geladen. Schlägt eine fehl, betrifft das nur die Widgets, die sie brauchen.
+  const soft = (p) => p.catch((err) => err);
+  const [layoutRes, activityRes, statsRes, meRes, shelvesRes, tagsRes, ...details] = await Promise.all([
+    soft(api.getWidgets()),
+    soft(api.getActivity(365)),
+    soft(api.getStats(year, 'finished')),
+    soft(api.me()),
+    soft(api.listShelves()),
+    soft(api.listTags()),
+    ...needDetailIds.map((id) => soft(api.getBook(id))),
+  ]);
 
+  const ok = (v) => (v instanceof Error ? null : v);
+  const ctxBase = {
+    books,
+    year,
+    activity: ok(activityRes),
+    stats: ok(statsRes),
+    me: ok(meRes) || me,
+    shelves: ok(shelvesRes),
+    tags: ok(tagsRes),
+    quoteHtml,
+    wireQuote,
+    reading,
+    epubFileIds,
+    todayStr: todayIso(),
+  };
   for (const d of details) {
-    if (!d || !d.id) continue;
-    const epubId = Array.isArray(d.files)
-      ? d.files.find((f) => String(f.format || '').toLowerCase() === 'epub')?.id
-      : null;
-    if (epubId) epubFileIds.set(d.id, epubId);
+    const det = ok(d);
+    if (!det || !det.id) continue;
+    const epubId = Array.isArray(det.files) ? det.files.find((f) => String(f.format || '').toLowerCase() === 'epub')?.id : null;
+    if (epubId) epubFileIds.set(det.id, epubId);
   }
-
-  const upNext = books
+  ctxBase.upNext = books
     .filter((b) => b.status !== 'read' && b.status !== 'reading' && b.ownership !== 'none' && b.wishlist_rank != null)
     .sort((a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || ''))
     .slice(0, 8);
+  ctxBase.goal = goalProgress(ctxBase.stats, year);
 
-  const progress = goalProgress(stats, year);
-  const goalBooks = progress.targetBooks;
-  const readYear = progress.booksRead;
-  const goalPct = progress.booksPct;
+  const layoutLoaded = !(layoutRes instanceof Error) && layoutRes?.layout ? layoutRes.layout : null;
+  let layout = normalizeLayout(layoutLoaded || DEFAULT_LAYOUT);
+  let editing = false;
 
-  const todayDone = (activity.today_pages > 0 || activity.today_minutes > 0 || activity.today_entries > 0);
-  const defaultBookId = reading[0]?.id || upNext[0]?.id || '';
-  const todayStr = activity.today || todayIso();
-
-  const sync = freshMe?.sync_status || {};
-  const fmtAgo = (iso) => {
-    if (!iso) return null;
-    const ts = Math.floor(Date.parse(iso) / 1000);
-    if (Number.isNaN(ts)) return null;
-    const d = Math.max(0, Math.floor(Date.now() / 1000) - ts);
-    if (d < 60) return 'gerade eben';
-    if (d < 3600) return `vor ${Math.floor(d / 60)} Min.`;
-    if (d < 172800) return `vor ${Math.floor(d / 3600)} Std.`;
-    return `vor ${Math.floor(d / 86400)} T.`;
-  };
-  const opdsAgo = fmtAgo(sync.last_opds_at);
-  const koAgo = fmtAgo(sync.last_kosync_at);
+  const activity = ctxBase.activity;
+  const todayDone = activity ? (activity.today_pages > 0 || activity.today_minutes > 0 || activity.today_entries > 0) : false;
 
   viewRoot.innerHTML = `
+    <div class="dash-root">
     <div class="page-head">
       <div class="page-head-titles">
-        <span class="meta-label">${esc(fmtDateDe(todayStr))}${me?.display_name ? ` · ${esc(me.display_name)}` : ''}</span>
+        <span class="meta-label">${esc(fmtDate(ctxBase.todayStr))}${me?.display_name ? ` · ${esc(me.display_name)}` : ''}</span>
         <h1 class="section-title">ÜBERSICHT</h1>
-        <div class="continent-chips" style="margin-top:6px;">
-          <span class="conn-pill ${sync.opds_connected ? 'conn-pill--ok' : ''}" title="${sync.opds_connected ? `OPDS aktiv (${esc(sync.last_opds_client || 'Client')}, ${esc(opdsAgo || '')})` : 'Noch kein OPDS-Abruf registriert'}">
-            <span class="conn-dot" aria-hidden="true"></span>OPDS${sync.opds_connected ? ` · ${esc(sync.last_opds_client || 'aktiv')}${opdsAgo ? ` (${esc(opdsAgo)})` : ''}` : ': offen'}
-          </span>
-          <span class="conn-pill ${sync.kosync_connected ? 'conn-pill--ok' : ''}" title="${sync.kosync_connected ? `KOSync aktiv (${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? `, ${esc(koAgo)}` : ''})` : 'Noch kein KOSync registriert'}">
-            <span class="conn-dot" aria-hidden="true"></span>KOSync${sync.kosync_connected ? ` · ${esc(sync.last_kosync_device || 'KOReader')}${koAgo ? ` (${esc(koAgo)})` : ''}` : ': offen'}
-          </span>
-        </div>
       </div>
       <div class="page-head-meta">
         <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log" aria-controls="dash-log-panel" aria-expanded="${todayDone ? 'false' : 'true'}" title="${todayDone ? 'Weiteres Lesen für heute eintragen' : 'Lesefortschritt für heute eintragen'}">
           ${todayDone ? '+ Weiteres Lesen loggen' : '+ Heute gelesen'}
         </button>
         <button type="button" class="btn btn--outline btn--sm" id="dash-add-book" title="Neues Buch hinzufügen">+ Buch</button>
+        <button type="button" class="btn btn--outline btn--sm" id="dash-customize" aria-pressed="false" title="Widgets hinzufügen, entfernen, verschieben und vergrößern (Alt + ↑ und Alt + ↓ verschieben das markierte Widget)">Anpassen</button>
       </div>
     </div>
 
@@ -164,8 +109,8 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
             <label for="dl-book">Buch</label>
             <select id="dl-book" class="select" style="width:100%;">
               <option value="">Allgemeines Lesen</option>
-              ${reading.map((b) => `<option value="${esc(b.id)}" ${b.id === defaultBookId ? 'selected' : ''}>[Liest] ${esc(b.title)}</option>`).join('')}
-              ${books.filter((b) => b.status !== 'reading').map((b) => `<option value="${esc(b.id)}" ${b.id === defaultBookId ? 'selected' : ''}>${esc(b.title)}</option>`).join('')}
+              ${reading.map((b) => `<option value="${esc(b.id)}">[Liest] ${esc(b.title)}</option>`).join('')}
+              ${books.filter((b) => b.status !== 'reading').map((b) => `<option value="${esc(b.id)}">${esc(b.title)}</option>`).join('')}
             </select>
           </div>
           <div class="field">
@@ -178,7 +123,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
           </div>
           <div class="field">
             <label for="dl-date">Datum</label>
-            <input type="date" id="dl-date" class="input" value="${esc(todayStr)}" />
+            <input type="date" id="dl-date" class="input" value="${esc(ctxBase.todayStr)}" />
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
@@ -192,145 +137,263 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
       </form>
     </section>
 
-    <div class="kpi-grid" style="margin-bottom:28px;">
-      <div class="kpi-card kpi-card--red">
-        <span class="meta-label">Reading Streak</span>
-        <strong class="kpi-value" style="${activity.current_streak > 0 ? 'color:var(--red);' : ''}">${activity.current_streak} ${activity.current_streak === 1 ? 'Tag' : 'Tage'}</strong>
-        <span class="meta-label">Rekord: ${activity.longest_streak} Tage</span>
-      </div>
-      <div class="kpi-card kpi-card--blue">
-        <span class="meta-label">Heute</span>
-        <strong class="kpi-value" style="${activity.today_pages > 0 ? 'color:var(--blue);' : ''}">${activity.today_pages} S.</strong>
-        <span class="meta-label">${activity.today_minutes > 0 ? `${activity.today_minutes} Min.` : (todayDone ? 'Aktiv' : 'Noch offen')}</span>
-      </div>
-      <div class="kpi-card kpi-card--yellow">
-        <span class="meta-label">Ziel ${year}</span>
-        <strong class="kpi-value">${goalBooks > 0 ? `${readYear} / ${goalBooks}` : `${readYear} Bücher`}</strong>
-        ${goalPct !== null ? `<div class="bar-track" style="margin:4px 0 2px;"><div class="bar-fill bar-fill--yellow" style="width:${goalPct}%"></div></div>` : ''}
-        <span class="meta-label">${goalPct !== null ? `${goalPct}% erreicht` : '<a href="#/stats" class="dash-inline-link">Ziel setzen</a>'}</span>
-      </div>
-      <div class="kpi-card">
-        <span class="meta-label">Als Nächstes</span>
-        <strong class="kpi-value">${upNext.length}</strong>
-        <span class="meta-label">${reading.length} aktuell aktiv</span>
+    <div class="dash-edit-bar" id="dash-edit-bar" hidden>
+      <span class="meta-label">Anpassen: Widgets verschieben (Knöpfe, Ziehen oder Alt + ↑ / ↓), Größe wählen oder entfernen.</span>
+      <div class="dash-edit-actions">
+        <button type="button" class="btn btn--outline btn--sm" id="dash-reset" title="Standardanordnung wiederherstellen">Zurücksetzen</button>
+        <button type="button" class="btn btn--primary btn--sm" id="dash-done" title="Anpassen beenden">Fertig</button>
       </div>
     </div>
 
-    ${quoteHtml ? `<div class="dash-quote" id="dash-quote-host">${quoteHtml}</div>` : ''}
-
-    <section class="panel" aria-label="Aktuell am Lesen" style="margin-bottom:24px;">
-      <div class="panel-head">
-        <h2 class="shelf-title">Aktuell am Lesen</h2>
-        <span class="meta-label">${reading.length} aktiv</span>
-      </div>
-      ${reading.length ? `
-        <div class="dash-reading-grid">
-          ${reading.map((b) => {
-            const pct = b.page_count && b.current_page != null
-              ? Math.min(100, Math.round((b.current_page / b.page_count) * 100))
-              : null;
-            const epubId = epubFileIds.get(b.id);
-            const continueHref = epubId ? `#/read/${esc(b.id)}/${esc(epubId)}` : `#/book/${esc(b.id)}`;
-            const continueTitle = epubId ? 'EPUB direkt im Browser-Reader weiterlesen' : 'Buchdetails zum Weiterlesen öffnen';
-            return `
-              <article class="dash-reading-card">
-                <a href="#/book/${esc(b.id)}" class="dash-reading-thumb">${coverThumb(b)}</a>
-                <div class="dash-reading-info">
-                  <a href="#/book/${esc(b.id)}" class="dash-reading-title">${esc(b.title)}</a>
-                  <span class="meta-label">${esc((b.authors || []).join(', '))}</span>
-                  <div class="dash-reading-actions">
-                    <a href="${continueHref}" class="btn btn--primary btn--sm" title="${continueTitle}">Weiterlesen</a>
-                    <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="15" title="15 gelesene Seiten für dieses Buch loggen">+15 S.</button>
-                    <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="30" title="30 gelesene Seiten für dieses Buch loggen">+30 S.</button>
-                    <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm">Details</a>
-                  </div>
-                </div>
-                ${pct !== null ? `
-                  <div class="dash-reading-progress">
-                    <span class="meta-label">${pct}% · ${b.current_page}/${b.page_count} S.</span>
-                    <div class="bar-track" role="progressbar" aria-label="Lesefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="bar-fill bar-fill--blue" style="width:${pct}%"></div></div>
-                  </div>
-                ` : '<div class="dash-reading-progress dash-reading-progress--empty"><span class="meta-label">Seiten optional nachtragen</span></div>'}
-              </article>`;
-          }).join('')}
-        </div>
-      ` : `
-        <div class="empty-state">
-          <strong>Aktuell ist kein Buch als „Wird gelesen“ markiert.</strong>
-          <span class="meta-label">${upNext.length ? 'Wähle unten ein Buch aus „Als Nächstes“ oder starte eines in der Übersicht.' : 'Öffne ein Buch in der Bibliothek und setze den Status auf „Wird gelesen“.'}</span>
-          <a href="#/" class="btn btn--outline btn--sm" style="margin-top:6px;">Zur Bücher-Übersicht</a>
-        </div>
-      `}
-    </section>
-
-    ${upNext.length ? `
-      <section class="panel" aria-label="Als Nächstes" style="margin-bottom:24px;">
-        <div class="panel-head">
-          <h2 class="shelf-title">Als Nächstes</h2>
-          <a href="#/" class="meta-label dash-panel-link">Alle Bücher <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="dash-next-list">
-          ${upNext.map((b) => `
-            <a href="#/book/${esc(b.id)}" class="dash-next-row">
-              <span class="badge badge--prio">${b.wishlist_rank}/10</span>
-              <span class="file-row-info">
-                <span class="file-row-name">${esc(b.title)}</span>
-                <span class="meta-label">${esc((b.authors || []).join(', '))}${b.page_count ? ` · ${b.page_count} S.` : ''}</span>
-              </span>
-            </a>
-          `).join('')}
-        </div>
-      </section>
-    ` : ''}
-
-    <section class="panel" aria-label="Letzte Lese-Einträge">
-      <div class="panel-head">
-        <h2 class="shelf-title">Letzte Aktivität</h2>
-        <a href="#/stats" class="meta-label dash-panel-link">Heatmap &amp; Statistik <span aria-hidden="true">→</span></a>
-      </div>
-      ${activity.recent.length ? `
-        <div class="result-list">
-          ${activity.recent.slice(0, 8).map((item) => `
-            <div class="file-row">
-              <div class="file-row-info">
-                <span class="file-row-name">${esc(item.book_title || 'Allgemeines Lesen')}</span>
-                <span class="meta-label">
-                  ${esc(fmtDateDe(item.log_date))}
-                  ${item.pages_read ? ` · ${item.pages_read} S.` : ''}
-                  ${item.minutes_read ? ` · ${item.minutes_read} Min.` : ''}
-                  ${item.source === 'koreader' ? ' · KOReader' : ''}
-                </span>
-              </div>
-              <button type="button" class="icon-btn" data-del-log="${esc(item.id)}" aria-label="Eintrag löschen" title="Eintrag löschen"><span aria-hidden="true">✕</span></button>
-            </div>
-          `).join('')}
-        </div>
-      ` : `
-        <div class="empty-state">
-          <strong>Noch keine Lese-Einträge protokolliert.</strong>
-          <span class="meta-label">Logge oben gelesene Seiten oder Minuten, um deinen Lesestreak zu starten.</span>
-          <button type="button" class="btn btn--outline btn--sm" id="dash-empty-log" style="margin-top:6px;">Heute gelesen eintragen</button>
-        </div>
-      `}
-    </section>
+    <div class="dash-grid" id="dash-grid" aria-label="Widgets der Übersicht"></div>
+    </div>
   `;
 
-  if (wireQuote) wireQuote($('#dash-quote-host', viewRoot));
+  const root = $('.dash-root', viewRoot);
+  const grid = $('#dash-grid', viewRoot);
+  const editBar = $('#dash-edit-bar', viewRoot);
+  const customizeBtn = $('#dash-customize', viewRoot);
 
+  const save = async () => {
+    try {
+      await api.putWidgets(layout);
+    } catch (err) {
+      toast?.(err.message || 'Anordnung konnte nicht gespeichert werden.', 'error');
+    }
+  };
+
+  const widgetError = (id, err) => `
+    <div class="alert-box dash-w-error" role="alert">
+      <strong>Dieses Widget konnte nicht geladen werden</strong>
+      <span class="meta-label">${esc(err?.message || 'Unbekannter Fehler.')}</span>
+      <button type="button" class="btn btn--outline btn--sm" data-widget-retry="${esc(id)}" title="Übersicht erneut laden">Erneut versuchen</button>
+    </div>`;
+
+  // Rendert den Inhalt eines Widgets. Fehler bleiben auf dieses Widget beschränkt.
+  const renderBody = (slot, extra = {}) => {
+    const def = WIDGETS[slot.id];
+    const ctx = { ...ctxBase, ...extra };
+    try {
+      return { html: def.render(ctx, slot), error: null };
+    } catch (err) {
+      return { html: widgetError(slot.id, err), error: err };
+    }
+  };
+
+  const wireBody = (card, slot, idx) => {
+    const def = WIDGETS[slot.id];
+    const body = card.querySelector('[data-body]');
+    const helpers = {
+      rerenderBody: (extra) => {
+        const r = renderBody(slot, extra);
+        body.innerHTML = r.html;
+        if (!r.error) def.wire?.(body, { ...ctxBase, ...extra }, slot, helpers);
+      },
+      setOpt: (value) => {
+        if (value) slot.opt = value; else delete slot.opt;
+        layout[idx] = slot;
+        persist();
+        helpers.rerenderBody({});
+      },
+    };
+    if (body.querySelector('.dash-w-error')) return;
+    def.wire?.(body, ctxBase, slot, helpers);
+  };
+
+  const toolsHtml = (slot, idx) => {
+    const def = WIDGETS[slot.id];
+    const sizes = availableSizes(slot.id);
+    return `
+      <div class="dash-w-tools" role="group" aria-label="${esc(def.title)} anordnen">
+        <button type="button" class="icon-btn" data-move="-1" ${idx === 0 ? 'disabled' : ''} aria-label="${esc(def.title)} nach oben" title="Nach oben (Alt + ↑)"><span aria-hidden="true">↑</span></button>
+        <button type="button" class="icon-btn" data-move="1" ${idx === layout.length - 1 ? 'disabled' : ''} aria-label="${esc(def.title)} nach unten" title="Nach unten (Alt + ↓)"><span aria-hidden="true">↓</span></button>
+        ${sizes.map((s) => `<button type="button" class="btn btn--outline btn--sm" data-size="${s}" aria-pressed="${slot.size === s}" title="Größe: ${SIZE_LABELS[s]}">${SIZE_LABELS[s]}</button>`).join('')}
+        <button type="button" class="icon-btn" data-remove aria-label="${esc(def.title)} entfernen" title="Widget entfernen"><span aria-hidden="true">✕</span></button>
+      </div>`;
+  };
+
+  const cardHtml = (slot, idx) => {
+    const def = WIDGETS[slot.id];
+    const r = renderBody(slot);
+    return `
+      <section class="dash-w dash-w--${slot.size} dash-w--${slot.id}${editing ? ' is-editing' : ''}" data-idx="${idx}" data-widget-id="${esc(slot.id)}" ${editing ? 'draggable="true"' : ''} aria-label="${esc(def.title)}">
+        <div class="dash-w-head">
+          <h2 class="shelf-title dash-w-title">${esc(def.title)}</h2>
+        </div>
+        <div class="dash-w-body" data-body>${r.html}</div>
+        ${editing ? toolsHtml(slot, idx) : ''}
+      </section>`;
+  };
+
+  const galleryHtml = () => {
+    const items = WIDGET_IDS.filter((id) => canAddAgain(id) || !layout.some((s) => s.id === id));
+    return `
+      <section class="dash-gallery dash-w--l" aria-label="Widget hinzufügen">
+        <h2 class="shelf-title">Widget hinzufügen</h2>
+        <div class="dash-gallery-grid">
+          ${items.map((id) => {
+            const def = WIDGETS[id];
+            const preview = renderBody({ id, size: def.def, opt: undefined }, {});
+            return `
+              <div class="dash-gallery-item">
+                <div class="dash-gallery-preview dash-w--${def.def}" aria-hidden="true" inert>${preview.html}</div>
+                <div class="dash-gallery-foot">
+                  <span class="file-row-name">${esc(def.title)}</span>
+                  <button type="button" class="btn btn--outline btn--sm" data-add="${esc(id)}" aria-label="${esc(def.title)} hinzufügen" title="${esc(def.title)} zur Übersicht hinzufügen">Hinzufügen</button>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>
+      </section>`;
+  };
+
+  const paint = () => {
+    grid.classList.toggle('is-editing', editing);
+    editBar.hidden = !editing;
+    customizeBtn.setAttribute('aria-pressed', String(editing));
+    customizeBtn.textContent = editing ? 'Fertig' : 'Anpassen';
+    grid.innerHTML = layout.map((slot, i) => cardHtml(slot, i)).join('') + (editing ? galleryHtml() : '');
+    grid.querySelectorAll('[data-widget-id]').forEach((card) => {
+      const idx = Number(card.dataset.idx);
+      wireBody(card, layout[idx], idx);
+    });
+  };
+
+  const persist = () => { save(); };
+
+  const moveSlot = (from, to, focusAfter = true) => {
+    if (to < 0 || to >= layout.length || from === to) return;
+    const [item] = layout.splice(from, 1);
+    layout.splice(to, 0, item);
+    persist();
+    paint();
+    if (focusAfter) grid.querySelector(`[data-idx="${to}"] [data-move="${to > from ? 1 : -1}"]`)?.focus();
+  };
+
+  customizeBtn.addEventListener('click', () => {
+    editing = !editing;
+    paint();
+  });
+  $('#dash-done', viewRoot)?.addEventListener('click', () => { editing = false; paint(); customizeBtn.focus(); });
+  $('#dash-reset', viewRoot)?.addEventListener('click', async () => {
+    if (!window.confirm('Übersicht auf die Standardanordnung zurücksetzen?')) return;
+    try {
+      await api.putWidgets(null);
+      layout = normalizeLayout(DEFAULT_LAYOUT);
+      paint();
+      toast?.('Übersicht zurückgesetzt.', 'ok');
+    } catch (err) {
+      toast?.(err.message, 'error');
+    }
+  });
+
+  root.addEventListener('click', async (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+    const card = t.closest('[data-widget-id]');
+    const idx = card ? Number(card.dataset.idx) : -1;
+
+    const retry = t.closest('[data-widget-retry]');
+    if (retry) {
+      await renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml, wireQuote });
+      return;
+    }
+
+    const add = t.closest('[data-add]');
+    if (add) {
+      const id = add.dataset.add;
+      layout.push({ id, size: WIDGETS[id].def });
+      persist();
+      paint();
+      return;
+    }
+    if (idx >= 0 && t.closest('[data-remove]')) {
+      layout.splice(idx, 1);
+      persist();
+      paint();
+      return;
+    }
+    const mv = t.closest('[data-move]');
+    if (mv && idx >= 0) {
+      moveSlot(idx, idx + Number(mv.dataset.move));
+      return;
+    }
+    const sz = t.closest('[data-size]');
+    if (sz && idx >= 0) {
+      layout[idx].size = sz.dataset.size;
+      persist();
+      paint();
+      grid.querySelector(`[data-idx="${idx}"] [data-size="${sz.dataset.size}"]`)?.focus();
+      return;
+    }
+    if (t.closest('[data-dash-open-log]')) {
+      const p = $('#dash-log-panel', viewRoot);
+      if (p) { p.hidden = false; $('#dash-toggle-log', viewRoot)?.setAttribute('aria-expanded', 'true'); $('#dl-pages', viewRoot)?.focus(); }
+      return;
+    }
+    const bump = t.closest('[data-dash-bump]');
+    if (bump) {
+      const pages = Number(bump.dataset.bumpPages || 15);
+      bump.disabled = true;
+      try {
+        await api.logActivity({ book_id: bump.dataset.dashBump, log_date: ctxBase.todayStr, pages_read: pages, minutes_read: 0, update_book_progress: true });
+        toast?.(`+${pages} Seiten geloggt.`, 'ok');
+        await onRefresh?.();
+      } catch (err) {
+        toast?.(err.message, 'error');
+        bump.disabled = false;
+      }
+      return;
+    }
+    const del = t.closest('[data-del-log]');
+    if (del) {
+      try {
+        await api.deleteActivity(del.dataset.delLog);
+        toast?.('Eintrag entfernt.', 'ok');
+        await onRefresh?.();
+      } catch (err) {
+        toast?.(err.message, 'error');
+      }
+    }
+  });
+
+  // Tastatur und Ziehen im Anpassen-Modus.
+  root.addEventListener('keydown', (e) => {
+    if (!editing || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    const card = e.target instanceof Element ? e.target.closest('[data-widget-id]') : null;
+    if (!card) return;
+    e.preventDefault();
+    const idx = Number(card.dataset.idx);
+    moveSlot(idx, idx + (e.key === 'ArrowUp' ? -1 : 1));
+  });
+  let dragFrom = -1;
+  root.addEventListener('dragstart', (e) => {
+    const card = e.target instanceof Element ? e.target.closest('[data-widget-id]') : null;
+    if (!editing || !card) return;
+    dragFrom = Number(card.dataset.idx);
+    e.dataTransfer?.setData('text/plain', String(dragFrom));
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  });
+  root.addEventListener('dragover', (e) => {
+    if (editing && e.target instanceof Element && e.target.closest('[data-widget-id]')) e.preventDefault();
+  });
+  root.addEventListener('drop', (e) => {
+    const card = e.target instanceof Element ? e.target.closest('[data-widget-id]') : null;
+    if (!editing || !card || dragFrom < 0) return;
+    e.preventDefault();
+    const to = Number(card.dataset.idx);
+    const from = dragFrom;
+    dragFrom = -1;
+    moveSlot(from, to, false);
+  });
+
+  // Lese-Panel "Heute gelesen"
   $('#dash-toggle-log', viewRoot)?.addEventListener('click', () => {
     const p = $('#dash-log-panel', viewRoot);
     if (p) {
       p.hidden = !p.hidden;
       $('#dash-toggle-log', viewRoot)?.setAttribute('aria-expanded', String(!p.hidden));
       if (!p.hidden) $('#dl-pages', viewRoot)?.focus();
-    }
-  });
-  $('#dash-empty-log', viewRoot)?.addEventListener('click', () => {
-    const p = $('#dash-log-panel', viewRoot);
-    if (p) {
-      p.hidden = false;
-      $('#dash-toggle-log', viewRoot)?.setAttribute('aria-expanded', 'true');
-      $('#dl-pages', viewRoot)?.focus();
     }
   });
   $('#dash-close-log', viewRoot)?.addEventListener('click', () => {
@@ -357,7 +420,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     const pages = Number($('#dl-pages', viewRoot).value || 0);
     const minutes = Number($('#dl-minutes', viewRoot).value || 0);
     const bookId = $('#dl-book', viewRoot).value || null;
-    const logDate = $('#dl-date', viewRoot).value || todayStr;
+    const logDate = $('#dl-date', viewRoot).value || ctxBase.todayStr;
     if (pages <= 0 && minutes <= 0) {
       toast('Bitte Seiten oder Minuten eingeben.', 'error');
       return;
@@ -365,13 +428,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     const subBtn = $('#dl-submit', viewRoot);
     if (subBtn) subBtn.disabled = true;
     try {
-      await api.logActivity({
-        book_id: bookId,
-        log_date: logDate,
-        pages_read: pages,
-        minutes_read: minutes,
-        update_book_progress: true,
-      });
+      await api.logActivity({ book_id: bookId, log_date: logDate, pages_read: pages, minutes_read: minutes, update_book_progress: true });
       toast('Lese-Eintrag gespeichert.', 'ok');
       await onRefresh?.();
     } catch (err) {
@@ -380,37 +437,5 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     }
   });
 
-  viewRoot.querySelectorAll('[data-dash-bump]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const bid = btn.dataset.dashBump;
-      const pages = Number(btn.dataset.bumpPages || 15);
-      btn.disabled = true;
-      try {
-        await api.logActivity({
-          book_id: bid,
-          log_date: todayStr,
-          pages_read: pages,
-          minutes_read: 0,
-          update_book_progress: true,
-        });
-        toast(`+${pages} Seiten geloggt.`, 'ok');
-        await onRefresh?.();
-      } catch (err) {
-        toast(err.message, 'error');
-        btn.disabled = false;
-      }
-    });
-  });
-
-  viewRoot.querySelectorAll('[data-del-log]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        await api.deleteActivity(btn.dataset.delLog);
-        toast('Eintrag entfernt.', 'ok');
-        await onRefresh?.();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    });
-  });
+  paint();
 }

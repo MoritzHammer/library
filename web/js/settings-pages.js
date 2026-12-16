@@ -8,6 +8,7 @@ import { createSettingsSections } from './tools.js';
 import { renderBackgroundBlock, renderSidebarBlock, renderPageWidthBlock } from './ui-prefs.js';
 import { navBack } from './nav-memory.js';
 import { renderShortcutsBlock } from './shortcuts.js';
+import { renderWidgetEmbedBlock } from './widget-embed.js';
 
 const TITLES = {
   profile: 'PROFILEINSTELLUNGEN',
@@ -45,6 +46,7 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
   if (kind === 'profile') {
     S.renderProfileBlock(host(), { open: true });
     S.renderSyncBlock(host());
+    renderWidgetEmbedBlock(host(), null);
     renderDarstellung(host());
     renderLogout(host(), state);
   } else {

@@ -10,7 +10,7 @@ const json = (route, body, status = 200) => route.fulfill({
 
 export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
   // Zustand der Tags (pro Test neu): Tags und Zuordnungen je Buch-ID.
-  const store = { tags: [], bookTags: {}, seq: 0 };
+  const store = { tags: [], bookTags: {}, seq: 0, widgetLayout: null, widgetKey: null };
   const tagOut = (t) => ({
     id: t.id,
     name: t.name,
@@ -117,6 +117,25 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
     if (m) {
       const detail = fx.publicBookDetail(decodeURIComponent(m[2]));
       return detail ? json(route, detail) : json(route, { message: 'nicht gefunden' }, 404);
+    }
+    if (p === '/api/me/widgets') {
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON();
+        store.widgetLayout = body.layout;
+        return json(route, { layout: body.layout });
+      }
+      return json(route, { layout: store.widgetLayout, known: [] });
+    }
+    if (p === '/api/me/widget-key') {
+      if (route.request().method() === 'POST') {
+        store.widgetKey = `wgt_${'a'.repeat(64)}`;
+        return json(route, { active: true, key: store.widgetKey });
+      }
+      if (route.request().method() === 'DELETE') {
+        store.widgetKey = null;
+        return json(route, { active: false });
+      }
+      return json(route, store.widgetKey ? { active: true, created_at: '2026-12-01T10:00:00Z', last_used_at: null } : { active: false });
     }
     if (p === '/api/me') return json(route, fx.me);
     if (p === '/api/shelves') return json(route, []);
