@@ -6,6 +6,8 @@ import { esc, $, toast } from './ui.js';
 import { modeSegmentHtml } from './user-menu.js';
 import { createSettingsSections } from './tools.js';
 import { renderBackgroundBlock, renderSidebarBlock } from './ui-prefs.js';
+import { navBack } from './nav-memory.js';
+import { renderShortcutsBlock } from './shortcuts.js';
 
 const TITLES = {
   profile: 'PROFILEINSTELLUNGEN',
@@ -21,11 +23,12 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
     return;
   }
   const focusSec = new URLSearchParams(query).get('sec') || '';
+  const back = navBack();
 
   viewRoot.innerHTML = `
     <div class="page-head">
       <div class="page-head-titles">
-        <a href="#/" class="btn btn--outline btn--sm settings-back" title="Zurück zur Bücher-Übersicht"><span aria-hidden="true">←</span> Zurück</a>
+        <a href="${esc(back.href)}" class="btn btn--outline btn--sm settings-back" data-nav-back title="${esc(back.label)}"><span aria-hidden="true">←</span> ${esc(back.label)}</a>
         <h1 class="section-title">${TITLES[kind]}</h1>
       </div>
     </div>
@@ -49,6 +52,7 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
     S.renderTransferBlock(host());
     renderBackgroundBlock(host());
     renderSidebarBlock(host());
+    renderShortcutsBlock(host());
     // Cover-, Format-Badge- und Platzhalter-Einstellungen (T71), nur auf dieser Seite nachgeladen.
     stack.insertAdjacentHTML('beforeend', '<section class="panel" id="settings-covers-slot" data-settings-slot="covers" aria-label="Cover und Formate"></section>');
     const coverSlot = $('#settings-covers-slot', stack);

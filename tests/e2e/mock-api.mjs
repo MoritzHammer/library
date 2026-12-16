@@ -31,6 +31,11 @@ export async function mockApi(page, { unknown = [] } = {}) {
     if (p === '/api/quotes') return json(route, []);
     if (p === '/api/stats') return json(route, fx.statsFor(url.searchParams.get('year')));
     if (p === '/api/activity') return json(route, fx.activityFor());
+    m = p.match(/^\/api\/books\/([^/]+)$/);
+    if (m && route.request().method() === 'GET') {
+      const book = fx.appBooks.find((b) => b.id === decodeURIComponent(m[1]));
+      return book ? json(route, book) : json(route, { message: 'nicht gefunden' }, 404);
+    }
     unknown.push(p);
     return json(route, { message: `kein Mock für ${p}` }, 404);
   });

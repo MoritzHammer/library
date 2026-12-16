@@ -1,6 +1,7 @@
 // Book detail view and its associated modals (cover picker, metadata edit, metadata enrich).
 
 import { api } from './api.js';
+import { navBack } from './nav-memory.js';
 
 // Schlichte Strichsymbole für die beiden Teilen-Buttons (unbeschriftet, mit title und aria-label).
 const SHARE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
@@ -446,7 +447,7 @@ export function createBookDetailModule({
           <p class="body-copy">${esc(err.message)}</p>
           <div class="form-actions">
             <button type="button" class="btn btn--outline" id="detail-retry" title="Buchdetails erneut laden">Erneut versuchen</button>
-            <a href="#/" class="btn btn--primary">Zurück zur Übersicht</a>
+            <a href="${esc(navBack().href)}" class="btn btn--primary" data-nav-back>${esc(navBack().label)}</a>
           </div>
         </div>`;
       $('#detail-retry')?.addEventListener('click', () => renderBookDetail(bookId));
@@ -494,8 +495,9 @@ export function createBookDetailModule({
     const wlId = state.me?.wishlist_shelf_id;
     const ageLabel = bookAgeLabel(book, wlId);
 
+    const back = navBack();
     viewRoot.innerHTML = `
-      <a href="#/" class="detail-back"><span aria-hidden="true">←</span> Zurück zur Übersicht</a>
+      <a href="${esc(back.href)}" class="detail-back" data-nav-back><span aria-hidden="true">←</span> ${esc(back.label)}</a>
 
       <div class="detail-layout">
         <div class="detail-main">

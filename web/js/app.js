@@ -39,6 +39,8 @@ import { syncModeButtons } from './bunt-mode.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
 import { applyBackgroundPrefs } from './ui-prefs.js';
 import { initSidebar, refreshSidebar, closeDrawer, revealAccount } from './sidebar.js';
+import { initNavMemory, beginRoute, finishRoute } from './nav-memory.js';
+import { initShortcuts } from './shortcuts.js';
 import { coverMetaHtml, formatChipHtml } from './cover-badges.js';
 import { createAddBookModule } from './add-book.js';
 
@@ -3083,6 +3085,15 @@ async function renderDiscoverRoute() {
 }
 
 async function route() {
+  const navPlan = beginRoute();
+  try {
+    await renderRoute();
+  } finally {
+    finishRoute(navPlan);
+  }
+}
+
+async function renderRoute() {
   if (state.cleanupView) {
     state.cleanupView();
     state.cleanupView = null;
@@ -3344,6 +3355,32 @@ async function boot() {
   initSessionAuthHandler();
   initGlobalDrop();
   startProgressSync();
+  initNavMemory({
+    getExtra: () => ({
+      filter: state.filter,
+      gridLimit: state.gridLimit,
+      discoverMood: state.discoverMood,
+      stats: state.stats,
+    }),
+    applyExtra: (x) => {
+      if (!x) return;
+      if (x.filter) Object.assign(state.filter, x.filter);
+      if ('gridLimit' in x) state.gridLimit = x.gridLimit;
+      if (x.discoverMood) state.discoverMood = x.discoverMood;
+      if (x.stats) Object.assign(state.stats, x.stats);
+    },
+  });
+  initShortcuts({
+    addBook: () => openAddModal('upload'),
+    surprise: () => openSurpriseModal(),
+    getView: () => state.filter.view,
+    setView: (view) => {
+      state.filter.view = view;
+      resetGridLimit();
+      if (!location.hash || location.hash === '#/') renderOverview();
+      else location.hash = '#/';
+    },
+  });
 
   const bottomNav = $('#mobile-bottom-nav');
   if (bottomNav) {
