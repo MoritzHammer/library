@@ -46,6 +46,7 @@ src/
 ├── circle.rs               # Kreis: internes Teilen, Folgen, Anfragen, Feed
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
 ├── tags.rs                 # Tags: farbige Schlagwörter pro Nutzer, Zuordnung zu Büchern
+├── widgets.rs              # Übersicht-Layout pro Nutzer (`/api/me/widgets`), Widget-Schlüssel, `/api/widget` (JSON) und `/widget/{art}` (iframe-HTML)
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
 ├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs)
 ├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Live-Mirrors & Member-API)
@@ -60,7 +61,9 @@ web/
     ├── api.js              # HTTP-Client + Browser-ZIP-Streaming
     ├── zip.js              # Zero-Dependency Lazy ZIP/Zip64-Entpacker im Browser
     ├── modals.js           # Öffentliche Ablage/Anfragen, Nacht-Jobs/Backups, Anna's-Status, Duplikate & Überrasch-mich
-    ├── dashboard.js        # Übersicht (#/dashboard): Kennzahlen, Lieblingszitat, Live OPDS/KOSync-Status
+    ├── dashboard.js        # Übersicht (#/dashboard) als Widget-Fläche: Raster, Anpassen-Modus, Layout speichern
+    ├── widgets.js          # Widget-Registry der Übersicht (IDs, Größen, Render-Funktionen, Standardanordnung)
+    ├── widget-embed.js     # Einstellungsblock "Widgets einbinden" (Schlüssel, Vorschau, iframe- und Homepage-Code)
     ├── sidebar.js          # Seitenleiste: Suche, Ansicht und Regalauswahl, Aktionen, Konto; mobil als Drawer
     ├── global-search.js    # Clientseitige Suche über Bücher, Regale, Seiten und Einstellungen
     ├── settings-pages.js   # Profileinstellungen und Generelle Einstellungen (#/settings/...)

@@ -37,6 +37,13 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/me/settings", put(crate::public::update_my_settings))
         .route("/me/onboarding", put(crate::onboarding::put_onboarding))
         .route("/me/sync-token/rotate", post(extra::rotate_sync_token))
+        .route("/me/widgets", get(crate::widgets::get_my_widgets).put(crate::widgets::put_my_widgets))
+        .route(
+            "/me/widget-key",
+            get(crate::widgets::get_widget_key)
+                .post(crate::widgets::create_widget_key)
+                .delete(crate::widgets::revoke_widget_key),
+        )
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
         .route("/tierlist", get(crate::tierlist::get_tierlist).put(crate::tierlist::put_tierlist))
@@ -182,6 +189,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route_layer(middleware::from_fn_with_state(state.clone(), require_user));
 
     let public_routes = Router::new()
+        .route("/widget", get(crate::widgets::api_widget))
         .route("/public/users", get(crate::public::list_public_users))
         .route("/public/users/{username}/library", get(crate::public::get_public_library))
         .route("/public/users/{username}/books/{book_id}", get(crate::public::get_public_book))
