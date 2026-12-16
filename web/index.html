@@ -51,12 +51,12 @@
           <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span class="btn-lbl">Buch</span>
         </button>
-        <div class="mode-switch" role="group" aria-label="Darstellung">
-          <button type="button" id="btn-day" aria-pressed="true" aria-label="Tag-Modus" title="Tag-Modus"><span class="mode-ico" aria-hidden="true">☀</span><span class="btn-lbl">Tag</span></button>
-          <button type="button" id="btn-night" aria-pressed="false" aria-label="Nacht-Modus" title="Nacht-Modus"><span class="mode-ico" aria-hidden="true">☾</span><span class="btn-lbl">Nacht</span></button>
-          <button type="button" id="btn-bunt" aria-pressed="false" aria-label="Bunt-Modus" title="Bauhaus-Bunt-Modus"><span class="mode-ico" aria-hidden="true">◈</span><span class="btn-lbl">Bunt</span></button>
+        <div class="mode-switch mode-switch--public" role="group" aria-label="Darstellung">
+          <button type="button" data-mode-btn="day" aria-pressed="true" aria-label="Tag-Modus" title="Tag-Modus"><span class="mode-ico" aria-hidden="true">☀</span><span class="btn-lbl">Tag</span></button>
+          <button type="button" data-mode-btn="night" aria-pressed="false" aria-label="Nacht-Modus" title="Nacht-Modus"><span class="mode-ico" aria-hidden="true">☾</span><span class="btn-lbl">Nacht</span></button>
+          <button type="button" data-mode-btn="bunt" aria-pressed="false" aria-label="Bunt-Modus" title="Bauhaus-Bunt-Modus"><span class="mode-ico" aria-hidden="true">◈</span><span class="btn-lbl">Bunt</span></button>
         </div>
-        <button type="button" class="user-pill" id="user-pill" hidden title="Profil &amp; Einstellungen öffnen"></button>
+        <div class="user-menu-slot user-menu-slot--desk" data-user-menu-slot="desk" hidden></div>
         <a href="/u/" class="btn btn--outline btn--sm btn-icon-only" id="btn-open-public-view" hidden aria-label="Öffentliche Bibliothek" title="Öffentliche Bibliothek öffnen">
           <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         </a>
@@ -71,7 +71,7 @@
       <div class="wrap mobile-menu-inner">
         <div class="mobile-menu-row" id="mobile-user-row" hidden>
           <span class="meta-label">Profil</span>
-          <button type="button" class="btn btn--outline btn--sm" id="user-pill-mob" title="Profil &amp; Einstellungen öffnen"></button>
+          <div class="user-menu-slot user-menu-slot--mob" data-user-menu-slot="mob" hidden></div>
         </div>
         <nav class="mobile-links" aria-label="Mobile Navigation">
           <a href="#/dashboard" data-tab="dashboard" title="Übersicht">Übersicht</a>
@@ -85,12 +85,12 @@
           <button type="button" class="btn btn--accent" id="btn-open-add-mob" title="Buch hinzufügen oder hochladen">+ Buch / Upload</button>
           <button type="button" class="btn btn--outline" id="btn-open-scan-mob" title="ISBN mit Kamera scannen">ISBN scannen</button>
         </div>
-        <div class="mobile-menu-row">
+        <div class="mobile-menu-row mode-row--public">
           <span class="meta-label">Modus</span>
-          <div class="mode-switch" role="group" aria-label="Darstellung mobil">
-            <button type="button" id="btn-day-mob" aria-pressed="true" title="Tag-Modus"><span aria-hidden="true">☀</span> Tag</button>
-            <button type="button" id="btn-night-mob" aria-pressed="false" title="Nacht-Modus"><span aria-hidden="true">☾</span> Nacht</button>
-            <button type="button" id="btn-bunt-mob" aria-pressed="false" aria-label="Bunt-Modus" title="Bauhaus-Bunt-Modus"><span aria-hidden="true">◈</span> Bunt</button>
+          <div class="mode-switch mode-switch--public" role="group" aria-label="Darstellung mobil">
+            <button type="button" data-mode-btn="day" aria-pressed="true" title="Tag-Modus"><span aria-hidden="true">☀</span> Tag</button>
+            <button type="button" data-mode-btn="night" aria-pressed="false" title="Nacht-Modus"><span aria-hidden="true">☾</span> Nacht</button>
+            <button type="button" data-mode-btn="bunt" aria-pressed="false" aria-label="Bunt-Modus" title="Bauhaus-Bunt-Modus"><span aria-hidden="true">◈</span> Bunt</button>
           </div>
         </div>
       </div>

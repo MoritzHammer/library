@@ -4192,3 +4192,46 @@ body.is-bunt .modal-title {
   width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh;
   max-height: 100vh; max-height: 100dvh; border-radius: 0; margin: 0;
 }
+
+/* === T74: Benutzer-Menü am Namen & Darstellung (Tag/Nacht/Bunt) === */
+/* Der Tag/Nacht/Bunt-Umschalter steht nur noch auf der öffentlichen Seite im Header. */
+.mode-switch--public { display: none; }
+.mode-row--public { display: none; }
+body.is-public-view .mode-switch--public { display: inline-flex; }
+body.is-public-view .mode-row--public { display: flex; }
+
+.user-menu { position: relative; }
+.user-menu-slot { display: inline-flex; }
+.user-pill-caret { font-size: 11px; line-height: 1; transition: transform 0.16s ease; }
+.user-pill[aria-expanded="true"] .user-pill-caret { transform: rotate(180deg); }
+.user-pill:focus-visible,
+.user-menu-item:focus-visible,
+.mode-switch button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.user-menu-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 120;
+  min-width: 264px; display: flex; flex-direction: column; gap: 2px; padding: 8px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+}
+.user-menu-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 44px; padding: 0 10px; border-radius: var(--radius-sm);
+  font-size: 14px; font-weight: 700; letter-spacing: 0.03em;
+}
+@media (hover: hover) { .user-menu-item:hover { background: var(--paper); color: var(--red); } }
+.user-menu-group {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 8px;
+  margin-top: 4px; border-top: 1px solid var(--line);
+}
+.user-menu-group .mode-switch { width: 100%; }
+.user-menu-group .mode-switch button { flex: 1 1 0; justify-content: center; }
+
+/* Im Header nur auf dem Desktop, im Mobil-Menü nur mobil. */
+@media (max-width: 960px) {
+  .nav-actions .user-menu-slot--desk { display: none; }
+  .mobile-menu .user-pill { display: inline-flex; }
+  .mobile-menu .user-menu-panel {
+    position: static; min-width: 0; box-shadow: none; margin-top: 8px;
+    background: transparent; border: 0; padding: 0;
+  }
+  .mobile-menu .user-menu-group { border-top-color: var(--line); }
+}

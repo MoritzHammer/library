@@ -35,6 +35,8 @@ import {
 } from './ui.js';
 import { createBookDetailModule } from './book-detail.js';
 import { createToolsModule } from './tools.js';
+import { syncModeButtons } from './bunt-mode.js';
+import { initUserMenus, mountUserMenus } from './user-menu.js';
 import { createAddBookModule } from './add-book.js';
 
 const state = {
@@ -98,14 +100,7 @@ function applyTheme(night) {
   document.body.classList.toggle('is-night', night);
   syncFavicon(night);
   try { localStorage.setItem('mh_theme', night ? 'night' : 'day'); } catch {}
-  for (const id of ['btn-day', 'btn-day-mob']) {
-    const b = document.getElementById(id);
-    if (b) b.setAttribute('aria-pressed', String(!night));
-  }
-  for (const id of ['btn-night', 'btn-night-mob']) {
-    const b = document.getElementById(id);
-    if (b) b.setAttribute('aria-pressed', String(night));
-  }
+  syncModeButtons();
 }
 
 function initTheme() {
@@ -113,8 +108,12 @@ function initTheme() {
   try { saved = localStorage.getItem('mh_theme'); } catch {}
   const night = saved ? saved === 'night' : window.matchMedia('(prefers-color-scheme: dark)').matches;
   applyTheme(night);
-  for (const id of ['btn-day', 'btn-day-mob']) document.getElementById(id)?.addEventListener('click', () => applyTheme(false));
-  for (const id of ['btn-night', 'btn-night-mob']) document.getElementById(id)?.addEventListener('click', () => applyTheme(true));
+  // Tag/Nacht-Umschalter überall (Header-Menü, mobiles Menü, Profileinstellungen) über data-mode-btn.
+  document.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-mode-btn]') : null;
+    if (!btn || btn.dataset.modeBtn === 'bunt') return;
+    applyTheme(btn.dataset.modeBtn === 'night');
+  });
 }
 
 // ─── BOOK CARD RENDERING ───
@@ -3274,6 +3273,7 @@ function initImageFallback() {
 }
 
 async function boot() {
+  initUserMenus();
   initTheme();
   initImageFallback();
   initOfflineSupport();
@@ -3352,26 +3352,13 @@ async function boot() {
   try {
     const [me] = await Promise.all([api.me(), refreshLibrary()]);
     state.me = me;
-    const label = me.display_name || me.username;
-    const pill = $('#user-pill');
-    pill.textContent = label;
-    pill.hidden = false;
-    pill.onclick = () => openToolsModal();
+    mountUserMenus(me);
+    const rowMob = $('#mobile-user-row');
+    if (rowMob) rowMob.hidden = false;
     const pubBtn = $('#btn-open-public-view');
     if (pubBtn) {
       pubBtn.href = `/u/${encodeURIComponent(state.me?.username || '')}`;
       pubBtn.hidden = !state.me?.username;
-    }
-    const pillMob = $('#user-pill-mob');
-    const rowMob = $('#mobile-user-row');
-    if (pillMob && rowMob) {
-      pillMob.textContent = label;
-      rowMob.hidden = false;
-      pillMob.onclick = () => {
-        $('#mobile-menu').hidden = true;
-        $('#menu-btn').setAttribute('aria-expanded', 'false');
-        openToolsModal();
-      };
     }
     $('#footer-status').textContent = '';
     if (me.auth_mode !== 'none') {

@@ -2,6 +2,7 @@
 
 import { api } from './api.js';
 import { $, esc, fmtRelativeAgo, openModal, toast } from './ui.js';
+import { setUserMenuLabel } from './user-menu.js';
 
 export function createToolsModule({
   state,
@@ -442,11 +443,7 @@ export function createToolsModule({
             state.me.public_wishlist = updated.public_wishlist;
             state.me.accept_suggestions = updated.accept_suggestions;
           }
-          const newLabel = updated.display_name || state.me?.username || '';
-          const pill = $('#user-pill');
-          if (pill) pill.textContent = newLabel;
-          const pillMob = $('#user-pill-mob');
-          if (pillMob) pillMob.textContent = newLabel;
+          setUserMenuLabel(updated.display_name || state.me?.username || '');
           if (!location.hash || location.hash === '#/') renderOverview();
           toast('Öffentliche Profileinstellungen gespeichert.', 'ok');
         } catch (err) {

@@ -163,6 +163,7 @@ const LIBRARY_PAGE = 24;
 const WISHLIST_PAGE = 8;
 
 export async function bootPublicView({ viewRoot, toast }) {
+  document.body.classList.add('is-public-view');
   const logoLink = $('.logo');
   if (logoLink) logoLink.setAttribute('href', '/');
 

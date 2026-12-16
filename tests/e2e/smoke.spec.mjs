@@ -117,18 +117,13 @@ test.describe('Logo und Favicon (T30)', () => {
     await page.goto('/app#/');
     const fav = page.locator('#favicon-svg');
     await expect(page.locator('.logo .brand-mark')).toBeVisible();
-    if (isMobile(testInfo)) {
-      await page.locator('#menu-btn').click();
-      await page.locator('#btn-night-mob').click();
-    } else {
-      await page.locator('#btn-night').click();
-    }
+    // T74: Darstellung liegt im Benutzer-Menü am Namen (Header oder mobiles Menü).
+    const scope = isMobile(testInfo) ? '#mobile-user-row' : '.user-menu-slot--desk';
+    if (isMobile(testInfo)) await page.locator('#menu-btn').click();
+    await page.locator(`${scope} [data-um-toggle]`).click();
+    await page.locator(`${scope} [data-mode-btn="night"]`).click();
     await expect(fav).toHaveAttribute('href', /icon-dark\.svg/);
-    if (isMobile(testInfo)) {
-      await page.locator('#btn-day-mob').click();
-    } else {
-      await page.locator('#btn-day').click();
-    }
+    await page.locator(`${scope} [data-mode-btn="day"]`).click();
     await expect(fav).toHaveAttribute('href', /icon-light\.svg/);
   });
 
