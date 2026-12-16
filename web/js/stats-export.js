@@ -187,8 +187,8 @@ function text(ctx, str, x, y, o) {
   ctx.letterSpacing = '0px';
 }
 
-/** Logo wie im Kopf der App (brand.js, brandMarkSvg), gezeichnet per Path2D. */
-function drawMark(ctx, x, y, size, ink) {
+/** Kleines B-Zeichen (brand.js, brandMarkSvg) für Fußzeile; gezeichnet per Path2D. */
+function drawBMark(ctx, x, y, size, ink) {
   const s = size / 408;
   ctx.save();
   ctx.translate(x - 52 * s, y - 52 * s);
@@ -201,6 +201,46 @@ function drawMark(ctx, x, y, size, ink) {
   ctx.fill(new Path2D('M168 276A184 184 0 0 1 352 460H168Z'));
   ctx.fillStyle = RED;
   ctx.fill(new Path2D('M374 52H460V242L417 198L374 242Z'));
+  ctx.restore();
+}
+
+/** Großes 3x3-Logo (brand.js, brandMarkGridSvg), alle 9 Felder mit Deckkraft und Ringen. */
+function drawGridMark(ctx, x, y, size, ink) {
+  const s = size / 428;
+  ctx.save();
+  ctx.translate(x - 42 * s, y - 42 * s);
+  ctx.scale(s, s);
+  const path = (d, fill, alpha = 1) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = fill;
+    ctx.fill(new Path2D(d));
+    ctx.globalAlpha = 1;
+  };
+  const ring = (cx, cy, r, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 34;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+  ctx.fillStyle = BLUE;
+  ctx.fillRect(42, 42, 136, 136);
+  ring(256, 110, 51, YELLOW);
+  ctx.fillStyle = RED;
+  ctx.fillRect(334, 42, 68, 136);
+  path('M42 198L110 219V318L42 297Z', ink);
+  path('M110 219L178 198V297L110 318Z', ink, 0.72);
+  ring(256, 256, 51, BLUE);
+  path('M334 188A136 136 0 0 1 470 324H334Z', RED);
+  ctx.fillStyle = YELLOW;
+  ctx.fillRect(42, 388, 136, 68);
+  path('M188 334H324V456L256 422L188 456Z', RED);
+  ctx.globalAlpha = 0.38;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(335.5, 335.5, 133, 133);
+  ctx.globalAlpha = 1;
+  path('M402 334H470V470H334V388H402Z', ink);
   ctx.restore();
 }
 
@@ -217,7 +257,7 @@ function mixAlpha(hex, a) {
 // ─── Blöcke: jeder Block gibt seine Höhe zurück, fehlende Blöcke werden übersprungen ───
 
 function drawHeader(ctx, m, model) {
-  drawMark(ctx, M, 56, 72, m.ink);
+  drawGridMark(ctx, M, 56, 76, m.ink);
   text(ctx, 'Bibliothek', M + 92, 106, { weight: 800, px: 58, family: DISPLAY, color: m.ink });
   if (model.displayName) {
     text(ctx, model.displayName, W - M, 106, { weight: 400, px: 40, family: SERIF, color: m.ink, align: 'right', maxW: 420 });
@@ -345,7 +385,7 @@ function drawGenresAndBest(ctx, m, model, y) {
 
 function drawFooter(ctx, m) {
   rule(ctx, H - 88, m.ink);
-  drawMark(ctx, M, H - 70, 30, m.ink);
+  drawBMark(ctx, M, H - 70, 30, m.ink);
   text(ctx, 'Bibliothek', M + 42, H - 48, { weight: 800, px: 26, family: DISPLAY, color: m.ink });
   text(ctx, `Stand ${new Date().toLocaleDateString('de-DE')}`, W - M, H - 48, { weight: 500, px: 20, color: m.muted, align: 'right' });
 }

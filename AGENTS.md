@@ -67,6 +67,7 @@ web/
     ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter
     ├── ui-prefs.js         # Hintergrund und Seitenleisten-Einstellungen (localStorage)
     ├── ui-boot.js          # Setzt Hintergrund, Seitenbreite und Seitenleiste vor dem ersten Paint (CSP verbietet Inline-Skripte)
+    ├── bg-patterns.js      # Hintergrund-Muster als SVG für die volle Fenstergröße (deterministisch aus Startwert, Größe und Farben)
     ├── cover-*.js          # Cover-Einstellungen, Format-Badges, Platzhalter-Stile
     ├── booklists.js        # Bestenlisten in Entdecken und Regale der öffentlichen Startseite
     ├── discover.js         # Empfehlungen & interaktives SVG-Buchuniversum

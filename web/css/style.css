@@ -597,7 +597,7 @@ input[type="datetime-local"].input {
 }
 .cover-fallback {
   width: 100%; height: 100%;
-  padding: 46px 14px 58px;
+  padding: clamp(24px, 30cqi, 46px) 14px clamp(28px, 38cqi, 58px);
   display: flex; flex-direction: column; justify-content: space-between;
   background: var(--surface);
   border-left: 5px solid var(--ink);
@@ -606,15 +606,20 @@ input[type="datetime-local"].input {
 .cover-fallback[data-accent="blue"] { border-left-color: var(--blue); }
 .cover-fallback[data-accent="yellow"] { border-left-color: var(--yellow); }
 .cover-fallback-title {
+  /* T79: Schrift und Zeilen passen sich der Covergröße an. Der Titel nimmt nur den Platz über dem Autor
+     (min-height 0), der Autor bleibt immer vollständig sichtbar. */
   font-family: var(--font-serif);
-  font-size: 19px; line-height: 1.15; color: var(--ink);
-  overflow-wrap: anywhere;
+  font-size: clamp(13px, 13cqi, 19px); line-height: 1.15; color: var(--ink);
+  overflow-wrap: anywhere; flex: 1 1 0; min-height: 0;
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
 }
 .cover-fallback-author {
-  font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
-  color: var(--muted);
+  flex-shrink: 0; padding-top: 6px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: clamp(10px, 9cqi, 13px); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--muted); overflow-wrap: anywhere;
 }
+.book-cover-frame { container-type: inline-size; }
 
 .cover-badges {
   position: absolute; top: 8px; left: 8px; right: 8px;
@@ -985,6 +990,7 @@ body.is-night .rh-delta--down { color: var(--red); background: rgba(242, 92, 92,
 .onb-title:focus { outline: none; }
 .onb-body { padding: 0 20px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .onb-lead { margin: 0; font-size: 16px; line-height: 1.55; color: var(--ink-2); max-width: 60ch; }
+.onb-brand .brand-mark { width: 72px; height: 72px; }
 .onb-sub { margin: 4px 0 -8px; }
 .onb-row { display: flex; }
 .onb-row .mode-switch { width: 100%; }
@@ -2175,7 +2181,7 @@ body.is-night .btn-badge {
   .shelf-row { gap: 12px; }
   .shelf-row .book-card { flex: 0 0 calc(144px * var(--cover-scale)); width: calc(144px * var(--cover-scale)); max-width: calc(144px * var(--cover-scale)); min-width: 0; }
   .badge { font-size: 11px; padding: 2px 5px; }
-  .cover-fallback { padding-top: 60px; }
+  .cover-fallback { padding-top: clamp(24px, 40cqi, 60px); }
   .select { width: 100%; }
 }
 
@@ -4380,87 +4386,59 @@ body.is-public-view .mode-row--public { display: flex; }
 :root { --bg-a: calc(var(--bg-int, 40) * 0.08%); }
 body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: var(--paper);
+  background-color: var(--bg-base, var(--paper));
 }
 html[data-bg="schlicht"] body::before { display: none; }
 html[data-bg="sanft"] body::before, .bg-tile[data-bg-preview="sanft"] {
   background:
     radial-gradient(ellipse 80% 60% at 0% 0%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 70%),
     radial-gradient(ellipse 70% 55% at 100% 100%, color-mix(in srgb, var(--yellow) var(--bg-a), transparent) 0%, transparent 70%),
-    var(--paper);
+    var(--bg-base, var(--paper));
 }
 html[data-bg="warm"] body::before, .bg-tile[data-bg-preview="warm"] {
   background:
     radial-gradient(ellipse 75% 60% at 100% 0%, color-mix(in srgb, var(--red) var(--bg-a), transparent) 0%, transparent 70%),
     radial-gradient(ellipse 65% 55% at 0% 100%, color-mix(in srgb, var(--yellow) var(--bg-a), transparent) 0%, transparent 70%),
-    var(--paper);
+    var(--bg-base, var(--paper));
 }
 html[data-bg="kuehl"] body::before, .bg-tile[data-bg-preview="kuehl"] {
   background:
     radial-gradient(ellipse 90% 55% at 50% 0%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 70%),
     radial-gradient(ellipse 60% 50% at 100% 100%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 70%),
-    var(--paper);
+    var(--bg-base, var(--paper));
 }
 html[data-bg="bauhaus"] body::before, .bg-tile[data-bg-preview="bauhaus"] {
   background:
     radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--red) var(--bg-a), transparent) 0%, transparent 45%),
     radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--yellow) var(--bg-a), transparent) 0%, transparent 40%),
     radial-gradient(circle at 50% 100%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 50%),
-    var(--paper);
+    var(--bg-base, var(--paper));
 }
-/* Bunt-Modus bringt eigenen Körper-Verlauf mit. Der Pseudo-Layer bleibt dort aus. */
-body.is-bunt::before { display: none; }
+/* Bunt-Modus bringt eigenen Körper-Verlauf mit. Die Basisfarbe des Layers wird transparent,
+   damit der Bunt-Verlauf sichtbar bleibt und das gewählte Muster darüber liegt. */
+body.is-bunt { --bg-base: transparent; }
 
-/* Weitere Muster. Nur CSS-Verläufe, keine Bilder und keine Animation. Stärke über --bg-a (Intensität). */
+/* Weitere Verläufe (CSS, keine Bilder, keine Animation). Stärke über --bg-a (Intensität). */
 html[data-bg="aurora"] body::before, .bg-tile[data-bg-preview="aurora"] {
   background:
     radial-gradient(ellipse 60% 48% at 12% 18%, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 5), transparent) 0%, transparent 72%),
     radial-gradient(ellipse 55% 45% at 88% 16%, color-mix(in srgb, var(--green) calc(var(--bg-a) * 5), transparent) 0%, transparent 72%),
     radial-gradient(ellipse 70% 50% at 60% 100%, color-mix(in srgb, var(--red) calc(var(--bg-a) * 3.2), transparent) 0%, transparent 70%),
-    var(--paper);
+    var(--bg-base, var(--paper));
 }
 html[data-bg="sonnenuntergang"] body::before, .bg-tile[data-bg-preview="sonnenuntergang"] {
   background:
     radial-gradient(circle at 50% 118%, color-mix(in srgb, var(--yellow) calc(var(--bg-a) * 7), transparent) 0%, transparent 58%),
     linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--red) calc(var(--bg-a) * 4), transparent) 100%),
-    var(--paper);
+    var(--bg-base, var(--paper));
 }
-html[data-bg="raster"] body::before, .bg-tile[data-bg-preview="raster"] {
-  background:
-    conic-gradient(from 0deg at 56px 56px, transparent 75%, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 7), transparent) 0) 56px 0px / 336px 336px,
-    conic-gradient(from 0deg at 56px 56px, transparent 75%, color-mix(in srgb, var(--red) calc(var(--bg-a) * 7), transparent) 0) 224px 168px / 336px 336px,
-    conic-gradient(from 0deg at 56px 56px, transparent 75%, color-mix(in srgb, var(--yellow) calc(var(--bg-a) * 9), transparent) 0) 112px 224px / 336px 336px,
-    repeating-linear-gradient(180deg, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 3.4), transparent) 0 1px, transparent 1px 56px),
-    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 3.4), transparent) 0 1px, transparent 1px 56px),
-    var(--paper);
+
+/* Muster-Stile (SVG, web/js/bg-patterns.js): Bild wird als --bg-svg am Wurzelelement gesetzt. */
+html[data-bg-kind="svg"] body::before {
+  background: var(--bg-svg, none) center / cover no-repeat, var(--bg-base, var(--paper));
 }
-html[data-bg="punkte"] body::before, .bg-tile[data-bg-preview="punkte"] {
-  background:
-    radial-gradient(circle, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 6), transparent) 1.8px, transparent 2.4px) 0 0 / 22px 22px,
-    var(--paper);
-}
-html[data-bg="wellen"] body::before, .bg-tile[data-bg-preview="wellen"] {
-  background:
-    radial-gradient(ellipse 60px 22px at 50% 100%, transparent 84%, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 9), transparent) 88%, transparent 94%) 0 0 / 120px 44px,
-    radial-gradient(ellipse 60px 22px at 50% 100%, transparent 84%, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 9), transparent) 88%, transparent 94%) 60px 22px / 120px 44px,
-    var(--paper);
-}
-html[data-bg="konfetti"] body::before, .bg-tile[data-bg-preview="konfetti"] {
-  background:
-    radial-gradient(circle at 48px 52px, color-mix(in srgb, var(--red) calc(var(--bg-a) * 8), transparent) 0 17px, transparent 18px) 0 0 / 240px 240px,
-    radial-gradient(circle at 0 0, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 8), transparent) 0 38px, transparent 39px) 128px 34px / 240px 240px,
-    radial-gradient(circle at 60px 170px, transparent 0 12px, color-mix(in srgb, var(--yellow) calc(var(--bg-a) * 10), transparent) 13px 20px, transparent 21px) 0 0 / 240px 240px,
-    conic-gradient(from 150deg at 190px 130px, color-mix(in srgb, var(--green) calc(var(--bg-a) * 7), transparent) 60deg, transparent 0) 0 -70px / 240px 240px,
-    radial-gradient(circle at 122px 128px, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 6), transparent) 0 5px, transparent 6px) 0 0 / 240px 240px,
-    var(--paper);
-}
-html[data-bg="papier"] body::before, .bg-tile[data-bg-preview="papier"] {
-  background:
-    radial-gradient(ellipse at center, transparent 55%, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 3), transparent) 100%),
-    repeating-linear-gradient(35deg, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 2.4), transparent) 0 1px, transparent 1px 9px),
-    repeating-linear-gradient(-58deg, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 1.8), transparent) 0 1px, transparent 1px 13px),
-    var(--paper);
-}
+.bg-group-label { margin: 14px 0 6px; }
+.bg-group-label:first-of-type { margin-top: 0; }
 
 /* Auswahl als Vorschau-Kacheln */
 .bg-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
@@ -4471,10 +4449,10 @@ html[data-bg="papier"] body::before, .bg-tile[data-bg-preview="papier"] {
 .bg-choice[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .bg-tile {
   --bg-a: 5%; /* Vorschau unabhängig von der Intensität gut erkennbar */
+  --bg-base: var(--paper); /* Vorschau bleibt hell, auch im Bunt-Modus */
   display: block; height: 72px; border: 1px solid var(--line); border-radius: var(--radius-sm);
-  background: var(--paper);
+  background: var(--paper) center / cover no-repeat;
 }
-.bg-tile[data-bg-preview="konfetti"], .bg-tile[data-bg-preview="raster"] { zoom: 0.45; height: 160px; }
 .bg-choice-lbl { font-size: 13px; font-weight: 700; line-height: 1.2; }
 
 /* Seitenbreite: setzt --wrap-max für alle Inhaltsseiten (Standard = 1360px) */
@@ -4484,6 +4462,8 @@ html[data-page-width="voll"] { --wrap-max: none; }
 
 .settings-bg-group { max-width: 100%; }
 .settings-bg-intensity { margin-top: 14px; }
+.settings-bg-scale { margin-top: 14px; display: grid; gap: 8px; justify-items: start; }
+.settings-bg-scale[hidden] { display: none; }
 .settings-bg-intensity output { font-variant-numeric: tabular-nums; margin-left: 6px; }
 
 /* === T75: Seitenleiste (Suche, Ansicht, Aktionen, Links) & mobiler Drawer === */
@@ -4718,16 +4698,19 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
 .cover-ph-art .s-paper { stroke: var(--paper); }
 .cover-ph-art .s-yellow { stroke: var(--yellow); }
 .cover-ph-label {
-  position: absolute; top: 44px; left: 10px; right: 10px;
-  display: flex; flex-direction: column; gap: 3px;
+  position: absolute; top: clamp(24px, 30cqi, 44px); left: 10px; right: 10px; bottom: clamp(24px, 30cqi, 44px);
+  display: flex; flex-direction: column; gap: 3px; min-height: 0;
   padding: 6px 8px; background: var(--paper); color: var(--ink);
   border: 1px solid var(--ink); border-radius: var(--radius-sm);
 }
 .cover-ph-title {
-  font-family: var(--font-serif); font-size: 17px; line-height: 1.15; overflow-wrap: anywhere;
+  font-family: var(--font-serif); font-size: clamp(12px, 11cqi, 17px); line-height: 1.15; overflow-wrap: anywhere;
+  flex: 1 1 0; min-height: 0;
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
 }
 .cover-ph-author {
+  flex-shrink: 0; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted);
 }
 

@@ -3,24 +3,28 @@
 // und muss dieselben Regeln anwenden (Version `v`, Standard Seite rechts).
 
 import { esc } from './ui.js';
+import { SVG_STYLES, updateBgPattern, previewUrl, wireBgPattern } from './bg-patterns.js';
 
 const KEY = 'bib_ui_prefs';
 // Versionsfeld: 2 = gespeicherte Werte sind nur noch explizit gesetzte Abweichungen (ab Standard rechts).
 const PREFS_VERSION = 2;
-export const BG_STYLES = [
-  ['schlicht', 'Schlicht'],
-  ['sanft', 'Sanft'],
-  ['warm', 'Warm'],
-  ['kuehl', 'Kühl'],
-  ['bauhaus', 'Bauhaus'],
-  ['aurora', 'Aurora'],
-  ['sonnenuntergang', 'Sonnenuntergang'],
-  ['raster', 'Raster'],
-  ['punkte', 'Punkte'],
-  ['wellen', 'Wellen'],
-  ['konfetti', 'Konfetti'],
-  ['papier', 'Papier'],
+export const BG_GROUPS = [
+  ['Verläufe', [
+    ['schlicht', 'Schlicht'], ['sanft', 'Sanft'], ['warm', 'Warm'], ['kuehl', 'Kühl'],
+    ['bauhaus', 'Bauhaus'], ['aurora', 'Aurora'], ['sonnenuntergang', 'Sonnenuntergang'],
+  ]],
+  ['Muster', [
+    ['raster', 'Raster'], ['punkte', 'Punkte'], ['wellen', 'Wellen'], ['konfetti', 'Konfetti'],
+    ['papier', 'Papier'], ['terrazzo', 'Terrazzo'], ['memphis', 'Memphis'], ['blasen', 'Blasen'],
+    ['buchstaben', 'Buchstaben'],
+  ]],
+  ['Szenen', [
+    ['buecherregal', 'Bücherregal'], ['weltraum', 'Weltraum'], ['dschungel', 'Dschungel'],
+    ['lesezeichen', 'Lesezeichen'], ['papierflieger', 'Papierflieger'], ['regen', 'Regen'],
+    ['berge', 'Berge'], ['katzen', 'Katzen'],
+  ]],
 ];
+export const BG_STYLES = BG_GROUPS.flatMap(([, items]) => items);
 export const PAGE_WIDTHS = [
   ['schmal', 'Schmal'],
   ['standard', 'Standard'],
@@ -30,6 +34,8 @@ export const PAGE_WIDTHS = [
 const DEFAULTS = {
   bg: 'sanft',
   bgIntensity: 40,
+  bgScale: 100,
+  bgSeed: 1,
   sidebarDefault: 'open',
   sidebarSide: 'right',
   sidebarOpen: null,
@@ -89,8 +95,17 @@ export function writePrefs(patch) {
 export function applyBackgroundPrefs(prefs = readPrefs()) {
   const root = document.documentElement;
   const bg = BG_STYLES.some(([v]) => v === prefs.bg) ? prefs.bg : 'sanft';
+  const intensity = clampInt(prefs.bgIntensity, 0, 100, 40);
   root.dataset.bg = bg;
-  root.style.setProperty('--bg-int', String(clampInt(prefs.bgIntensity, 0, 100, 40)));
+  root.dataset.bgKind = SVG_STYLES[bg] ? 'svg' : '';
+  root.style.setProperty('--bg-int', String(intensity));
+  wireBgPattern(() => applyBackgroundPrefs(readPrefs()));
+  updateBgPattern({
+    style: bg,
+    intensity,
+    scale: clampInt(prefs.bgScale, 50, 300, 100),
+    seed: clampInt(prefs.bgSeed, 1, 99999, 1),
+  });
 }
 
 // Seitenbreite (Leerraum links und rechts): wirkt über --wrap-max in style.css.
@@ -99,31 +114,46 @@ export function applyPageWidthPrefs(prefs = readPrefs()) {
   document.documentElement.dataset.pageWidth = w;
 }
 
-// Hintergrund-Auswahl als Vorschau-Kacheln (gleiche CSS-Verläufe wie der Hintergrund selbst).
+// Hintergrund-Auswahl als Vorschau-Kacheln, gruppiert. Muster-Kacheln zeigen einen echten Ausschnitt.
 export function renderBackgroundBlock(host) {
   const prefs = readPrefs();
   const current = BG_STYLES.some(([v]) => v === prefs.bg) ? prefs.bg : 'sanft';
   const intensity = clampInt(prefs.bgIntensity, 0, 100, 40);
+  const scale = clampInt(prefs.bgScale, 50, 300, 100);
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-hintergrund">
       <div class="panel-head">
         <h2 class="shelf-title" style="font-size:15px;">Hintergrund</h2>
       </div>
-      <p class="meta-label" style="margin:0 0 10px;">Ein leichtes Muster hinter den Seiten. Die Auswahl gilt sofort.</p>
-      <div class="bg-choices settings-bg-group" role="group" aria-label="Hintergrund-Stil">
-        ${BG_STYLES.map(([val, lbl]) => `<button type="button" class="bg-choice" data-bg-choice="${val}" aria-pressed="${val === current}" title="Hintergrund: ${esc(lbl)}"><span class="bg-tile" data-bg-preview="${val}" aria-hidden="true"></span><span class="bg-choice-lbl">${esc(lbl)}</span></button>`).join('')}
-      </div>
+      <p class="meta-label" style="margin:0 0 10px;">Ein Hintergrund hinter den Seiten. Die Auswahl gilt sofort.</p>
+      ${BG_GROUPS.map(([label, items]) => `
+        <h3 class="meta-label bg-group-label">${esc(label)}</h3>
+        <div class="bg-choices settings-bg-group" role="group" aria-label="Hintergrund: ${esc(label)}">
+          ${items.map(([val, lbl]) => `<button type="button" class="bg-choice" data-bg-choice="${val}" aria-pressed="${val === current}" title="Hintergrund: ${esc(lbl)}"><span class="bg-tile" data-bg-preview="${val}" aria-hidden="true"></span><span class="bg-choice-lbl">${esc(lbl)}</span></button>`).join('')}
+        </div>`).join('')}
       <div class="field settings-bg-intensity">
         <label for="bg-intensity">Intensität <output id="bg-intensity-out" for="bg-intensity">${intensity}</output></label>
         <input type="range" id="bg-intensity" min="0" max="100" step="5" value="${intensity}" aria-describedby="bg-intensity-out" />
       </div>
+      <div class="field settings-bg-scale" ${SVG_STYLES[current] ? '' : 'hidden'}>
+        <label for="bg-scale">Mustergröße <output id="bg-scale-out" for="bg-scale">${scale} %</output></label>
+        <input type="range" id="bg-scale" min="50" max="300" step="10" value="${scale}" aria-describedby="bg-scale-out" />
+        <button type="button" class="btn btn-small" id="bg-reshuffle">Neu mischen</button>
+      </div>
     </section>`;
 
-  const group = host.querySelector('.settings-bg-group');
+  // Vorschau-Muster nach dem Rendern setzen (CSS-Verläufe kommen aus style.css).
+  host.querySelectorAll('[data-bg-preview]').forEach((tile) => {
+    const val = tile.dataset.bgPreview;
+    if (SVG_STYLES[val]) tile.style.backgroundImage = previewUrl(val);
+  });
+
+  const group = host.querySelector('.settings-panel');
   const syncPressed = (choice) => {
     group.querySelectorAll('[data-bg-choice]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.bgChoice === choice));
     });
+    group.querySelector('.settings-bg-scale').hidden = !SVG_STYLES[choice];
   };
   group.addEventListener('click', (e) => {
     const btn = e.target instanceof Element ? e.target.closest('[data-bg-choice]') : null;
@@ -138,9 +168,24 @@ export function renderBackgroundBlock(host) {
     const v = clampInt(range.value, 0, 100, 40);
     out.textContent = String(v);
     document.documentElement.style.setProperty('--bg-int', String(v));
+    applyBackgroundPrefs({ ...readPrefs(), bgIntensity: v });
   });
   range.addEventListener('change', () => {
     writePrefs({ bgIntensity: clampInt(range.value, 0, 100, 40) });
+  });
+  const scaleRange = host.querySelector('#bg-scale');
+  const scaleOut = host.querySelector('#bg-scale-out');
+  scaleRange.addEventListener('input', () => {
+    const v = clampInt(scaleRange.value, 50, 300, 100);
+    scaleOut.textContent = `${v} %`;
+    applyBackgroundPrefs({ ...readPrefs(), bgScale: v });
+  });
+  scaleRange.addEventListener('change', () => {
+    writePrefs({ bgScale: clampInt(scaleRange.value, 50, 300, 100) });
+  });
+  host.querySelector('#bg-reshuffle').addEventListener('click', () => {
+    writePrefs({ bgSeed: 1 + Math.floor(Math.random() * 99998) });
+    applyBackgroundPrefs();
   });
 }
 

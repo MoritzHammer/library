@@ -9,6 +9,7 @@ const SHELL_URLS = [
   '/css/style.css',
   '/js/api.js',
   '/js/brand.js',
+  '/js/bg-patterns.js',
   '/js/ui.js',
   '/js/app.js',
   '/js/bunt-mode.js',
