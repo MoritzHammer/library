@@ -37,7 +37,9 @@ pub async fn list(
     Query(q): Query<ListQuery>,
 ) -> AppResult<Json<Vec<BookSummary>>> {
     let scope = Scope::parse(q.scope.as_deref())?;
-    Ok(Json(books::list(&state.db, user.id, scope, q.owner).await?))
+    let mut items = books::list(&state.db, user.id, scope, q.owner).await?;
+    crate::stats::attach_reading_time(&state.db, user.id, &mut items).await?;
+    Ok(Json(items))
 }
 
 #[derive(Deserialize)]
@@ -53,7 +55,17 @@ pub async fn set_sharing(
     Json(body): Json<SharingBody>,
 ) -> AppResult<Json<BookDetail>> {
     visibility::set_shared(&state.db, &state.config, &user, &id, body.shared).await?;
-    Ok(Json(books::detail(&state.db, user.id, &id).await?))
+    Ok(Json(detail_with_time(&state, user.id, &id).await?))
+}
+
+/// Buchdetail mit Lesezeit (T86) für den eigenen Nutzer.
+async fn detail_with_time(state: &AppState, user_id: i64, id: &str) -> AppResult<BookDetail> {
+    let mut detail = books::detail(&state.db, user_id, id).await?;
+    let mut one = [detail.summary.clone()];
+    crate::stats::attach_reading_time(&state.db, user_id, &mut one).await?;
+    let [summary] = one;
+    detail.summary = summary;
+    Ok(detail)
 }
 
 pub async fn get_one(
@@ -61,7 +73,7 @@ pub async fn get_one(
     Extension(user): Extension<CurrentUser>,
     Path(id): Path<String>,
 ) -> AppResult<Json<BookDetail>> {
-    Ok(Json(books::detail(&state.db, user.id, &id).await?))
+    Ok(Json(detail_with_time(&state, user.id, &id).await?))
 }
 
 #[derive(Deserialize)]
@@ -121,7 +133,7 @@ pub async fn create(
     )
     .await;
 
-    let detail = books::detail(&state.db, user.id, &id).await?;
+    let detail = detail_with_time(&state, user.id, &id).await?;
     let _ = crate::circle::record_event(
         &state,
         user.id,
@@ -173,7 +185,7 @@ pub async fn update(
         }
     }
     tx.commit().await?;
-    Ok(Json(books::detail(&state.db, user.id, &id).await?))
+    Ok(Json(detail_with_time(&state, user.id, &id).await?))
 }
 
 pub async fn delete_one(

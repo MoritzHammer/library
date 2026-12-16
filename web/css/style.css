@@ -4595,6 +4595,7 @@ html:not([data-cover-ov~="status"]) .cover-badge-stack > .badge--read,
 html:not([data-cover-ov~="status"]) .cover-badge-stack > .badge--abandoned { display: none; }
 html:not([data-cover-ov~="rating"]) .cover-meta[data-rating]::before { display: none; }
 html:not([data-cover-ov~="series"]) .cover-meta[data-series]::after { display: none; }
+html:not([data-cover-ov~="time"]) .cover-time { display: none; }
 html[data-cover-ph-all="on"] .book-cover-img { display: none; }
 
 /* Größe der Buchcover: Mittel ist der Standard (Scale 1). Klein zeigt mehr, Groß weniger Cover je Reihe. */
@@ -4681,6 +4682,17 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
   font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap;
 }
 .cover-meta[data-rating]::before { content: attr(data-rating); }
+/* Lesezeit-Overlay: über der Formatzeile unten links; Bewertung und Serie rücken darüber. */
+.cover-time {
+  position: absolute; left: 8px; bottom: 36px; z-index: 3;
+  display: flex; pointer-events: none;
+}
+.cover-time[data-time]::before {
+  content: attr(data-time); display: inline-block; padding: 2px 5px; border-radius: var(--radius-sm);
+  background: var(--paper); color: var(--ink);
+  font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+}
+.book-cover-frame:has(.cover-time) .cover-meta { bottom: 58px; }
 .cover-meta[data-series]::after { content: attr(data-series); }
 
 /* Platzhalter-Cover: SVG-Motiv plus Titel-Etikett als HTML. Farben über Tokens, daher Tag/Nacht/Bunt-fest. */

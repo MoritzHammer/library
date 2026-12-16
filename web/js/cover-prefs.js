@@ -6,7 +6,7 @@ const STORAGE_KEY = 'bib_cover_prefs';
 const EVENT = 'bib:cover-prefs';
 
 export const FORMAT_MODES = ['primary', 'bubble', 'underline', 'pips', 'seal', 'dots', 'kinds'];
-export const OVERLAYS = ['progress', 'format', 'rating', 'status', 'series'];
+export const OVERLAYS = ['progress', 'format', 'rating', 'status', 'series', 'time'];
 export const PLACEHOLDER_STYLES = [
   'typografisch', 'bauhaus', 'constructivist', 'memphis', 'clothbound',
   'poster', 'aurora', 'vista', 'marbled', 'paperback',

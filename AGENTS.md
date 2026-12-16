@@ -84,6 +84,7 @@ web/
     ├── nav-memory.js       # Merkt Zurück-Ziele der Einstellungs- und Detailseiten
     ├── shortcuts.js        # Globale Tastenbefehle (g + Buchstabe, ?) und Tastenübersicht
     ├── stats-export.js     # PNG-Export der Statistik
+    ├── reading-time.js     # Lesezeit pro Buch: Formatierung der Server-Werte (T86)
     ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 
