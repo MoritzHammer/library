@@ -6,7 +6,8 @@ import { openDrawer, closeDrawer } from './sidebar.js';
 
 const MOBILE_MQ = window.matchMedia('(max-width: 960px)');
 const REDUCED_MQ = window.matchMedia('(prefers-reduced-motion: reduce)');
-const WAIT_MS = 4000;
+const WAIT_MS = 4000; // nach einem Seitenwechsel (Inhalte laden nach)
+const WAIT_SAME_MS = 600; // Ziel auf der schon geöffneten Seite
 const GAP = 14;
 
 // Datenliste der Tour. `sel` darf mehrere Selektoren mit Komma enthalten (erster sichtbarer gewinnt).
@@ -98,6 +99,7 @@ async function findStep(from, dir, token) {
   let i = from;
   while (run && i >= 0 && i < run.steps.length) {
     const step = run.steps[i];
+    const before = location.hash || '#/';
     if (step.route === 'book') {
       if (!run.bookId) run.bookId = await firstOwnBookId();
       if (token !== run.token) return;
@@ -106,7 +108,7 @@ async function findStep(from, dir, token) {
     } else {
       setHash(step.route);
     }
-    const el = await waitFor(step.sel);
+    const el = await waitFor(step.sel, (location.hash || '#/') === before ? WAIT_SAME_MS : WAIT_MS);
     if (token !== run.token) return;
     if (!el) { i += dir; continue; }
     renderStep(i, el);
@@ -137,9 +139,9 @@ function findVisible(sel) {
 }
 
 // Wartet kurz auf asynchron gerendertes Ziel. Sidebar-Ziele öffnen auf dem Handy den Drawer.
-async function waitFor(sel) {
+async function waitFor(sel, limit) {
   const started = Date.now();
-  while (Date.now() - started < WAIT_MS) {
+  while (Date.now() - started < limit) {
     const el = findVisible(sel);
     if (el) {
       if (el.closest('#app-sidebar') && MOBILE_MQ.matches && !document.body.classList.contains('sb-drawer-open')) {
