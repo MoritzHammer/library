@@ -337,14 +337,14 @@ fn to_public_book(b: BookSummary, wishlist_reserved: bool) -> PublicBook {
     }
 }
 
-/// Platzhalter für den Lesestatus, wenn "Aktuell am Lesen" nicht öffentlich ist.
-/// Ein lesendes Buch erscheint dann ohne Status-Badge und ohne Fortschritt.
-const HIDDEN_READING_STATUS: &str = "hidden";
+/// Status, unter dem ein lesendes Buch erscheint, wenn "Aktuell am Lesen" nicht öffentlich ist.
+/// Bewusst kein eigener Wert: Eine Sondermarkierung würde genau die lesenden Bücher verraten.
+const MASKED_READING_STATUS: &str = "unread";
 
 /// Entfernt Lesestatus und Fortschritt eines lesenden Buches aus der öffentlichen Antwort.
 fn mask_reading(mut book: PublicBook) -> PublicBook {
     if book.status == "reading" {
-        book.status = HIDDEN_READING_STATUS.into();
+        book.status = MASKED_READING_STATUS.into();
         book.current_page = None;
         book.progress_pct = None;
     }
@@ -371,7 +371,7 @@ fn book_visible(
     is_reading: bool,
 ) -> bool {
     (wishlist && in_wishlist_bucket)
-        || (profile && (!in_wishlist_bucket || is_reading))
+        || (profile && !in_wishlist_bucket)
         || (reading && is_reading)
 }
 
@@ -972,7 +972,6 @@ pub async fn get_public_cover(
                          (u.public_reading = 1 AND COALESCE(rs.status, 'unread') = 'reading')
                          OR (u.public_profile = 1 AND (
                          u.public_wishlist = 1
-                         OR COALESCE(rs.status, 'unread') = 'reading'
                          OR COALESCE(rs.ownership, 'none') IN ('physical', 'digital', 'both', 'library')
                          OR EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)
                          OR EXISTS (
@@ -2478,7 +2477,7 @@ mod tests {
                     assert!(!json.contains("\"reading\""), "{ctx}: reading status leaked: {json}");
                     assert!(!json.contains("\"progress_pct\":50"), "{ctx}: progress leaked");
                     if let Some(b) = resp.library.iter().find(|b| b.id == lesebuch) {
-                        assert_eq!(b.status, HIDDEN_READING_STATUS, "{ctx}");
+                        assert_eq!(b.status, MASKED_READING_STATUS, "{ctx}");
                         assert_eq!(b.current_page, None, "{ctx}");
                         assert_eq!(b.progress_pct, None, "{ctx}");
                     }
@@ -2493,7 +2492,7 @@ mod tests {
                     assert_eq!(d.status, "reading", "{ctx}");
                     assert_eq!(d.progress_pct, Some(50), "{ctx}");
                 } else {
-                    assert_eq!(d.status, HIDDEN_READING_STATUS, "{ctx}: detail status");
+                    assert_eq!(d.status, MASKED_READING_STATUS, "{ctx}: detail status");
                     assert_eq!(d.progress_pct, None, "{ctx}: detail progress");
                     assert_eq!(d.current_page, None, "{ctx}: detail page");
                 }
@@ -2512,5 +2511,31 @@ mod tests {
 
             let _ = std::fs::remove_dir_all(&state.config.data_dir);
         }
+    }
+
+    /// Ein gelesenes Wunschlistenbuch darf bei öffentlichem Bestand nicht auftauchen,
+    /// sonst verriete allein seine Sichtbarkeit den verborgenen Lesestatus.
+    #[tokio::test]
+    async fn wishlist_book_in_reading_is_not_revealed_by_public_profile() {
+        let (state, u1, _u2) = test_state().await;
+        std::fs::create_dir_all(state.config.covers_dir()).unwrap();
+        let wl = shelves::ensure_default_wishlist(&state.db, u1).await.unwrap();
+        let book = insert_test_book(&state.db, u1, "Geliehen", &["Autor"], None, true).await;
+        std::fs::write(covers::cover_path(&state, &book, true), b"\xff\xd8\xff\xd9").unwrap();
+        sqlx::query("INSERT INTO shelf_books (shelf_id, book_id) VALUES (?, ?)")
+            .bind(&wl).bind(&book).execute(&state.db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO reading_states (user_id, book_id, status, ownership, is_private, updated_at)
+             VALUES (?, ?, 'reading', 'none', 0, ?)",
+        )
+        .bind(u1).bind(&book).bind(now_iso()).execute(&state.db).await.unwrap();
+
+        for reading in [false, true] {
+            sqlx::query("UPDATE users SET public_profile = 1, public_reading = ?, public_wishlist = 0 WHERE id = ?")
+                .bind(reading).bind(u1).execute(&state.db).await.unwrap();
+            assert_eq!(load_public_book_detail(&state.db, "moritz", &book).await.is_ok(), reading);
+            assert_eq!(cover_visible(&state, &book).await, reading);
+        }
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 }

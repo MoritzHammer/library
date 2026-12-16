@@ -344,6 +344,7 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
     };
 
     Json(json!({
+        "version": env!("CARGO_PKG_VERSION"),
         "username": user.username,
         "display_name": db_display_name.or(user.display_name),
         "is_admin": is_admin,
