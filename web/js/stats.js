@@ -647,7 +647,7 @@ function renderWrappedSection(wrapped) {
 export function renderStatsView(
   container,
   data,
-  { year, mode, activity, books, onFilterChange, onEditGoal, onLogActivity, onEnrichContinents },
+  { year, mode, activity, books, me, onFilterChange, onEditGoal, onLogActivity, onEnrichContinents },
 ) {
   const t = data.totals;
   const wrapped = buildWrappedData(data, activity, year);
@@ -675,6 +675,7 @@ export function renderStatsView(
           <button type="button" data-mode="finished" aria-pressed="${mode === 'finished'}" title="Seiten vollständig dem Abschlussmonat zurechnen">Abschlussmonat</button>
           <button type="button" data-mode="spread" aria-pressed="${mode === 'spread'}" title="Seiten anteilig auf die Lesetage verteilen">Anteilig / Tag</button>
         </div>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-export-png" title="Lesestatistik als PNG-Bild speichern oder teilen">Als PNG</button>
       </div>
     </div>
 
@@ -701,7 +702,7 @@ export function renderStatsView(
       </div>
       <div class="kpi-card kpi-card--yellow">
         <span class="meta-label">Ø Bewertung</span>
-        <span class="kpi-value">${t.avg_rating ? fmtDec(t.avg_rating, 2) + ' ★' : '–'}</span>
+        <span class="kpi-value">${t.avg_rating ? fmtDec(t.avg_rating, 2) + '&nbsp;★' : '–'}</span>
         <span class="kpi-sub">Skala 1,0 bis 5,0</span>
       </div>
       <div class="kpi-card">
@@ -710,7 +711,7 @@ export function renderStatsView(
         <span class="kpi-sub">Autoren · ${fmtInt(t.distinct_genres_read || 0)} Genres · ${fmtInt(t.distinct_continents_read || 0)} Kontinente</span>
       </div>
       <div class="kpi-card">
-        <span class="meta-label">Bibliotheksbestand</span>
+        <span class="meta-label">Bestand</span>
         <span class="kpi-value">${fmtInt(t.total_books)}</span>
         <span class="kpi-sub">${fmtInt(t.books_with_files)} digital · ${fmtInt(t.unread_books)} ungelesen${t.abandoned_books ? ` · ${fmtInt(t.abandoned_books)} abgebrochen` : ''}</span>
       </div>
@@ -859,6 +860,22 @@ export function renderStatsView(
     btn.addEventListener('click', () => {
       onFilterChange({ year, mode: btn.dataset.mode });
     });
+  });
+  container.querySelector('#btn-export-png')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const prev = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Erstelle PNG …';
+    try {
+      const { exportStatsPng } = await import('./stats-export.js');
+      await exportStatsPng({ data, activity, year, displayName: me?.display_name || me?.username || '' });
+      btn.textContent = prev;
+    } catch {
+      btn.textContent = 'PNG fehlgeschlagen';
+      setTimeout(() => { btn.textContent = prev; }, 1800);
+    } finally {
+      btn.disabled = false;
+    }
   });
   container.querySelector('#btn-tierlist')?.addEventListener('click', () => {
     openModal(`Tierliste ${goalYear}`, (body) => { mountTierlist(body, books || [], goalYear); }, { full: true });

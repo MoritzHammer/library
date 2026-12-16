@@ -35,6 +35,7 @@ pub fn router(state: AppState) -> Router<AppState> {
     let protected = Router::new()
         .route("/me", get(me))
         .route("/me/settings", put(crate::public::update_my_settings))
+        .route("/me/onboarding", put(crate::onboarding::put_onboarding))
         .route("/me/sync-token/rotate", post(extra::rotate_sync_token))
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
@@ -134,6 +135,9 @@ pub fn router(state: AppState) -> Router<AppState> {
             post(extra::import_koreader_quotes).layer(DefaultBodyLimit::max(15 * 1024 * 1024)),
         )
         .route("/koreader/plugin.zip", get(extra::download_koreader_plugin_zip))
+        .route("/tags", get(crate::tags::list_tags_handler).post(crate::tags::create_tag_handler))
+        .route("/tags/{id}", put(crate::tags::update_tag_handler).delete(crate::tags::delete_tag_handler))
+        .route("/books/{id}/tags", put(crate::tags::set_book_tags_handler))
         .route("/shelves", get(extra::list_shelves).post(extra::create_shelf))
         .route("/shelves/{id}", delete(extra::delete_shelf))
         .route("/shelves/{id}/pin", put(extra::pin_shelf))
@@ -269,16 +273,16 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 }
 
 async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUser>) -> Json<Value> {
-    let settings: Option<(Option<String>, bool, bool, bool)> = sqlx::query_as(
-        "SELECT display_name, public_profile, public_wishlist, accept_suggestions FROM users WHERE id = ?",
+    let settings: Option<(Option<String>, bool, bool, bool, bool)> = sqlx::query_as(
+        "SELECT display_name, public_profile, public_reading, public_wishlist, accept_suggestions FROM users WHERE id = ?",
     )
     .bind(user.id)
     .fetch_optional(&state.db)
     .await
     .ok()
     .flatten();
-    let (db_display_name, public_profile, public_wishlist, accept_suggestions) =
-        settings.unwrap_or((user.display_name.clone(), true, true, true));
+    let (db_display_name, public_profile, public_reading, public_wishlist, accept_suggestions) =
+        settings.unwrap_or((user.display_name.clone(), true, false, true, true));
 
     let pending_suggestions: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM book_suggestions WHERE target_user_id = ? AND status = 'pending'",
@@ -303,6 +307,8 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         .fetch_one(&state.db)
         .await
         .unwrap_or(1);
+
+    let (onboarding_done, tour_done) = crate::onboarding::progress_flags(&state.db, user.id).await;
 
     let sync_token = crate::activity::ensure_user_sync_token(&state.db, user.id)
         .await
@@ -344,12 +350,16 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
     };
 
     Json(json!({
+        "version": env!("CARGO_PKG_VERSION"),
         "username": user.username,
         "display_name": db_display_name.or(user.display_name),
         "is_admin": is_admin,
         "public_profile": public_profile,
+        "public_reading": public_reading,
         "public_wishlist": public_wishlist,
         "accept_suggestions": accept_suggestions,
+        "onboarding_done": onboarding_done,
+        "tour_done": tour_done,
         "pending_suggestions": pending_suggestions,
         "open_public_requests": open_public_requests,
         "circle_unread": circle_unread,

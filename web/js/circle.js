@@ -1,5 +1,5 @@
 // Interne Bibliotheks-Kreise & Sharing (#/circle):
-// Feed (mit Live-SSE), Kreis (Mitglieder & Kataloge) und Anfragen.
+// Feed (mit Live-SSE), Lesekreis (Mitglieder & Kataloge) und Anfragen.
 
 import { api } from './api.js';
 import { formatDate } from './dates.js';
@@ -84,10 +84,10 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
     <div class="page-head">
       <div>
         <span class="meta-label">Internes Sharing</span>
-        <h1 class="section-title">Bibliotheks-Kreis</h1>
+        <h1 class="section-title">Lesekreis</h1>
       </div>
     </div>
-    <div class="state-box"><p class="meta-label">Lade Kreis …</p></div>
+    <div class="state-box"><p class="meta-label">Lade Lesekreis …</p></div>
   `;
 
   async function loadInitial() {
@@ -115,17 +115,17 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       || !err?.status
       || err?.status === 503;
     const msg = offline
-      ? 'Kreis ist offline nicht verfügbar. Bitte Verbindung prüfen.'
+      ? 'Der Lesekreis ist offline nicht verfügbar. Bitte Verbindung prüfen.'
       : (err?.message || 'Unbekannter Fehler.');
     viewRoot.innerHTML = `
       <div class="page-head">
         <div>
           <span class="meta-label">Internes Sharing</span>
-          <h1 class="section-title">Bibliotheks-Kreis</h1>
+          <h1 class="section-title">Lesekreis</h1>
         </div>
       </div>
       <div class="alert-box" role="alert">
-        <strong>${offline ? 'Offline' : 'Kreis konnte nicht geladen werden'}</strong>
+        <strong>${offline ? 'Offline' : 'Der Lesekreis konnte nicht geladen werden'}</strong>
         <span>${esc(msg)}</span>
       </div>
     `;
@@ -275,8 +275,8 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       return `
         <div class="state-box">
           <h2 class="serif-heading">Noch keine Aktivitäten im Feed</h2>
-          <p class="meta-label">Folge anderen Nutzern im Tab „Kreis“, um ihre Lektüre, Bewertungen und Zitate hier live zu sehen.</p>
-          <button type="button" class="btn btn--outline btn--sm" id="circle-goto-members" style="margin-top:12px;" title="Zur Mitgliederliste im Kreis wechseln">Nutzer entdecken</button>
+          <p class="meta-label">Folge anderen Nutzern im Tab „Lesekreis“, um ihre Lektüre, Bewertungen und Zitate hier live zu sehen.</p>
+          <button type="button" class="btn btn--outline btn--sm" id="circle-goto-members" style="margin-top:12px;" title="Zur Mitgliederliste im Lesekreis wechseln">Nutzer entdecken</button>
         </div>
       `;
     }
@@ -342,7 +342,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       </div>
       ${circleState.nextCursor ? `
         <div class="circle-load-more">
-          <button type="button" class="btn btn--outline" id="circle-feed-more" title="Weitere Aktivitäten aus dem Kreis laden">Ältere Aktivitäten laden</button>
+          <button type="button" class="btn btn--outline" id="circle-feed-more" title="Weitere Aktivitäten aus dem Lesekreis laden">Ältere Aktivitäten laden</button>
         </div>
       ` : ''}
     `;
@@ -357,7 +357,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       const name = userLabel(c.display_name, c.username);
       return `
         <div class="circle-catalog-head">
-          <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-back-members" title="Zurück zur Mitgliederübersicht"><span aria-hidden="true">←</span> Zurück zum Kreis</button>
+          <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-back-members" title="Zurück zur Mitgliederübersicht"><span aria-hidden="true">←</span> Zurück zum Lesekreis</button>
           <div>
             <h2 class="shelf-title">${esc(name)}</h2>
             <span class="meta-label">${c.books.length} freigegebene Bücher · ${esc(catalogModeBadge(c.catalog_mode))}</span>
@@ -421,7 +421,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
     if (!circleState.members.length) {
       return `
         <div class="state-box">
-          <h2 class="serif-heading">Noch niemand im Kreis aktiv</h2>
+          <h2 class="serif-heading">Noch niemand im Lesekreis aktiv</h2>
           <p class="meta-label">Sobald andere Nutzer dieser Instanz in den Einstellungen unter „Internes Sharing“ Freigaben aktivieren, erscheinen sie hier.</p>
         </div>
       `;
@@ -498,7 +498,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
               `;
               }).join('')}
             </div>
-          ` : '<p class="meta-label">Keine eingehenden Anfragen. Wenn andere Mitglieder im Kreis ein Buch von dir anfragen, erscheint es hier.</p>'}
+          ` : '<p class="meta-label">Keine eingehenden Anfragen. Wenn andere Mitglieder im Lesekreis ein Buch von dir anfragen, erscheint es hier.</p>'}
         </section>
 
         <section class="panel">
@@ -521,7 +521,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                 </div>
               `).join('')}
             </div>
-          ` : '<p class="meta-label">Du hast noch keine Anfragen gestellt. Im Tab „Kreis“ kannst du Kopien oder Ausleihen anfragen.</p>'}
+          ` : '<p class="meta-label">Du hast noch keine Anfragen gestellt. Im Tab „Lesekreis“ kannst du Kopien oder Ausleihen anfragen.</p>'}
         </section>
       </div>
     `;
@@ -548,24 +548,24 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       <div class="page-head">
         <div>
           <span class="meta-label">Internes Sharing</span>
-          <h1 class="section-title">Bibliotheks-Kreis</h1>
+          <h1 class="section-title">Lesekreis</h1>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div class="seg-group" role="tablist" aria-label="Kreis-Ansichten">
+          <div class="seg-group" role="tablist" aria-label="Lesekreis-Ansichten">
             <button type="button" role="tab" data-circle-tab="feed" aria-selected="${circleState.tab === 'feed'}" aria-pressed="${circleState.tab === 'feed'}" title="Aktivitäten der gefolgten Nutzer anzeigen">Feed</button>
-            <button type="button" role="tab" data-circle-tab="members" aria-selected="${circleState.tab === 'members'}" aria-pressed="${circleState.tab === 'members'}" title="Mitglieder und freigegebene Kataloge ansehen">Kreis (${circleState.members.length})</button>
+            <button type="button" role="tab" data-circle-tab="members" aria-selected="${circleState.tab === 'members'}" aria-pressed="${circleState.tab === 'members'}" title="Mitglieder und freigegebene Kataloge ansehen">Lesekreis (${circleState.members.length})</button>
             <button type="button" role="tab" data-circle-tab="requests" aria-selected="${circleState.tab === 'requests'}" aria-pressed="${circleState.tab === 'requests'}" title="Eingehende und ausgehende Leih- und Kopieranfragen">
               Anfragen <span class="nav-badge" id="circle-subtab-req-badge" ${pendingIn > 0 ? '' : 'hidden'}>${pendingIn > 0 ? pendingIn : ''}</span>
             </button>
           </div>
-          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-open-settings" data-circle-open-settings title="Kreis-Freigaben und Sichtbarkeit einstellen">Einstellungen</button>' : ''}
+          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-open-settings" data-circle-open-settings title="Lesekreis-Freigaben und Sichtbarkeit einstellen">Einstellungen</button>' : ''}
         </div>
       </div>
 
       ${isPrivateCatalog ? `
         <div class="circle-privacy-hint" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:16px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);">
-          <span class="meta-label">Dein eigener Katalog ist im Kreis auf <strong>Privat</strong> gestellt. Andere sehen deine Bücher erst nach Freigabe.</span>
-          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm" data-circle-open-settings title="Kreis-Freigaben und Sichtbarkeit einstellen">Freigabe anpassen</button>' : ''}
+          <span class="meta-label">Dein eigener Katalog ist im Lesekreis auf <strong>Privat</strong> gestellt. Andere sehen deine Bücher erst nach Freigabe.</span>
+          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm" data-circle-open-settings title="Lesekreis-Freigaben und Sichtbarkeit einstellen">Freigabe anpassen</button>' : ''}
         </div>
       ` : ''}
 
@@ -619,7 +619,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
     viewRoot.querySelectorAll('[data-feed-delete]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.feedDelete);
-        if (!confirm('Diesen Beitrag aus dem Kreis entfernen?')) return;
+        if (!confirm('Diesen Beitrag aus dem Lesekreis entfernen?')) return;
         btn.disabled = true;
         try {
           await api.circleDeleteFeedEvent(id);

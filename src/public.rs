@@ -38,6 +38,7 @@ pub struct PublicUserSummary {
     pub username: String,
     pub display_name: String,
     pub public_profile: bool,
+    pub public_reading: bool,
     pub public_wishlist: bool,
     pub accept_suggestions: bool,
     pub reading_count: usize,
@@ -83,6 +84,7 @@ struct UserRow {
     username: String,
     display_name: Option<String>,
     public_profile: bool,
+    public_reading: bool,
     public_wishlist: bool,
     accept_suggestions: bool,
 }
@@ -95,6 +97,7 @@ struct PublicUserAggregateRow {
     username: String,
     display_name: Option<String>,
     public_profile: bool,
+    public_reading: bool,
     public_wishlist: bool,
     accept_suggestions: bool,
     reading_count: i64,
@@ -112,6 +115,7 @@ impl PublicUserAggregateRow {
             username: self.username,
             display_name,
             public_profile: self.public_profile,
+            public_reading: self.public_reading,
             public_wishlist: self.public_wishlist,
             accept_suggestions: self.accept_suggestions,
             reading_count: self.reading_count.max(0) as usize,
@@ -126,10 +130,11 @@ const PUBLIC_USER_SUMMARY_SELECT: &str = "
            u.username,
            u.display_name,
            u.public_profile,
+           u.public_reading,
            u.public_wishlist,
            u.accept_suggestions,
            COALESCE(SUM(CASE
-               WHEN u.public_profile = 1
+               WHEN u.public_reading = 1
                 AND b.id IS NOT NULL
                 AND COALESCE(rs.is_private, 0) = 0
                 AND COALESCE(rs.status, 'unread') = 'reading'
@@ -332,6 +337,44 @@ fn to_public_book(b: BookSummary, wishlist_reserved: bool) -> PublicBook {
     }
 }
 
+/// Status, unter dem ein lesendes Buch erscheint, wenn "Aktuell am Lesen" nicht öffentlich ist.
+/// Bewusst kein eigener Wert: Eine Sondermarkierung würde genau die lesenden Bücher verraten.
+const MASKED_READING_STATUS: &str = "unread";
+
+/// Entfernt Lesestatus und Fortschritt eines lesenden Buches aus der öffentlichen Antwort.
+fn mask_reading(mut book: PublicBook) -> PublicBook {
+    if book.status == "reading" {
+        book.status = MASKED_READING_STATUS.into();
+        book.current_page = None;
+        book.progress_pct = None;
+    }
+    book
+}
+
+/// Wendet `mask_reading` auf alle Bücher an, wenn "Aktuell am Lesen" nicht öffentlich ist.
+fn mask_reading_all(books: Vec<PublicBook>, reading_public: bool) -> Vec<PublicBook> {
+    if reading_public {
+        books
+    } else {
+        books.into_iter().map(mask_reading).collect()
+    }
+}
+
+/// Sichtbarkeit eines Buches für die öffentliche Ansicht. Bestand, Wunschliste und
+/// "Aktuell am Lesen" sind getrennt einstellbar; ein Buch ist sichtbar, wenn einer der
+/// Bereiche es zeigt. Private Bücher werden vorher ausgeschlossen.
+fn book_visible(
+    profile: bool,
+    wishlist: bool,
+    reading: bool,
+    in_wishlist_bucket: bool,
+    is_reading: bool,
+) -> bool {
+    (wishlist && in_wishlist_bucket)
+        || (profile && !in_wishlist_bucket)
+        || (reading && is_reading)
+}
+
 /// Splits a user's non-private catalog into (currently_reading, owned_or_tracked_library, wishlist).
 async fn partition_user_catalog(
     db: &SqlitePool,
@@ -407,7 +450,7 @@ pub async fn benchmark_partition_catalog(
 pub async fn list_public_users(State(state): State<AppState>) -> AppResult<Json<Vec<PublicUserSummary>>> {
     let sql = format!(
         "{PUBLIC_USER_SUMMARY_SELECT}
-         WHERE u.public_profile = 1 OR u.public_wishlist = 1 OR u.accept_suggestions = 1
+         WHERE u.public_profile = 1 OR u.public_reading = 1 OR u.public_wishlist = 1 OR u.accept_suggestions = 1
          GROUP BY u.id
          ORDER BY u.id ASC"
     );
@@ -420,7 +463,7 @@ pub async fn get_public_library(
     Path(username): Path<String>,
 ) -> AppResult<Json<PublicLibraryResponse>> {
     let user: UserRow = sqlx::query_as(
-        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
+        "SELECT id, username, display_name, public_profile, public_reading, public_wishlist, accept_suggestions
          FROM users WHERE username = ? COLLATE NOCASE",
     )
     .bind(username.trim())
@@ -428,14 +471,14 @@ pub async fn get_public_library(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    if !user.public_profile && !user.public_wishlist && !user.accept_suggestions {
+    if !user.public_profile && !user.public_reading && !user.public_wishlist && !user.accept_suggestions {
         return Err(AppError::NotFound);
     }
 
     let (raw_reading, raw_library, raw_wishlist) = partition_user_catalog(&state.db, user.id).await?;
-    let currently_reading = if user.public_profile { raw_reading } else { Vec::new() };
-    let library = if user.public_profile { raw_library } else { Vec::new() };
-    let wishlist = if user.public_wishlist { raw_wishlist } else { Vec::new() };
+    let currently_reading = if user.public_reading { raw_reading } else { Vec::new() };
+    let library = if user.public_profile { mask_reading_all(raw_library, user.public_reading) } else { Vec::new() };
+    let wishlist = if user.public_wishlist { mask_reading_all(raw_wishlist, user.public_reading) } else { Vec::new() };
 
     let summary = PublicUserSummary {
         display_name: user
@@ -445,6 +488,7 @@ pub async fn get_public_library(
             .unwrap_or_else(|| user.username.clone()),
         username: user.username,
         public_profile: user.public_profile,
+        public_reading: user.public_reading,
         public_wishlist: user.public_wishlist,
         accept_suggestions: user.accept_suggestions,
         reading_count: currently_reading.len(),
@@ -505,11 +549,12 @@ pub async fn load_public_book_detail(
         .await?
         .ok_or(AppError::NotFound)?;
 
-    if !agg.public_profile && !agg.public_wishlist {
+    if !agg.public_profile && !agg.public_reading && !agg.public_wishlist {
         return Err(AppError::NotFound);
     }
     let user_id = agg.id;
     let public_profile = agg.public_profile;
+    let public_reading = agg.public_reading;
     let public_wishlist = agg.public_wishlist;
     let summary = agg.into_summary();
 
@@ -535,8 +580,7 @@ pub async fn load_public_book_detail(
     let in_reading_bucket = row.status.as_deref() == Some("reading");
 
     let in_wishlist = public_wishlist && in_wishlist_bucket;
-    let in_library = public_profile && (in_library_bucket || in_reading_bucket);
-    if !in_wishlist && !in_library {
+    if !book_visible(public_profile, public_wishlist, public_reading, in_wishlist_bucket, in_reading_bucket) {
         return Err(AppError::NotFound);
     }
 
@@ -549,6 +593,7 @@ pub async fn load_public_book_detail(
     let language = row.language.clone();
     let reserved = in_wishlist && row.wishlist_reserved;
     let pub_book = row.into_public_book(ownership, reserved);
+    let pub_book = if public_reading { pub_book } else { mask_reading(pub_book) };
 
     let series_books: Vec<PublicBook> = if let Some(ref sname) = pub_book.series {
         let series_sql = format!(
@@ -574,21 +619,22 @@ pub async fn load_public_book_detail(
             let mut rel_own = r.effective_ownership();
             let rel_is_owned = books::is_owned_in_library(&rel_own);
             let rel_in_wish = r.on_wishlist && !rel_is_owned;
+            let rel_is_reading = r.status.as_deref() == Some("reading");
+            if !book_visible(public_profile, public_wishlist, public_reading, rel_in_wish, rel_is_reading) {
+                continue;
+            }
             if rel_in_wish {
-                if !public_wishlist {
-                    continue;
-                }
-                let res = r.wishlist_reserved;
+                let res = public_wishlist && r.wishlist_reserved;
                 related.push(r.into_public_book(rel_own, res));
             } else {
-                if !public_profile {
-                    continue;
-                }
-                if rel_own == "none" {
+                if public_profile && rel_own == "none" {
                     rel_own = "physical".into();
                 }
                 related.push(r.into_public_book(rel_own, false));
             }
+        }
+        if !public_reading {
+            related = mask_reading_all(related, false);
         }
         related.sort_by(|a, b| {
             a.series_index
@@ -908,7 +954,7 @@ pub async fn get_public_cover(
     Query(q): Query<PublicCoverQuery>,
 ) -> AppResult<Response> {
     // Only serve cover publicly if the book belongs to a user (`b.added_by = u.id`),
-    // has `is_private = 0`, and actually appears on that user's public profile or public wishlist.
+    // has `is_private = 0`, and actually appears on that user's public profile, public reading or public wishlist.
     let visible: Option<i64> = sqlx::query_scalar(
         "SELECT 1 FROM books b
          WHERE b.id = ? AND b.has_cover = 1
@@ -920,12 +966,12 @@ pub async fn get_public_cover(
                EXISTS (
                    SELECT 1 FROM users u
                    LEFT JOIN reading_states rs ON rs.user_id = u.id AND rs.book_id = b.id
-                   WHERE u.public_profile = 1
-                     AND b.added_by = u.id
+                   WHERE b.added_by = u.id
                      AND COALESCE(rs.is_private, 0) = 0
                      AND (
+                         (u.public_reading = 1 AND COALESCE(rs.status, 'unread') = 'reading')
+                         OR (u.public_profile = 1 AND (
                          u.public_wishlist = 1
-                         OR COALESCE(rs.status, 'unread') = 'reading'
                          OR COALESCE(rs.ownership, 'none') IN ('physical', 'digital', 'both', 'library')
                          OR EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)
                          OR EXISTS (
@@ -940,6 +986,7 @@ pub async fn get_public_cover(
                              WHERE sb.book_id = b.id AND s.user_id = u.id
                                AND (s.is_default = 1 OR LOWER(TRIM(s.name)) = 'wunschliste')
                          )
+                         ))
                      )
                )
                OR EXISTS (
@@ -1080,7 +1127,7 @@ pub async fn create_suggestion_in_db(
     }
 
     let target: UserRow = sqlx::query_as(
-        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
+        "SELECT id, username, display_name, public_profile, public_reading, public_wishlist, accept_suggestions
          FROM users WHERE username = ? COLLATE NOCASE",
     )
     .bind(input.target_username.trim())
@@ -1375,6 +1422,8 @@ pub struct UserSettingsInput {
     #[serde(default)]
     pub public_profile: Option<bool>,
     #[serde(default)]
+    pub public_reading: Option<bool>,
+    #[serde(default)]
     pub public_wishlist: Option<bool>,
     #[serde(default)]
     pub accept_suggestions: Option<bool>,
@@ -1401,6 +1450,13 @@ pub async fn update_my_settings(
             .execute(&state.db)
             .await?;
     }
+    if let Some(pr) = input.public_reading {
+        sqlx::query("UPDATE users SET public_reading = ? WHERE id = ?")
+            .bind(pr)
+            .bind(user.id)
+            .execute(&state.db)
+            .await?;
+    }
     if let Some(pw) = input.public_wishlist {
         sqlx::query("UPDATE users SET public_wishlist = ? WHERE id = ?")
             .bind(pw)
@@ -1416,7 +1472,7 @@ pub async fn update_my_settings(
             .await?;
     }
     let row: UserRow = sqlx::query_as(
-        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions FROM users WHERE id = ?",
+        "SELECT id, username, display_name, public_profile, public_reading, public_wishlist, accept_suggestions FROM users WHERE id = ?",
     )
     .bind(user.id)
     .fetch_one(&state.db)
@@ -1425,6 +1481,7 @@ pub async fn update_my_settings(
         "username": row.username,
         "display_name": row.display_name,
         "public_profile": row.public_profile,
+        "public_reading": row.public_reading,
         "public_wishlist": row.public_wishlist,
         "accept_suggestions": row.accept_suggestions,
     })))
@@ -1455,7 +1512,7 @@ pub async fn reserve_wishlist_book(
     check_rate_limit_bucket(&state, &format!("wlreserve:{ip}"), 15).await?;
 
     let user: UserRow = sqlx::query_as(
-        "SELECT id, username, display_name, public_profile, public_wishlist, accept_suggestions
+        "SELECT id, username, display_name, public_profile, public_reading, public_wishlist, accept_suggestions
          FROM users WHERE username = ? COLLATE NOCASE",
     )
     .bind(username.trim())
@@ -2219,6 +2276,11 @@ mod tests {
         let (state, u1, u2) = test_state().await;
         let now = now_iso();
         let wl_u1 = shelves::ensure_default_wishlist(&state.db, u1).await.unwrap();
+        sqlx::query("UPDATE users SET public_reading = 1 WHERE id = ?")
+            .bind(u1)
+            .execute(&state.db)
+            .await
+            .unwrap();
 
         // u1: 1 reading + physical, 1 library series volume, 1 wishlist series volume (reserved), 1 private book.
         let b1 = insert_test_book(&state.db, u1, "Band 1", &["Autor"], Some("Desc 1"), true).await;
@@ -2300,5 +2362,180 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
-}
 
+    async fn cover_visible(state: &AppState, book_id: &str) -> bool {
+        get_public_cover(
+            State(state.clone()),
+            Path(book_id.to_string()),
+            Query(PublicCoverQuery::default()),
+        )
+        .await
+        .is_ok()
+    }
+
+    #[tokio::test]
+    async fn public_reading_defaults_to_off_for_new_users() {
+        let (state, u1, _u2) = test_state().await;
+        let v: i64 = sqlx::query_scalar("SELECT public_reading FROM users WHERE id = ?")
+            .bind(u1)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        assert_eq!(v, 0);
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    /// Datenschutz-Matrix: Bestand (public_profile) und "Aktuell am Lesen" (public_reading)
+    /// sind getrennt. Wunschliste und Vorschläge sind aus, damit nur die beiden Schalter wirken.
+    /// Bücher: ein lesendes (Bestand), ein gelesenes Regalbuch (Bestand), ein privates lesendes.
+    #[tokio::test]
+    async fn public_reading_matrix_controls_list_detail_cover_and_reading_status() {
+        for (profile, reading) in [(true, true), (true, false), (false, true), (false, false)] {
+            let (state, u1, _u2) = test_state().await;
+            std::fs::create_dir_all(state.config.covers_dir()).unwrap();
+            sqlx::query(
+                "UPDATE users SET public_profile = ?, public_reading = ?, public_wishlist = 0, accept_suggestions = 0 WHERE id = ?",
+            )
+            .bind(profile)
+            .bind(reading)
+            .bind(u1)
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+            let lesebuch = insert_test_book(&state.db, u1, "Lesebuch", &["Autor"], Some("Lesetext"), true).await;
+            let regal = insert_test_book(&state.db, u1, "Regalbuch", &["Autor"], None, true).await;
+            let geheim = insert_test_book(&state.db, u1, "Geheimlesen", &["Autor"], None, true).await;
+            for id in [&lesebuch, &regal, &geheim] {
+                std::fs::write(covers::cover_path(&state, id, true), b"\xff\xd8\xff\xd9").unwrap();
+            }
+            for (id, idx) in [(&lesebuch, 1.0), (&regal, 2.0), (&geheim, 3.0)] {
+                sqlx::query("UPDATE books SET series = 'Saga', series_index = ?, page_count = 100 WHERE id = ?")
+                    .bind(idx)
+                    .bind(id)
+                    .execute(&state.db)
+                    .await
+                    .unwrap();
+            }
+            let now = now_iso();
+            sqlx::query(
+                "INSERT INTO reading_states (user_id, book_id, status, ownership, current_page, is_private, updated_at)
+                 VALUES (?, ?, 'reading', 'physical', 50, 0, ?),
+                        (?, ?, 'read', 'physical', NULL, 0, ?),
+                        (?, ?, 'reading', 'physical', 20, 1, ?)",
+            )
+            .bind(u1)
+            .bind(&lesebuch)
+            .bind(&now)
+            .bind(u1)
+            .bind(&regal)
+            .bind(&now)
+            .bind(u1)
+            .bind(&geheim)
+            .bind(&now)
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+            let any_scope = profile || reading;
+            let ctx = format!("profile={profile} reading={reading}");
+
+            // Liste der Nutzer: nur sichtbar, wenn ein Bereich offen ist.
+            let Json(users) = list_public_users(State(state.clone())).await.unwrap();
+            let listed = users.iter().find(|u| u.username == "moritz");
+            assert_eq!(listed.is_some(), any_scope, "{ctx}: listing");
+            if let Some(m) = listed {
+                assert_eq!(m.public_profile, profile, "{ctx}");
+                assert_eq!(m.public_reading, reading, "{ctx}");
+                assert_eq!(m.reading_count, usize::from(reading), "{ctx}: reading_count");
+                assert_eq!(m.library_count, if profile { 2 } else { 0 }, "{ctx}: library_count");
+            }
+
+            // Bibliotheksseite.
+            let lib = get_public_library(State(state.clone()), Path("moritz".to_string())).await;
+            if !any_scope {
+                assert!(matches!(lib, Err(AppError::NotFound)), "{ctx}: library must be 404");
+            } else {
+                let Json(resp) = lib.unwrap();
+                let json = serde_json::to_string(&resp).unwrap();
+                assert!(!json.contains("Geheimlesen"), "{ctx}: private book leaked");
+                let cur: Vec<&str> = resp.currently_reading.iter().map(|b| b.id.as_str()).collect();
+                assert_eq!(cur, if reading { vec![lesebuch.as_str()] } else { vec![] }, "{ctx}: reading section");
+                let lib_ids: Vec<&str> = resp.library.iter().map(|b| b.id.as_str()).collect();
+                if profile {
+                    assert_eq!(lib_ids.len(), 2, "{ctx}: library section");
+                    assert!(lib_ids.contains(&lesebuch.as_str()) && lib_ids.contains(&regal.as_str()), "{ctx}");
+                } else {
+                    assert!(lib_ids.is_empty(), "{ctx}: library must be empty without public_profile");
+                }
+                if reading {
+                    let r = resp.currently_reading.first().unwrap();
+                    assert_eq!(r.status, "reading", "{ctx}");
+                    assert_eq!(r.progress_pct, Some(50), "{ctx}");
+                } else {
+                    // Status-Leck: kein "reading" und kein Fortschritt, auch nicht im Bestand.
+                    assert!(!json.contains("\"reading\""), "{ctx}: reading status leaked: {json}");
+                    assert!(!json.contains("\"progress_pct\":50"), "{ctx}: progress leaked");
+                    if let Some(b) = resp.library.iter().find(|b| b.id == lesebuch) {
+                        assert_eq!(b.status, MASKED_READING_STATUS, "{ctx}");
+                        assert_eq!(b.current_page, None, "{ctx}");
+                        assert_eq!(b.progress_pct, None, "{ctx}");
+                    }
+                }
+            }
+
+            // Detailseiten.
+            let lesebuch_detail = load_public_book_detail(&state.db, "moritz", &lesebuch).await;
+            assert_eq!(lesebuch_detail.is_ok(), any_scope, "{ctx}: detail of reading book");
+            if let Ok(d) = lesebuch_detail {
+                if reading {
+                    assert_eq!(d.status, "reading", "{ctx}");
+                    assert_eq!(d.progress_pct, Some(50), "{ctx}");
+                } else {
+                    assert_eq!(d.status, MASKED_READING_STATUS, "{ctx}: detail status");
+                    assert_eq!(d.progress_pct, None, "{ctx}: detail progress");
+                    assert_eq!(d.current_page, None, "{ctx}: detail page");
+                }
+                let rel: Vec<&str> = d.series_books.iter().map(|b| b.id.as_str()).collect();
+                assert_eq!(rel, if profile { vec![regal.as_str()] } else { vec![] }, "{ctx}: series");
+                assert!(!rel.contains(&geheim.as_str()), "{ctx}: private series member leaked");
+            }
+            let regal_detail = load_public_book_detail(&state.db, "moritz", &regal).await;
+            assert_eq!(regal_detail.is_ok(), profile, "{ctx}: detail of shelf book");
+            assert!(load_public_book_detail(&state.db, "moritz", &geheim).await.is_err(), "{ctx}: private detail");
+
+            // Cover.
+            assert_eq!(cover_visible(&state, &lesebuch).await, any_scope, "{ctx}: cover of reading book");
+            assert_eq!(cover_visible(&state, &regal).await, profile, "{ctx}: cover of shelf book");
+            assert!(!cover_visible(&state, &geheim).await, "{ctx}: private cover");
+
+            let _ = std::fs::remove_dir_all(&state.config.data_dir);
+        }
+    }
+
+    /// Ein gelesenes Wunschlistenbuch darf bei öffentlichem Bestand nicht auftauchen,
+    /// sonst verriete allein seine Sichtbarkeit den verborgenen Lesestatus.
+    #[tokio::test]
+    async fn wishlist_book_in_reading_is_not_revealed_by_public_profile() {
+        let (state, u1, _u2) = test_state().await;
+        std::fs::create_dir_all(state.config.covers_dir()).unwrap();
+        let wl = shelves::ensure_default_wishlist(&state.db, u1).await.unwrap();
+        let book = insert_test_book(&state.db, u1, "Geliehen", &["Autor"], None, true).await;
+        std::fs::write(covers::cover_path(&state, &book, true), b"\xff\xd8\xff\xd9").unwrap();
+        sqlx::query("INSERT INTO shelf_books (shelf_id, book_id) VALUES (?, ?)")
+            .bind(&wl).bind(&book).execute(&state.db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO reading_states (user_id, book_id, status, ownership, is_private, updated_at)
+             VALUES (?, ?, 'reading', 'none', 0, ?)",
+        )
+        .bind(u1).bind(&book).bind(now_iso()).execute(&state.db).await.unwrap();
+
+        for reading in [false, true] {
+            sqlx::query("UPDATE users SET public_profile = 1, public_reading = ?, public_wishlist = 0 WHERE id = ?")
+                .bind(reading).bind(u1).execute(&state.db).await.unwrap();
+            assert_eq!(load_public_book_detail(&state.db, "moritz", &book).await.is_ok(), reading);
+            assert_eq!(cover_visible(&state, &book).await, reading);
+        }
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+}

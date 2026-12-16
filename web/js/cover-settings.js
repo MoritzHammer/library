@@ -29,7 +29,7 @@ const OVERLAY_OPTIONS = {
 const STYLE_OPTIONS = [
   ['typografisch', 'Typografisch'],
   ['bauhaus', 'Bauhaus'],
-  ['constructivist', 'Konstruktivistisch'],
+  ['constructivist', 'Konstruktiv'],
   ['memphis', 'Memphis'],
   ['clothbound', 'Leinen'],
   ['poster', 'Poster'],
@@ -101,6 +101,16 @@ function formTemplate(p) {
     <p class="cs-hint">Vorschau mit Beispielbüchern. Änderungen gelten sofort.</p>
 
     <fieldset class="field">
+      <legend class="field-legend">Größe der Buchcover</legend>
+      <div class="cs-options">
+        ${radio('cs-size', 'size', 'klein', p.coverSize === 'klein', 'Klein')}
+        ${radio('cs-size', 'size', 'mittel', p.coverSize === 'mittel', 'Mittel')}
+        ${radio('cs-size', 'size', 'gross', p.coverSize === 'gross', 'Groß')}
+      </div>
+      <p class="cs-hint">Gilt für alle Cover in der App und auf der öffentlichen Seite.</p>
+    </fieldset>
+
+    <fieldset class="field">
       <legend class="field-legend">Format-Badges</legend>
       ${checkbox('badges', '1', p.showFormatBadges, 'Format-Badges anzeigen')}
       <div class="cs-legend" aria-label="Farben je Format">${legend}</div>
@@ -165,6 +175,7 @@ export function mountCoverSettings(hostEl) {
     if (!key) return;
     switch (key) {
       case 'badges': setCoverPrefs({ showFormatBadges: el.checked }); break;
+      case 'size': setCoverPrefs({ coverSize: el.value }); break;
       case 'mode': setCoverPrefs({ formatMode: el.value }); break;
       case 'overlay': {
         const set = new Set(getCoverPrefs().overlays);

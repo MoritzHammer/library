@@ -340,7 +340,7 @@ export async function bootPublicView({ viewRoot, toast }) {
     try {
       const [users] = await Promise.all([api.publicUsers(), refreshPublicDrops()]);
       pubState.users = users;
-      const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
+      const selectable = pubState.users.filter((u) => u.public_profile || u.public_reading || u.public_wishlist || u.accept_suggestions);
 
       // Only load a user automatically when explicitly specified in the URL (/u/<username> or ?user=<username>).
       const explicitUser = urlUsername();
@@ -620,7 +620,7 @@ export async function bootPublicView({ viewRoot, toast }) {
 
   function renderUserPicker() {
     document.title = DEFAULT_PUBLIC_TITLE;
-    const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
+    const selectable = pubState.users.filter((u) => u.public_profile || u.public_reading || u.public_wishlist || u.accept_suggestions);
     const q = pubState.userSearch.trim().toLowerCase();
     const visible = q
       ? selectable.filter((u) => u.display_name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q))
@@ -727,8 +727,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             </div>
             ${dropsLocked ? `
               <form id="pub-drops-pin-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-                <label for="pub-drops-pin-input" class="meta-label">PIN</label>
-                <input type="password" id="pub-drops-pin-input" class="input" style="flex:0 1 220px;" placeholder="PIN eingeben …" autocomplete="off" required />
+                <input type="password" id="pub-drops-pin-input" class="input" style="flex:0 1 220px;" placeholder="PIN eingeben …" aria-label="PIN" autocomplete="off" required />
                 <button type="submit" class="btn btn--primary btn--sm" title="Öffentliche Ablage mit PIN freischalten">Freischalten</button>
                 ${pubState.dropsPinError ? `<span class="meta-label" style="color:var(--red);">${esc(pubState.dropsPinError)}</span>` : ''}
               </form>
@@ -771,6 +770,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             <div class="pub-user-list">
               ${visible.length ? visible.map((u) => {
                 const parts = [];
+                if (u.public_reading) parts.push(`${u.reading_count} aktiv`);
                 if (u.public_profile) parts.push(`${u.library_count} im Bestand`);
                 if (u.public_wishlist) parts.push(`${u.wishlist_count} Wunschliste`);
                 if (u.accept_suggestions) parts.push('Vorschläge aktiv');
@@ -912,7 +912,8 @@ export async function bootPublicView({ viewRoot, toast }) {
     if (status === 'read') return 'Gelesen';
     if (status === 'reading') return 'Wird gerade gelesen';
     if (status === 'abandoned') return 'Abgebrochen';
-    return 'Ungelesen';
+    if (status === 'unread') return 'Ungelesen';
+    return '';
   }
 
   function ownershipTextDe(ownership, onWishlist) {
@@ -933,7 +934,7 @@ export async function bootPublicView({ viewRoot, toast }) {
       ? `<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-book-id="${esc(book.id)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" width="360" height="540" />`
       : coverFallbackHtml({ id: book.id, title: book.title, author: authors, accent: accentFor(book.title) });
 
-    const eyebrowParts = [statusTextDe(book.status)];
+    const eyebrowParts = [statusTextDe(book.status)].filter(Boolean);
     const ownLabel = ownershipTextDe(book.ownership, book.on_wishlist);
     if (ownLabel) eyebrowParts.push(ownLabel);
     if (book.series) {
@@ -1097,7 +1098,7 @@ export async function bootPublicView({ viewRoot, toast }) {
     const items = [];
     if (d.user.public_profile) items.push(['public-library-section', 'Bestand', d.library.length]);
     if (d.user.public_wishlist) items.push(['wishlist', 'Wunschliste', d.wishlist.length]);
-    if (d.user.public_profile) items.push(['reading', 'Liest gerade', d.currently_reading.length]);
+    if (d.user.public_reading) items.push(['reading', 'Liest gerade', d.currently_reading.length]);
     if (items.length < 2) return '';
     return `<nav class="pub-section-nav" aria-label="Bereiche">
       ${items.map(([id, label, n]) => `<a href="#${id}" class="pub-section-link" data-section="${id}">${label} <span class="pub-section-count">${n}</span></a>`).join('')}
@@ -1128,12 +1129,11 @@ export async function bootPublicView({ viewRoot, toast }) {
 
     document.title = d.user?.display_name ? `${d.user.display_name} · Bibliothek` : DEFAULT_PUBLIC_TITLE;
 
-    const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
+    const selectable = pubState.users.filter((u) => u.public_profile || u.public_reading || u.public_wishlist || u.accept_suggestions);
     const filtered = filteredLibrary();
 
     const userSelectHtml = selectable.length > 1 ? `
-      <label for="pub-user-select" class="meta-label">Nutzer</label>
-      <select id="pub-user-select" class="select">
+      <select id="pub-user-select" class="select" aria-label="Nutzer">
         ${selectable.map((u) => `<option value="${esc(u.username)}" ${u.username === pubState.selectedUsername ? 'selected' : ''}>${esc(u.display_name)}</option>`).join('')}
       </select>` : '';
 
@@ -1141,8 +1141,9 @@ export async function bootPublicView({ viewRoot, toast }) {
     if (d.user.public_wishlist) {
       metaParts.push(`${d.wishlist.length} Wunschliste`);
     }
+    if (d.user.public_reading) metaParts.push(`${d.currently_reading.length} aktiv`);
     if (d.user.public_profile) {
-      metaParts.push(`${d.currently_reading.length} aktiv`, `${d.library.length} im Bestand`);
+      metaParts.push(`${d.library.length} im Bestand`);
     } else {
       metaParts.push('Bibliothek privat');
     }
@@ -1178,7 +1179,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           </section>
         ` : ''}
 
-        ${d.user.public_profile ? `
+        ${d.user.public_reading ? `
           <section class="shelf-section pub-section" id="reading" aria-label="Aktuell am Lesen" tabindex="-1">
             <div class="shelf-header">
               <div class="shelf-header-left">
@@ -1190,7 +1191,9 @@ export async function bootPublicView({ viewRoot, toast }) {
               ? `<div class="book-grid">${d.currently_reading.map((b) => renderPublicCard(b, 'reading', pubState.sort, d.user.username)).join('')}</div>`
               : `<div class="state-box" style="padding:24px;"><p class="body-copy">${esc(d.user.display_name)} liest gerade kein Buch aktiv.</p></div>`}
           </section>
+        ` : ''}
 
+        ${d.user.public_profile ? `
           <section class="shelf-section pub-section" id="public-library-section" aria-label="In der Bibliothek" tabindex="-1">
             <div class="shelf-header">
               <div class="shelf-header-left">

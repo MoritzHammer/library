@@ -1,22 +1,39 @@
-// Darstellungs-Einstellungen in localStorage (`bib_ui_prefs`): Hintergrund (T73) und Seitenleiste (T75).
-// Reine Gerätesache, kein Server-Request. Das Inline-Script in index.html setzt die Werte vor dem ersten Paint.
+// Darstellungs-Einstellungen in localStorage (`bib_ui_prefs`): Hintergrund (T73), Seitenleiste (T75) und Seitenbreite.
+// Reine Gerätesache, kein Server-Request. ui-boot.js setzt die Werte vor dem ersten Paint
+// und muss dieselben Regeln anwenden (Version `v`, Standard Seite rechts).
 
 import { esc } from './ui.js';
 
 const KEY = 'bib_ui_prefs';
+// Versionsfeld: 2 = gespeicherte Werte sind nur noch explizit gesetzte Abweichungen (ab Standard rechts).
+const PREFS_VERSION = 2;
 export const BG_STYLES = [
   ['schlicht', 'Schlicht'],
   ['sanft', 'Sanft'],
   ['warm', 'Warm'],
   ['kuehl', 'Kühl'],
   ['bauhaus', 'Bauhaus'],
+  ['aurora', 'Aurora'],
+  ['sonnenuntergang', 'Sonnenuntergang'],
+  ['raster', 'Raster'],
+  ['punkte', 'Punkte'],
+  ['wellen', 'Wellen'],
+  ['konfetti', 'Konfetti'],
+  ['papier', 'Papier'],
+];
+export const PAGE_WIDTHS = [
+  ['schmal', 'Schmal'],
+  ['standard', 'Standard'],
+  ['breit', 'Breit'],
+  ['voll', 'Volle Breite'],
 ];
 const DEFAULTS = {
   bg: 'sanft',
   bgIntensity: 40,
   sidebarDefault: 'open',
-  sidebarSide: 'left',
+  sidebarSide: 'right',
   sidebarOpen: null,
+  pageWidth: 'standard',
 };
 
 function clampInt(v, min, max, fallback) {
@@ -25,23 +42,48 @@ function clampInt(v, min, max, fallback) {
   return Math.round(Math.min(max, Math.max(min, n)));
 }
 
-export function readPrefs() {
+// Liest den gespeicherten Zustand ohne Standardwerte. Einmalige Migration (v 2): ältere Versionen
+// speicherten alle Standardwerte mit, also auch sidebarSide 'left'. Dieser Wert wird verworfen.
+function readRaw() {
+  let stored = null;
+  let raw = {};
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { ...DEFAULTS, ...(raw && typeof raw === 'object' ? raw : {}) };
+    stored = localStorage.getItem(KEY);
+    const parsed = JSON.parse(stored || '{}');
+    raw = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
-    return { ...DEFAULTS };
+    raw = {};
   }
+  if (raw.v !== PREFS_VERSION) {
+    if (raw.sidebarSide === 'left') delete raw.sidebarSide;
+    raw.v = PREFS_VERSION;
+    if (stored !== null) {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(raw));
+      } catch {
+        // Gesperrter Speicher: die Migration gilt dann nur für diese Sitzung.
+      }
+    }
+  }
+  return raw;
 }
 
+export function readPrefs() {
+  return { ...DEFAULTS, ...readRaw() };
+}
+
+// Speichert nur explizite Werte. Ein Wert, der dem Standard entspricht, wird nicht mitgespeichert.
 export function writePrefs(patch) {
-  const next = { ...readPrefs(), ...patch };
+  const next = { ...readRaw(), ...patch, v: PREFS_VERSION };
+  for (const key of Object.keys(patch)) {
+    if (JSON.stringify(patch[key]) === JSON.stringify(DEFAULTS[key])) delete next[key];
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
     // Privater Modus oder gesperrter Speicher: Einstellung gilt dann nur für diese Sitzung.
   }
-  return next;
+  return { ...DEFAULTS, ...next };
 }
 
 export function applyBackgroundPrefs(prefs = readPrefs()) {
@@ -51,7 +93,13 @@ export function applyBackgroundPrefs(prefs = readPrefs()) {
   root.style.setProperty('--bg-int', String(clampInt(prefs.bgIntensity, 0, 100, 40)));
 }
 
-// Abschnitt „Hintergrund“ in den Generellen Einstellungen (T73). Wirkt sofort ohne Reload.
+// Seitenbreite (Leerraum links und rechts): wirkt über --wrap-max in style.css.
+export function applyPageWidthPrefs(prefs = readPrefs()) {
+  const w = PAGE_WIDTHS.some(([v]) => v === prefs.pageWidth) ? prefs.pageWidth : 'standard';
+  document.documentElement.dataset.pageWidth = w;
+}
+
+// Hintergrund-Auswahl als Vorschau-Kacheln (gleiche CSS-Verläufe wie der Hintergrund selbst).
 export function renderBackgroundBlock(host) {
   const prefs = readPrefs();
   const current = BG_STYLES.some(([v]) => v === prefs.bg) ? prefs.bg : 'sanft';
@@ -61,9 +109,9 @@ export function renderBackgroundBlock(host) {
       <div class="panel-head">
         <h2 class="shelf-title" style="font-size:15px;">Hintergrund</h2>
       </div>
-      <p class="meta-label" style="margin:0 0 10px;">Ein sehr leichter Farbverlauf hinter den Seiten. Die Auswahl gilt sofort.</p>
-      <div class="seg-group settings-bg-group" role="group" aria-label="Hintergrund-Stil">
-        ${BG_STYLES.map(([val, lbl]) => `<button type="button" data-bg-choice="${val}" aria-pressed="${val === current}" title="Hintergrund: ${esc(lbl)}">${esc(lbl)}</button>`).join('')}
+      <p class="meta-label" style="margin:0 0 10px;">Ein leichtes Muster hinter den Seiten. Die Auswahl gilt sofort.</p>
+      <div class="bg-choices settings-bg-group" role="group" aria-label="Hintergrund-Stil">
+        ${BG_STYLES.map(([val, lbl]) => `<button type="button" class="bg-choice" data-bg-choice="${val}" aria-pressed="${val === current}" title="Hintergrund: ${esc(lbl)}"><span class="bg-tile" data-bg-preview="${val}" aria-hidden="true"></span><span class="bg-choice-lbl">${esc(lbl)}</span></button>`).join('')}
       </div>
       <div class="field settings-bg-intensity">
         <label for="bg-intensity">Intensität <output id="bg-intensity-out" for="bg-intensity">${intensity}</output></label>
@@ -96,11 +144,35 @@ export function renderBackgroundBlock(host) {
   });
 }
 
+// Abschnitt „Seitenbreite“ in den Generellen Einstellungen. Wirkt sofort.
+export function renderPageWidthBlock(host) {
+  const current = readPrefs().pageWidth;
+  const valid = PAGE_WIDTHS.some(([v]) => v === current) ? current : 'standard';
+  host.innerHTML = `
+    <section class="panel settings-panel" id="sec-seitenbreite">
+      <div class="panel-head">
+        <h2 class="shelf-title" style="font-size:15px;">Seitenbreite</h2>
+      </div>
+      <p class="meta-label" style="margin:0 0 10px;">Leerraum links und rechts neben dem Inhalt. Die Auswahl gilt sofort.</p>
+      <div class="seg-group settings-width-group" role="group" aria-label="Seitenbreite">
+        ${PAGE_WIDTHS.map(([val, lbl]) => `<button type="button" data-page-width="${val}" aria-pressed="${val === valid}">${esc(lbl)}</button>`).join('')}
+      </div>
+    </section>`;
+  host.querySelector('.settings-width-group').addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-page-width]') : null;
+    if (!btn) return;
+    const w = btn.dataset.pageWidth;
+    writePrefs({ pageWidth: w });
+    applyPageWidthPrefs();
+    host.querySelectorAll('[data-page-width]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pageWidth === w)));
+  });
+}
+
 // ─── SEITENLEISTE (T75) ───
 // Effektiver Zustand: gemerkter Schalter (`sidebarOpen`), sonst die Standardeinstellung.
 export function applySidebarPrefs(prefs = readPrefs()) {
   const root = document.documentElement;
-  root.dataset.sidebarSide = prefs.sidebarSide === 'right' ? 'right' : 'left';
+  root.dataset.sidebarSide = prefs.sidebarSide === 'left' ? 'left' : 'right';
   const remembered = prefs.sidebarOpen === null || prefs.sidebarOpen === undefined;
   const open = remembered ? prefs.sidebarDefault !== 'closed' : Boolean(prefs.sidebarOpen);
   root.dataset.sidebar = open ? 'open' : 'closed';
@@ -109,7 +181,7 @@ export function applySidebarPrefs(prefs = readPrefs()) {
 // Abschnitt „Seitenleiste“ in den Generellen Einstellungen. Wirkt sofort.
 export function renderSidebarBlock(host) {
   const prefs = readPrefs();
-  const right = prefs.sidebarSide === 'right';
+  const right = prefs.sidebarSide !== 'left';
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-seitenleiste">
       <div class="panel-head">
@@ -138,7 +210,7 @@ export function renderSidebarBlock(host) {
   host.querySelector('.settings-sb-side .seg-group').addEventListener('click', (e) => {
     const btn = e.target instanceof Element ? e.target.closest('[data-sb-side]') : null;
     if (!btn) return;
-    const side = btn.dataset.sbSide === 'right' ? 'right' : 'left';
+    const side = btn.dataset.sbSide === 'left' ? 'left' : 'right';
     writePrefs({ sidebarSide: side });
     applySidebarPrefs();
     host.querySelectorAll('[data-sb-side]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sbSide === side)));

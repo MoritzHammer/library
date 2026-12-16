@@ -1106,11 +1106,11 @@ Priorität: P2
 ### T87: Einführung für neue Nutzer und Funktions-Tour
 Priorität: P2
 
-- [ ] **Einrichtung beim ersten Login** (überspringbar, später erneut startbar): Willkommen und Anzeigename, Darstellung und Hintergrund, Bücher hinzufügen (Upload, BookDrop, Goodreads-/BookBuddy-Import), E-Reader verbinden (OPDS-Link, KOSync-Token und KOReader-Plugin, Kindle), Freigaben für öffentliche Ansicht und Kreis, Jahresziel. Die Schritte nutzen die vorhandenen Einstellungsblöcke (`createSettingsSections`) statt eigener Formulare.
-- [ ] **Funktions-Tour**, jederzeit über „Konto > Funktionen kennenlernen“ startbar: Hinweise direkt an den echten Elementen (Seitenleiste mit Suche, Longpress auf Karten, Regale, Bestenlisten, Teilen/QR, Zitate, Statistik), mit Weiter, Zurück und Beenden. Schritte als Daten (Route, Selektor, Titel, Text), fehlende Elemente werden übersprungen.
-- [ ] **„Was ist neu“** nach einem Update: kurze Liste der Neuerungen der aktuellen Version, einmal pro Nutzer.
-- [ ] Fortschritt pro Nutzer serverseitig speichern (`onboarding_done_at`, `tour_version_seen`), damit er auf allen Geräten gilt; Admin-Schritte nur für Admins.
-- [ ] Eigenes Modul `web/js/tour.js` per dynamischem `import()`, ohne Bibliothek; Fokusfalle, Esc, Tastatur; mobil als Bottom-Sheet; Hervorhebung ohne Animation bei `prefers-reduced-motion`.
+- [x] **Einrichtung beim ersten Login** (überspringbar, später erneut startbar): Willkommen und Anzeigename, Darstellung und Hintergrund, Bücher hinzufügen (Upload, BookDrop, Goodreads-/BookBuddy-Import), E-Reader verbinden (OPDS-Link, KOSync-Token und KOReader-Plugin, Kindle), Freigaben für öffentliche Ansicht und Kreis, Jahresziel. Die Schritte nutzen die vorhandenen Einstellungsblöcke (`createSettingsSections`) statt eigener Formulare.
+- [x] **Funktions-Tour**, jederzeit über „Konto > Funktionen kennenlernen“ startbar: Hinweise direkt an den echten Elementen (Seitenleiste mit Suche, Longpress auf Karten, Regale, Bestenlisten, Teilen/QR, Zitate, Statistik), mit Weiter, Zurück und Beenden. Schritte als Daten (Route, Selektor, Titel, Text), fehlende Elemente werden übersprungen.
+- [ ] ~~**„Was ist neu“** nach einem Update: kurze Liste der Neuerungen der aktuellen Version, einmal pro Nutzer.~~ Entfällt auf Wunsch des Nutzers.
+- [x] Fortschritt pro Nutzer serverseitig speichern (`onboarding_done_at`, `tour_done_at`), damit er auf allen Geräten gilt; Admin-Schritte nur für Admins. (`tour_version_seen` entfällt mit „Was ist neu“.)
+- [x] Eigenes Modul `web/js/tour.js` per dynamischem `import()`, ohne Bibliothek; Fokusfalle, Esc, Tastatur; mobil als Bottom-Sheet; Hervorhebung ohne Animation bei `prefers-reduced-motion`.
 - **Abnahme:** Neuer Nutzer sieht die Einrichtung genau einmal; Tour läuft auf Desktop und Mobil durch und endet sauber; keine zusätzlichen Requests für Nutzer, die beides abgeschlossen haben.
 
 ### T88: Platzhalter-Stil „Memphis“ abwechslungsreicher machen

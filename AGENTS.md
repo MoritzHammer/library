@@ -44,6 +44,8 @@ src/
 ├── shares.rs               # One-Click-Share: Teilen-Links /s/{token} mit Download und QR-Code
 ├── qr.rs                   # Eigener QR-Encoder (Byte-Modus, ECC M, Versionen 1-10) als SVG
 ├── circle.rs               # Kreis: internes Teilen, Folgen, Anfragen, Feed
+├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
+├── tags.rs                 # Tags: farbige Schlagwörter pro Nutzer, Zuordnung zu Büchern
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
 ├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs)
 ├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Live-Mirrors & Member-API)
@@ -64,6 +66,7 @@ web/
     ├── settings-pages.js   # Profileinstellungen und Generelle Einstellungen (#/settings/...)
     ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter
     ├── ui-prefs.js         # Hintergrund und Seitenleisten-Einstellungen (localStorage)
+    ├── ui-boot.js          # Setzt Hintergrund, Seitenbreite und Seitenleiste vor dem ersten Paint (CSP verbietet Inline-Skripte)
     ├── cover-*.js          # Cover-Einstellungen, Format-Badges, Platzhalter-Stile
     ├── booklists.js        # Bestenlisten in Entdecken und Regale der öffentlichen Startseite
     ├── discover.js         # Empfehlungen & interaktives SVG-Buchuniversum
@@ -74,6 +77,12 @@ web/
     ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte
     ├── goals.js            # Jahresziel-Fortschritt (Dashboard + Statistik)
     ├── dates.js            # Einheitliches Datumsformat TT/MM/JJJJ
+    ├── onboarding.js       # Einrichtungs-Assistent für neue Nutzer (dynamisch geladen, sessionStorage-Schritt)
+    ├── tour.js             # Funktions-Tour mit Hervorhebung am echten Element (dynamisch geladen)
+    ├── tags.js             # Tag-Verwaltung und Tag-Filter
+    ├── nav-memory.js       # Merkt Zurück-Ziele der Einstellungs- und Detailseiten
+    ├── shortcuts.js        # Globale Tastenbefehle (g + Buchstabe, ?) und Tastenübersicht
+    ├── stats-export.js     # PNG-Export der Statistik
     ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 

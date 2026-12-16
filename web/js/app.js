@@ -37,19 +37,23 @@ import {
 import { createBookDetailModule } from './book-detail.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
-import { applyBackgroundPrefs } from './ui-prefs.js';
+import { applyBackgroundPrefs, applyPageWidthPrefs } from './ui-prefs.js';
 import { initSidebar, refreshSidebar, closeDrawer, revealAccount } from './sidebar.js';
+import { initNavMemory, beginRoute, finishRoute } from './nav-memory.js';
+import { initShortcuts } from './shortcuts.js';
 import { coverMetaHtml, formatChipHtml } from './cover-badges.js';
 import { createAddBookModule } from './add-book.js';
+import { openTagsModal, tagChipHtml } from './tags.js';
 
 const state = {
   me: null,
   books: [],
   shelves: [],
+  tags: [],
   quotes: [],
   featuredQuoteIdx: 0,
   // scope/owner wirken serverseitig: 'mine' ist Standard, fremde Bücher erscheinen nur bei freigegebenen Büchern und gewähltem Filter.
-  filter: { q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', sort: 'added_desc', view: 'shelves', scope: 'mine', owner: 'all' },
+  filter: { q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', sort: 'added_desc', view: 'shelves', scope: 'mine', owner: 'all', tags: [] },
   mobileFiltersOpen: false,
   // T27: Schnell-hinzufügen-Leiste; null = noch nicht geladen (Standard: sichtbar).
   quickAddHidden: null,
@@ -74,10 +78,13 @@ function quickAddKey() {
   return `mh_quickadd_hidden:${state.me?.username || '_'}`;
 }
 
+// Standard: auf dem Desktop ausgeblendet, auf dem Handy eingeblendet. Eine gespeicherte Wahl ('1' ausgeblendet, '0' eingeblendet) gewinnt immer.
+const QUICK_ADD_PHONE_MQ = window.matchMedia('(max-width: 960px)');
 function isQuickAddHidden() {
   if (state.quickAddHidden !== null) return state.quickAddHidden;
-  let hidden = false;
-  try { hidden = localStorage.getItem(quickAddKey()) === '1'; } catch { /* Standard: sichtbar */ }
+  let stored = null;
+  try { stored = localStorage.getItem(quickAddKey()); } catch { /* Standard gilt */ }
+  const hidden = stored === null ? !QUICK_ADD_PHONE_MQ.matches : stored === '1';
   // Erst nach dem Laden des Nutzers merken, sonst würde der Schlüssel ohne Namen gelten.
   if (state.me) state.quickAddHidden = hidden;
   return hidden;
@@ -293,6 +300,11 @@ function smartRuleSummary(raw) {
 
 const bookAgeLabel = (book) => bookAgeLabelBase(book, state.me?.wishlist_shelf_id);
 
+function firstTagName(book) {
+  const names = (book.tags || []).map((t) => t.name).sort((x, y) => x.localeCompare(y, 'de'));
+  return names.length ? names[0] : null;
+}
+
 function filteredBooks() {
   const f = state.filter;
   const q = f.q.trim().toLowerCase();
@@ -302,6 +314,8 @@ function filteredBooks() {
     if (f.status !== 'all' && b.status !== f.status) return false;
     if (f.genre !== 'all' && !(b.genres || []).includes(f.genre)) return false;
     if (f.shelf !== 'all' && (!activeShelf || !bookInShelf(b, activeShelf))) return false;
+    // Mehrere Tags wirken als UND: das Buch braucht alle gewählten Tags.
+    if (f.tags.length && !f.tags.every((tid) => (b.tags || []).some((t) => t.id === tid))) return false;
     if (f.files === 'with' && !(b.formats && b.formats.length)) return false;
     if (f.files === 'without' && b.formats && b.formats.length) return false;
     if (f.files === 'physical' && b.ownership !== 'physical' && b.ownership !== 'both') return false;
@@ -325,9 +339,16 @@ function filteredBooks() {
       if (!(b.status === 'reading' && d != null && d >= 90)) return false;
     }
     if (q) {
-      const hay = [b.title, b.subtitle, ...(b.authors || []), ...(b.genres || []), b.series, b.lent_to]
-        .filter(Boolean).join(' ').toLowerCase();
-      if (!hay.includes(q)) return false;
+      const tagNames = (b.tags || []).map((t) => t.name);
+      if (q.startsWith('#')) {
+        // "#name" sucht nur in den Tags
+        const needle = q.slice(1).trim();
+        if (!needle || !tagNames.some((n) => n.toLowerCase().includes(needle))) return false;
+      } else {
+        const hay = [b.title, b.subtitle, ...(b.authors || []), ...(b.genres || []), b.series, b.lent_to, ...tagNames]
+          .filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
     }
     return true;
   });
@@ -344,6 +365,15 @@ function filteredBooks() {
     rating: (a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title, 'de'),
     finished: (a, b) => (b.finished_at || '').localeCompare(a.finished_at || '') || b.created_at.localeCompare(a.created_at),
     wishlist_rank: (a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at),
+    // Alphabetisch nach dem ersten Tag; Bücher ohne Tag ans Ende.
+    tag: (a, b) => {
+      const ta = firstTagName(a);
+      const tb = firstTagName(b);
+      if (ta === null && tb === null) return a.title.localeCompare(b.title, 'de');
+      if (ta === null) return 1;
+      if (tb === null) return -1;
+      return ta.localeCompare(tb, 'de') || a.title.localeCompare(b.title, 'de');
+    },
   }[effectiveSort] || ((a, b) => 0);
 
   return [...list].sort(cmp);
@@ -372,12 +402,13 @@ function activeFilterCount() {
   if (f.genre !== 'all') n += 1;
   if (f.shelf !== 'all') n += 1;
   if (f.files !== 'all') n += 1;
+  if (f.tags.length) n += 1;
   return n;
 }
 
 function hasActiveFilter() {
   const f = state.filter;
-  return Boolean(f.q.trim() || f.status !== 'all' || f.genre !== 'all' || f.shelf !== 'all' || f.files !== 'all' || f.scope !== 'mine' || f.owner !== 'all');
+  return Boolean(f.q.trim() || f.status !== 'all' || f.genre !== 'all' || f.shelf !== 'all' || f.files !== 'all' || f.scope !== 'mine' || f.owner !== 'all' || f.tags.length);
 }
 
 function isShelvesOverview() {
@@ -722,7 +753,8 @@ function normalizeBookSummary(bookObj, prev = null) {
     : Array.isArray(bookObj.shelves)
       ? bookObj.shelves.map((s) => s.id)
       : (prev?.shelf_ids || []);
-  return { ...(prev || {}), ...bookObj, formats, shelf_ids: shelfIds };
+  const tags = Array.isArray(bookObj.tags) ? bookObj.tags : (prev?.tags || []);
+  return { ...(prev || {}), ...bookObj, formats, shelf_ids: shelfIds, tags };
 }
 
 function upsertBookInState(bookObj) {
@@ -840,12 +872,23 @@ let refreshOverviewSection = () => {
 };
 
 async function refreshBooksAndShelves() {
-  const [books, shelves] = await Promise.all([
+  const [books, shelves, tags] = await Promise.all([
     api.listBooks({ scope: state.filter.scope, owner: state.filter.owner }),
     api.listShelves(),
+    api.listTags().catch(() => []),
   ]);
   state.books = books;
   state.shelves = shelves;
+  setTagState(tags);
+}
+
+// Tags der Nutzerin; entfernt Filter-Tags, die es nicht mehr gibt.
+function setTagState(tags) {
+  state.tags = Array.isArray(tags) ? tags : [];
+  const known = new Set(state.tags.map((t) => t.id));
+  if (state.filter.tags.some((id) => !known.has(id))) {
+    state.filter.tags = state.filter.tags.filter((id) => known.has(id));
+  }
 }
 
 async function runUndoGroup(undoGroupId) {
@@ -1091,6 +1134,19 @@ function renderOverview() {
           <option value="all">Alle Genres</option>
           ${genres.map((g) => `<option value="${esc(g)}" ${f.genre === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
         </select>
+        ${(state.tags || []).length ? `
+          <select id="filter-tag" class="select" aria-label="Nach Tag filtern">
+            <option value="">Tag wählen …</option>
+            ${state.tags.filter((t) => !f.tags.includes(t.id)).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${t.book_count})</option>`).join('')}
+          </select>
+          ${f.tags.length ? `<div class="tag-filter-active" role="group" aria-label="Aktive Tag-Filter">
+            ${f.tags.map((tid) => state.tags.find((t) => t.id === tid)).filter(Boolean).map((t) => tagChipHtml(t, {
+              tag: 'button',
+              extra: `data-tag-remove="${esc(t.id)}" title="Tag-Filter entfernen" aria-label="Tag-Filter ${esc(t.name)} entfernen"`,
+              after: ' <span aria-hidden="true">×</span>',
+            })).join('')}
+          </div>` : ''}
+        ` : ''}
         <select id="filter-files" class="select" aria-label="Besitz und Dateien">
           <option value="all" ${f.files === 'all' ? 'selected' : ''}>Alle Einträge</option>
           <option value="next" ${f.files === 'next' ? 'selected' : ''}>Als Nächstes (Lesepriorität)</option>
@@ -1114,6 +1170,7 @@ function renderOverview() {
           <option value="rating" ${f.sort === 'rating' ? 'selected' : ''}>Beste Bewertung</option>
           <option value="finished" ${f.sort === 'finished' ? 'selected' : ''}>Zuletzt beendet</option>
           <option value="wishlist_rank" ${f.sort === 'wishlist_rank' ? 'selected' : ''}>Priorität (10 → 1)</option>
+          <option value="tag" ${f.sort === 'tag' ? 'selected' : ''}>Tag (A–Z)</option>
         </select>
         <div class="seg-group view-toggle" role="group" aria-label="Ansicht">
           <button type="button" data-view="shelves" aria-pressed="${f.view === 'shelves'}" title="Als horizontale Regale anzeigen">Regale</button>
@@ -1189,7 +1246,7 @@ function renderOverview() {
     $('#btn-strip-manage-shelves', container)?.addEventListener('click', () => openShelvesModal());
     $('#reset-filters', container)?.addEventListener('click', async () => {
       const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
-      state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', scope: 'mine', owner: 'all' };
+      state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', scope: 'mine', owner: 'all', tags: [] };
       resetGridLimit();
       if (needsReload) {
         try { await refreshLibrary(); } catch (err) { toast(err.message, 'error'); }
@@ -1635,6 +1692,19 @@ function renderOverview() {
   $('#filter-owner')?.addEventListener('change', (e) => { state.filter.owner = e.target.value; reloadForScope(); });
   $('#filter-shelf')?.addEventListener('change', (e) => { state.filter.shelf = e.target.value; resetGridLimit(); renderOverview(); });
   $('#filter-genre').addEventListener('change', (e) => { state.filter.genre = e.target.value; resetGridLimit(); renderOverview(); });
+  $('#filter-tag')?.addEventListener('change', (e) => {
+    const tid = e.target.value;
+    if (tid && !state.filter.tags.includes(tid)) state.filter.tags = [...state.filter.tags, tid];
+    resetGridLimit();
+    renderOverview();
+  });
+  viewRoot.querySelectorAll('[data-tag-remove]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.filter.tags = state.filter.tags.filter((tid) => tid !== btn.dataset.tagRemove);
+      resetGridLimit();
+      renderOverview();
+    });
+  });
   $('#filter-files').addEventListener('change', (e) => { state.filter.files = e.target.value; resetGridLimit(); renderOverview(); });
   $('#filter-sort').addEventListener('change', (e) => { state.filter.sort = e.target.value; resetGridLimit(); renderOverview(); });
   viewRoot.querySelectorAll('[data-view]').forEach((btn) => {
@@ -2958,6 +3028,7 @@ async function renderStatsRoute() {
       mode: state.stats.mode,
       activity,
       books: state.books,
+      me: state.me,
       onFilterChange: ({ year, mode }) => {
         state.stats.year = year;
         state.stats.mode = mode;
@@ -2999,14 +3070,16 @@ async function renderStatsRoute() {
 
 // ─── ROUTER & BOOTSTRAP ───
 async function refreshLibrary() {
-  const [books, shelves, quotes] = await Promise.all([
+  const [books, shelves, quotes, tags] = await Promise.all([
     api.listBooks({ scope: state.filter.scope, owner: state.filter.owner }),
     api.listShelves(),
     api.listQuotes().catch(() => []),
+    api.listTags().catch(() => []),
   ]);
   state.books = books;
   state.shelves = shelves;
   state.quotes = quotes;
+  setTagState(tags);
 }
 
 function updateCircleBadges(count) {
@@ -3083,6 +3156,15 @@ async function renderDiscoverRoute() {
 }
 
 async function route() {
+  const navPlan = beginRoute();
+  try {
+    await renderRoute();
+  } finally {
+    finishRoute(navPlan);
+  }
+}
+
+async function renderRoute() {
   if (state.cleanupView) {
     state.cleanupView();
     state.cleanupView = null;
@@ -3325,8 +3407,30 @@ function wirePublicMenu() {
 
 }
 
+// Klicks auf „Einrichtung starten“ und „Funktionen kennenlernen“ (Seitenleiste, Einstellungen).
+document.addEventListener('click', (e) => {
+  const t = e.target instanceof Element ? e.target.closest('[data-onb-start],[data-tour-start]') : null;
+  if (!t) return;
+  e.preventDefault();
+  if (t.hasAttribute('data-onb-start')) {
+    import('./onboarding.js')
+      .then((m) => m.openOnboarding({ state, deps: settingsDeps, manual: true, startTour: startTourFromApp }))
+      .catch(() => toast('Die Einrichtung konnte nicht geladen werden.', 'error'));
+  } else {
+    startTourFromApp();
+  }
+});
+
+// Startet die Funktions-Tour (dynamisch geladen). Ohne Bibliothek, nur für angemeldete Nutzer.
+function startTourFromApp() {
+  import('./tour.js')
+    .then((m) => m.startTour({ state }))
+    .catch(() => toast('Die Tour konnte nicht geladen werden.', 'error'));
+}
+
 async function boot() {
   applyBackgroundPrefs();
+  applyPageWidthPrefs();
   initUserMenus({ onOpen: revealAccount });
   initTheme();
   initImageFallback();
@@ -3344,6 +3448,32 @@ async function boot() {
   initSessionAuthHandler();
   initGlobalDrop();
   startProgressSync();
+  initNavMemory({
+    getExtra: () => ({
+      filter: state.filter,
+      gridLimit: state.gridLimit,
+      discoverMood: state.discoverMood,
+      stats: state.stats,
+    }),
+    applyExtra: (x) => {
+      if (!x) return;
+      if (x.filter) Object.assign(state.filter, x.filter);
+      if ('gridLimit' in x) state.gridLimit = x.gridLimit;
+      if (x.discoverMood) state.discoverMood = x.discoverMood;
+      if (x.stats) Object.assign(state.stats, x.stats);
+    },
+  });
+  initShortcuts({
+    addBook: () => openAddModal('upload'),
+    surprise: () => openSurpriseModal(),
+    getView: () => state.filter.view,
+    setView: (view) => {
+      state.filter.view = view;
+      resetGridLimit();
+      if (!location.hash || location.hash === '#/') renderOverview();
+      else location.hash = '#/';
+    },
+  });
 
   const bottomNav = $('#mobile-bottom-nav');
   if (bottomNav) {
@@ -3362,6 +3492,7 @@ async function boot() {
     }
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (!modalBackdrop.hidden) return;
+    if (document.body.classList.contains('is-guided')) return;
     if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       openAddModal('upload');
@@ -3394,6 +3525,21 @@ async function boot() {
         surprise: () => openSurpriseModal(),
         suggestions: () => openSuggestionsModal(),
         shelves: () => openShelvesModal(),
+        tags: () => openTagsModal({
+          state,
+          onFilter: (tagId) => {
+            state.filter.tags = [tagId];
+            resetGridLimit();
+            if (!location.hash || location.hash === '#/') {
+              renderOverview();
+              window.scrollTo({ top: 0 });
+            } else location.hash = '#/';
+          },
+          onChanged: async () => {
+            await refreshLibrary();
+            if (!location.hash || location.hash === '#/') renderOverview();
+          },
+        }),
         'public-requests': () => openPublicDropsModal(),
         add: () => openAddModal('upload'),
         scan: () => openAddModal('scan'),
@@ -3406,6 +3552,12 @@ async function boot() {
       updateCircleBadges(me.circle_unread || 0);
     }
     await route();
+    // Einrichtung für neue Nutzer (T87): nur bei strikt false, nie im Reader.
+    if (me.onboarding_done === false && !location.hash.startsWith('#/read/')) {
+      import('./onboarding.js')
+        .then((m) => m.openOnboarding({ state, deps: settingsDeps, startTour: startTourFromApp }))
+        .catch(() => {});
+    }
   } catch (err) {
     const isUnauth = err instanceof ApiError && err.status === 401;
     viewRoot.innerHTML = `

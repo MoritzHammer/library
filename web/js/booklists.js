@@ -34,15 +34,18 @@ function actionsHtml(entry, index) {
 }
 
 function rowHtml(entry, index, ranked, listId) {
-  const rank = ranked && entry.rank != null
-    ? `<span class="booklist-rank">${esc(entry.rank)}</span>`
-    : '<span class="booklist-rank booklist-rank--none" aria-hidden="true"></span>';
+  const hasRank = ranked && entry.rank != null;
+  const rank = hasRank ? `<span class="booklist-rank">${esc(entry.rank)}</span>` : '';
   const meta = [entry.author, entry.year].filter(Boolean).join(' · ');
+  // Besitzt man das Buch, führt die Zeile direkt zum Buch, sonst zur Eintrags-Detailseite.
+  const href = entry.owned_book_id
+    ? `#/book/${encodeURIComponent(entry.owned_book_id)}`
+    : `#/booklist/${encodeURIComponent(listId)}/${index}`;
   return `
-    <li class="booklist-row" data-row="${index}">
+    <li class="booklist-row${hasRank ? '' : ' booklist-row--unranked'}" data-row="${index}">
       ${rank}
       <div class="booklist-info">
-        <a class="booklist-title booklist-link" href="#/booklist/${encodeURIComponent(listId)}/${index}" title="Details zu „${esc(entry.title)}“">${esc(entry.title)}</a>
+        <a class="booklist-title booklist-link" href="${href}" title="${entry.owned_book_id ? 'Buch öffnen' : 'Details'} zu „${esc(entry.title)}“">${esc(entry.title)}</a>
         <span class="meta-label">${esc(meta)}</span>
       </div>
       <div class="booklist-actions">${actionsHtml(entry, index)}</div>

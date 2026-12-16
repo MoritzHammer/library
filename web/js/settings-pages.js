@@ -2,10 +2,12 @@
 // Wird per dynamischem import() aus app.js geladen. Admin-Abschnitte erscheinen nur für Admins;
 // die Rechte prüft das Backend zusätzlich bei jedem Aufruf.
 
-import { esc, $, toast } from './ui.js';
-import { modeSegmentHtml } from './user-menu.js';
+import { esc, $ } from './ui.js';
+import { modeSegmentHtml, logoutButtonHtml, performLogout } from './user-menu.js';
 import { createSettingsSections } from './tools.js';
-import { renderBackgroundBlock, renderSidebarBlock } from './ui-prefs.js';
+import { renderBackgroundBlock, renderSidebarBlock, renderPageWidthBlock } from './ui-prefs.js';
+import { navBack } from './nav-memory.js';
+import { renderShortcutsBlock } from './shortcuts.js';
 
 const TITLES = {
   profile: 'PROFILEINSTELLUNGEN',
@@ -21,11 +23,12 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
     return;
   }
   const focusSec = new URLSearchParams(query).get('sec') || '';
+  const back = navBack();
 
   viewRoot.innerHTML = `
     <div class="page-head">
       <div class="page-head-titles">
-        <a href="#/" class="btn btn--outline btn--sm settings-back" title="Zurück zur Bücher-Übersicht"><span aria-hidden="true">←</span> Zurück</a>
+        <a href="${esc(back.href)}" class="btn btn--outline btn--sm settings-back" data-nav-back title="${esc(back.label)}"><span aria-hidden="true">←</span> ${esc(back.label)}</a>
         <h1 class="section-title">${TITLES[kind]}</h1>
       </div>
     </div>
@@ -47,8 +50,11 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
   } else {
     S.renderMaintenanceBlock(host());
     S.renderTransferBlock(host());
+    renderSetupBlock(host());
     renderBackgroundBlock(host());
+    renderPageWidthBlock(host());
     renderSidebarBlock(host());
+    renderShortcutsBlock(host());
     // Cover-, Format-Badge- und Platzhalter-Einstellungen (T71), nur auf dieser Seite nachgeladen.
     stack.insertAdjacentHTML('beforeend', '<section class="panel" id="settings-covers-slot" data-settings-slot="covers" aria-label="Cover und Formate"></section>');
     const coverSlot = $('#settings-covers-slot', stack);
@@ -63,6 +69,15 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
         S.renderAdminAnnasBlock(host());
       }
     }
+  }
+
+  if (kind === 'general' && state.me?.version) {
+    const version = esc(state.me.version);
+    stack.insertAdjacentHTML('beforeend', `
+      <section class="settings-version" id="sec-version" aria-label="Version">
+        <span class="meta-label">Bibliothek</span>
+        <a class="meta-label" href="https://github.com/MoritzHammer/library/releases/tag/v${encodeURIComponent(state.me.version)}" target="_blank" rel="noopener noreferrer" title="Release auf GitHub öffnen">Version ${version} <span aria-hidden="true">↗</span></a>
+      </section>`);
   }
 
   if (focusSec) {
@@ -90,27 +105,22 @@ function renderLogout(host, state) {
   host.innerHTML = `
     <div class="settings-logout">
       <span class="meta-label">Angemeldet als <strong>${esc(state.me?.display_name || state.me?.username || '')}</strong></span>
-      <button type="button" class="btn btn--danger btn--sm" id="btn-tools-logout" title="Von der aktuellen Sitzung abmelden">Abmelden</button>
+      ${logoutButtonHtml('btn-tools-logout')}
     </div>`;
-  $('#btn-tools-logout', host)?.addEventListener('click', () => {
-    if (state.me?.auth_mode === 'none') {
-      toast('Im Single-User-Modus (AUTH_MODE=none) ist keine Abmeldung erforderlich.', 'info');
-      return;
-    }
-    const rd = encodeURIComponent(`${location.origin}/`);
-    let target = state.me?.logout_url || '';
-    if (target) {
-      if (!/[?&]rd=/.test(target)) {
-        target += (target.includes('?') ? '&' : '?') + `rd=${rd}`;
-      }
-    } else {
-      const parts = location.hostname.split('.');
-      if (parts.length >= 3) {
-        target = `${location.protocol}//auth.${parts.slice(1).join('.')}/logout?rd=${rd}`;
-      } else {
-        target = `/authelia/logout?rd=${rd}`;
-      }
-    }
-    window.location.assign(target);
-  });
+  $('#btn-tools-logout', host)?.addEventListener('click', () => performLogout(state.me));
+}
+
+// Einrichtung und Funktions-Tour erneut starten (T87). Die Aktionen lädt app.js.
+function renderSetupBlock(host) {
+  host.innerHTML = `
+    <section class="panel settings-panel" id="sec-einrichtung">
+      <div class="panel-head">
+        <h2 class="shelf-title" style="font-size:15px;">Einrichtung &amp; Tour</h2>
+      </div>
+      <p class="meta-label" style="margin:0 0 10px;">Assistent für Anzeige, Bücher, Geräte und Freigaben oder eine kurze Tour durch die Funktionen.</p>
+      <div class="settings-setup-actions">
+        <button type="button" class="btn btn--outline btn--sm" data-onb-start title="Einrichtung von Anfang an starten">Einrichtung starten</button>
+        <button type="button" class="btn btn--outline btn--sm" data-tour-start title="Funktionen in einer kurzen Tour zeigen">Funktionen kennenlernen</button>
+      </div>
+    </section>`;
 }

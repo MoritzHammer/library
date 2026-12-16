@@ -187,7 +187,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
           <p class="body-copy">${esc(err.message)}</p>
           <div class="form-actions">
             <button type="button" class="btn btn--outline" id="reader-retry" title="EPUB erneut laden">Erneut versuchen</button>
-            <a href="#/book/${esc(bookId)}" class="btn btn--primary">Zurück zum Buch</a>
+            <a href="#/book/${esc(bookId)}" class="btn btn--primary" data-nav-back>Zurück zum Buch</a>
           </div>
         </div>`;
       retryAbort = new AbortController();
@@ -218,7 +218,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
     container.innerHTML = `
       <div class="reader-shell">
         <div class="reader-bar">
-          <a href="#/book/${esc(bookId)}" class="btn btn--outline btn--sm"><span aria-hidden="true">←</span> Buchdetails</a>
+          <a href="#/book/${esc(bookId)}" class="btn btn--outline btn--sm" data-nav-back><span aria-hidden="true">←</span> Buchdetails</a>
           ${isOfflineAvailable ? `<span class="badge badge--read" id="reader-offline-badge" title="Buch ist vollständig offline verfügbar (${esc(fmtSize(offlineInfo.bytes))}). Fortschritt wird bei Verbindung synchronisiert.">Offline verfügbar</span>` : ''}
           <div class="reader-bar-center">
             <label for="reader-toc-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Kapitel auswählen</label>
