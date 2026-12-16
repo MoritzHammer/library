@@ -527,6 +527,325 @@ pub fn load_chapter(path: &Path, chapter_idx: usize, asset_prefix: &str) -> anyh
     })
 }
 
+/// Blockelemente: Grenzen zwischen ihnen zählen im normalisierten Text als Leerzeichen.
+const BLOCK_TAGS: &[&str] = &[
+    "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "blockquote", "pre", "br", "hr",
+    "table", "tr", "td", "th", "section", "article", "header", "footer", "figure", "figcaption", "dl", "dt",
+    "dd", "aside", "nav",
+];
+
+/// Normalisierter Text eines sanitisierten Kapitels. Offsets sind Unicode-Zeichen (`char`).
+/// Whitespace-Läufe werden zu einem Leerzeichen, Blockgrenzen ergeben ein Leerzeichen,
+/// Inline-Tags (z. B. `<em>`) verändern den Text nicht.
+#[derive(Debug, Clone)]
+pub struct ChapterText {
+    pub chars: Vec<char>,
+    /// HTML-Byte-Bereich je Zeichen; `None` für virtuelle Leerzeichen zwischen Blöcken.
+    spans: Vec<Option<(usize, usize)>>,
+}
+
+struct TextBuilder {
+    chars: Vec<char>,
+    spans: Vec<Option<(usize, usize)>>,
+    pending_block: bool,
+}
+
+impl TextBuilder {
+    fn virtual_space(&mut self) {
+        if !self.chars.is_empty() && self.chars.last() != Some(&' ') {
+            self.chars.push(' ');
+            self.spans.push(None);
+        }
+    }
+
+    fn whitespace(&mut self, span: (usize, usize)) {
+        if self.pending_block {
+            self.virtual_space();
+            self.pending_block = false;
+        }
+        if self.chars.is_empty() || self.chars.last() == Some(&' ') {
+            return;
+        }
+        self.chars.push(' ');
+        self.spans.push(Some(span));
+    }
+
+    fn text(&mut self, ch: char, span: (usize, usize)) {
+        if self.pending_block {
+            self.virtual_space();
+            self.pending_block = false;
+        }
+        self.chars.push(ch);
+        self.spans.push(Some(span));
+    }
+}
+
+/// Dekodiert eine Zeichenreferenz am Anfang von `s` (beginnt mit `&`). Liefert Zeichen und Länge.
+fn decode_entity(s: &str) -> Option<(char, usize)> {
+    // Suche nur das ASCII-Semikolon per Byte: Ein Schnitt mitten im UTF-8-Zeichen wäre ungültig.
+    let semi = (1..s.len().min(12)).find(|&i| s.as_bytes()[i] == b';')?;
+    let name = &s[1..semi];
+    let ch = match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" | "#39" => '\'',
+        "nbsp" => '\u{a0}',
+        _ => {
+            let num = name.strip_prefix('#')?;
+            let code = match num.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => num.parse::<u32>().ok()?,
+            };
+            char::from_u32(code)?
+        }
+    };
+    Some((ch, semi + 1))
+}
+
+/// Zerlegt sanitisiertes Kapitel-HTML in normalisierten Text mit HTML-Herkunft je Zeichen.
+/// Eingabe stammt aus `sanitize_chapter_html`: Tags und Entitäten sind dort kontrolliert.
+pub fn analyze_chapter(html: &str) -> ChapterText {
+    let mut b = TextBuilder { chars: Vec::new(), spans: Vec::new(), pending_block: false };
+    let mut i = 0usize;
+    while i < html.len() {
+        if html.as_bytes()[i] == b'<' {
+            let (inner_end, next) = match html[i..].find('>') {
+                Some(p) => (i + p, i + p + 1),
+                None => (html.len(), html.len()),
+            };
+            let inner = html[i + 1..inner_end].trim_start_matches('/');
+            let name: String = inner
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .collect::<String>()
+                .to_ascii_lowercase();
+            if BLOCK_TAGS.contains(&name.as_str()) {
+                b.pending_block = true;
+            }
+            i = next;
+            continue;
+        }
+        let end = html[i..].find('<').map(|p| i + p).unwrap_or(html.len());
+        let seg = &html[i..end];
+        let mut p = 0usize;
+        while p < seg.len() {
+            let ch = seg[p..].chars().next().unwrap_or('\0');
+            let clen = ch.len_utf8();
+            if ch.is_whitespace() {
+                let mut q = p + clen;
+                while q < seg.len() {
+                    let c = seg[q..].chars().next().unwrap_or('\0');
+                    if !c.is_whitespace() {
+                        break;
+                    }
+                    q += c.len_utf8();
+                }
+                b.whitespace((i + p, i + q));
+                p = q;
+                continue;
+            }
+            if ch == '&' {
+                if let Some((dec, len)) = decode_entity(&seg[p..]) {
+                    b.text(dec, (i + p, i + p + len));
+                    p += len;
+                    continue;
+                }
+            }
+            b.text(ch, (i + p, i + p + clen));
+            p += clen;
+        }
+        i = end;
+    }
+    while b.chars.last() == Some(&' ') {
+        b.chars.pop();
+        b.spans.pop();
+    }
+    ChapterText { chars: b.chars, spans: b.spans }
+}
+
+/// Normalisiert Text wie den Kapiteltext: Whitespace-Läufe werden zu einem Leerzeichen, Rand wird entfernt.
+pub fn normalize_match_text(s: &str) -> Vec<char> {
+    let mut out: Vec<char> = Vec::new();
+    for w in s.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.extend(w.chars());
+    }
+    out
+}
+
+/// Prüft, ob Umgebungstext zu Position `s` (Länge `n`) passt. Gibt nur `true`, wenn kein
+/// vorhandener Vergleichsteil widerspricht und mindestens ein Teil übereinstimmt.
+fn context_matches(text: &[char], s: usize, n: usize, before: &[char], after: &[char]) -> bool {
+    let mut verified = false;
+    if !before.is_empty() {
+        let take = before.len().min(s);
+        if text[s - take..s] != before[before.len() - take..] {
+            return false;
+        }
+        verified |= take > 0;
+    }
+    if !after.is_empty() {
+        let take = after.len().min(text.len() - (s + n));
+        if text[s + n..s + n + take] != after[..take] {
+            return false;
+        }
+        verified |= take > 0;
+    }
+    verified
+}
+
+/// Findet die Startposition eines Zitats im normalisierten Kapiteltext.
+/// Reihenfolge: Offset-Treffer, eindeutiger Text, sonst Kontext (nächster passender Treffer).
+/// Mehrdeutig ohne passenden Kontext liefert `None`, damit nichts falsch markiert wird.
+pub fn resolve_quote_position(
+    text: &[char],
+    quote: &[char],
+    offset: usize,
+    before: &[char],
+    after: &[char],
+) -> Option<usize> {
+    let n = quote.len();
+    if n == 0 || n > text.len() {
+        return None;
+    }
+    if offset + n <= text.len() && text[offset..offset + n] == *quote {
+        return Some(offset);
+    }
+    let occurrences: Vec<usize> = (0..=text.len() - n)
+        .filter(|&s| text[s] == quote[0] && text[s..s + n] == *quote)
+        .collect();
+    match occurrences.len() {
+        0 => None,
+        1 => Some(occurrences[0]),
+        _ => {
+            let mut best: Option<(usize, usize)> = None;
+            let mut tie = false;
+            for &s in &occurrences {
+                if !context_matches(text, s, n, before, after) {
+                    continue;
+                }
+                let dist = s.abs_diff(offset);
+                match best {
+                    None => best = Some((dist, s)),
+                    Some((d, _)) if dist < d => {
+                        best = Some((dist, s));
+                        tie = false;
+                    }
+                    Some((d, _)) if dist == d => tie = true,
+                    _ => {}
+                }
+            }
+            if tie { None } else { best.map(|(_, s)| s) }
+        }
+    }
+}
+
+/// Eine Markierung mit aufgelöster Position (Zeichen-Offsets im normalisierten Kapiteltext).
+#[derive(Debug, Clone)]
+pub struct MarkRange {
+    pub id: String,
+    pub color: String,
+    pub start: usize,
+    pub end: usize,
+}
+
+/// Fügt Markierungen als `<mark>`-Elemente in das sanitisierte HTML ein. Ohne Skript, ohne Attribute
+/// außer Klasse und `data-hl`. Überlappende Bereiche werden nicht verschachtelt: je Textabschnitt
+/// genau ein `<mark>` mit allen IDs. Die Farbe kommt von der zuletzt übergebenen Markierung.
+pub fn mark_chapter_html(html: &str, marks: &[MarkRange]) -> String {
+    if marks.is_empty() {
+        return html.to_string();
+    }
+    let text = analyze_chapter(html);
+    let total = text.chars.len();
+    let mut bounds: Vec<usize> = marks.iter().flat_map(|m| [m.start.min(total), m.end.min(total)]).collect();
+    bounds.push(0);
+    bounds.push(total);
+    bounds.sort_unstable();
+    bounds.dedup();
+
+    // (Position im HTML, sortierschlüssel 0 = schließen, 1 = öffnen, Text)
+    let mut inserts: Vec<(usize, u8, String)> = Vec::new();
+    for pair in bounds.windows(2) {
+        let (from, to) = (pair[0], pair[1]);
+        if from >= to {
+            continue;
+        }
+        let covering: Vec<&MarkRange> = marks
+            .iter()
+            .filter(|m| m.start <= from && to <= m.end && m.start < m.end)
+            .collect();
+        let Some(last) = covering.last() else { continue };
+        let color = if matches!(last.color.as_str(), "yellow" | "green" | "blue" | "pink") {
+            last.color.as_str()
+        } else {
+            "yellow"
+        };
+        let ids: Vec<&str> = covering.iter().map(|m| m.id.as_str()).collect();
+        let mut open_tag = String::new();
+        open_tag.push_str("<mark class=\"hl hl-");
+        open_tag.push_str(color);
+        open_tag.push_str("\" data-hl=\"");
+        for (n, id) in ids.iter().enumerate() {
+            if n > 0 {
+                open_tag.push(' ');
+            }
+            push_escaped_attr(&mut open_tag, id);
+        }
+        open_tag.push_str("\">");
+
+        // Zusammenhängende HTML-Bereiche (ohne Tags dazwischen) bilden je einen Lauf.
+        let mut run: Option<(usize, usize)> = None;
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for k in from..to {
+            match text.spans[k] {
+                Some((s, e)) => match run {
+                    Some((rs, re)) if re == s => run = Some((rs, e)),
+                    _ => {
+                        if let Some(r) = run.take() {
+                            runs.push(r);
+                        }
+                        run = Some((s, e));
+                    }
+                },
+                None => {
+                    if let Some(r) = run.take() {
+                        runs.push(r);
+                    }
+                }
+            }
+        }
+        if let Some(r) = run.take() {
+            runs.push(r);
+        }
+        for (s, e) in runs {
+            inserts.push((s, 1, open_tag.clone()));
+            inserts.push((e, 0, "</mark>".to_string()));
+        }
+    }
+    inserts.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+
+    let mut out = String::with_capacity(html.len() + inserts.len() * 40);
+    let mut cursor = 0usize;
+    for (pos, _, s) in inserts {
+        out.push_str(&html[cursor..pos]);
+        out.push_str(&s);
+        cursor = pos;
+    }
+    out.push_str(&html[cursor..]);
+    out
+}
+
+/// Normalisierter Kapiteltext eines EPUB-Kapitels (für Zitat-Zuordnung und Markierungen).
+pub fn chapter_text(path: &Path, chapter_idx: usize) -> anyhow::Result<Vec<char>> {
+    let content = load_chapter(path, chapter_idx, "")?;
+    Ok(analyze_chapter(&content.html).chars)
+}
+
 const ASSET_FORBIDDEN_MSG: &str = "Dateityp im EPUB-Asset nicht erlaubt.";
 
 #[derive(Clone, Copy)]
@@ -1001,3 +1320,92 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod highlight_tests {
+    use super::*;
+
+    fn chars(s: &str) -> Vec<char> {
+        s.chars().collect()
+    }
+
+    #[test]
+    fn analyze_collapses_whitespace_and_blocks_but_not_inline_tags() {
+        let t = analyze_chapter("<p>Erster\n   Satz</p>\n<p>Zweiter <em>Satz</em></p>");
+        let s: String = t.chars.iter().collect();
+        assert_eq!(s, "Erster Satz Zweiter Satz");
+    }
+
+    #[test]
+    fn analyze_decodes_entities_and_keeps_umlauts_and_emoji_as_single_chars() {
+        let t = analyze_chapter("<p>Gr&amp;ße &lt;3 😀 ä&#39;</p>");
+        let s: String = t.chars.iter().collect();
+        assert_eq!(s, "Gr&ße <3 😀 ä'");
+        // Offsets zählen Zeichen, nicht Bytes.
+        assert_eq!(t.chars.iter().position(|&c| c == '😀'), Some(9));
+    }
+
+    #[test]
+    fn resolve_prefers_offset_then_unique_text_then_context() {
+        let text = chars("Das Haus. Das Haus. Ende");
+        // Offset passt genau.
+        assert_eq!(resolve_quote_position(&text, &chars("Das Haus"), 10, &[], &[]), Some(10));
+        // Offset verschoben, Text doppelt: Kontext entscheidet.
+        let before = chars("Haus. ");
+        let after = chars(". Ende");
+        assert_eq!(resolve_quote_position(&text, &chars("Das Haus"), 5, &before, &after), Some(10));
+        // Doppelt ohne passenden Kontext: nichts raten.
+        assert_eq!(resolve_quote_position(&text, &chars("Das Haus"), 5, &chars("xyz"), &[]), None);
+        // Eindeutig: auch bei verschobenem Offset.
+        assert_eq!(resolve_quote_position(&text, &chars("Ende"), 0, &[], &[]), Some(20));
+        // Nicht vorhanden.
+        assert_eq!(resolve_quote_position(&text, &chars("Fehlt"), 0, &[], &[]), None);
+    }
+
+    #[test]
+    fn resolve_handles_umlauts_and_emoji() {
+        let text = chars("Über 😀 die Brücke, 😀 wieder");
+        let q = chars("😀 wieder");
+        assert_eq!(resolve_quote_position(&text, &q, 0, &[], &[]), Some(19));
+        assert_eq!(resolve_quote_position(&text, &chars("Brücke"), 0, &[], &[]), Some(11));
+    }
+
+    #[test]
+    fn mark_inserts_one_mark_per_text_run_without_breaking_markup() {
+        let html = "<p>Hallo <em>schöne</em> Welt</p><p>Zweiter Absatz</p>";
+        let text = analyze_chapter(html);
+        let s: String = text.chars.iter().collect();
+        assert_eq!(s, "Hallo schöne Welt Zweiter Absatz");
+        let start = 0;
+        let end = s.chars().count();
+        let out = mark_chapter_html(html, &[MarkRange { id: "a1".into(), color: "green".into(), start, end }]);
+        // Jeder Textabschnitt bekommt sein eigenes mark; Tags bleiben unverändert.
+        assert!(out.contains("<p><mark class=\"hl hl-green\" data-hl=\"a1\">Hallo </mark><em><mark class=\"hl hl-green\" data-hl=\"a1\">schöne</mark></em><mark class=\"hl hl-green\" data-hl=\"a1\"> Welt</mark></p>"), "{out}");
+        assert!(out.contains("<p><mark class=\"hl hl-green\" data-hl=\"a1\">Zweiter Absatz</mark></p>"), "{out}");
+        // Ohne Markierungen unverändert.
+        assert_eq!(mark_chapter_html(html, &[]), html);
+    }
+
+    #[test]
+    fn mark_overlaps_do_not_nest() {
+        let html = "<p>abcdef</p>";
+        let out = mark_chapter_html(
+            html,
+            &[
+                MarkRange { id: "x".into(), color: "yellow".into(), start: 0, end: 4 },
+                MarkRange { id: "y".into(), color: "pink".into(), start: 2, end: 6 },
+            ],
+        );
+        assert_eq!(
+            out,
+            "<p><mark class=\"hl hl-yellow\" data-hl=\"x\">ab</mark><mark class=\"hl hl-pink\" data-hl=\"x y\">cd</mark><mark class=\"hl hl-pink\" data-hl=\"y\">ef</mark></p>"
+        );
+    }
+
+    #[test]
+    fn mark_spans_entities_and_stays_inside_text() {
+        let html = "<p>A &amp; B</p>";
+        let out = mark_chapter_html(html, &[MarkRange { id: "e".into(), color: "blue".into(), start: 2, end: 3 }]);
+        assert_eq!(out, "<p>A <mark class=\"hl hl-blue\" data-hl=\"e\">&amp;</mark> B</p>");
+    }
+}

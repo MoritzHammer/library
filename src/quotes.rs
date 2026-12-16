@@ -44,6 +44,16 @@ pub fn normalize_category(raw: Option<String>) -> Option<String> {
     }
 }
 
+pub const HIGHLIGHT_COLORS: &[&str] = &["yellow", "green", "blue", "pink"];
+
+pub fn validate_color(raw: Option<String>) -> AppResult<Option<String>> {
+    match raw.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()) {
+        None => Ok(None),
+        Some(c) if HIGHLIGHT_COLORS.contains(&c.as_str()) => Ok(Some(c)),
+        Some(_) => Err(AppError::bad("Diese Farbe gibt es nicht.")),
+    }
+}
+
 pub fn validate_rating(raw: Option<i64>) -> AppResult<Option<i64>> {
     match raw {
         None => Ok(None),
@@ -69,6 +79,10 @@ pub struct BookQuote {
     pub rating: Option<i64>,
     pub source: Option<String>,
     pub created_at: String,
+    /// Reader-Markierungen: Datei, Kapitel und Farbe (sonst `None`).
+    pub file_id: Option<String>,
+    pub chapter_idx: Option<i64>,
+    pub color: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -88,6 +102,9 @@ struct QuoteRow {
     rating: Option<i64>,
     source: Option<String>,
     created_at: String,
+    file_id: Option<String>,
+    chapter_idx: Option<i64>,
+    color: Option<String>,
 }
 
 impl From<QuoteRow> for BookQuote {
@@ -109,6 +126,9 @@ impl From<QuoteRow> for BookQuote {
             rating: r.rating,
             source: r.source,
             created_at: r.created_at,
+            file_id: r.file_id,
+            chapter_idx: r.chapter_idx,
+            color: r.color,
         }
     }
 }
@@ -146,6 +166,8 @@ pub struct QuotePatch {
     pub category: Option<String>,
     #[serde(default, deserialize_with = "deserialize_opt_opt")]
     pub rating: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "deserialize_opt_opt")]
+    pub color: Option<Option<String>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -191,7 +213,8 @@ pub async fn list_quotes(
         SELECT q.id, q.book_id, b.title AS book_title, b.authors AS book_authors,
                b.has_cover, b.cover_version,
                q.quote_text, q.page_ref, q.note, q.is_favorite, q.is_shared,
-               q.category, q.rating, q.source, q.created_at
+               q.category, q.rating, q.source, q.created_at,
+               q.file_id, q.chapter_idx, q.color
         FROM book_quotes q
         JOIN books b ON b.id = q.book_id
         WHERE q.user_id = ?
@@ -305,7 +328,8 @@ pub async fn get_quote(db: &SqlitePool, user_id: i64, quote_id: &str) -> AppResu
         SELECT q.id, q.book_id, b.title AS book_title, b.authors AS book_authors,
                b.has_cover, b.cover_version,
                q.quote_text, q.page_ref, q.note, q.is_favorite, q.is_shared,
-               q.category, q.rating, q.source, q.created_at
+               q.category, q.rating, q.source, q.created_at,
+               q.file_id, q.chapter_idx, q.color
         FROM book_quotes q
         JOIN books b ON b.id = q.book_id
         WHERE q.user_id = ? AND q.id = ? AND {vis}
@@ -358,10 +382,14 @@ pub async fn update_quote(
         Some(r) => validate_rating(r)?,
         None => cur.rating,
     };
+    let next_color = match patch.color {
+        Some(c) => validate_color(c)?,
+        None => cur.color,
+    };
 
     sqlx::query(
         "UPDATE book_quotes
-         SET quote_text = ?, page_ref = ?, note = ?, is_favorite = ?, is_shared = ?, category = ?, rating = ?
+         SET quote_text = ?, page_ref = ?, note = ?, is_favorite = ?, is_shared = ?, category = ?, rating = ?, color = ?
          WHERE id = ? AND user_id = ?",
     )
     .bind(&next_text)
@@ -371,12 +399,242 @@ pub async fn update_quote(
     .bind(next_shared)
     .bind(&next_category)
     .bind(next_rating)
+    .bind(&next_color)
     .bind(quote_id)
     .bind(user_id)
     .execute(db)
     .await?;
 
     get_quote(db, user_id, quote_id).await
+}
+
+/// Eingabe für eine Markierung im Web-Reader. Position: Datei, Kapitel, Auswahltext und Kontext.
+#[derive(Debug, Deserialize)]
+pub struct ReaderHighlightInput {
+    pub file_id: String,
+    pub chapter_idx: i64,
+    pub text: String,
+    /// Ungefähre Startposition aus dem Client (Zeichen im normalisierten Kapiteltext).
+    #[serde(default)]
+    pub offset: Option<i64>,
+    #[serde(default)]
+    pub before: Option<String>,
+    #[serde(default)]
+    pub after: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+}
+
+const ANCHOR_CONTEXT_CHARS: usize = 40;
+
+fn tail_chars(s: &[char], n: usize) -> String {
+    s[s.len().saturating_sub(n)..].iter().collect()
+}
+
+fn head_chars(s: &[char], n: usize) -> String {
+    s[..s.len().min(n)].iter().collect()
+}
+
+/// Legt eine Markierung an oder ordnet sie einem vorhandenen gleichen Text zu (Dubletten mit
+/// KOReader-/Kindle-Importen). Vorhandene Notiz, Farbe und Bewertung bleiben erhalten.
+/// `chapter` ist der normalisierte Kapiteltext (`reader::analyze_chapter`).
+pub async fn create_reader_highlight(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    input: ReaderHighlightInput,
+    chapter: &[char],
+) -> AppResult<(BookQuote, bool)> {
+    crate::visibility::ensure_accessible(db, user_id, book_id).await?;
+    let file_ok: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM book_files WHERE id = ? AND book_id = ? AND format = 'epub'",
+    )
+    .bind(&input.file_id)
+    .bind(book_id)
+    .fetch_optional(db)
+    .await?;
+    if file_ok.is_none() {
+        return Err(AppError::NotFound);
+    }
+    if input.chapter_idx < 0 {
+        return Err(AppError::bad("Ungültiges Kapitel."));
+    }
+
+    let quote = crate::reader::normalize_match_text(&input.text);
+    if quote.is_empty() {
+        return Err(AppError::bad("Bitte wähle einen Text aus."));
+    }
+    if quote.len() > 4000 {
+        return Err(AppError::bad("Die Markierung darf höchstens 4000 Zeichen lang sein."));
+    }
+    let before = crate::reader::normalize_match_text(input.before.as_deref().unwrap_or(""));
+    let after = crate::reader::normalize_match_text(input.after.as_deref().unwrap_or(""));
+    let before = tail_chars(&before, ANCHOR_CONTEXT_CHARS);
+    let after = head_chars(&after, ANCHOR_CONTEXT_CHARS);
+    let before_chars: Vec<char> = before.chars().collect();
+    let after_chars: Vec<char> = after.chars().collect();
+    let offset = input.offset.unwrap_or(0).max(0) as usize;
+    let pos = crate::reader::resolve_quote_position(chapter, &quote, offset, &before_chars, &after_chars)
+        .ok_or_else(|| AppError::bad("Die Auswahl ließ sich im Kapitel nicht eindeutig finden. Bitte wähle den Text erneut."))?;
+
+    let text: String = quote.iter().collect();
+    let key = norm_match_key(&text);
+    let existing: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT id, quote_text, note, file_id FROM book_quotes WHERE user_id = ? AND book_id = ?",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .fetch_all(db)
+    .await?;
+    if let Some((eid, _, cur_note, cur_file)) = existing.into_iter().find(|(_, t, _, _)| norm_match_key(t) == key) {
+        if cur_file.is_none() {
+            sqlx::query(
+                "UPDATE book_quotes SET file_id = ?, chapter_idx = ?, char_offset = ?, anchor_before = ?, anchor_after = ?
+                 WHERE id = ? AND user_id = ?",
+            )
+            .bind(&input.file_id)
+            .bind(input.chapter_idx)
+            .bind(pos as i64)
+            .bind(&before)
+            .bind(&after)
+            .bind(&eid)
+            .bind(user_id)
+            .execute(db)
+            .await?;
+        }
+        if cur_note.is_none() {
+            if let Some(note) = clean(input.note.clone()).map(|s| s.chars().take(1500).collect::<String>()) {
+                sqlx::query("UPDATE book_quotes SET note = ? WHERE id = ? AND user_id = ?")
+                    .bind(&note)
+                    .bind(&eid)
+                    .bind(user_id)
+                    .execute(db)
+                    .await?;
+            }
+        }
+        return Ok((get_quote(db, user_id, &eid).await?, false));
+    }
+
+    let color = validate_color(input.color.clone())?.unwrap_or_else(|| "yellow".to_string());
+    let note = clean(input.note).map(|s| s.chars().take(1500).collect::<String>());
+    let category = normalize_category(input.category);
+    let id = new_id();
+    let now = now_iso();
+    let text_stored: String = text.chars().take(4000).collect();
+    sqlx::query(
+        "INSERT INTO book_quotes (id, user_id, book_id, quote_text, page_ref, note, is_favorite, is_shared, category, rating, source, created_at,
+                                  file_id, chapter_idx, char_offset, anchor_before, anchor_after, color)
+         VALUES (?, ?, ?, ?, NULL, ?, 0, 0, ?, NULL, 'reader', ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(user_id)
+    .bind(book_id)
+    .bind(&text_stored)
+    .bind(&note)
+    .bind(&category)
+    .bind(&now)
+    .bind(&input.file_id)
+    .bind(input.chapter_idx)
+    .bind(pos as i64)
+    .bind(&before)
+    .bind(&after)
+    .bind(&color)
+    .execute(db)
+    .await?;
+    Ok((get_quote(db, user_id, &id).await?, true))
+}
+
+/// Markierungen eines Kapitels mit aufgelöster Position. Nicht gefundene Stellen fehlen hier.
+pub async fn reader_mark_ranges(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    file_id: &str,
+    chapter_idx: i64,
+    chapter: &[char],
+) -> AppResult<Vec<crate::reader::MarkRange>> {
+    let items = reader_anchor_rows(db, user_id, book_id, file_id, Some(chapter_idx)).await?;
+    let mut out = Vec::new();
+    for it in items {
+        let quote = crate::reader::normalize_match_text(&it.quote_text);
+        let (b, a): (Vec<char>, Vec<char>) = (
+            it.before.unwrap_or_default().chars().collect(),
+            it.after.unwrap_or_default().chars().collect(),
+        );
+        let off = it.offset.unwrap_or(0).max(0) as usize;
+        if let Some(start) = crate::reader::resolve_quote_position(chapter, &quote, off, &b, &a) {
+            out.push(crate::reader::MarkRange {
+                id: it.id,
+                color: it.color.unwrap_or_else(|| "yellow".to_string()),
+                start,
+                end: start + quote.len(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+pub struct ReaderAnchorRow {
+    pub id: String,
+    pub chapter_idx: i64,
+    pub quote_text: String,
+    pub note: Option<String>,
+    pub color: Option<String>,
+    pub offset: Option<i64>,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+async fn reader_anchor_rows(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    file_id: &str,
+    chapter_idx: Option<i64>,
+) -> AppResult<Vec<ReaderAnchorRow>> {
+    let rows: Vec<(String, i64, String, Option<String>, Option<String>, Option<i64>, Option<String>, Option<String>)> =
+        sqlx::query_as(
+            "SELECT id, chapter_idx, quote_text, note, color, char_offset, anchor_before, anchor_after
+             FROM book_quotes
+             WHERE user_id = ? AND book_id = ? AND file_id = ? AND chapter_idx IS NOT NULL
+               AND (? IS NULL OR chapter_idx = ?)
+             ORDER BY chapter_idx, char_offset",
+        )
+        .bind(user_id)
+        .bind(book_id)
+        .bind(file_id)
+        .bind(chapter_idx)
+        .bind(chapter_idx)
+        .fetch_all(db)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, chapter_idx, quote_text, note, color, offset, before, after)| ReaderAnchorRow {
+            id,
+            chapter_idx,
+            quote_text,
+            note,
+            color,
+            offset,
+            before,
+            after,
+        })
+        .collect())
+}
+
+/// Alle Reader-Markierungen eines Buchs (eine Datei) mit Zuordnung. Für die Liste im Reader.
+pub async fn reader_anchor_list(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    file_id: &str,
+) -> AppResult<Vec<ReaderAnchorRow>> {
+    crate::visibility::ensure_accessible(db, user_id, book_id).await?;
+    reader_anchor_rows(db, user_id, book_id, file_id, None).await
 }
 
 pub async fn delete_quote(db: &SqlitePool, user_id: i64, quote_id: &str) -> AppResult<()> {
@@ -972,7 +1230,10 @@ pub async fn sync_koreader_highlights(
         if let Some(idx) = matched_idx {
             let (ref qid, ref cur_text, ref cur_page, ref cur_note, ref cur_ext) = records[idx];
             let next_page = page_ref.clone().or_else(|| cur_page.clone());
-            let changed = cur_note != &note
+            // Eine Notiz aus dem Import ersetzt nur, wenn er eine hat; sonst bleibt die vorhandene
+            // (z. B. aus dem Reader) erhalten.
+            let next_note = note.clone().or_else(|| cur_note.clone());
+            let changed = cur_note != &next_note
                 || cur_page != &next_page
                 || (cur_ext.is_some() && cur_text != &text);
             if changed {
@@ -985,7 +1246,7 @@ pub async fn sync_koreader_highlights(
                 )
                 .bind(&text)
                 .bind(&next_page)
-                .bind(&note)
+                .bind(&next_note)
                 .bind(&ext_id)
                 .bind(qid)
                 .bind(user_id)
@@ -993,7 +1254,7 @@ pub async fn sync_koreader_highlights(
                 .await?;
                 records[idx].1 = text;
                 records[idx].2 = next_page;
-                records[idx].3 = note;
+                records[idx].3 = next_note;
                 if records[idx].4.is_none() {
                     records[idx].4 = ext_id;
                 }
@@ -1892,5 +2153,164 @@ return {
         assert!(rep_u2.unmatched);
         assert_eq!(rep_u2.book_id, None);
         assert_eq!(rep_u2.imported, 0);
+    }
+}
+
+#[cfg(test)]
+mod reader_highlight_tests {
+    use super::*;
+    use crate::reader::analyze_chapter;
+    use crate::state::AppState;
+
+    async fn book_with_epub(state: &AppState, uid: i64, title: &str) -> (String, String) {
+        let mut tx = state.db.begin().await.unwrap();
+        let book_id = crate::books::insert(
+            &mut tx,
+            &crate::books::BookInput { title: title.into(), ..Default::default() }.normalized().unwrap(),
+            uid,
+        )
+        .await
+        .unwrap();
+        let file_id = new_id();
+        sqlx::query(
+            "INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256)
+             VALUES (?, ?, 'epub', 'x.epub', 'x.epub', 1, ?)",
+        )
+        .bind(&file_id)
+        .bind(&book_id)
+        .bind(new_id())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        (book_id, file_id)
+    }
+
+    fn input(file_id: &str, chapter_idx: i64, text: &str, offset: i64, color: Option<&str>) -> ReaderHighlightInput {
+        ReaderHighlightInput {
+            file_id: file_id.into(),
+            chapter_idx,
+            text: text.into(),
+            offset: Some(offset),
+            before: Some("Am Anfang ".into()),
+            after: Some(" am Ende".into()),
+            color: color.map(str::to_string),
+            note: None,
+            category: None,
+        }
+    }
+
+    const CHAPTER: &str = "<p>Am Anfang steht Grüße 😀 und dann mehr Text am Ende.</p>";
+
+    #[tokio::test]
+    async fn create_marks_text_dedupes_and_keeps_existing_note() {
+        let (state, uid) = crate::test_support::test_state("reader_hl_create").await;
+        let (book, file) = book_with_epub(&state, uid, "Hl Buch").await;
+        let text = analyze_chapter(CHAPTER).chars;
+
+        let mut inp = input(&file, 0, "Grüße 😀", 12, Some("green"));
+        inp.note = Some("Meine Notiz".into());
+        let (q, created) = create_reader_highlight(&state.db, uid, &book, inp, &text).await.unwrap();
+        assert!(created);
+        assert_eq!(q.source.as_deref(), Some("reader"));
+        assert_eq!(q.color.as_deref(), Some("green"));
+        assert_eq!(q.chapter_idx, Some(0));
+        assert_eq!(q.file_id.as_deref(), Some(file.as_str()));
+
+        // Gleicher Text im selben Buch: kein zweiter Eintrag, Notiz bleibt.
+        let mut again = input(&file, 0, "Grüße 😀", 12, Some("pink"));
+        again.note = Some("Neu".into());
+        let (q2, created2) = create_reader_highlight(&state.db, uid, &book, again, &text).await.unwrap();
+        assert!(!created2);
+        assert_eq!(q2.id, q.id);
+        assert_eq!(q2.note.as_deref(), Some("Meine Notiz"));
+        assert_eq!(q2.color.as_deref(), Some("green"));
+        let all = list_for_book(&state.db, uid, &book).await.unwrap();
+        assert_eq!(all.len(), 1);
+
+        // Markierung liegt im Kapiteltext an der richtigen Stelle.
+        let ranges = reader_mark_ranges(&state.db, uid, &book, &file, 0, &text).await.unwrap();
+        assert_eq!(ranges.len(), 1);
+        let s: String = text[ranges[0].start..ranges[0].end].iter().collect();
+        assert_eq!(s, "Grüße 😀");
+    }
+
+    #[tokio::test]
+    async fn create_rejects_unknown_text_bad_color_and_empty_selection() {
+        let (state, uid) = crate::test_support::test_state("reader_hl_reject").await;
+        let (book, file) = book_with_epub(&state, uid, "Reject Buch").await;
+        let text = analyze_chapter(CHAPTER).chars;
+
+        let missing = create_reader_highlight(&state.db, uid, &book, input(&file, 0, "Nicht da", 0, None), &text).await;
+        assert!(missing.is_err());
+        let bad_color = create_reader_highlight(&state.db, uid, &book, input(&file, 0, "Grüße", 12, Some("rot")), &text).await;
+        assert!(bad_color.is_err());
+        let empty = create_reader_highlight(&state.db, uid, &book, input(&file, 0, "   ", 0, None), &text).await;
+        assert!(empty.is_err());
+        assert!(list_for_book(&state.db, uid, &book).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn highlights_are_private_and_deletable_from_both_places() {
+        let (state, uid) = crate::test_support::test_state("reader_hl_iso").await;
+        let other: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('anna') RETURNING id")
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        let (book, file) = book_with_epub(&state, uid, "Iso Buch").await;
+        let text = analyze_chapter(CHAPTER).chars;
+        let (q, _) = create_reader_highlight(&state.db, uid, &book, input(&file, 0, "Grüße", 12, None), &text)
+            .await
+            .unwrap();
+        assert_eq!(q.color.as_deref(), Some("yellow"));
+
+        // Fremder Nutzer sieht und löscht nichts.
+        assert!(list_quotes(&state.db, other, None, false, None, None, None, None).await.unwrap().is_empty());
+        assert!(reader_anchor_list(&state.db, other, &book, &file).await.is_err());
+        assert!(delete_quote(&state.db, other, &q.id).await.is_err());
+        assert_eq!(list_for_book(&state.db, uid, &book).await.unwrap().len(), 1);
+
+        // Farbe ändern, dann löschen (wirkt auf denselben Eintrag).
+        let patched = update_quote(
+            &state.db,
+            uid,
+            &q.id,
+            QuotePatch { color: Some(Some("blue".into())), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        assert_eq!(patched.color.as_deref(), Some("blue"));
+        assert!(update_quote(
+            &state.db,
+            uid,
+            &q.id,
+            QuotePatch { color: Some(Some("rot".into())), ..Default::default() },
+        )
+        .await
+        .is_err());
+        delete_quote(&state.db, uid, &q.id).await.unwrap();
+        assert!(list_for_book(&state.db, uid, &book).await.unwrap().is_empty());
+        assert!(reader_mark_ranges(&state.db, uid, &book, &file, 0, &text).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn koreader_import_matches_reader_highlight_without_losing_note() {
+        let (state, uid) = crate::test_support::test_state("reader_hl_koreader").await;
+        let (book, file) = book_with_epub(&state, uid, "Import Buch").await;
+        let text = analyze_chapter(CHAPTER).chars;
+        let mut inp = input(&file, 0, "Grüße", 12, Some("green"));
+        inp.note = Some("Reader-Notiz".into());
+        let (q, _) = create_reader_highlight(&state.db, uid, &book, inp, &text).await.unwrap();
+
+        // KOReader-Import ohne Notiz: gleicher Text wird zugeordnet, Notiz bleibt.
+        let hl: KoreaderHighlightInput = serde_json::from_value(serde_json::json!({ "text": "Grüße" })).unwrap();
+        let report = sync_koreader_highlights(&state.db, uid, "import.epub", Some("Import Buch"), None, &[hl])
+            .await
+            .unwrap();
+        assert_eq!(report.imported, 0);
+        let after = get_quote(&state.db, uid, &q.id).await.unwrap();
+        assert_eq!(after.note.as_deref(), Some("Reader-Notiz"));
+        assert_eq!(after.color.as_deref(), Some("green"));
+        assert_eq!(list_for_book(&state.db, uid, &book).await.unwrap().len(), 1);
     }
 }

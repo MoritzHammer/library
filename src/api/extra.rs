@@ -165,12 +165,91 @@ pub async fn reader_chapter(
     crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let path = resolve_epub_path(&state, &book_id, &file_id).await?;
     let prefix = format!("/api/books/{book_id}/files/{file_id}/asset/");
-    let content = tokio::task::spawn_blocking(move || reader::load_chapter(&path, chapter_idx, &prefix))
+    let mut content = tokio::task::spawn_blocking(move || reader::load_chapter(&path, chapter_idx, &prefix))
         .await?
         .map_err(|_| AppError::NotFound)?;
+    // Eigene Markierungen als <mark> einfügen (ohne Skript, nur Anzeige).
+    let text = reader::analyze_chapter(&content.html).chars;
+    let marks = crate::quotes::reader_mark_ranges(
+        &state.db,
+        user.id,
+        &book_id,
+        &file_id,
+        chapter_idx as i64,
+        &text,
+    )
+    .await?;
+    content.html = reader::mark_chapter_html(&content.html, &marks);
     // Reiner Lesezugriff (T07): Fortschritt wird nur über PUT reader-progress gespeichert,
     // damit ein Cache-Treffer oder ein Schreibfehler keinen falschen Stand erzeugt.
     Ok(Json(content))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReaderHighlightsQuery {
+    pub file_id: String,
+}
+
+pub async fn create_reader_highlight(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(book_id): Path<String>,
+    Json(input): Json<crate::quotes::ReaderHighlightInput>,
+) -> AppResult<(StatusCode, Json<crate::quotes::BookQuote>)> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
+    let path = resolve_epub_path(&state, &book_id, &input.file_id).await?;
+    let idx = usize::try_from(input.chapter_idx).map_err(|_| AppError::bad("Ungültiges Kapitel."))?;
+    let text = tokio::task::spawn_blocking(move || reader::chapter_text(&path, idx))
+        .await?
+        .map_err(|_| AppError::NotFound)?;
+    let (quote, created) =
+        crate::quotes::create_reader_highlight(&state.db, user.id, &book_id, input, &text).await?;
+    let status = if created { StatusCode::CREATED } else { StatusCode::OK };
+    Ok((status, Json(quote)))
+}
+
+/// Liste der Reader-Markierungen einer Datei. `found = false`: Stelle im aktuellen EPUB nicht mehr eindeutig.
+pub async fn list_reader_highlights(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(book_id): Path<String>,
+    axum::extract::Query(q): axum::extract::Query<ReaderHighlightsQuery>,
+) -> AppResult<Json<Vec<serde_json::Value>>> {
+    let path = resolve_epub_path(&state, &book_id, &q.file_id).await?;
+    let rows = crate::quotes::reader_anchor_list(&state.db, user.id, &book_id, &q.file_id).await?;
+    let mut texts: std::collections::HashMap<i64, Vec<char>> = std::collections::HashMap::new();
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        if !texts.contains_key(&r.chapter_idx) {
+            let p = path.clone();
+            let idx = usize::try_from(r.chapter_idx).unwrap_or(0);
+            let t = tokio::task::spawn_blocking(move || reader::chapter_text(&p, idx))
+                .await?
+                .unwrap_or_default();
+            texts.insert(r.chapter_idx, t);
+        }
+        let text = &texts[&r.chapter_idx];
+        let quote = reader::normalize_match_text(&r.quote_text);
+        let before: Vec<char> = r.before.clone().unwrap_or_default().chars().collect();
+        let after: Vec<char> = r.after.clone().unwrap_or_default().chars().collect();
+        let start = reader::resolve_quote_position(
+            text,
+            &quote,
+            r.offset.unwrap_or(0).max(0) as usize,
+            &before,
+            &after,
+        );
+        out.push(json!({
+            "id": r.id,
+            "chapter_idx": r.chapter_idx,
+            "quote_text": r.quote_text,
+            "note": r.note,
+            "color": r.color,
+            "found": start.is_some(),
+            "start": start,
+        }));
+    }
+    Ok(Json(out))
 }
 
 #[derive(Debug, Deserialize)]
