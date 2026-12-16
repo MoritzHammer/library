@@ -930,16 +930,31 @@ Priorität: P2
 Das Lieblingszitat im „Bücher“-Bereich unterhalb des Dashboards anzeigen.
 ### T65: Top-100-Buchlisten in Entdecken mit Import- und Wunschlisten-Funktion integrieren
 Priorität: P1
-Im „Entdecken“-Bereich drei bis vier Buchlisten aus den Top-100-Büchern bereitstellen, aus denen sich Bücher direkt/automatisch importieren oder auf die Wunschliste setzen lassen.
+Im „Entdecken“-Bereich folgende Buchlisten aus bereitstellen, aus denen sich Bücher direkt/automatisch importieren oder auf die Wunschliste setzen lassen.
+Zusätzlich kommt eine Info wenn ein Buch aus der Bibliothek des Nutzers in einer der Listen ist. 
+Folgende Buchlisten (wenn du kein Zugriff drauf hast hol ich dir den text/bücher, die du dann einbettest)
+- 100 gute Bücher (neue deutsche Welle)
+- Zeit Bibliothek der 100 Bücher
+- 100 Best Books of the 21st Century
+- The 100 best novels (Guardian)
+- The Modern Library 100 Best Novels
+- The 100 Best Books of all Time
+- The greatest Books of all Time (The greatest Books)
+- BBCs 100 Novels that shaped our World
+
+  
 ### T66: Eigene Posts im Kreis anzeigen und löschbar machen
 Priorität: P1
 Im „Kreis“ eigene Posts sichtbar machen und eine Löschfunktion ergänzen, damit Nutzer ihre eigenen Beiträge bei Bedarf entfernen können.
+
 ### T67: Öffentliche Seite ohne Nutzerwahl mit zwei Buchreihen und Cover-Vorschau erweitern
 Priorität: P1
 Auf der öffentlichen Seite (ohne ausgewählten Benutzer) direkt unter „Bücherei auswählen“ zwei Regale bzw. Listen aus Top-100-Büchern mit sichtbaren Buchcovern integrieren, damit die Optik der Bücher direkt ins Auge fällt. Die Auswahl/Cover sollen sich idealerweise täglich oder zeitgesteuert wechseln können. Der Button für die eigene Verwaltung rutscht dabei nach unten.
+
 ### T68: Nutzer-Abwahl und Icon-Darstellung auf der öffentlichen Seite überarbeiten
 Priorität: P1
 Auf der öffentlichen Seite bei ausgewähltem Nutzer den Button „Nutzer wechseln“ entfernen und durch ein „X“ bzw. eine Abwahl-Aktion ersetzen, über die man zurück auf die öffentliche Seite gelangt. Das kleine „B“-Icon neben dem Nutzernamen entfernen und stattdessen das große andere Icon (oder eine passende Alternative) verwenden.
+
 ### T69: One-Click-Share mit Extra-Seite für Buchdetails, Download und QR-Code umsetzen
 Priorität: P1
 Bücher aus der Bibliothek per One-Click-Share über zwei unbeschriftete Icon-Buttons mit Tooltips in eigener Bibliothek in der Buch details seite (Share-Pfeil und QR-Code-Icon) teilbar machen. Beide führen auf eine eigene öffentliche/unangemeldete Buch-Seite mit Buchdetails, Download-Möglichkeit (falls eine Datei vorhanden ist) und QR-Code-Generierung zum direkten Abscannen statt nur bloßem Link-Teilen.
@@ -977,6 +992,5 @@ Priorität P1
 - Link zur öffentlichen Seite / Startseite -> Burgermenü an der stelle
 - ganz oben Suche -> globale Suche nach Einstellungen/Bücher/allem
 - Die Buttons Zufall-Tools kommen da rein (außer auswählen)
-
 ### T76: 
 - 
