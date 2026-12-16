@@ -1,0 +1,60 @@
+name: iOS-Build
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+
+      - name: Xcode-Projekt erzeugen
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: App bauen (unsigniert)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project Bibliothek.xcodeproj \
+            -scheme Bibliothek \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: IPA paketieren
+        working-directory: ios/build/Build/Products/Release-iphoneos
+        run: |
+          rm -rf Payload && mkdir Payload
+          cp -R Bibliothek.app Payload/
+          zip -qr Bibliothek.ipa Payload
+          rm -rf Payload
+
+      - name: IPA als Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bibliothek-unsigned-ipa
+          path: ios/build/Build/Products/Release-iphoneos/Bibliothek.ipa
+          if-no-files-found: error
+
+      - name: An Release anhängen
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp ios/build/Build/Products/Release-iphoneos/Bibliothek.ipa "Bibliothek-${GITHUB_REF_NAME}.ipa"
+          gh release upload "${GITHUB_REF_NAME}" "Bibliothek-${GITHUB_REF_NAME}.ipa" --clobber

@@ -49,8 +49,12 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
     S.renderTransferBlock(host());
     renderBackgroundBlock(host());
     renderSidebarBlock(host());
-    // Platzhalter für die Cover-/Badge-Einstellungen (T71). Der Koordinator hängt dort später Inhalt ein.
-    stack.insertAdjacentHTML('beforeend', '<section class="panel" id="settings-covers-slot" data-settings-slot="covers" hidden></section>');
+    // Cover-, Format-Badge- und Platzhalter-Einstellungen (T71), nur auf dieser Seite nachgeladen.
+    stack.insertAdjacentHTML('beforeend', '<section class="panel" id="settings-covers-slot" data-settings-slot="covers" aria-label="Cover und Formate"></section>');
+    const coverSlot = $('#settings-covers-slot', stack);
+    import('./cover-settings.js')
+      .then(({ mountCoverSettings }) => { if (coverSlot.isConnected) mountCoverSettings(coverSlot); })
+      .catch(() => { coverSlot.hidden = true; });
     if (state.me?.is_admin) {
       stack.insertAdjacentHTML('beforeend', '<h2 class="shelf-title settings-group-title">ADMINISTRATION</h2>');
       S.renderAdminDropsBlock(host());
