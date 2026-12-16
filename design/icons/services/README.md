@@ -8,7 +8,7 @@ Eigene, abstrakte Icons für die Homelab-Dienste. Sie zeigen die Funktion des Di
 | --- | --- |
 | Format | Quadrat, 512 x 512 px, Kachel bis zum Rand gefüllt |
 | Ecken | Scharf (keine Rundung). Kreise und Halbkreise sind die einzigen runden Formen |
-| Raster | 4 x 4 Felder à 128 px, Kanten liegen auf 32-px-Schritten |
+| Raster | 4 x 4 Felder à 128 px als Grundlage. Die meisten Kanten liegen auf 32-px-Schritten, Ringe und Striche folgen den Maßen oben |
 | Flächen | Volle Farbflächen, keine Verläufe, keine Schatten, keine Glanzlichter |
 | Strich | Linien 40 bis 56 px (etwa 8 bis 11 % der Kachelbreite) |
 | Ring | Außenradius x 0,62 = Innenradius |
