@@ -3,6 +3,7 @@
 import { api } from './api.js';
 import { readingTimeSummary } from './reading-time.js';
 import { navBack } from './nav-memory.js';
+import { mountEditionsPanel } from './works.js';
 import { safeTagColor, tagChipHtml, tagPaletteHtml, TAG_PALETTE } from './tags.js';
 
 // Schlichte Strichsymbole für die beiden Teilen-Buttons (unbeschriftet, mit title und aria-label).
@@ -871,6 +872,8 @@ export function createBookDetailModule({
             </section>
           ` : ''}
 
+          ${book.is_mine !== false ? '<section class="panel" id="detail-editions-panel" aria-label="Weitere Ausgaben"></section>' : ''}
+
           ${book.series_books && book.series_books.length ? `
             <section class="panel" aria-label="Weitere Bände dieser Reihe">
               <div class="panel-head">
@@ -1577,6 +1580,13 @@ export function createBookDetailModule({
       loadSyncDiagnosis();
     }
     $('#btn-refresh-sync-diag')?.addEventListener('click', () => loadSyncDiagnosis());
+    const editionsRoot = $('#detail-editions-panel');
+    if (editionsRoot) {
+      mountEditionsPanel(editionsRoot, book.id, {
+        isMounted,
+        onChange: () => refreshLibrary(),
+      }).catch(() => { editionsRoot.hidden = true; });
+    }
     offProgress = onProgressStatus((id) => {
       if (id === book.id && isMounted()) loadSyncDiagnosis();
     });

@@ -94,6 +94,24 @@ Jedes Buch gehört dem Nutzer in `books.added_by`. Standard ist privat: Andere N
 - Empfehlungen aus dem Geschmack anderer Nutzer zählen nur Bewertungen für Bücher, die der Besitzer freigegeben hat.
 - Der globale OPDS-Token (ohne Nutzer) sieht nur freigegebene Bücher; persönliche Tokens sehen die eigenen.
 
+## Werke und Ausgaben (T16)
+
+Ein Buch-Datensatz bleibt immer eine Ausgabe (Sprache, Format, Datei, ISBN). Ein Werk fasst Ausgaben desselben Werks zusammen, z. B. deutsche und englische Ausgabe.
+
+- Datenmodell (`migrations/0038_works.sql`): `works` (pro Nutzer, optionaler Titel), `work_books` mit Primärschlüssel `(user_id, book_id)`, also höchstens eine Gruppe je Nutzer und Buch, und `work_rejections` für abgelehnte Vorschläge. Ein Trigger löst eine Gruppe mit weniger als zwei Ausgaben automatisch auf.
+- Nur eigene Bücher (`books.added_by`) werden verbunden. Geteilte Bücher anderer können dadurch nie in fremden Gruppen auftauchen. Alle Lesepfade filtern zusätzlich auf eigene Bücher.
+- Verbinden und Trennen ändern weder Datei, ISBN, Lesedurchgänge, Notizen, Zitate, Regale noch Tags. `GET/POST/DELETE /api/books/{id}/editions` (`src/works.rs`).
+- Vorschläge "Gehört zum selben Werk?" nutzen denselben Schlüssel wie der Bestenlisten-Abgleich (`booklists::match_key` mit `canon_key`, also Titel, Autor und Alias-Tabelle). Sie werden nie automatisch verbunden. Ein Ablehnen wird in `work_rejections` gespeichert.
+- Zusammenführen (`merge_books`) löscht ein Buch. Ausgaben verbinden lässt beide Bücher bestehen. Das behaltene Buch übernimmt die Gruppe, falls es noch keine hat. Dubletten, die bereits Ausgaben desselben Werks sind, meldet die Dublettenansicht nicht mehr.
+- Übernehmen aus dem Lesekreis erzeugt ein neues eigenes Buch ohne Werkzuordnung. Es wird über den Vorschlag "Gehört zum selben Werk?" angeboten.
+- Export und Import (`src/transfer.rs`) arbeiten pro Ausgabe. Die Werkzuordnung wird nicht exportiert.
+- Bücherübersicht: Die Option "Ausgaben zusammenfassen" (pro Nutzer im Browser, Standard aus) zeigt eine Karte je Werk. Filter und Suche wirken vorher. Der Zähler auf der Karte nennt alle eigenen Ausgaben des Werks. Auswahlmodus wählt weiterhin einzelne Bücher. Öffentliche Seiten sind nicht betroffen.
+
+Zählregeln (durch Tests in `src/works.rs` abgesichert):
+
+- Statistik, Jahresziele und Lesedurchgänge zählen je Buch wie bisher. Verbinden und Trennen ändern weder Status noch Lesedurchgänge.
+- Bestenlisten: Ein Werk gilt als vorhanden, wenn eine seiner Ausgaben in der Bibliothek steht (`booklists::match_books`). Ein Wunschbuch derselben Gruppe zählt nur als Wunsch.
+
 ## Bewusste Entscheidungen
 
 - **Keine Framework- oder Datenbankmigration:** React/Next.js oder eine externe Datenbank würden Speicherbedarf und Betriebsaufwand vervielfachen, ohne bei höchstens fünf Nutzern Mehrwert zu bringen. Messungen für größere Kataloge sind als T12 geplant, bevor optimiert wird.

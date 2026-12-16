@@ -939,6 +939,8 @@ mod tests {
             is_shared: false,
             is_mine: true,
             reading_time: None,
+            work_id: None,
+            work_size: None,
             status: "unread".into(),
             ownership: "physical".into(),
             rating: None,

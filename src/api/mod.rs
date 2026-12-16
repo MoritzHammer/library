@@ -89,6 +89,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/upload", post(books::upload_many).layer(DefaultBodyLimit::max(max_body)))
         .route("/books/{id}", get(books::get_one).put(books::update).delete(books::delete_one))
         .route("/books/{id}/sharing", put(books::set_sharing))
+        .route("/books/{id}/editions", get(crate::works::get_view).post(crate::works::post_link).delete(crate::works::delete_detach))
+        .route("/works/rejections", post(crate::works::post_reject))
         .route("/books/{id}/internal-visibility", put(circle::set_book_internal_visibility))
         .route("/circle/settings", get(circle::get_settings).put(circle::put_settings))
         .route("/circle/members", get(circle::list_members))

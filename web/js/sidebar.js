@@ -7,6 +7,7 @@ import { $, esc } from './ui.js';
 import { initGlobalSearch } from './global-search.js';
 import { readPrefs, writePrefs, applySidebarPrefs } from './ui-prefs.js';
 import { modeSegmentHtml, logoutButtonHtml, performLogout } from './user-menu.js';
+import { groupEditionsOn } from './works.js';
 
 const MOBILE_MQ = window.matchMedia('(max-width: 960px)');
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -49,6 +50,7 @@ function template(state) {
           <button type="button" data-sb-view="grid" aria-pressed="false" title="Normale Ansicht als Cover-Raster" aria-label="Normale Ansicht">Normal</button>
         </div>
         <nav class="sb-shelves" id="sb-shelves" aria-label="Regal auswählen" hidden></nav>
+        <button type="button" class="btn btn--outline btn--sm sb-editions" data-sb-editions aria-pressed="false" title="Mehrere Ausgaben eines Werks als eine Karte zeigen">Ausgaben zusammenfassen</button>
       </section>
       <section class="sb-section" aria-label="Aktionen">
         <span class="meta-label sb-label">Aktionen</span>
@@ -95,6 +97,8 @@ export function refreshSidebar() {
     const isShelves = b.dataset.sbView === 'shelves';
     b.setAttribute('aria-pressed', String(isShelves ? view === 'shelves' : view === 'grid'));
   });
+  const grouped = groupEditionsOn(state.me?.username);
+  document.querySelectorAll('[data-sb-editions]').forEach((b) => b.setAttribute('aria-pressed', String(grouped)));
   renderShelfList(state, view === 'shelves');
 }
 
@@ -191,6 +195,10 @@ function onClick(e) {
   if (shelf) {
     closeDrawer(false);
     ctx.setShelf?.(shelf.dataset.sbShelf);
+    return;
+  }
+  if (t.closest('[data-sb-editions]')) {
+    ctx.toggleEditions?.();
     return;
   }
   const view = t.closest('[data-sb-view]');

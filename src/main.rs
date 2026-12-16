@@ -35,6 +35,7 @@ mod transfer;
 mod util;
 mod visibility;
 mod widgets;
+mod works;
 #[cfg(test)]
 mod test_support;
 
