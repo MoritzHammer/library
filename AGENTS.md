@@ -122,4 +122,5 @@ SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
    cargo build
    ```
 3. **Datenbank-Migrationen:** Neue Tabellen/Spalten immer als neue nummerierte Datei in `migrations/00XX_name.sql` anlegen (SQLx führt sie beim Start automatisch aus).
-4. **Abhängigkeiten:** Keine neuen Cargo-Crates oder npm-Pakete hinzufügen, solange bestehende Mittel (Axum, SQLx, Reqwest, Scraper, Zip, Vanilla JS) ausreichen.
+4. **Echtes Binary testen:** `cd tests/e2e && npm run test:real` startet das Rust-Binary mit temporärem `DATA_DIR` und `AUTH_MODE=none` auf Port `REAL_PORT` (Standard 4190) und führt `reader-text-real.spec.mjs` aus. Ohne `REAL_BIN=/pfad/zum/binary` wird `cargo run` verwendet. In `npm test` (ohne gebautes Binary) wird dieser Test übersprungen.
+5. **Abhängigkeiten:** Keine neuen Cargo-Crates oder npm-Pakete hinzufügen, solange bestehende Mittel (Axum, SQLx, Reqwest, Scraper, Zip, Vanilla JS) ausreichen.

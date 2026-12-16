@@ -3125,13 +3125,19 @@ function updateNavActive(tab) {
   });
 }
 
+let discoverRenderSeq = 0;
+
 async function renderDiscoverRoute() {
+  // Späte Antworten einer alten Ansicht dürfen eine neuere (z. B. Übersicht nach Sprung) nicht überschreiben.
+  const seq = ++discoverRenderSeq;
+  const stale = () => seq !== discoverRenderSeq || !(location.hash || '').startsWith('#/discover');
   viewRoot.innerHTML = '<div class="state-box" role="status" aria-live="polite"><p class="meta-label">Berechne Empfehlungen &amp; Buchuniversum …</p></div>';
   try {
     const [recs, universe] = await Promise.all([
       api.discoverRecommendations(state.discoverMood),
       api.discoverUniverse(),
     ]);
+    if (stale()) return;
     renderDiscoverView(viewRoot, {
       recs,
       universe,
@@ -3171,6 +3177,7 @@ async function renderDiscoverRoute() {
         });
     }
   } catch (err) {
+    if (stale()) return;
     viewRoot.innerHTML = `
       <div class="alert-box" role="alert">
         <strong>Entdecken konnte nicht geladen werden</strong>
