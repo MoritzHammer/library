@@ -301,6 +301,9 @@ export const api = {
     `/api/discover/external?mood=${encodeURIComponent(mood)}`,
   ),
   discoverUniverse: () => request('/api/discover/universe'),
+  booklists: () => request('/api/booklists'),
+  booklist: (id) => request(`/api/booklists/${encodeURIComponent(id)}`),
+  bookBooklists: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/booklists`),
   importCsv: (file, opts = {}) => {
     const fd = new FormData();
     fd.append('csv', file, file.name);

@@ -1,6 +1,7 @@
 // Book detail view and its associated modals (cover picker, metadata edit, metadata enrich).
 
 import { api } from './api.js';
+
 import {
   downloadBookOffline,
   getOfflineBookInfo,
@@ -55,6 +56,23 @@ export function createBookDetailModule({
 }) {
   let activeDetailToken = 0;
   let activeDetailCleanup = null;
+
+  /** „In Bestenlisten: …“ nur bei Treffern; Modul und Daten werden erst hier geladen. */
+  async function loadBookLists(bookId) {
+    try {
+      const [{ bookListsSummary }, hits] = await Promise.all([
+        import('./booklists.js'),
+        api.bookBooklists(bookId),
+      ]);
+      const el = viewRoot.querySelector(`#detail-booklists[data-book="${CSS.escape(bookId)}"]`);
+      if (el && hits.length) {
+        el.hidden = false;
+        el.innerHTML = `In Bestenlisten: ${bookListsSummary(hits)}`;
+      }
+    } catch {
+      // Der Hinweis ist optional.
+    }
+  }
 
   function ownershipLabel(own) {
     if (own === 'physical') return 'Physisch';
@@ -432,6 +450,7 @@ export function createBookDetailModule({
                 ? book.authors.map((a) => `<button type="button" class="author-link" data-author="${esc(a)}" title="Alle Bücher von ${esc(a)} anzeigen">${esc(a)}</button>`).join(', ')
                 : 'Unbekannter Autor'}
             </p>
+            <p class="meta-label detail-booklists" id="detail-booklists" data-book="${esc(book.id)}" hidden></p>
 
             <div class="meta-strip">
               <div class="meta-cell">
@@ -2171,6 +2190,8 @@ export function createBookDetailModule({
         btn.disabled = false;
       }
     });
+
+    if (book.is_mine !== false) loadBookLists(book.id);
 
     $('#btn-delete-book')?.addEventListener('click', async () => {
       if (!confirm(`„${book.title}“ inklusive aller zugehörigen Dateien endgültig löschen?`)) return;

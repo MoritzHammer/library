@@ -4192,3 +4192,40 @@ body.is-bunt .modal-title {
   width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh;
   max-height: 100vh; max-height: 100dvh; border-radius: 0; margin: 0;
 }
+
+/* === T65: Bestenlisten in Entdecken und Hinweis auf der Buchdetailseite === */
+.booklist-chips { flex-wrap: wrap; margin-bottom: 14px; }
+.booklist-chips button.is-pending { color: var(--muted); border-style: dashed; }
+.booklist-panel .panel-head { flex-wrap: wrap; gap: 10px 12px; }
+.booklist-source {
+  display: inline-flex; align-items: center; min-height: 44px;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.booklist-pending { color: var(--muted); }
+.booklist-pending .booklist-source { margin-top: 6px; }
+.booklist-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.booklist-row {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 6px 12px; align-items: center; padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.booklist-rank {
+  font-family: var(--font-display); font-weight: 800; font-size: 20px;
+  color: var(--muted); text-align: right; font-variant-numeric: tabular-nums;
+}
+.booklist-rank--none { display: block; }
+.booklist-info { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.booklist-title {
+  font-family: var(--font-serif); font-size: 18px; line-height: 1.25;
+  color: var(--ink); overflow-wrap: anywhere;
+}
+.booklist-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
+.booklist-actions a.badge { min-height: 44px; padding: 0 10px; }
+.detail-booklists { margin: 8px 0 0; }
+.detail-booklists[hidden] { display: none; }
+@media (max-width: 560px) {
+  .booklist-row { grid-template-columns: 36px minmax(0, 1fr); }
+  .booklist-rank { font-size: 16px; }
+  .booklist-actions { grid-column: 1 / -1; justify-content: flex-start; padding-left: 48px; }
+}
+

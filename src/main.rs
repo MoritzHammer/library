@@ -4,6 +4,7 @@ mod assets;
 mod audit;
 mod auth;
 mod backup_verify;
+mod booklists;
 mod books;
 mod circle;
 mod config;

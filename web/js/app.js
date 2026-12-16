@@ -3074,6 +3074,18 @@ async function renderDiscoverRoute() {
         toast(`„${item.title}“ auf die Wunschliste gesetzt.`, 'ok');
       },
     });
+    // Bestenlisten laden erst nach dem Rendern des Entdecken-Bereichs (eigenes Modul, dynamisch).
+    const booklistsHost = viewRoot.querySelector('#booklists-host');
+    if (booklistsHost) {
+      import('./booklists.js')
+        .then(({ mountBooklists }) => mountBooklists(booklistsHost, {
+          notify: toast,
+          onBookCreated: (book) => upsertBookInState(book),
+        }))
+        .catch(() => {
+          booklistsHost.innerHTML = '<p class="meta-label">Bestenlisten konnten nicht geladen werden.</p>';
+        });
+    }
   } catch (err) {
     viewRoot.innerHTML = `
       <div class="alert-box" role="alert">
