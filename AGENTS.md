@@ -27,6 +27,7 @@ src/
 ├── books.rs                # Bücher, Reading States, Besitzart, Duplikaterkennung & Merge
 ├── shelves.rs              # Regale (Wunschliste, Kindle, Favoriten, Als Nächstes) & Jahresziele
 ├── ingest.rs               # E-Book-Import (Transaktion + Aufräumen bei Teilfehlern), Integritätscheck, ZIP-Extraktion, Inbox-Scanner
+├── file_writeback.rs       # EPUB-Rückschreiben der Metadaten (T83) & EPUB-Reparatur (T84): Original-Sicherung, atomares Ersetzen, Absturz-Abgleich
 ├── jobs.rs                 # Nacht-Job-Queue, Scheduler (Nachholen, Wiederholungen), EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung
 ├── backup_verify.rs        # Restore-Prüfung (integrity_check, Prüfsummen, fehlende Medien)
 ├── test_support.rs         # Gemeinsame isolierte Testumgebung (nur cfg(test))
@@ -47,7 +48,7 @@ src/
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
 ├── tags.rs                 # Tags: farbige Schlagwörter pro Nutzer, Zuordnung zu Büchern
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
-├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs)
+├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs), EPUB-Schreibkern (epub_write.rs) & Reparatur (epub_repair.rs)
 ├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Live-Mirrors & Member-API)
 └── api/                    # HTTP-Handler (mod.rs, books.rs, extra.rs, search.rs)
 

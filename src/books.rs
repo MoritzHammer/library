@@ -194,6 +194,10 @@ pub struct BookFile {
     pub original_name: String,
     pub file_size: i64,
     pub uploaded_at: String,
+    /// Originalsicherung vorhanden (EPUB-Rückschreiben, T83).
+    pub has_original: bool,
+    pub metadata_written_at: Option<String>,
+    pub repaired_at: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow, Clone)]
@@ -432,8 +436,9 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
     .fetch_one(db)
     .await?;
     let files: Vec<BookFile> = sqlx::query_as(
-        "SELECT id, format, original_name, file_size, uploaded_at FROM book_files
-         WHERE book_id = ? ORDER BY uploaded_at",
+        "SELECT id, format, original_name, file_size, uploaded_at,
+                original_path IS NOT NULL AS has_original, metadata_written_at, repaired_at
+         FROM book_files WHERE book_id = ? ORDER BY uploaded_at",
     )
     .bind(id)
     .fetch_all(db)
@@ -1933,7 +1938,7 @@ pub async fn undo_last_change(
              FROM koreader_sync_history
              WHERE user_id = ?
                AND (book_id = ? OR document IN (
-                   SELECT koreader_hash FROM book_files WHERE book_id = ? AND koreader_hash IS NOT NULL
+                   SELECT h.koreader_hash FROM book_file_hashes h JOIN book_files f ON f.id = h.book_file_id WHERE f.book_id = ?
                ))
              ORDER BY timestamp DESC, created_at DESC
              LIMIT 1",
@@ -1968,7 +1973,7 @@ pub async fn undo_last_change(
         let sync_newer: Option<(String, i64)> = sqlx::query_as(
             "SELECT ks.device, ks.timestamp
              FROM koreader_sync ks
-             JOIN book_files bf ON bf.koreader_hash = ks.document
+             JOIN book_file_hashes bfh ON bfh.koreader_hash = ks.document JOIN book_files bf ON bf.id = bfh.book_file_id
              WHERE ks.user_id = ? AND bf.book_id = ?
              ORDER BY ks.timestamp DESC
              LIMIT 1",

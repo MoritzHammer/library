@@ -185,6 +185,17 @@ pub async fn update(
         }
     }
     tx.commit().await?;
+    // Metadaten in die EPUB-Datei schreiben, wenn der Nutzer das eingestellt hat (T83). Läuft im Hintergrund.
+    let auto_write: bool = sqlx::query_scalar("SELECT write_metadata_to_file FROM users WHERE id = ?")
+        .bind(user.id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(false);
+    if auto_write {
+        let bg = state.clone();
+        let bid = id.clone();
+        tokio::spawn(async move { crate::file_writeback::write_all_for_book(&bg, &bid).await });
+    }
     Ok(Json(detail_with_time(&state, user.id, &id).await?))
 }
 

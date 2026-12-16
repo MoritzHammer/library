@@ -815,9 +815,10 @@ async fn find_book_for_koreader(
     let doc = document.trim().to_ascii_lowercase();
     if !doc.is_empty() {
         let by_hash: Option<String> = sqlx::query_scalar(
-            "SELECT b.id FROM book_files f
+            "SELECT b.id FROM book_file_hashes h
+             JOIN book_files f ON f.id = h.book_file_id
              JOIN books b ON b.id = f.book_id
-             WHERE LOWER(f.koreader_hash) = ? AND b.added_by = ?
+             WHERE LOWER(h.koreader_hash) = ? AND b.added_by = ?
              LIMIT 1",
         )
         .bind(&doc)

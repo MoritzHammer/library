@@ -1427,6 +1427,12 @@ pub struct UserSettingsInput {
     pub public_wishlist: Option<bool>,
     #[serde(default)]
     pub accept_suggestions: Option<bool>,
+    /// Metadaten beim Speichern in die EPUB-Datei schreiben (T83).
+    #[serde(default)]
+    pub write_metadata_to_file: Option<bool>,
+    /// EPUBs beim Import automatisch reparieren (T84).
+    #[serde(default)]
+    pub repair_epub_on_import: Option<bool>,
 }
 
 pub async fn update_my_settings(
@@ -1460,6 +1466,20 @@ pub async fn update_my_settings(
     if let Some(pw) = input.public_wishlist {
         sqlx::query("UPDATE users SET public_wishlist = ? WHERE id = ?")
             .bind(pw)
+            .bind(user.id)
+            .execute(&state.db)
+            .await?;
+    }
+    if let Some(w) = input.write_metadata_to_file {
+        sqlx::query("UPDATE users SET write_metadata_to_file = ? WHERE id = ?")
+            .bind(w)
+            .bind(user.id)
+            .execute(&state.db)
+            .await?;
+    }
+    if let Some(r) = input.repair_epub_on_import {
+        sqlx::query("UPDATE users SET repair_epub_on_import = ? WHERE id = ?")
+            .bind(r)
             .bind(user.id)
             .execute(&state.db)
             .await?;

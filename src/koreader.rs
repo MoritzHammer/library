@@ -259,8 +259,8 @@ async fn put_progress(
 
     // Sync percentage straight into reading_states if this file exists in our library!
     let matched_book = sqlx::query_as::<_, (String, Option<i64>)>(
-        "SELECT b.id, b.page_count FROM book_files f JOIN books b ON b.id = f.book_id
-         WHERE f.koreader_hash = ? AND b.added_by = ? LIMIT 1",
+        "SELECT b.id, b.page_count FROM book_file_hashes h JOIN book_files f ON f.id = h.book_file_id JOIN books b ON b.id = f.book_id
+         WHERE h.koreader_hash = ? AND b.added_by = ? LIMIT 1",
     )
     .bind(&doc)
     .bind(user_id)
@@ -477,7 +477,7 @@ pub async fn get_book_sync_history(
         "SELECT percentage, page_estimate, device, timestamp
          FROM koreader_sync_history
          WHERE user_id = ?
-           AND (book_id = ? OR document IN (SELECT koreader_hash FROM book_files WHERE book_id = ? AND koreader_hash IS NOT NULL))
+           AND (book_id = ? OR document IN (SELECT h.koreader_hash FROM book_file_hashes h JOIN book_files f ON f.id = h.book_file_id WHERE f.book_id = ?))
          ORDER BY timestamp ASC
          LIMIT 500",
     )
@@ -492,7 +492,7 @@ pub async fn get_book_sync_history(
         sqlx::query_as(
             "SELECT ks.percentage, ks.device, ks.timestamp
              FROM koreader_sync ks
-             JOIN book_files bf ON bf.koreader_hash = ks.document
+             JOIN book_file_hashes bfh ON bfh.koreader_hash = ks.document JOIN book_files bf ON bf.id = bfh.book_file_id
              WHERE ks.user_id = ? AND bf.book_id = ?
              ORDER BY ks.timestamp DESC LIMIT 1",
         )
@@ -748,7 +748,7 @@ pub async fn get_sync_diagnosis(
     let progress_rows: Vec<(String, f64, String, i64)> = sqlx::query_as(
         "SELECT ks.progress, ks.percentage, ks.device, ks.timestamp
          FROM koreader_sync ks
-         JOIN book_files bf ON bf.koreader_hash = ks.document
+         JOIN book_file_hashes bfh ON bfh.koreader_hash = ks.document JOIN book_files bf ON bf.id = bfh.book_file_id
          WHERE ks.user_id = ? AND bf.book_id = ?
          ORDER BY ks.timestamp DESC",
     )
@@ -762,7 +762,7 @@ pub async fn get_sync_diagnosis(
          FROM koreader_sync_history
          WHERE user_id = ?
            AND (book_id = ? OR document IN (
-               SELECT koreader_hash FROM book_files WHERE book_id = ? AND koreader_hash IS NOT NULL
+               SELECT h.koreader_hash FROM book_file_hashes h JOIN book_files f ON f.id = h.book_file_id WHERE f.book_id = ?
            ))
          ORDER BY timestamp DESC, created_at DESC
          LIMIT 100",
@@ -935,7 +935,7 @@ pub async fn resolve_sync_conflict(
                 let p: Option<f64> = sqlx::query_scalar(
                     "SELECT ks.percentage
                      FROM koreader_sync ks
-                     JOIN book_files bf ON bf.koreader_hash = ks.document
+                     JOIN book_file_hashes bfh ON bfh.koreader_hash = ks.document JOIN book_files bf ON bf.id = bfh.book_file_id
                      WHERE ks.user_id = ? AND bf.book_id = ?
                      ORDER BY ks.timestamp DESC LIMIT 1",
                 )
@@ -951,7 +951,7 @@ pub async fn resolve_sync_conflict(
                      FROM koreader_sync_history
                      WHERE user_id = ?
                        AND (book_id = ? OR document IN (
-                           SELECT koreader_hash FROM book_files WHERE book_id = ? AND koreader_hash IS NOT NULL
+                           SELECT h.koreader_hash FROM book_file_hashes h JOIN book_files f ON f.id = h.book_file_id WHERE f.book_id = ?
                        ))
                      ORDER BY timestamp DESC, created_at DESC LIMIT 1",
                 )
@@ -1086,8 +1086,8 @@ pub async fn resolve_sync_conflict(
                      progress = CASE WHEN ABS(percentage - ?) > 0.001 THEN '' ELSE progress END
                  WHERE user_id = ?
                    AND document IN (
-                       SELECT koreader_hash FROM book_files
-                       WHERE book_id = ? AND koreader_hash IS NOT NULL
+                       SELECT h.koreader_hash FROM book_file_hashes h JOIN book_files f ON f.id = h.book_file_id
+                       WHERE f.book_id = ?
                    )",
             )
             .bind(pct)
