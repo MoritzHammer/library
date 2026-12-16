@@ -21,14 +21,18 @@
   <!-- Hintergrund-Stil synchron vor dem ersten Paint setzen (kein Flackern). Quelle: localStorage bib_ui_prefs. -->
   <script>
     (function () {
-      var h = document.documentElement, bg = 'sanft', n = 40;
+      var h = document.documentElement, bg = 'sanft', n = 40, p = {};
       try {
-        var p = JSON.parse(localStorage.getItem('bib_ui_prefs') || '{}') || {};
+        p = JSON.parse(localStorage.getItem('bib_ui_prefs') || '{}') || {};
         if (['schlicht', 'sanft', 'warm', 'kuehl', 'bauhaus'].indexOf(p.bg) >= 0) bg = p.bg;
         if (isFinite(Number(p.bgIntensity))) n = Math.round(Math.min(100, Math.max(0, Number(p.bgIntensity))));
       } catch (e) { /* Speicher gesperrt: Standard verwenden */ }
       h.setAttribute('data-bg', bg);
       h.style.setProperty('--bg-int', String(n));
+      // Seitenleiste: gemerkter Schalter gewinnt, sonst Standard. Seite links oder rechts.
+      var open = (p.sidebarOpen === null || p.sidebarOpen === undefined) ? p.sidebarDefault !== 'closed' : !!p.sidebarOpen;
+      h.setAttribute('data-sidebar', open ? 'open' : 'closed');
+      h.setAttribute('data-sidebar-side', p.sidebarSide === 'right' ? 'right' : 'left');
     })();
   </script>
   <link rel="stylesheet" href="/css/style.css" />
@@ -70,10 +74,10 @@
           <button type="button" data-mode-btn="bunt" aria-pressed="false" aria-label="Bunt-Modus" title="Bauhaus-Bunt-Modus"><span class="mode-ico" aria-hidden="true">◈</span><span class="btn-lbl">Bunt</span></button>
         </div>
         <div class="user-menu-slot user-menu-slot--desk" data-user-menu-slot="desk" hidden></div>
-        <a href="/u/" class="btn btn--outline btn--sm btn-icon-only" id="btn-open-public-view" hidden aria-label="Öffentliche Bibliothek" title="Öffentliche Bibliothek öffnen">
-          <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-        </a>
-        <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="mobile-menu" aria-label="Menü öffnen" title="Menü öffnen">
+        <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="btn-sidebar-toggle" aria-controls="app-sidebar" aria-expanded="true" aria-label="Seitenleiste ausblenden" title="Seitenleiste ausblenden" hidden>
+          <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        </button>
+        <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="app-sidebar" aria-label="Menü öffnen" title="Menü öffnen">
           <span class="btn-lbl">Menü</span>
           <span class="bars" aria-hidden="true"></span>
         </button>
@@ -82,22 +86,7 @@
 
     <div class="mobile-menu" id="mobile-menu" hidden>
       <div class="wrap mobile-menu-inner">
-        <div class="mobile-menu-row" id="mobile-user-row" hidden>
-          <span class="meta-label">Profil</span>
-          <div class="user-menu-slot user-menu-slot--mob" data-user-menu-slot="mob" hidden></div>
-        </div>
-        <nav class="mobile-links" aria-label="Mobile Navigation">
-          <a href="#/dashboard" data-tab="dashboard" title="Übersicht">Übersicht</a>
-          <a href="#/" data-tab="overview" title="Bücher-Übersicht">Bücher</a>
-          <a href="#/discover" data-tab="discover" title="Bücher entdecken">Entdecken</a>
-          <a href="#/quotes" data-tab="quotes" title="Zitate &amp; Notizen">Zitate</a>
-          <a href="#/circle" data-tab="circle" data-circle-nav hidden title="Lesekreis">Kreis<span class="nav-badge" id="circle-badge-mob" hidden></span></a>
-          <a href="#/stats" data-tab="stats" title="Lesestatistik">Statistik</a>
-        </nav>
-        <div class="mobile-menu-actions">
-          <button type="button" class="btn btn--accent" id="btn-open-add-mob" title="Buch hinzufügen oder hochladen">+ Buch / Upload</button>
-          <button type="button" class="btn btn--outline" id="btn-open-scan-mob" title="ISBN mit Kamera scannen">ISBN scannen</button>
-        </div>
+        <nav class="mobile-links" aria-label="Mobile Navigation"></nav>
         <div class="mobile-menu-row mode-row--public">
           <span class="meta-label">Modus</span>
           <div class="mode-switch mode-switch--public" role="group" aria-label="Darstellung mobil">
@@ -121,13 +110,17 @@
     </div>
   </div>
 
-  <main id="main" class="main-shell" tabindex="-1">
-    <div id="view-root" class="wrap">
-      <div class="state-box" role="status" aria-live="polite">
-        <p class="meta-label">Lade Bibliothek und Lesestatus …</p>
+  <div class="app-body" id="app-body">
+    <aside class="app-sidebar" id="app-sidebar" aria-label="Seitenleiste" hidden></aside>
+    <div class="app-scrim" id="app-scrim" hidden></div>
+    <main id="main" class="main-shell" tabindex="-1">
+      <div id="view-root" class="wrap">
+        <div class="state-box" role="status" aria-live="polite">
+          <p class="meta-label">Lade Bibliothek und Lesestatus …</p>
+        </div>
       </div>
-    </div>
-  </main>
+    </main>
+  </div>
 
   <footer class="site-footer">
     <div class="wrap footer-inner">

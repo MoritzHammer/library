@@ -5,7 +5,7 @@
 import { esc, $, toast } from './ui.js';
 import { modeSegmentHtml } from './user-menu.js';
 import { createSettingsSections } from './tools.js';
-import { renderBackgroundBlock } from './ui-prefs.js';
+import { renderBackgroundBlock, renderSidebarBlock } from './ui-prefs.js';
 
 const TITLES = {
   profile: 'PROFILEINSTELLUNGEN',
@@ -48,6 +48,7 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
     S.renderMaintenanceBlock(host());
     S.renderTransferBlock(host());
     renderBackgroundBlock(host());
+    renderSidebarBlock(host());
     // Platzhalter für die Cover-/Badge-Einstellungen (T71). Der Koordinator hängt dort später Inhalt ein.
     stack.insertAdjacentHTML('beforeend', '<section class="panel" id="settings-covers-slot" data-settings-slot="covers" hidden></section>');
     if (state.me?.is_admin) {

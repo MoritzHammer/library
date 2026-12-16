@@ -95,3 +95,53 @@ export function renderBackgroundBlock(host) {
     writePrefs({ bgIntensity: clampInt(range.value, 0, 100, 40) });
   });
 }
+
+// ─── SEITENLEISTE (T75) ───
+// Effektiver Zustand: gemerkter Schalter (`sidebarOpen`), sonst die Standardeinstellung.
+export function applySidebarPrefs(prefs = readPrefs()) {
+  const root = document.documentElement;
+  root.dataset.sidebarSide = prefs.sidebarSide === 'right' ? 'right' : 'left';
+  const remembered = prefs.sidebarOpen === null || prefs.sidebarOpen === undefined;
+  const open = remembered ? prefs.sidebarDefault !== 'closed' : Boolean(prefs.sidebarOpen);
+  root.dataset.sidebar = open ? 'open' : 'closed';
+}
+
+// Abschnitt „Seitenleiste“ in den Generellen Einstellungen. Wirkt sofort.
+export function renderSidebarBlock(host) {
+  const prefs = readPrefs();
+  const right = prefs.sidebarSide === 'right';
+  host.innerHTML = `
+    <section class="panel settings-panel" id="sec-seitenleiste">
+      <div class="panel-head">
+        <h2 class="shelf-title" style="font-size:15px;">Seitenleiste</h2>
+      </div>
+      <p class="meta-label" style="margin:0 0 10px;">Suche, Ansicht und Aktionen. Auf dem Handy öffnet sie sich als Menü von der Seite.</p>
+      <label class="checkbox-row">
+        <input type="checkbox" id="sb-default-open" ${prefs.sidebarDefault !== 'closed' ? 'checked' : ''} />
+        <span>Standardmäßig eingeblendet</span>
+      </label>
+      <div class="field settings-sb-side" style="margin-top:12px;">
+        <span class="field-legend">Seite</span>
+        <div class="seg-group" role="group" aria-label="Seite der Seitenleiste">
+          <button type="button" data-sb-side="left" aria-pressed="${!right}">Links</button>
+          <button type="button" data-sb-side="right" aria-pressed="${right}">Rechts</button>
+        </div>
+      </div>
+    </section>`;
+
+  const changed = () => window.dispatchEvent(new Event('bib:sidebar-changed'));
+  host.querySelector('#sb-default-open').addEventListener('change', (e) => {
+    writePrefs({ sidebarDefault: e.target.checked ? 'open' : 'closed', sidebarOpen: null });
+    applySidebarPrefs();
+    changed();
+  });
+  host.querySelector('.settings-sb-side .seg-group').addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-sb-side]') : null;
+    if (!btn) return;
+    const side = btn.dataset.sbSide === 'right' ? 'right' : 'left';
+    writePrefs({ sidebarSide: side });
+    applySidebarPrefs();
+    host.querySelectorAll('[data-sb-side]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sbSide === side)));
+    changed();
+  });
+}

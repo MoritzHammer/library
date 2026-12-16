@@ -78,35 +78,32 @@ test.describe('App', () => {
     await expect(page.getByText(`Bücher: ${doneThisYear} / ${GOAL_TARGET}`)).toBeVisible();
   });
 
-  test('Mobile Navigation öffnet, navigiert und schließt', async ({ page }, testInfo) => {
+  test('Mobile Navigation: Drawer öffnet, Esc schließt, Tabs in der Bottom-Nav', async ({ page }, testInfo) => {
     await page.goto('/app#/');
     await expect(page.locator('#view-root')).toContainText('Privatbuch 1');
     await expect(page.locator('#view-root .alert-box')).toHaveCount(0);
     const menuBtn = page.locator('#menu-btn');
-    const menu = page.locator('#mobile-menu');
+    const drawer = page.locator('#app-sidebar');
     if (!isMobile(testInfo)) {
       await expect(menuBtn).toBeHidden();
       await expect(page.locator('.nav-tab[data-tab="stats"]')).toBeVisible();
       return;
     }
     await expect(page.locator('#mobile-bottom-nav')).toBeVisible();
+    await expect(drawer).toBeHidden();
     await menuBtn.click();
-    await expect(menu).toBeVisible();
+    await expect(drawer).toBeVisible();
     await expect(menuBtn).toHaveAttribute('aria-expanded', 'true');
-    await menu.locator('a[data-tab="stats"]').click();
-    await expect(page).toHaveURL(/#\/stats$/);
-    await expect(menu).toBeHidden();
-    await expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
-
-    // T29: genau ein Schließen-Schalter, Escape schließt und gibt Fokus zurück.
-    await menuBtn.click();
     await expect(menuBtn).toHaveAttribute('aria-label', 'Menü schließen');
-    await expect(menu.getByRole('button', { name: /schließen/i })).toHaveCount(0);
+
+    // T75: Esc schließt den Drawer und gibt den Fokus an den Menü-Knopf zurück.
     await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden();
+    await expect(drawer).toBeHidden();
     await expect(menuBtn).toBeFocused();
     await expect(menuBtn).toHaveAttribute('aria-label', 'Menü öffnen');
 
+    await page.locator('#mobile-bottom-nav a[data-tab="stats"]').click();
+    await expect(page).toHaveURL(/#\/stats$/);
     await page.locator('#mobile-bottom-nav a[data-tab="dashboard"]').click();
     await expect(page).toHaveURL(/#\/dashboard$/);
   });
@@ -118,7 +115,7 @@ test.describe('Logo und Favicon (T30)', () => {
     const fav = page.locator('#favicon-svg');
     await expect(page.locator('.logo .brand-mark')).toBeVisible();
     // T74: Darstellung liegt im Benutzer-Menü am Namen (Header oder mobiles Menü).
-    const scope = isMobile(testInfo) ? '#mobile-user-row' : '.user-menu-slot--desk';
+    const scope = isMobile(testInfo) ? '#app-sidebar .user-menu-slot--mob' : '.user-menu-slot--desk';
     if (isMobile(testInfo)) await page.locator('#menu-btn').click();
     await page.locator(`${scope} [data-um-toggle]`).click();
     await page.locator(`${scope} [data-mode-btn="night"]`).click();

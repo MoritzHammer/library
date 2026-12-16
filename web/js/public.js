@@ -164,6 +164,7 @@ const WISHLIST_PAGE = 8;
 
 export async function bootPublicView({ viewRoot, toast }) {
   document.body.classList.add('is-public-view');
+  $('#menu-btn')?.setAttribute('aria-controls', 'mobile-menu');
   const logoLink = $('.logo');
   if (logoLink) logoLink.setAttribute('href', '/');
 

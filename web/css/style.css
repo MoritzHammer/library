@@ -4292,3 +4292,124 @@ body.is-bunt::before { display: none; }
 .settings-bg-group button { min-height: 44px; }
 .settings-bg-intensity { margin-top: 14px; }
 .settings-bg-intensity output { font-variant-numeric: tabular-nums; margin-left: 6px; }
+
+/* === T75: Seitenleiste (Suche, Ansicht, Aktionen, Links) & mobiler Drawer === */
+/* Nur in der angemeldeten App. Desktop: Spalte links oder rechts, Inhalt rückt per Grid zur Seite.
+   Mobil (<= 960 px): Off-Canvas-Drawer über #menu-btn mit Fokusfalle, Esc und Abdunklung. */
+.app-body { flex: 1 0 auto; display: block; }
+.app-scrim:not([hidden]) {
+  position: fixed; inset: 0; z-index: 140; background: rgba(17, 17, 17, 0.42);
+}
+body.is-night .app-scrim:not([hidden]) { background: rgba(0, 0, 0, 0.6); }
+body:not(.has-app-sidebar) .app-sidebar,
+body.is-reader-mode .app-sidebar { display: none !important; }
+body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); }
+.app-sidebar-inner { display: flex; flex-direction: column; gap: 20px; padding: 16px 16px 24px; }
+.sb-section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sb-label { font-size: 11px; }
+.sb-search { position: relative; }
+.sb-view { width: 100%; }
+.sb-view button { flex: 1 1 0; justify-content: center; min-height: 44px; }
+.sb-actions { display: flex; flex-direction: column; gap: 6px; }
+.sb-action {
+  width: 100%; min-height: 44px; justify-content: flex-start; gap: 10px;
+}
+.sb-action .btn-badge { margin-left: auto; }
+.sb-links {
+  display: flex; flex-direction: column; gap: 2px;
+  padding-top: 12px; border-top: 1px solid var(--line);
+}
+.sb-link {
+  display: flex; align-items: center; min-height: 44px; padding: 0 8px; border-radius: var(--radius-sm);
+  font-size: 14px; font-weight: 700; letter-spacing: 0.03em;
+}
+.sb-mobile-only { display: none; }
+.sb-mobile-head { align-items: center; justify-content: space-between; }
+
+/* Globale Suche */
+.gs-wrap { position: relative; }
+.gs-label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.gs-input { width: 100%; min-height: 44px; }
+.gs-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 130;
+  max-height: min(60vh, 420px); overflow-y: auto; padding: 6px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+}
+.gs-group { display: flex; flex-direction: column; gap: 2px; padding: 4px 0 6px; }
+.gs-group + .gs-group { border-top: 1px solid var(--line); padding-top: 8px; }
+.gs-group-title { padding: 2px 8px; font-size: 11px; }
+.gs-item {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  min-height: 44px; padding: 6px 10px; border-radius: var(--radius-sm); cursor: pointer;
+}
+.gs-item.is-active { background: var(--paper); color: var(--red); }
+@media (hover: hover) { .gs-item:hover { background: var(--paper); color: var(--red); } }
+.gs-item-label { font-size: 14px; font-weight: 700; line-height: 1.3; }
+.gs-item-sub { font-size: 11px; }
+.gs-empty { padding: 10px 8px; }
+
+/* Desktop: einblendbare Spalte */
+@media (min-width: 961px) {
+  body.has-app-sidebar .app-body { display: grid; grid-template-columns: minmax(0, 1fr); }
+  html[data-sidebar="open"] body.has-app-sidebar .app-body { grid-template-columns: 248px minmax(0, 1fr); }
+  html[data-sidebar="open"][data-sidebar-side="right"] body.has-app-sidebar .app-body { grid-template-columns: minmax(0, 1fr) 248px; }
+  body.is-reader-mode .app-body { grid-template-columns: minmax(0, 1fr) !important; }
+  html[data-sidebar="closed"] body.has-app-sidebar .app-sidebar { display: none; }
+  body.has-app-sidebar .app-sidebar {
+    position: sticky; top: 16px; align-self: start;
+    max-height: calc(100vh - 32px); overflow-y: auto;
+    border-right: 1px solid var(--line); border-radius: var(--radius-md);
+    margin: 16px 0 0 12px;
+  }
+  html[data-sidebar-side="right"] body.has-app-sidebar .app-sidebar {
+    order: 2; border-right: 0; border-left: 1px solid var(--line);
+    margin: 16px 12px 0 0;
+  }
+  body.has-app-sidebar .app-body > .app-sidebar { width: 248px; }
+  #btn-sidebar-toggle { display: inline-flex; }
+}
+
+/* Mobil und PWA: Drawer statt Spalte */
+@media (max-width: 960px) {
+  #btn-sidebar-toggle { display: none !important; }
+  body.has-app-sidebar .app-sidebar {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 150;
+    width: min(320px, 86vw); max-height: none; overflow-y: auto; overscroll-behavior: contain;
+    padding-top: env(safe-area-inset-top);
+    border-right: 1px solid var(--line-strong); border-radius: 0; margin: 0;
+    transform: translateX(-100%); visibility: hidden;
+  }
+  html[data-sidebar-side="right"] body.has-app-sidebar .app-sidebar {
+    left: auto; right: 0; order: 0; border-right: 0; border-left: 1px solid var(--line-strong); margin: 0;
+    transform: translateX(100%);
+  }
+  body.has-app-sidebar.sb-drawer-open .app-sidebar { transform: none; visibility: visible; }
+  @media (prefers-reduced-motion: no-preference) {
+    body.has-app-sidebar .app-sidebar { transition: transform 0.2s var(--ease-out), visibility 0.2s; }
+  }
+  .sb-mobile-only { display: block; }
+  .sb-mobile-head { display: flex; }
+  .sb-actions.sb-mobile-only { display: flex; }
+  .sb-profile.sb-mobile-only { display: block; }
+  .app-sidebar .user-pill { display: inline-flex; }
+  .app-sidebar .user-menu-panel {
+    position: static; min-width: 0; box-shadow: none; margin-top: 8px;
+    background: transparent; border: 0; padding: 0;
+  }
+  .app-sidebar-inner { padding-bottom: calc(24px + env(safe-area-inset-bottom)); min-height: 100%; }
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media (max-width: 960px), (display-mode: standalone) {
+    body.has-app-sidebar .app-sidebar {
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+    }
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  body.has-app-sidebar .app-sidebar { background: var(--paper) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}

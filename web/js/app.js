@@ -37,6 +37,7 @@ import { createBookDetailModule } from './book-detail.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
 import { applyBackgroundPrefs } from './ui-prefs.js';
+import { initSidebar, refreshSidebar, closeDrawer } from './sidebar.js';
 import { createAddBookModule } from './add-book.js';
 
 const state = {
@@ -812,23 +813,7 @@ function updateOverviewHeaderMeta() {
     const readCount = state.books.filter((b) => b.status === 'read').length;
     metaEl.textContent = `${meName ? `Angemeldet als ${meName} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen`;
   }
-  const shelvesLbl = $('#btn-manage-shelves .btn-lbl', viewRoot);
-  if (shelvesLbl) shelvesLbl.textContent = `Regale (${state.shelves.length})`;
-  const sugBtn = $('#btn-open-suggestions', viewRoot);
-  if (sugBtn) {
-    const cnt = state.me?.pending_suggestions || 0;
-    let badge = sugBtn.querySelector('.btn-badge');
-    if (cnt > 0) {
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = 'btn-badge';
-        sugBtn.appendChild(badge);
-      }
-      badge.textContent = String(cnt);
-    } else if (badge) {
-      badge.remove();
-    }
-  }
+  refreshSidebar();
 }
 
 function patchOverviewBookCards(bookId) {
@@ -914,6 +899,7 @@ function showBulkResultToast(msg, res, requestedCount) {
 
 function renderOverview() {
   const f = state.filter;
+  refreshSidebar();
   const genres = allGenres();
   const list = filteredBooks();
   const total = state.books.length;
@@ -957,23 +943,6 @@ function renderOverview() {
         <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="btn-toggle-bulk" aria-pressed="${state.bulkMode}" aria-label="${state.bulkMode ? 'Auswahl beenden' : 'Bücher auswählen'}" title="${state.bulkMode ? 'Auswahl beenden' : 'Bücher auswählen'}">
           ${ICO.check}
         </button>
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-surprise" aria-label="Überrasch mich" title="Zufallsauswahl">
-          ${ICO.dice}<span class="btn-lbl">Zufall</span>
-        </button>
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-suggestions" aria-label="Buchvorschläge" title="Buchvorschläge">
-          ${ICO.inbox}<span class="btn-lbl">Vorschläge</span>${(state.me?.pending_suggestions || 0) > 0 ? `<span class="btn-badge">${state.me.pending_suggestions}</span>` : ''}
-        </button>
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-manage-shelves" aria-label="Regale" title="Regale">
-          ${ICO.layers}<span class="btn-lbl">Regale (${state.shelves.length})</span>
-        </button>
-        ${state.me?.is_admin ? `
-          <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-public-requests" aria-label="Buchanfragen" title="Öffentliche Buchanfragen &amp; Ablage">
-            ${ICO.upload}<span class="btn-lbl">Anfragen</span>${(state.me?.open_public_requests || 0) > 0 ? `<span class="btn-badge">${state.me.open_public_requests}</span>` : ''}
-          </button>
-        ` : ''}
-        <a href="#/settings/general" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-tools" aria-label="Generelle Einstellungen" title="Generelle Einstellungen">
-          ${ICO.sliders}<span class="btn-lbl">Einstellungen</span>
-        </a>
       </div>
     </div>
 
@@ -1509,10 +1478,7 @@ function renderOverview() {
 
   $('#btn-quick-scan')?.addEventListener('click', () => openAddModal('scan'));
   $('#btn-quick-more')?.addEventListener('click', () => openAddModal('upload'));
-  $('#btn-surprise')?.addEventListener('click', () => openSurpriseModal());
-  $('#btn-open-suggestions')?.addEventListener('click', () => openSuggestionsModal());
   $('#btn-banner-suggestions')?.addEventListener('click', () => openSuggestionsModal());
-  $('#btn-open-public-requests')?.addEventListener('click', () => openPublicDropsModal());
   $('#btn-banner-public-requests')?.addEventListener('click', () => openPublicDropsModal());
   $('#btn-filter-lent-banner')?.addEventListener('click', () => {
     state.filter.files = 'lent';
@@ -1520,7 +1486,6 @@ function renderOverview() {
     resetGridLimit();
     renderOverview();
   });
-  $('#btn-manage-shelves')?.addEventListener('click', () => openShelvesModal());
   $('#btn-toggle-bulk')?.addEventListener('click', () => {
     state.bulkMode = !state.bulkMode;
     if (!state.bulkMode) state.selectedIds.clear();
@@ -2853,6 +2818,12 @@ let openAddModal = () => {};
 
 // Einstellungsseiten (settings-pages.js) werden erst beim ersten Aufruf geladen.
 let circleSettingsSavedCb = null;
+
+// Gleicher Hash wird neu gerendert (z. B. Suche auf derselben Seite), sonst feuert hashchange nicht.
+function navigateTo(hash) {
+  if (location.hash === hash) window.dispatchEvent(new Event('hashchange'));
+  else location.hash = hash;
+}
 const settingsDeps = {
   state,
   refreshLibrary,
@@ -3096,8 +3067,8 @@ async function route() {
     state.cleanupView = null;
   }
   const hash = location.hash || '#/';
-  $('#mobile-menu').hidden = true;
-  $('#menu-btn').setAttribute('aria-expanded', 'false');
+  closeDrawer(false);
+  refreshSidebar();
 
   if (hash.startsWith('#/dashboard')) {
     updateNavActive('dashboard');
@@ -3285,13 +3256,8 @@ function initImageFallback() {
   }, true);
 }
 
-async function boot() {
-  applyBackgroundPrefs();
-  initUserMenus();
-  initTheme();
-  initImageFallback();
-  initOfflineSupport();
-
+// Mobiles Menü der öffentlichen Seite (#mobile-menu). In der App übernimmt die Seitenleiste.
+function wirePublicMenu() {
   // Ein einziger Schalter öffnet und schließt das Mobilmenü (T29). Die
   // Beschriftung folgt dem Zustand; Escape schließt und gibt den Fokus zurück.
   const menuBtn = $('#menu-btn');
@@ -3317,9 +3283,19 @@ async function boot() {
     menuBtn.focus();
   });
 
+}
+
+async function boot() {
+  applyBackgroundPrefs();
+  initUserMenus();
+  initTheme();
+  initImageFallback();
+  initOfflineSupport();
+
   // Unauthenticated public storefront on '/' and '/u/<username>';
   // authenticated library app runs under '/app' (behind Authelia ForwardAuth).
   if (!window.location.pathname.startsWith('/app')) {
+    wirePublicMenu();
     await bootPublicView({ viewRoot, toast });
     return;
   }
@@ -3335,14 +3311,6 @@ async function boot() {
   }
 
   $('#btn-open-add').addEventListener('click', () => openAddModal('upload'));
-  $('#btn-open-add-mob').addEventListener('click', () => {
-    $('#mobile-menu').hidden = true;
-    openAddModal('upload');
-  });
-  $('#btn-open-scan-mob').addEventListener('click', () => {
-    $('#mobile-menu').hidden = true;
-    openAddModal('scan');
-  });
 
   $('#modal-close').addEventListener('click', () => closeModal());
   modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) closeModal(); });
@@ -3353,10 +3321,7 @@ async function boot() {
     }
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (!modalBackdrop.hidden) return;
-    if (e.key === '/') {
-      const qEl = $('#filter-q');
-      if (qEl) { e.preventDefault(); qEl.focus(); }
-    } else if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       openAddModal('upload');
     }
@@ -3366,14 +3331,25 @@ async function boot() {
   try {
     const [me] = await Promise.all([api.me(), refreshLibrary()]);
     state.me = me;
+    initSidebar({
+      state,
+      go: navigateTo,
+      setView: (view) => {
+        state.filter.view = view;
+        resetGridLimit();
+        if (!location.hash || location.hash === '#/') renderOverview();
+        else location.hash = '#/';
+      },
+      actions: {
+        surprise: () => openSurpriseModal(),
+        suggestions: () => openSuggestionsModal(),
+        shelves: () => openShelvesModal(),
+        'public-requests': () => openPublicDropsModal(),
+        add: () => openAddModal('upload'),
+        scan: () => openAddModal('scan'),
+      },
+    });
     mountUserMenus(me);
-    const rowMob = $('#mobile-user-row');
-    if (rowMob) rowMob.hidden = false;
-    const pubBtn = $('#btn-open-public-view');
-    if (pubBtn) {
-      pubBtn.href = `/u/${encodeURIComponent(state.me?.username || '')}`;
-      pubBtn.hidden = !state.me?.username;
-    }
     $('#footer-status').textContent = '';
     if (me.auth_mode !== 'none') {
       document.querySelectorAll('[data-circle-nav]').forEach((el) => { el.hidden = false; });
