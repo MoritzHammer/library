@@ -112,6 +112,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/{id}/reading", put(books::update_reading))
         .route("/books/{id}/plan", put(books::update_plan))
         .route("/books/{id}/reader-progress", put(extra::put_reader_progress))
+        .route(
+            "/books/{id}/reader-highlights",
+            get(extra::list_reader_highlights).post(extra::create_reader_highlight),
+        )
         .route("/score", get(search::book_score))
         .route("/books/{id}/due.ics", get(extra::download_due_ics))
         .route("/books/{id}/sessions", post(extra::create_session))
@@ -123,6 +127,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/{id}/files/{file_id}/download", get(books::download_file))
         .route("/books/{id}/files/{file_id}/toc", get(extra::reader_toc))
         .route("/books/{id}/files/{file_id}/chapter/{idx}", get(extra::reader_chapter))
+        .route("/books/{id}/files/{file_id}/chapter/{idx}/text", get(extra::reader_chapter_text))
         .route("/books/{id}/files/{file_id}/asset/{*asset_path}", get(extra::reader_asset))
         .route("/books/{id}/files/{file_id}", delete(books::delete_file))
         .route(

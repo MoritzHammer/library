@@ -30,6 +30,7 @@ const SHELL_URLS = [
   '/js/tools.js',
   '/js/quotes.js',
   '/js/reader.js',
+  '/js/reader-text.js',
   '/js/scanner.js',
   '/js/vendor/ean13-decoder.js',
   '/js/zip.js',

@@ -11,6 +11,7 @@ import {
   flushPending, onProgressStatus, pendingFor, queueProgress, resolveConflict,
 } from './progress-sync.js';
 import { fmtSize } from './ui.js';
+import { mountTextView, openHighlightList } from './reader-text.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -97,16 +98,25 @@ function buildChapterSrcdoc(html, fontSize, night) {
   th, td { border: 1px solid ${palette.line}; padding: 6px 10px; text-align: left; }
   hr { border: 0; border-top: 1px solid ${palette.line}; margin: 1.6em 0; }
   .reader-empty { color: ${palette.muted}; }
+  mark.hl { color: #111111; padding: 0 0.08em; border-radius: 3px; }
+  mark.hl-yellow { background: #FFE066; }
+  mark.hl-green { background: #9EE6A8; }
+  mark.hl-blue { background: #9CC8FF; }
+  mark.hl-pink { background: #FFB3D1; }
 </style>
 </head>
 <body><article class="reader-doc">${bodyHtml}</article></body>
 </html>`;
 }
 
-export async function mountReader(container, { bookId, fileId, onProgressSaved }) {
+export async function mountReader(container, { bookId, fileId, onProgressSaved, openChapter = null, openHighlight = null }) {
   let disposed = false;
   let activeCleanup = null;
   let retryAbort = null;
+  // Textansicht zum Markieren (T82): Sandbox bleibt; Text kommt als Absätze vom Server.
+  let textMode = Boolean(openHighlight);
+  let pendingFocusId = openHighlight || null;
+  let textView = null;
 
   document.body.classList.add('is-reader-mode');
 
@@ -206,7 +216,8 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
 
     // Ein vorgemerkter, noch nicht bestätigter Stand dieses Geräts ist der jüngste lokale Stand.
     const startChapter = pending && pending.fileId === fileId ? pending.chapter : (book.current_chapter || 0);
-    let currentIdx = Math.min(Math.max(0, startChapter), Math.max(0, toc.total_chapters - 1));
+    const wantedChapter = openChapter != null ? openChapter : startChapter;
+    let currentIdx = Math.min(Math.max(0, wantedChapter), Math.max(0, toc.total_chapters - 1));
     const savedFs = Number(localStorage.getItem('mh_reader_fs') || '18');
     let fontSize = Number.isFinite(savedFs) ? Math.min(28, Math.max(14, savedFs)) : 18;
     let currentChapterHtml = '';
@@ -228,6 +239,8 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
           </div>
           <div class="reader-bar-right">
             <span class="meta-label reader-sync" id="reader-sync" role="status" aria-live="polite"></span>
+            <button type="button" class="btn btn--outline btn--sm" id="reader-text-toggle" aria-pressed="${textMode ? 'true' : 'false'}" title="Textansicht zum Markieren öffnen (Taste M)">${textMode ? 'Fertig' : 'Markieren'}</button>
+            <button type="button" class="icon-btn" id="reader-hl-list" aria-label="Markierungen" title="Markierungen und Notizen anzeigen"><span aria-hidden="true">☰</span></button>
             <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern" title="Schriftgröße verkleinern"><span aria-hidden="true">A−</span></button>
             <button type="button" class="icon-btn" id="reader-fs-inc" aria-label="Schrift vergrößern" title="Schriftgröße vergrößern"><span aria-hidden="true">A+</span></button>
           </div>
@@ -236,6 +249,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
         <div id="reader-conflict" hidden></div>
         <div class="state-box" id="reader-state"><p class="meta-label">Lade Kapitel …</p></div>
         <iframe class="reader-frame" id="reader-content" sandbox="" title="Kapitelinhalt" width="900" height="640" hidden></iframe>
+        <div class="reader-text-host" id="reader-text-host" hidden></div>
 
         <div class="reader-foot">
           <button type="button" class="btn btn--outline" id="reader-prev" title="Zum vorherigen Kapitel blättern"><span aria-hidden="true">←</span> Vorheriges Kapitel</button>
@@ -253,18 +267,30 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
     const posEl = container.querySelector('#reader-pos');
     const syncEl = container.querySelector('#reader-sync');
     const conflictEl = container.querySelector('#reader-conflict');
+    const textHost = container.querySelector('#reader-text-host');
+    const textToggle = container.querySelector('#reader-text-toggle');
+    const hlListBtn = container.querySelector('#reader-hl-list');
+    textHost.style.setProperty('--reader-fs', `${fontSize}px`);
+    textView = mountTextView(textHost, {
+      bookId,
+      fileId,
+      onChanged: () => {
+        if (!disposed && textMode) loadChapter(currentIdx, { save: false, keepY: window.scrollY });
+      },
+    });
 
     function isNightMode() {
       return document.body.classList.contains('is-night');
     }
 
     function renderChapterFrame() {
+      textHost.style.setProperty('--reader-fs', `${fontSize}px`);
       if (!frameEl || frameEl.hidden) return;
       frameEl.srcdoc = buildChapterSrcdoc(currentChapterHtml, fontSize, isNightMode());
     }
 
     function saveCurrentScroll() {
-      if (!chapterReady || loadedChapterIdx === null) return;
+      if (textMode || !chapterReady || loadedChapterIdx === null) return;
       writeSavedScroll(loadedChapterIdx, window.scrollY || document.documentElement.scrollTop || 0);
     }
 
@@ -328,7 +354,50 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
       }
     });
 
-    async function loadChapter(idx, { save = true } = {}) {
+    async function loadTextChapter(idx, { save = true, keepY = null } = {}) {
+      frameEl.hidden = true;
+      stateEl.hidden = false;
+      stateEl.innerHTML = '<p class="meta-label">Lade Text …</p>';
+      textHost.hidden = true;
+      let data;
+      try {
+        data = await api.readerChapterText(bookId, fileId, idx);
+      } catch (err) {
+        if (disposed || currentIdx !== idx) return;
+        stateEl.innerHTML = `
+          <div class="alert-box" role="alert">
+            <strong>Textansicht nicht verfügbar</strong>
+            <span>${esc(navigator.onLine === false ? 'Die Textansicht braucht eine Verbindung. Zum Lesen bitte „Markieren“ beenden.' : err.message)}</span>
+          </div>`;
+        return;
+      }
+      if (disposed || currentIdx !== idx) return;
+      stateEl.hidden = true;
+      textHost.hidden = false;
+      loadedChapterIdx = idx;
+      const focusId = pendingFocusId;
+      pendingFocusId = null;
+      textView.render(data, { focusId });
+      if (!focusId) window.scrollTo({ top: keepY ?? 0, behavior: 'auto' });
+      chapterReady = true;
+      if (save) {
+        if (!queueProgress({ bookId, fileId, chapter: idx, totalChapters: toc.total_chapters })) {
+          showSync('Lesestand kann in diesem Browser nicht vorgemerkt werden', 'error');
+        }
+        flushPending();
+      }
+    }
+
+    function setTextMode(on, { focusId = null } = {}) {
+      textMode = on;
+      if (focusId) pendingFocusId = focusId;
+      textToggle.textContent = on ? 'Fertig' : 'Markieren';
+      textToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (!on) textView.close();
+      loadChapter(currentIdx, { save: false });
+    }
+
+    async function loadChapter(idx, { save = true, keepY = null } = {}) {
       if (toc.total_chapters === 0) {
         prevBtn.disabled = true;
         nextBtn.disabled = true;
@@ -352,6 +421,11 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
       nextBtn.disabled = idx >= toc.total_chapters - 1;
       posEl.textContent = `Kapitel ${idx + 1} / ${toc.total_chapters}`;
 
+      if (textMode) {
+        await loadTextChapter(idx, { save, keepY });
+        return;
+      }
+      textHost.hidden = true;
       frameEl.hidden = true;
       stateEl.hidden = false;
       stateEl.innerHTML = '<p class="meta-label">Lade Kapitel …</p>';
@@ -423,6 +497,22 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
     prevBtn.addEventListener('click', () => loadChapter(currentIdx - 1));
     nextBtn.addEventListener('click', () => loadChapter(currentIdx + 1));
 
+    textToggle.addEventListener('click', () => setTextMode(!textMode));
+    hlListBtn.addEventListener('click', () => {
+      openHighlightList({
+        bookId,
+        fileId,
+        chapters: toc.chapters,
+        opener: hlListBtn,
+        onJump: ({ chapter_idx, id }) => {
+          setTextMode(true, { focusId: id });
+          if (chapter_idx !== currentIdx) {
+            loadChapter(chapter_idx, { save: false });
+          }
+        },
+      });
+    });
+
     container.querySelector('#reader-fs-dec').addEventListener('click', () => {
       fontSize = Math.max(14, fontSize - 2);
       try { localStorage.setItem('mh_reader_fs', String(fontSize)); } catch {}
@@ -437,7 +527,10 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
     function onKey(e) {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
-      if (e.key === 'ArrowLeft') loadChapter(currentIdx - 1);
+      if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        setTextMode(!textMode);
+      } else if (e.key === 'ArrowLeft') loadChapter(currentIdx - 1);
       else if (e.key === 'ArrowRight') loadChapter(currentIdx + 1);
     }
 
@@ -457,6 +550,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved }
         scrollTimer = null;
       }
       saveCurrentScroll();
+      textView?.destroy();
       chRetryAbort?.abort();
       chRetryAbort = null;
       themeObserver.disconnect();
