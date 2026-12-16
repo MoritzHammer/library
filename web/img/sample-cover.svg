@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600" role="img" aria-label="Beispiel-Cover: Wind über dem Kanal, L. Brandt">
+  <!-- Beispiel-Cover für die Vorschau in „Cover & Formate“ (fiktiver Titel, frei verwendbar). -->
+  <rect width="400" height="600" fill="#144DB3"/>
+  <circle cx="292" cy="168" r="96" fill="#F2B705"/>
+  <rect x="0" y="300" width="400" height="300" fill="#0E3A8A"/>
+  <path d="M0 318 C 50 296, 100 340, 150 318 S 250 296, 300 318 S 380 340, 400 322 L400 600 L0 600 Z" fill="#F5F2EC" opacity="0.12"/>
+  <path d="M0 356 C 50 334, 100 378, 150 356 S 250 334, 300 356 S 380 378, 400 360" fill="none" stroke="#F5F2EC" stroke-width="6" stroke-linecap="round"/>
+  <path d="M0 392 C 50 370, 100 414, 150 392 S 250 370, 300 392 S 380 414, 400 396" fill="none" stroke="#F5F2EC" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+  <path d="M0 428 C 50 406, 100 450, 150 428 S 250 406, 300 428 S 380 450, 400 432" fill="none" stroke="#F5F2EC" stroke-width="6" stroke-linecap="round" opacity="0.45"/>
+  <rect x="36" y="60" width="14" height="196" fill="#C42222"/>
+  <g font-family="'Arial Narrow', 'Helvetica Neue', Arial, sans-serif" fill="#F5F2EC">
+    <text x="64" y="104" font-size="44" font-weight="800" letter-spacing="1">WIND</text>
+    <text x="64" y="150" font-size="44" font-weight="800" letter-spacing="1">ÜBER DEM</text>
+    <text x="64" y="196" font-size="44" font-weight="800" letter-spacing="1">KANAL</text>
+    <text x="64" y="242" font-size="17" font-weight="700" letter-spacing="3" fill="#F2B705">ROMAN</text>
+    <text x="36" y="548" font-size="22" font-weight="700" letter-spacing="4">L. BRANDT</text>
+  </g>
+</svg>

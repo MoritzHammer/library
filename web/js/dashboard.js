@@ -1,6 +1,7 @@
 // Minimalist BookOrbit-inspired reading dashboard ("Heute") with 1-click "Heute gelesen" quick-action,
 // live reading cards, reading streak status, and "Als Nächstes" priority queue.
 
+import { coverFallbackHtml } from './ui.js';
 import { api } from './api.js';
 import { goalProgress } from './goals.js';
 import { formatDate, todayIso } from './dates.js';
@@ -31,7 +32,7 @@ function coverThumb(book) {
   if (book.has_cover) {
     return `<img class="book-cover-img" src="${api.coverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(author || 'Ohne Autor')}" data-accent="${accentFor(book.title)}" loading="lazy" width="84" height="126" />`;
   }
-  return `<div class="cover-fallback" data-accent="${accentFor(book.title)}"><span class="cover-fallback-title">${esc(book.title)}</span></div>`;
+  return coverFallbackHtml({ id: book.id, title: book.title, author, accent: accentFor(book.title) });
 }
 
 export async function renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml = '', wireQuote = null }) {

@@ -3106,6 +3106,15 @@ async function route() {
       quoteHtml: quoteSpotlightHtml(),
       wireQuote: wireQuoteSpotlight,
     });
+  } else if (hash.startsWith('#/booklist/')) {
+    updateNavActive('discover');
+    const { renderBooklistEntryPage } = await import('./booklists.js');
+    await renderBooklistEntryPage({
+      viewRoot,
+      hash,
+      notify: toast,
+      onBookCreated: (book) => upsertBookInState(book),
+    });
   } else if (hash.startsWith('#/discover')) {
     updateNavActive('discover');
     await renderDiscoverRoute();

@@ -4,7 +4,7 @@
 // - Loose duplicate finder & merge
 
 import { formatDate, formatDateTime } from './dates.js';
-import { registerModalBeforeClose } from './ui.js';
+import { accentFor, coverFallbackHtml, registerModalBeforeClose } from './ui.js';
 
 export function createFeatureModals({
   api,
@@ -125,7 +125,7 @@ export function createFeatureModals({
               return `
                 <article class="dash-reading-card">
                   <a class="dash-reading-thumb" href="#/book/${esc(b.id)}" data-close-surp>
-                    ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="Cover von ${esc(b.title)}" loading="lazy" width="120" height="180" />` : `<div class="cover-fallback"><span class="cover-fallback-title">${esc(b.title)}</span></div>`}
+                    ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="Cover von ${esc(b.title)}" loading="lazy" width="120" height="180" />` : coverFallbackHtml({ id: b.id, title: b.title, author: (b.authors || [])[0] || '', accent: accentFor(b.id) })}
                   </a>
                   <div class="dash-reading-info">
                     <a class="dash-reading-title" href="#/book/${esc(b.id)}" data-close-surp>${esc(b.title)}</a>
