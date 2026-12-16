@@ -1050,8 +1050,9 @@ Priorität: P2
 ### T78: E2E-Tests für Bestenlisten, öffentliche Regale und Teilen-Seite
 Priorität: P2
 
-- [ ] Mock-API (`tests/e2e/mock-api.mjs`) um `/api/booklists*`, `/api/public/featured-shelves` und `/api/books/{id}/share` erweitern.
-- [ ] Specs: Liste wählen, Import/Wunschliste, Regale auf der öffentlichen Startseite (2:3-Cover), Teilen-/QR-Dialog inkl. Widerrufen.
+- [x] Mock-API (`tests/e2e/mock-api.mjs`) um `/api/booklists*`, `/api/public/featured-shelves` und `/api/books/{id}/share` erweitern.
+- [x] Specs: Liste wählen, Import/Wunschliste, Regale auf der öffentlichen Startseite (2:3-Cover), Teilen-/QR-Dialog inkl. Widerrufen.
+- **Stand 16.12.2026:** Mock und Specs vorhanden (`booklist-flow`, `booklist-share`), zusätzlich `npm run test:real` gegen das echte Binary. Die öffentlichen Regale wurden mit T67 bewusst entfernt und werden nicht getestet; der ungenutzte Endpunkt `/api/public/featured-shelves` kann noch entfernt werden.
 
 ### T79: Typografischer Platzhalter auf schmalen Karten
 Priorität: P3
