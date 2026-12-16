@@ -29,7 +29,7 @@ const OVERLAY_OPTIONS = {
 const STYLE_OPTIONS = [
   ['typografisch', 'Typografisch'],
   ['bauhaus', 'Bauhaus'],
-  ['constructivist', 'Konstruktivistisch'],
+  ['constructivist', 'Konstruktiv'],
   ['memphis', 'Memphis'],
   ['clothbound', 'Leinen'],
   ['poster', 'Poster'],

@@ -1,5 +1,5 @@
 // Darstellungs-Einstellungen in localStorage (`bib_ui_prefs`): Hintergrund (T73), Seitenleiste (T75) und Seitenbreite.
-// Reine Gerätesache, kein Server-Request. Das Inline-Script in index.html setzt die Werte vor dem ersten Paint
+// Reine Gerätesache, kein Server-Request. ui-boot.js setzt die Werte vor dem ersten Paint
 // und muss dieselben Regeln anwenden (Version `v`, Standard Seite rechts).
 
 import { esc } from './ui.js';

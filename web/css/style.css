@@ -908,7 +908,7 @@ body.is-night .rh-delta--down { color: var(--red); background: rgba(242, 92, 92,
 .kpi-card--red { border-top-color: var(--red); }
 .kpi-card--blue { border-top-color: var(--blue); }
 .kpi-card--yellow { border-top-color: var(--yellow); }
-.kpi-value {
+.kpi-value { white-space: nowrap;
   font-family: var(--font-display); font-weight: 900;
   font-size: clamp(28px, 3.6vw, 48px); line-height: 0.96;
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
@@ -4336,26 +4336,31 @@ html[data-bg="sonnenuntergang"] body::before, .bg-tile[data-bg-preview="sonnenun
 }
 html[data-bg="raster"] body::before, .bg-tile[data-bg-preview="raster"] {
   background:
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 2.4), transparent) 0 1px, transparent 1px 56px),
-    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 2.4), transparent) 0 1px, transparent 1px 56px),
+    conic-gradient(from 0deg at 56px 56px, transparent 75%, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 7), transparent) 0) 56px 0px / 336px 336px,
+    conic-gradient(from 0deg at 56px 56px, transparent 75%, color-mix(in srgb, var(--red) calc(var(--bg-a) * 7), transparent) 0) 224px 168px / 336px 336px,
+    conic-gradient(from 0deg at 56px 56px, transparent 75%, color-mix(in srgb, var(--yellow) calc(var(--bg-a) * 9), transparent) 0) 112px 224px / 336px 336px,
+    repeating-linear-gradient(180deg, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 3.4), transparent) 0 1px, transparent 1px 56px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 3.4), transparent) 0 1px, transparent 1px 56px),
     var(--paper);
 }
 html[data-bg="punkte"] body::before, .bg-tile[data-bg-preview="punkte"] {
   background:
-    radial-gradient(circle, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 4.4), transparent) 1.4px, transparent 2px) 0 0 / 18px 18px,
+    radial-gradient(circle, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 6), transparent) 1.8px, transparent 2.4px) 0 0 / 22px 22px,
     var(--paper);
 }
 html[data-bg="wellen"] body::before, .bg-tile[data-bg-preview="wellen"] {
   background:
-    radial-gradient(ellipse 60px 22px at 50% 100%, transparent 84%, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 6), transparent) 88%, transparent 94%) 0 0 / 120px 44px,
-    radial-gradient(ellipse 60px 22px at 50% 100%, transparent 84%, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 6), transparent) 88%, transparent 94%) 60px 22px / 120px 44px,
+    radial-gradient(ellipse 60px 22px at 50% 100%, transparent 84%, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 9), transparent) 88%, transparent 94%) 0 0 / 120px 44px,
+    radial-gradient(ellipse 60px 22px at 50% 100%, transparent 84%, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 9), transparent) 88%, transparent 94%) 60px 22px / 120px 44px,
     var(--paper);
 }
 html[data-bg="konfetti"] body::before, .bg-tile[data-bg-preview="konfetti"] {
   background:
-    radial-gradient(circle at 40px 40px, color-mix(in srgb, var(--red) calc(var(--bg-a) * 7), transparent) 0 14px, transparent 15px) 0 0 / 180px 180px,
-    radial-gradient(circle at 0 0, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 7), transparent) 0 30px, transparent 31px) 110px 100px / 180px 180px,
-    radial-gradient(circle at 150px 60px, color-mix(in srgb, var(--yellow) calc(var(--bg-a) * 8), transparent) 0 12px, transparent 13px) 0 0 / 180px 180px,
+    radial-gradient(circle at 48px 52px, color-mix(in srgb, var(--red) calc(var(--bg-a) * 8), transparent) 0 17px, transparent 18px) 0 0 / 240px 240px,
+    radial-gradient(circle at 0 0, color-mix(in srgb, var(--blue) calc(var(--bg-a) * 8), transparent) 0 38px, transparent 39px) 128px 34px / 240px 240px,
+    radial-gradient(circle at 60px 170px, transparent 0 12px, color-mix(in srgb, var(--yellow) calc(var(--bg-a) * 10), transparent) 13px 20px, transparent 21px) 0 0 / 240px 240px,
+    conic-gradient(from 150deg at 190px 130px, color-mix(in srgb, var(--green) calc(var(--bg-a) * 7), transparent) 60deg, transparent 0) 0 -70px / 240px 240px,
+    radial-gradient(circle at 122px 128px, color-mix(in srgb, var(--ink) calc(var(--bg-a) * 6), transparent) 0 5px, transparent 6px) 0 0 / 240px 240px,
     var(--paper);
 }
 html[data-bg="papier"] body::before, .bg-tile[data-bg-preview="papier"] {
@@ -4367,16 +4372,18 @@ html[data-bg="papier"] body::before, .bg-tile[data-bg-preview="papier"] {
 }
 
 /* Auswahl als Vorschau-Kacheln */
-.bg-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.bg-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
 .bg-choice {
   display: flex; flex-direction: column; gap: 6px; min-height: 44px; padding: 6px;
   border: 1.5px solid var(--line-strong); border-radius: var(--radius-sm); text-align: left;
 }
 .bg-choice[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .bg-tile {
-  display: block; height: 60px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  --bg-a: 5%; /* Vorschau unabhängig von der Intensität gut erkennbar */
+  display: block; height: 72px; border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--paper);
 }
+.bg-tile[data-bg-preview="konfetti"], .bg-tile[data-bg-preview="raster"] { zoom: 0.45; height: 160px; }
 .bg-choice-lbl { font-size: 13px; font-weight: 700; line-height: 1.2; }
 
 /* Seitenbreite: setzt --wrap-max für alle Inhaltsseiten (Standard = 1360px) */

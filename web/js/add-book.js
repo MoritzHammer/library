@@ -730,6 +730,8 @@ export function createAddBookModule({
   }
 
   function openAddModal(initialTab = 'upload', opts = {}) {
+    // Auf dem Handy startet der Dialog mit der Suche, der Datei-Upload bleibt als Tab erreichbar.
+    if (initialTab === 'upload' && !opts.targetBookId && window.matchMedia('(max-width: 960px)').matches) initialTab = 'search';
     openModal(opts.targetBookId ? 'Datei für Buch suchen' : 'Buch hinzufügen', (body) => {
       const annasEnabled = Boolean(state.me?.features?.annas_search);
       const tabTitles = {

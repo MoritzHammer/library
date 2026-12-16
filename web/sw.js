@@ -35,6 +35,7 @@ const SHELL_URLS = [
   '/js/booklists.js',
   '/js/cover-badges.js',
   '/js/cover-boot.js',
+  '/js/ui-boot.js',
   '/js/cover-placeholders.js',
   '/js/cover-prefs.js',
   '/js/cover-settings.js',
