@@ -4,7 +4,7 @@
 import { api } from './api.js';
 import { goalProgress } from './goals.js';
 import { todayIso } from './dates.js';
-import { WIDGETS, WIDGET_IDS, DEFAULT_LAYOUT, SIZE_LABELS, normalizeLayout, availableSizes, canAddAgain, esc, fmtDate } from './widgets.js';
+import { WIDGETS, DEFAULT_LAYOUT, SIZE_LABELS, normalizeLayout, availableSizes, canAddAgain, previewOpt, esc, fmtDate, WIDGET_IDS } from './widgets.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -54,6 +54,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     me: ok(meRes) || me,
     shelves: ok(shelvesRes),
     tags: ok(tagsRes),
+    coverSize: document.documentElement.dataset.coverSize || 'mittel',
     quoteHtml,
     wireQuote,
     reading,
@@ -91,7 +92,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
           ${todayDone ? '+ Weiteres Lesen loggen' : '+ Heute gelesen'}
         </button>
         <button type="button" class="btn btn--outline btn--sm" id="dash-add-book" title="Neues Buch hinzufügen">+ Buch</button>
-        <button type="button" class="btn btn--outline btn--sm" id="dash-customize" aria-pressed="false" title="Widgets hinzufügen, entfernen, verschieben und vergrößern (Alt + ↑ und Alt + ↓ verschieben das markierte Widget)">Anpassen</button>
+        <button type="button" class="btn btn--outline btn--sm" id="dash-customize" aria-pressed="false" title="Widgets anordnen, verkleinern oder ergänzen (Alt + ↑ und Alt + ↓ verschieben das markierte Widget)">Anpassen</button>
       </div>
     </div>
 
@@ -138,19 +139,18 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     </section>
 
     <div class="dash-edit-bar" id="dash-edit-bar" hidden>
-      <span class="meta-label">Anpassen: Widgets verschieben (Knöpfe, Ziehen oder Alt + ↑ / ↓), Größe wählen oder entfernen.</span>
-      <div class="dash-edit-actions">
-        <button type="button" class="btn btn--outline btn--sm" id="dash-reset" title="Standardanordnung wiederherstellen">Zurücksetzen</button>
-        <button type="button" class="btn btn--primary btn--sm" id="dash-done" title="Anpassen beenden">Fertig</button>
-      </div>
+      <span class="meta-label">Anpassen: Widget ziehen, mit den Pfeilen verschieben oder die Größe S, M, L wählen.</span>
+      <button type="button" class="btn btn--outline btn--sm" id="dash-reset" title="Standardanordnung wiederherstellen">Zurücksetzen</button>
     </div>
 
+    <div class="dash-gallery-host" id="dash-gallery-host" hidden></div>
     <div class="dash-grid" id="dash-grid" aria-label="Widgets der Übersicht"></div>
     </div>
   `;
 
   const root = $('.dash-root', viewRoot);
   const grid = $('#dash-grid', viewRoot);
+  const galleryHost = $('#dash-gallery-host', viewRoot);
   const editBar = $('#dash-edit-bar', viewRoot);
   const customizeBtn = $('#dash-customize', viewRoot);
 
@@ -161,6 +161,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
       toast?.(err.message || 'Anordnung konnte nicht gespeichert werden.', 'error');
     }
   };
+  const persist = () => { save(); };
 
   const widgetError = (id, err) => `
     <div class="alert-box dash-w-error" role="alert">
@@ -183,6 +184,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
   const wireBody = (card, slot, idx) => {
     const def = WIDGETS[slot.id];
     const body = card.querySelector('[data-body]');
+    if (body.querySelector('.dash-w-error')) return;
     const helpers = {
       rerenderBody: (extra) => {
         const r = renderBody(slot, extra);
@@ -196,70 +198,74 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
         helpers.rerenderBody({});
       },
     };
-    if (body.querySelector('.dash-w-error')) return;
     def.wire?.(body, ctxBase, slot, helpers);
   };
 
+  // Kompakte Leiste über der Kachel: Griff, Pfeile, S/M/L, Entfernen. Ändert die Kachelgröße nicht.
   const toolsHtml = (slot, idx) => {
     const def = WIDGETS[slot.id];
     const sizes = availableSizes(slot.id);
     return `
       <div class="dash-w-tools" role="group" aria-label="${esc(def.title)} anordnen">
-        <button type="button" class="icon-btn" data-move="-1" ${idx === 0 ? 'disabled' : ''} aria-label="${esc(def.title)} nach oben" title="Nach oben (Alt + ↑)"><span aria-hidden="true">↑</span></button>
-        <button type="button" class="icon-btn" data-move="1" ${idx === layout.length - 1 ? 'disabled' : ''} aria-label="${esc(def.title)} nach unten" title="Nach unten (Alt + ↓)"><span aria-hidden="true">↓</span></button>
-        ${sizes.map((s) => `<button type="button" class="btn btn--outline btn--sm" data-size="${s}" aria-pressed="${slot.size === s}" title="Größe: ${SIZE_LABELS[s]}">${SIZE_LABELS[s]}</button>`).join('')}
-        <button type="button" class="icon-btn" data-remove aria-label="${esc(def.title)} entfernen" title="Widget entfernen"><span aria-hidden="true">✕</span></button>
+        <span class="dash-grip" aria-hidden="true" title="Ziehen zum Verschieben">⠿</span>
+        <button type="button" class="dash-tool" data-move="-1" ${idx === 0 ? 'disabled' : ''} aria-label="${esc(def.title)} nach vorn" title="Nach vorn (Alt + ↑)"><span aria-hidden="true">↑</span></button>
+        <button type="button" class="dash-tool" data-move="1" ${idx === layout.length - 1 ? 'disabled' : ''} aria-label="${esc(def.title)} nach hinten" title="Nach hinten (Alt + ↓)"><span aria-hidden="true">↓</span></button>
+        <span class="dash-seg" role="group" aria-label="Größe">${sizes.map((s) => `<button type="button" class="dash-tool" data-size="${s}" aria-pressed="${slot.size === s}" title="Größe: ${SIZE_LABELS[s]}">${s.toUpperCase()}</button>`).join('')}</span>
+        <button type="button" class="dash-tool dash-tool--danger" data-remove aria-label="${esc(def.title)} entfernen" title="Widget entfernen"><span aria-hidden="true">✕</span></button>
       </div>`;
   };
 
   const cardHtml = (slot, idx) => {
     const def = WIDGETS[slot.id];
     const r = renderBody(slot);
+    const tone = def.tone ? ` dash-w--${def.tone}` : '';
     return `
-      <section class="dash-w dash-w--${slot.size} dash-w--${slot.id}${editing ? ' is-editing' : ''}" data-idx="${idx}" data-widget-id="${esc(slot.id)}" ${editing ? 'draggable="true"' : ''} aria-label="${esc(def.title)}">
-        <div class="dash-w-head">
-          <h2 class="shelf-title dash-w-title">${esc(def.title)}</h2>
-        </div>
+      <section class="dash-w dash-w--${slot.size}${tone} dash-w--${slot.id}${editing ? ' is-editing' : ''}" data-idx="${idx}" data-widget-id="${esc(slot.id)}" ${editing ? 'draggable="true"' : ''} aria-label="${esc(def.title)}">
+        <div class="dash-w-head"><h2 class="dash-w-title">${esc(def.title)}</h2></div>
         <div class="dash-w-body" data-body>${r.html}</div>
         ${editing ? toolsHtml(slot, idx) : ''}
       </section>`;
   };
 
+  // Galerie direkt unter der Leiste: echte Vorschauen, Regal und Tag mit Inhalt.
   const galleryHtml = () => {
     const items = WIDGET_IDS.filter((id) => canAddAgain(id) || !layout.some((s) => s.id === id));
     return `
-      <section class="dash-gallery dash-w--l" aria-label="Widget hinzufügen">
-        <h2 class="shelf-title">Widget hinzufügen</h2>
+      <div class="dash-gallery" aria-label="Widget hinzufügen">
+        <h2 class="dash-gallery-title">Widget hinzufügen</h2>
         <div class="dash-gallery-grid">
           ${items.map((id) => {
             const def = WIDGETS[id];
-            const preview = renderBody({ id, size: def.def, opt: undefined }, {});
+            const opt = previewOpt(id, ctxBase);
+            const preview = renderBody({ id, size: def.def, opt }, {});
             return `
               <div class="dash-gallery-item">
-                <div class="dash-gallery-preview dash-w--${def.def}" aria-hidden="true" inert>${preview.html}</div>
+                <div class="dash-gallery-preview dash-w--${def.def}${def.tone ? ` dash-w--${def.tone}` : ''} dash-w--${id}" aria-hidden="true" inert>
+                  <div class="dash-w-body">${preview.html}</div>
+                </div>
                 <div class="dash-gallery-foot">
                   <span class="file-row-name">${esc(def.title)}</span>
-                  <button type="button" class="btn btn--outline btn--sm" data-add="${esc(id)}" aria-label="${esc(def.title)} hinzufügen" title="${esc(def.title)} zur Übersicht hinzufügen">Hinzufügen</button>
+                  <button type="button" class="btn btn--outline btn--sm" data-add="${esc(id)}" aria-label="${esc(def.title)} hinzufügen" title="${esc(def.title)} hinzufügen">Hinzufügen</button>
                 </div>
               </div>`;
           }).join('')}
         </div>
-      </section>`;
+      </div>`;
   };
 
   const paint = () => {
     grid.classList.toggle('is-editing', editing);
     editBar.hidden = !editing;
+    galleryHost.hidden = !editing;
     customizeBtn.setAttribute('aria-pressed', String(editing));
     customizeBtn.textContent = editing ? 'Fertig' : 'Anpassen';
-    grid.innerHTML = layout.map((slot, i) => cardHtml(slot, i)).join('') + (editing ? galleryHtml() : '');
+    galleryHost.innerHTML = editing ? galleryHtml() : '';
+    grid.innerHTML = layout.map((slot, i) => cardHtml(slot, i)).join('');
     grid.querySelectorAll('[data-widget-id]').forEach((card) => {
       const idx = Number(card.dataset.idx);
       wireBody(card, layout[idx], idx);
     });
   };
-
-  const persist = () => { save(); };
 
   const moveSlot = (from, to, focusAfter = true) => {
     if (to < 0 || to >= layout.length || from === to) return;
@@ -273,8 +279,8 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
   customizeBtn.addEventListener('click', () => {
     editing = !editing;
     paint();
+    if (!editing) customizeBtn.focus();
   });
-  $('#dash-done', viewRoot)?.addEventListener('click', () => { editing = false; paint(); customizeBtn.focus(); });
   $('#dash-reset', viewRoot)?.addEventListener('click', async () => {
     if (!window.confirm('Übersicht auf die Standardanordnung zurücksetzen?')) return;
     try {
@@ -293,16 +299,17 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     const card = t.closest('[data-widget-id]');
     const idx = card ? Number(card.dataset.idx) : -1;
 
-    const retry = t.closest('[data-widget-retry]');
-    if (retry) {
+    if (t.closest('[data-widget-retry]')) {
       await renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml, wireQuote });
       return;
     }
-
     const add = t.closest('[data-add]');
     if (add) {
       const id = add.dataset.add;
-      layout.push({ id, size: WIDGETS[id].def });
+      const slot = { id, size: WIDGETS[id].def };
+      const opt = previewOpt(id, ctxBase);
+      if (canAddAgain(id) && opt) slot.opt = opt;
+      layout.push(slot);
       persist();
       paint();
       return;

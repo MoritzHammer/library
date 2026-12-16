@@ -71,8 +71,8 @@ test.describe('App', () => {
     expect(doneThisYear).toBeLessThan(appBooks.length);
 
     await page.goto('/app#/dashboard');
-    const goalKpi = page.locator('[data-widget-id="goal"] .dash-w-big', { hasText: '/' }).first();
-    await expect(goalKpi).toHaveText(`${doneThisYear} / ${GOAL_TARGET}`);
+    const goalKpi = page.locator('[data-widget-id="goal"] .dash-ring-num');
+    await expect(goalKpi).toContainText(`${doneThisYear}/${GOAL_TARGET}`);
 
     await page.goto('/app#/stats');
     await expect(page.getByText(`Bücher: ${doneThisYear} / ${GOAL_TARGET}`)).toBeVisible();
