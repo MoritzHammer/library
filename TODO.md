@@ -964,3 +964,19 @@ Priorität P2
 Priorität P1
 - Hintergrund soll ein leichter farbverlauf sein
 - Anpassbar in den einstellungen
+
+### T74: Tag/Nachtmodus unter Profil umstellbaer
+Priorität P1
+- Statt auf der Startseite erst sichtbar wenn man auf den Namen klickt
+- Zusätzlich soll neben dem namen ein dreieck nach unten sein, dass indiziert wird, dass man draufklicken kann
+
+### T75: Menüleiste rechts
+Priorität P1
+- Ein/Ausblendbare Menpleiste auf der linken seite (auch über einstellung konfigurierbar)
+- Man kann nach Regalen/normaler Ansicht sortieren
+- Link zur öffentlichen Seite / Startseite -> Burgermenü an der stelle
+- ganz oben Suche -> globale Suche nach Einstellungen/Bücher/allem
+- Die Buttons Zufall-Tools kommen da rein (außer auswählen)
+
+### T76: 
+- 
