@@ -323,6 +323,7 @@ pub struct ReadingNow {
     pub authors: Vec<String>,
     pub current_page: Option<i64>,
     pub page_count: Option<i64>,
+    pub has_cover: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -376,8 +377,8 @@ pub async fn snapshot(state: &AppState, uid: i64) -> AppResult<Snapshot> {
     let db = &state.db;
     let year = chrono::Datelike::year(&chrono::Local::now());
 
-    let reading_row: Option<(String, String, String, Option<i64>, Option<i64>)> = sqlx::query_as(&format!(
-        "SELECT b.id, b.title, b.authors, rs.current_page, b.page_count
+    let reading_row: Option<(String, String, String, Option<i64>, Option<i64>, bool)> = sqlx::query_as(&format!(
+        "SELECT b.id, b.title, b.authors, rs.current_page, b.page_count, b.has_cover
            FROM reading_states rs JOIN books b ON b.id = rs.book_id
           WHERE rs.user_id = ? AND rs.status = 'reading' AND {}
           ORDER BY rs.updated_at DESC LIMIT 1",
@@ -386,12 +387,13 @@ pub async fn snapshot(state: &AppState, uid: i64) -> AppResult<Snapshot> {
     .bind(uid)
     .fetch_optional(db)
     .await?;
-    let reading = reading_row.map(|(id, title, authors, current_page, page_count)| ReadingNow {
+    let reading = reading_row.map(|(id, title, authors, current_page, page_count, has_cover)| ReadingNow {
         id,
         title,
         authors: serde_json::from_str::<Vec<String>>(&authors).unwrap_or_default(),
         current_page,
         page_count,
+        has_cover,
     });
 
     let (owned, unread): (i64, i64) = sqlx::query_as(&format!(
@@ -481,31 +483,36 @@ pub fn esc(raw: &str) -> String {
 const THEMES: &[&str] = &["tag", "nacht", "auto", "transparent"];
 
 const WIDGET_CSS: &str = r#"
-:root{--bg:#f4efe6;--ink:#161616;--muted:#55504a;--line:#161616;--accent:#d2232a;--blue:#1f4fd8;--yellow:#f2b705;--c0:#e4ddcf;--c1:#c9d8f5;--c2:#8fb0ee;--c3:#4f7fe0;--c4:#1f4fd8}
-[data-theme=nacht]{--bg:#16140f;--ink:#f5f1e8;--muted:#bdb6a8;--line:#f5f1e8;--accent:#ff5a5f;--blue:#7ea6ff;--yellow:#ffd23f;--c0:#2b2822;--c1:#2c3c63;--c2:#3d5b99;--c3:#5a7fd0;--c4:#8fb0ff}
-@media (prefers-color-scheme: dark){[data-theme=auto]{--bg:#16140f;--ink:#f5f1e8;--muted:#bdb6a8;--line:#f5f1e8;--accent:#ff5a5f;--blue:#7ea6ff;--yellow:#ffd23f;--c0:#2b2822;--c1:#2c3c63;--c2:#3d5b99;--c3:#5a7fd0;--c4:#8fb0ff}}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;}
-[data-theme=transparent]{background:transparent}
-body{box-sizing:border-box;padding:10px;}
-.w{box-sizing:border-box;height:100%;min-height:100%;border:3px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px;overflow:hidden;}
-.w-k{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
-.w-big{font-size:clamp(28px,8vw,44px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}
-.w-t{font-weight:700;overflow-wrap:anywhere;}
-.w-m{color:var(--muted);font-size:13px;overflow-wrap:anywhere;}
-.w-bar{height:12px;border:2px solid var(--line);background:var(--c0);}
-.w-bar i{display:block;height:100%;background:var(--accent);}
-.w-q{margin:0;font-family:Georgia,serif;font-size:clamp(15px,3.6vw,20px);line-height:1.35;}
-.w-heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:3px;flex:1;min-height:60px;}
-.w-heat b{display:block;border-radius:2px;background:var(--c0);}
-.w-heat .l1{background:var(--c1)}.w-heat .l2{background:var(--c2)}.w-heat .l3{background:var(--c3)}.w-heat .l4{background:var(--c4)}
-.w-cover{flex:1;min-height:0;display:flex;align-items:stretch;}
-.w-cover img{width:100%;height:100%;min-height:0;object-fit:cover;border:2px solid var(--line);}
-.w-acc{width:14px;height:14px;background:var(--yellow);border:2px solid var(--line);display:inline-block;}
+@font-face{font-family:"Big Shoulders Display";font-weight:800 900;src:url("/fonts/big-shoulders-display-latin.woff2") format("woff2")}
+@font-face{font-family:"Instrument Sans";font-weight:400 700;src:url("/fonts/instrument-sans-latin.woff2") format("woff2")}
+:root{--bg:#f5f2ec;--ink:#111;--muted:#54504a;--c0:#ddd6c9;--c1:#b9d3c3;--c2:#7fae92;--c3:#478c62;--c4:#196a3b}
+[data-theme=nacht]{--bg:#101113;--ink:#f2efe9;--muted:#a39e94;--c0:#23262d;--c1:#0e4429;--c2:#006d32;--c3:#26a641;--c4:#39d353}
+@media (prefers-color-scheme: dark){[data-theme=auto]{--bg:#101113;--ink:#f2efe9;--muted:#a39e94;--c0:#23262d;--c1:#0e4429;--c2:#006d32;--c3:#26a641;--c4:#39d353}}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:600 clamp(12px,3.4vmin + 5px,20px)/1.3 "Instrument Sans",system-ui,sans-serif}
+[data-theme=transparent],[data-theme=transparent] body{background:transparent}
+.w{box-sizing:border-box;height:100vh;padding:clamp(10px,6vmin,28px);display:flex;flex-direction:column;gap:2vmin;overflow:hidden}
+.w-blau{background:#144db3;color:#fff}.w-rot{background:#c42222;color:#fff}.w-gelb{background:#f2b705;color:#111}.w-tinte{background:#111;color:#f5f2ec}
+.w-k{font-size:.8em;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.w-m{overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.w-end{margin-top:auto}
+.w-big,.w-t{font-family:"Big Shoulders Display",Impact,sans-serif;font-weight:900;line-height:.95}
+.w-big{font-size:min(48vh,30vw)}.w-big small{font-size:.4em}
+.w-t{font-size:min(19vh,11vw);overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.w-bar{height:clamp(8px,6vh,18px);background:rgba(255,255,255,.28);flex:none}
+.w-bar i{display:block;height:100%;background:#fff}
+.w-fig{flex:1;min-height:0;display:flex;align-items:center;gap:6vmin}
+.w-fig svg{height:100%;max-width:60%;flex:none}
+.w-dots{display:flex;gap:2.4vmin}.w-dots i{width:min(11vh,8vw);aspect-ratio:1;border-radius:50%;border:2px solid;box-sizing:border-box;opacity:.5}.w-dots .on{background:currentColor;opacity:1}
+.w-q{margin:0;flex:1;min-height:0;font-family:Georgia,serif;font-weight:400;font-size:min(11vh,6vw);line-height:1.25;overflow:hidden}
+.w-heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:1fr;gap:clamp(2px,1vmin,5px);flex:1;min-height:0}
+.w-heat b{border-radius:2px;background:var(--c0)}.w-heat .l1{background:var(--c1)}.w-heat .l2{background:var(--c2)}.w-heat .l3{background:var(--c3)}.w-heat .l4{background:var(--c4)}
+.w-buch{flex-direction:row;gap:6vmin;align-items:stretch}.w-buch img{height:100%;aspect-ratio:2/3;object-fit:cover;flex:none;max-width:50%}.w-buch div{display:flex;flex-direction:column;gap:2vmin;min-width:0}
 "#;
 
-fn html_page(title: &str, theme: &str, body: &str) -> String {
+/// `tone`: Farbfläche der Kachel (leer = ruhiger Grundton des Farbschemas).
+fn html_page(title: &str, theme: &str, tone: &str, body: &str) -> String {
     format!(
-        "<!doctype html><html lang=\"de\" data-theme=\"{theme}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>{}</title><style>{WIDGET_CSS}</style></head><body><div class=\"w\">{body}</div></body></html>",
+        "<!doctype html><html lang=\"de\" data-theme=\"{theme}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>{}</title><style>{WIDGET_CSS}</style></head><body><div class=\"w {tone}\">{body}</div></body></html>",
         esc(title)
     )
 }
@@ -521,73 +528,83 @@ fn heat_cells(heat: &[u8]) -> String {
 
 /// Baut das HTML eines Widgets. Reine Funktion, damit Escaping testbar bleibt.
 pub fn render_html(art: &str, theme: &str, snap: &Snapshot, key: &str) -> String {
+    let day = |n: i64| if n == 1 { "Tag" } else { "Tage" };
+    const NONE_READING: &str = "<span class=\"w-k\">Gerade am Lesen</span><span class=\"w-t\">Such dir ein Buch aus</span>";
     match art {
         "lesen" => {
             let body = match &snap.reading {
                 Some(r) => {
                     let pct = percent(r.current_page.unwrap_or(0), r.page_count).unwrap_or(0);
-                    let meta = if r.current_page.is_some() && r.page_count.is_some() {
-                        format!("{} von {} Seiten · {pct} %", r.current_page.unwrap_or(0), r.page_count.unwrap_or(0))
-                    } else {
-                        "Seiten nicht erfasst".to_string()
+                    let meta = match (r.current_page, r.page_count) {
+                        (Some(c), Some(p)) => format!("{pct} % · Seite {c} von {p}"),
+                        _ => "Seiten nicht erfasst".to_string(),
                     };
                     format!(
-                        "<span class=\"w-k\">Gerade am Lesen</span><span class=\"w-t\">{}</span><span class=\"w-m\">{}</span><div class=\"w-bar\" role=\"img\" aria-label=\"Fortschritt {pct} Prozent\"><i style=\"width:{pct}%\"></i></div><span class=\"w-m\">{}</span>",
+                        "<span class=\"w-k\">Gerade am Lesen</span><span class=\"w-t\">{}</span><span class=\"w-m\">{}</span><span class=\"w-m w-end\">{meta}</span><div class=\"w-bar\" role=\"img\" aria-label=\"Fortschritt {pct} Prozent\"><i style=\"width:{pct}%\"></i></div>",
                         esc(&r.title),
-                        esc(&r.authors.join(", ")),
-                        esc(&meta)
+                        esc(&r.authors.join(", "))
                     )
                 }
-                None => "<span class=\"w-k\">Gerade am Lesen</span><span class=\"w-m\">Kein Buch als „Wird gelesen“ markiert.</span>".to_string(),
+                None => NONE_READING.to_string(),
             };
-            html_page("Gerade am Lesen", theme, &body)
+            html_page("Gerade am Lesen", theme, "w-blau", &body)
         }
         "ziel" => {
             let body = match snap.goal_target {
                 Some(t) if t > 0 => {
                     let pct = percent(snap.goal_read, Some(t)).unwrap_or(0);
                     format!(
-                        "<span class=\"w-k\">Jahresziel {}</span><span class=\"w-big\">{} / {}</span><div class=\"w-bar\" role=\"img\" aria-label=\"{pct} Prozent des Ziels\"><i style=\"width:{pct}%\"></i></div><span class=\"w-m\">{pct} % erreicht</span>",
-                        snap.year, snap.goal_read, t
+                        "<span class=\"w-k\">Jahresziel {}</span><div class=\"w-fig\"><svg viewBox=\"0 0 100 100\" role=\"img\" aria-label=\"{pct} Prozent des Ziels\"><g fill=\"none\" stroke=\"#111\" stroke-width=\"15\"><circle cx=\"50\" cy=\"50\" r=\"42\" stroke-opacity=\".16\"/><circle cx=\"50\" cy=\"50\" r=\"42\" pathLength=\"100\" stroke-dasharray=\"{pct} 100\" transform=\"rotate(-90 50 50)\"/></g></svg><div><span class=\"w-big\">{}</span><br>von {t} Büchern</div></div>",
+                        snap.year, snap.goal_read
                     )
                 }
                 _ => format!(
-                    "<span class=\"w-k\">Jahresziel {}</span><span class=\"w-big\">{}</span><span class=\"w-m\">Bücher gelesen, kein Ziel gesetzt</span>",
+                    "<span class=\"w-k\">Gelesen {}</span><span class=\"w-big\">{}</span><span class=\"w-m w-end\">Kein Ziel gesetzt</span>",
                     snap.year, snap.goal_read
                 ),
             };
-            html_page("Jahresziel", theme, &body)
+            html_page("Jahresziel", theme, "w-gelb", &body)
         }
         "straehne" => {
+            let dots: String = snap.heat[snap.heat.len().saturating_sub(7)..]
+                .iter()
+                .map(|l| if *l > 0 { "<i class=\"on\"></i>" } else { "<i></i>" })
+                .collect();
             let body = format!(
-                "<span class=\"w-k\">Lesestreak</span><span class=\"w-big\">{} <span class=\"w-acc\" aria-hidden=\"true\"></span></span><span class=\"w-m\">{} {} · Rekord {} {}</span>",
+                "<span class=\"w-k\">Lesesträhne</span><span class=\"w-big\">{} <small>{}</small></span><div class=\"w-dots\" aria-hidden=\"true\">{dots}</div><span class=\"w-m w-end\">Rekord: {} {}</span>",
                 snap.streak_now,
-                if snap.streak_now == 1 { "Tag" } else { "Tage" },
-                "",
+                day(snap.streak_now),
                 snap.streak_best,
-                if snap.streak_best == 1 { "Tag" } else { "Tage" },
+                day(snap.streak_best)
             );
-            html_page("Lesestreak", theme, &body.replace("  ", " "))
+            html_page("Lesesträhne", theme, "w-rot", &body)
         }
         "heatmap" => {
             let body = format!(
                 "<span class=\"w-k\">Letzte 16 Wochen</span><div class=\"w-heat\" role=\"img\" aria-label=\"Lese-Heatmap der letzten 16 Wochen\">{}</div>",
                 heat_cells(&snap.heat)
             );
-            html_page("Lese-Heatmap", theme, &body)
+            html_page("Lese-Heatmap", theme, "", &body)
         }
-        "cover" => {
-            let body = match &snap.reading {
-                Some(r) => format!(
-                    "<span class=\"w-k\">Gerade am Lesen</span><div class=\"w-cover\"><img src=\"/widget/bild/{}?key={}\" alt=\"Cover von {}\" width=\"300\" height=\"450\"></div>",
-                    esc(&r.id),
-                    esc(key),
-                    esc(&r.title)
-                ),
-                None => "<span class=\"w-k\">Gerade am Lesen</span><span class=\"w-m\">Kein Buch als „Wird gelesen“ markiert.</span>".to_string(),
-            };
-            html_page("Cover", theme, &body)
-        }
+        "cover" => match &snap.reading {
+            Some(r) => {
+                let img = if r.has_cover {
+                    format!("<img src=\"/widget/bild/{}?key={}\" alt=\"\">", esc(&r.id), esc(key))
+                } else {
+                    String::new()
+                };
+                let pct = percent(r.current_page.unwrap_or(0), r.page_count)
+                    .map(|p| format!("<span class=\"w-m w-end\">{p} % gelesen</span>"))
+                    .unwrap_or_default();
+                let body = format!(
+                    "{img}<div><span class=\"w-k\">Gerade am Lesen</span><span class=\"w-t\">{}</span><span class=\"w-m\">{}</span>{pct}</div>",
+                    esc(&r.title),
+                    esc(&r.authors.join(", "))
+                );
+                html_page("Cover", theme, "w-tinte w-buch", &body)
+            }
+            None => html_page("Cover", theme, "w-tinte", NONE_READING),
+        },
         "zitat" => {
             let body = match &snap.quote {
                 Some(q) => format!(
@@ -596,9 +613,9 @@ pub fn render_html(art: &str, theme: &str, snap: &Snapshot, key: &str) -> String
                     esc(&q.book_title),
                     q.page_ref.as_deref().map(|p| format!(" · {}", esc(p))).unwrap_or_default()
                 ),
-                None => "<span class=\"w-k\">Zitat</span><span class=\"w-m\">Noch kein Zitat gespeichert.</span>".to_string(),
+                None => "<span class=\"w-k\">Zitat</span><span class=\"w-t\">Noch kein Zitat gespeichert</span>".to_string(),
             };
-            html_page("Zitat", theme, &body)
+            html_page("Zitat", theme, "", &body)
         }
         _ => String::new(),
     }
@@ -650,21 +667,7 @@ pub async fn widget_cover(
         Ok((uid, _)) => uid,
         Err(failure) => return refusal(failure),
     };
-    let owned: Option<i64> = match sqlx::query_scalar(
-        "SELECT 1 FROM books b
-          WHERE b.id = ? AND (b.added_by = ?
-                OR EXISTS (SELECT 1 FROM reading_states rs WHERE rs.book_id = b.id AND rs.user_id = ?))",
-    )
-    .bind(&book_id)
-    .bind(uid)
-    .bind(uid)
-    .fetch_optional(&state.db)
-    .await
-    {
-        Ok(v) => v,
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    };
-    if owned.is_none() {
+    if visibility::ensure_accessible(&state.db, uid, &book_id).await.is_err() {
         return StatusCode::NOT_FOUND.into_response();
     }
     match covers::read_cover_bytes(&state, &book_id, true).await {
@@ -730,7 +733,7 @@ pub fn is_widget_path(path: &str) -> bool {
 /// Content-Security-Policy für `/widget/*`: nur Stil und eigene Bilder, Einbettung nach Konfiguration.
 pub fn widget_csp() -> String {
     format!(
-        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors {}",
+        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors {}",
         frame_ancestors()
     )
 }
@@ -821,6 +824,7 @@ mod tests {
                 authors: vec!["<script>x</script>".into()],
                 current_page: Some(5),
                 page_count: Some(10),
+                has_cover: true,
             }),
             ..Default::default()
         };

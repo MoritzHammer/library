@@ -42,18 +42,15 @@ export const DEFAULT_LAYOUT = [
   { id: 'goal', size: 's' },
   { id: 'pages_year', size: 's' },
   { id: 'reading', size: 'l' },
-  { id: 'quote', size: 'm' },
   { id: 'next_list', size: 'm' },
   { id: 'activity', size: 'm' },
+  { id: 'covers', size: 'm' },
   { id: 'heatmap', size: 'm' },
+  { id: 'quote', size: 'm' },
   { id: 'week', size: 's' },
+  { id: 'random', size: 's' },
   { id: 'next_count', size: 's' },
   { id: 'connections', size: 's' },
-  { id: 'random', size: 's' },
-  { id: 'series', size: 'm' },
-  { id: 'year_ago', size: 'm' },
-  { id: 'covers', size: 'm' },
-  { id: 'loaned', size: 'm' },
 ];
 
 /** Anzahl innerhalb eines Widgets: die Covergröße verdichtet oder lockert die Liste. */
@@ -67,9 +64,14 @@ function need(ctx, key) {
   return ctx[key];
 }
 
+const SHAPES = '<svg class="dash-empty-art" viewBox="0 0 132 36" aria-hidden="true" focusable="false"><circle cx="18" cy="18" r="16" fill="var(--yellow)"/><rect x="50" y="2" width="32" height="32" fill="var(--blue)"/><path d="M114 2L131 34H97Z" fill="var(--red)"/></svg>';
+
 function emptyState(text) {
-  return `<p class="dash-w-empty meta-label">${esc(text)}</p>`;
+  return `<div class="dash-empty">${SHAPES}<p class="dash-w-empty meta-label">${esc(text)}</p></div>`;
 }
+
+// Listen mit bis zu zwei Einträgen brauchen eine Rasterzeile, längere zwei.
+const tallIf = (count) => (ctx) => count(ctx) > 2;
 
 function more(href, label) {
   return `<a href="${href}" class="dash-more meta-label">${esc(label)} <span aria-hidden="true">→</span></a>`;
@@ -86,12 +88,14 @@ function bookList(books, { meta = null } = {}) {
     </a>`).join('')}</div>`;
 }
 
-/** Kreisring für Ziele: pct 0 bis 100. Reine Grafik, kein Skript. */
-function ring(pct) {
+/** Kreisring für Ziele: pct 0 bis 100. Zahl im SVG, damit alles gemeinsam skaliert. */
+function ring(pct, big, small) {
   const p = Math.max(0, Math.min(100, Number(pct) || 0));
-  return `<svg class="dash-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-    <circle cx="50" cy="50" r="40" class="dash-ring-track"/>
-    <circle cx="50" cy="50" r="40" class="dash-ring-fill" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 50 50)"/>
+  return `<svg class="dash-fig" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    <circle cx="50" cy="50" r="41" class="dash-ring-track"/>
+    <circle cx="50" cy="50" r="41" class="dash-ring-fill" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 50 50)"/>
+    <text x="50" y="57" class="dash-fig-num" font-size="32">${esc(big)}</text>
+    <text x="50" y="71" class="dash-fig-sub" font-size="10">${esc(small)}</text>
   </svg>`;
 }
 
@@ -151,15 +155,14 @@ export const WIDGETS = {
       const target = 20;
       const pct = Math.min(100, Math.round((a.today_pages / target) * 100));
       const done = a.today_pages > 0 || a.today_minutes > 0 || a.today_entries > 0;
-      return `
-        <div class="dash-arc-wrap">
-          <svg class="dash-arc" viewBox="0 0 100 56" aria-hidden="true" focusable="false">
-            <path class="dash-arc-track" d="M6 52 A44 44 0 0 1 94 52" pathLength="100"/>
-            <path class="dash-arc-fill" d="M6 52 A44 44 0 0 1 94 52" pathLength="100" stroke-dasharray="${pct} 100"/>
+      return `<div class="dash-figure">
+          <svg class="dash-fig" viewBox="0 0 100 58" aria-hidden="true" focusable="false">
+            <path class="dash-arc-track" d="M8 52 A42 42 0 0 1 92 52"/>
+            <path class="dash-arc-fill" d="M8 52 A42 42 0 0 1 92 52" pathLength="100" stroke-dasharray="${pct} 100"/>
+            <text x="50" y="52" class="dash-fig-num" font-size="34">${a.today_pages}</text>
           </svg>
-          <span class="dash-w-big dash-arc-num">${a.today_pages}<small> S.</small></span>
-        </div>
-        <span class="meta-label dash-onfill">${a.today_minutes > 0 ? `${a.today_minutes} Min.` : (done ? 'Aktiv heute' : 'Noch offen')} · Ziel ${target} S.</span>`;
+          <span class="meta-label">${a.today_pages} Seiten${a.today_minutes > 0 ? ` · ${a.today_minutes} Min.` : (done ? '' : ' · noch offen')}</span>
+        </div>`;
     },
   },
   streak: {
@@ -183,31 +186,31 @@ export const WIDGETS = {
         return `<span class="dash-w-big">${g.booksRead}</span><span class="meta-label">Bücher ${g.year}</span>
           <a href="#/stats" class="dash-inline-link">Ziel setzen</a>`;
       }
-      return `<div class="dash-ring-wrap">${ring(g.booksPct)}<span class="dash-ring-num">${g.booksRead}<small>/${g.targetBooks}</small></span></div>
-        <span class="meta-label dash-onfill">Jahresziel ${g.year} · ${g.booksPct}%</span>`;
+      return `<div class="dash-figure">${ring(g.booksPct, g.booksRead, `von ${g.targetBooks}`)}
+        <span class="meta-label">${g.booksPct}% · ${g.year}</span></div>`;
     },
   },
   pages_year: {
-    title: 'Seiten im Jahr', sizes: ['s'], def: 's',
+    title: 'Seiten im Jahr', sizes: ['s'], def: 's', tone: 'ink',
     render(ctx) {
       const g = need(ctx, 'goal');
       return `<span class="dash-w-big">${g.pagesRead.toLocaleString('de-DE')}</span>
-        <span class="meta-label">Seiten ${g.year} · ${g.pagesThisMonth} diesen Monat</span>`;
+        <span class="meta-label dash-onfill">${g.pagesThisMonth.toLocaleString('de-DE')} diesen Monat</span>`;
     },
   },
   next_count: {
-    title: 'Als Nächstes', sizes: ['s'], def: 's',
+    title: 'Leseliste', sizes: ['s'], def: 's',
     render(ctx) {
       const next = need(ctx, 'upNext');
       return `<span class="dash-w-big">${next.length}</span><span class="meta-label">Bücher auf der Liste</span>`;
     },
   },
   next_list: {
-    title: 'Als Nächstes', sizes: ['m', 'l'], def: 'm',
+    title: 'Als Nächstes', sizes: ['m', 'l'], def: 'm', tall: tallIf((c) => c.upNext?.length || 0),
     render(ctx) {
       const next = need(ctx, 'upNext');
       if (!next.length) return emptyState('Noch keine Bücher auf der Liste.');
-      const shown = next.slice(0, lim(ctx, 3));
+      const shown = next.slice(0, lim(ctx, 4));
       return `${bookList(shown, { meta: (b) => (b.page_count ? `${b.page_count} S.` : '') })}
         ${next.length > shown.length ? more('#/', 'Alle anzeigen') : ''}`;
     },
@@ -257,11 +260,11 @@ export const WIDGETS = {
     },
   },
   activity: {
-    title: 'Letzte Aktivität', sizes: ['m', 'l'], def: 'm',
+    title: 'Letzte Aktivität', sizes: ['m', 'l'], def: 'm', tall: tallIf((c) => c.activity?.recent?.length || 0),
     render(ctx) {
       const a = need(ctx, 'activity');
       if (!a.recent.length) return emptyState('Noch keine Lese-Einträge protokolliert.');
-      return `<div class="result-list">${a.recent.slice(0, lim(ctx, 3)).map((item) => `
+      return `<div class="result-list">${a.recent.slice(0, 5).map((item) => `
           <div class="file-row dash-act-row">
             <div class="file-row-info">
               <span class="file-row-name">${esc(item.book_title || 'Allgemeines Lesen')}</span>
@@ -285,13 +288,13 @@ export const WIDGETS = {
   heatmap: {
     title: 'Heatmap', sizes: ['m', 'l'], def: 'm',
     render(ctx) {
-      const days = need(ctx, 'activity').daily.slice(-112);
+      const days = need(ctx, 'activity').daily.slice(-182);
       const cells = days.map((d) => {
         const lvl = Math.min(4, Number(d.level) || 0);
-        return `<i class="hm-cell ${lvl ? `hm-cell--${lvl}` : 'hm-cell--empty'}" title="${esc(fmtDate(d.date))}: ${d.pages || 0} S."></i>`;
+        return `<i class="hm-cell ${lvl ? `hm-cell--${lvl}` : ''}" title="${esc(fmtDate(d.date))}: ${d.pages || 0} S."></i>`;
       }).join('');
-      return `<div class="dash-mini-heat" role="img" aria-label="Lese-Heatmap der letzten 16 Wochen">${cells}</div>
-        <span class="meta-label">Letzte 16 Wochen</span>`;
+      return `<div class="dash-mini-heat" role="img" aria-label="Lese-Heatmap der letzten ${Math.ceil(days.length / 7)} Wochen">${cells}</div>
+        <span class="meta-label">Letzte ${Math.ceil(days.length / 7)} Wochen</span>`;
     },
   },
   per_month: {
@@ -330,16 +333,17 @@ export const WIDGETS = {
     },
   },
   covers: {
-    title: 'Zuletzt gelesen', sizes: ['s', 'm', 'l'], def: 'm',
+    title: 'Zuletzt gelesen', sizes: ['s', 'm', 'l'], def: 'm', tall: (ctx, size) => size !== 's' && ctx.books.some((b) => b.status === 'read'),
     render(ctx, slot) {
-      const base = slot.size === 'l' ? 12 : slot.size === 'm' ? 8 : 3;
-      const count = ctx.coverSize === 'klein' ? base + 4 : ctx.coverSize === 'gross' ? Math.max(2, base - 4) : base;
+      const cols = Math.round({ s: 3, m: 4, l: 8 }[slot.size] * ({ klein: 1.5, gross: 0.75 }[ctx.coverSize] || 1));
       const list = ctx.books
         .filter((b) => b.status === 'read' || b.status === 'reading')
         .sort((a, b) => String(b.finished_at || b.updated_at || '').localeCompare(String(a.finished_at || a.updated_at || '')))
-        .slice(0, count);
+        .slice(0, slot.size === 's' ? cols : cols * 2);
       if (!list.length) return emptyState('Noch keine gelesenen Bücher.');
-      return `<div class="dash-cover-wall">${list.map((b) => `<a href="#/book/${esc(b.id)}" class="dash-cover-wall-item" title="${esc(b.title)}">${coverThumb(b)}</a>`).join('')}</div>`;
+      const used = list.length <= cols ? list.length : cols;
+      if (list.length > cols) list.length -= list.length % cols;
+      return `<div class="dash-cover-wall" style="--wall-cols:${used}">${list.map((b) => `<a href="#/book/${esc(b.id)}" class="dash-cover-wall-item" title="${esc(b.title)}">${coverThumb(b)}</a>`).join('')}</div>`;
     },
   },
   random: {
@@ -358,7 +362,7 @@ export const WIDGETS = {
     },
   },
   shelf: {
-    title: 'Regal', sizes: ['m', 'l'], def: 'm', opt: 'shelf',
+    title: 'Regal', sizes: ['m', 'l'], def: 'm', opt: 'shelf', tall: (c, size, opt) => c.books.filter((b) => (b.shelf_ids || []).includes(opt)).length > 0,
     render(ctx, slot) {
       const shelves = need(ctx, 'shelves');
       const picker = pickerHtml('Regal', shelves, slot.opt);
@@ -366,29 +370,29 @@ export const WIDGETS = {
       if (!chosen) return `${picker}${emptyState(slot.opt ? 'Dieses Regal gibt es nicht mehr.' : 'Wähle oben ein Regal.')}`;
       const books = ctx.books.filter((b) => (b.shelf_ids || []).includes(chosen.id));
       const shown = books.slice(0, lim(ctx, 3));
-      return `${picker}<span class="meta-label">${esc(chosen.name)} · ${books.length} Bücher</span>${shown.length ? bookList(shown) : emptyState('Noch keine Bücher in diesem Regal.')}`;
+      return `${picker}<span class="meta-label">${esc(chosen.name)} · ${books.length === 1 ? '1 Buch' : `${books.length} Bücher`}</span>${shown.length ? bookList(shown) : emptyState('Noch keine Bücher in diesem Regal.')}`;
     },
     wire(body, ctx, slot, helpers) {
       body.querySelector('[data-pick]')?.addEventListener('change', (e) => helpers.setOpt(e.target.value));
     },
   },
   tag: {
-    title: 'Tag', sizes: ['m', 'l'], def: 'm', opt: 'tag',
+    title: 'Tag', sizes: ['m', 'l'], def: 'm', opt: 'tag', tall: (c, size, opt) => c.books.filter((b) => (b.tags || []).some((t) => t.id === opt)).length > 0,
     render(ctx, slot) {
       const tags = need(ctx, 'tags');
       const picker = pickerHtml('Tag', tags, slot.opt);
       const tag = slot.opt ? tags.find((t) => t.id === slot.opt) : null;
-      if (!tag) return `${picker}${emptyState(slot.opt ? 'Dieser Tag gibt es nicht mehr.' : 'Wähle oben einen Tag.')}`;
+      if (!tag) return `${picker}${emptyState(slot.opt ? 'Diesen Tag gibt es nicht mehr.' : 'Wähle oben einen Tag.')}`;
       const books = ctx.books.filter((b) => (b.tags || []).some((t) => t.id === tag.id));
       const shown = books.slice(0, lim(ctx, 3));
-      return `${picker}<span class="meta-label">#${esc(tag.name)} · ${books.length} Bücher</span>${shown.length ? bookList(shown) : emptyState('Noch keine Bücher mit diesem Tag.')}`;
+      return `${picker}<span class="meta-label">#${esc(tag.name)} · ${books.length === 1 ? '1 Buch' : `${books.length} Bücher`}</span>${shown.length ? bookList(shown) : emptyState('Noch keine Bücher mit diesem Tag.')}`;
     },
     wire(body, ctx, slot, helpers) {
       body.querySelector('[data-pick]')?.addEventListener('change', (e) => helpers.setOpt(e.target.value));
     },
   },
   loaned: {
-    title: 'Verliehen', sizes: ['s', 'm'], def: 'm',
+    title: 'Verliehen', sizes: ['s', 'm'], def: 'm', tall: (c, size) => size === 'm' && c.books.filter((b) => b.lent_to).length > 2,
     render(ctx) {
       const lent = ctx.books.filter((b) => b.lent_to);
       if (!lent.length) return emptyState('Gerade ist nichts verliehen.');
@@ -396,7 +400,7 @@ export const WIDGETS = {
     },
   },
   series: {
-    title: 'Serien fortsetzen', sizes: ['m', 'l'], def: 'm',
+    title: 'Serien fortsetzen', sizes: ['m', 'l'], def: 'm', tall: tallIf((c) => seriesNext(c.books).length),
     render(ctx) {
       const items = seriesNext(ctx.books);
       if (!items.length) return emptyState('Keine angefangene Serie mit offenem Band.');
@@ -405,11 +409,11 @@ export const WIDGETS = {
     },
   },
   restzeit: {
-    title: 'Restlesezeit', sizes: ['m', 'l'], def: 'm',
+    title: 'Restlesezeit', sizes: ['m', 'l'], def: 'm', tall: tallIf((c) => c.reading.filter((b) => b.reading_time).length),
     render(ctx) {
       const list = ctx.reading.filter((b) => b.reading_time);
       if (!list.length) return emptyState('Keine Schätzung. Seitenzahl eintragen.');
-      return list.slice(0, lim(ctx, 3)).map((b) => {
+      return list.slice(0, 4).map((b) => {
         const pct = b.page_count && b.current_page != null ? Math.min(100, Math.round((b.current_page / b.page_count) * 100)) : 0;
         return `<a href="#/book/${esc(b.id)}" class="dash-time-row">
           <span class="dash-time-val">${esc(readingTimeShort(b.reading_time))}</span>
@@ -420,7 +424,7 @@ export const WIDGETS = {
     },
   },
   year_ago: {
-    title: 'Vor einem Jahr', sizes: ['m', 'l'], def: 'm',
+    title: 'Vor einem Jahr', sizes: ['m', 'l'], def: 'm', tall: tallIf((c) => yearAgo(c.books, c.todayStr).length),
     render(ctx) {
       const items = yearAgo(ctx.books, ctx.todayStr);
       if (!items.length) return emptyState('Vor einem Jahr stand hier nichts an.');
@@ -429,7 +433,7 @@ export const WIDGETS = {
     },
   },
   greeting: {
-    title: 'Begrüßung', sizes: ['m', 'l'], def: 'm',
+    title: 'Begrüßung', sizes: ['m', 'l'], def: 'm', tone: 'ink',
     render(ctx) {
       const h = new Date().getHours();
       const day = h >= 6 && h < 18;
@@ -438,7 +442,7 @@ export const WIDGETS = {
       const a = ctx.activity;
       return `<div class="dash-greet-art" aria-hidden="true">${day ? SUN : MOON}</div>
         <span class="dash-w-big dash-w-big--sm">${esc(hello)}${name ? `,<br>${esc(name)}` : ''}</span>
-        <span class="meta-label">${esc(fmtDate(ctx.todayStr))}${a ? ` · heute ${a.today_pages} S.` : ''}</span>`;
+        <span class="meta-label dash-onfill">${esc(fmtDate(ctx.todayStr))}${a ? ` · heute ${a.today_pages} S.` : ''}</span>`;
     },
   },
 };
@@ -463,6 +467,15 @@ export function normalizeLayout(raw) {
 
 export function availableSizes(id) {
   return WIDGETS[id]?.sizes || ['s'];
+}
+
+/** Braucht das Widget mit seinem aktuellen Inhalt zwei Rasterzeilen? */
+export function isTall(slot, ctx) {
+  try {
+    return Boolean(WIDGETS[slot.id]?.tall?.(ctx, slot.size, slot.opt));
+  } catch {
+    return false;
+  }
 }
 
 /** Regal und Tag dürfen mehrfach vorkommen. */

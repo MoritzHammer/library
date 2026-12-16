@@ -4,7 +4,7 @@
 import { api } from './api.js';
 import { goalProgress } from './goals.js';
 import { todayIso } from './dates.js';
-import { WIDGETS, DEFAULT_LAYOUT, SIZE_LABELS, normalizeLayout, availableSizes, canAddAgain, previewOpt, esc, fmtDate, WIDGET_IDS } from './widgets.js';
+import { WIDGETS, DEFAULT_LAYOUT, SIZE_LABELS, normalizeLayout, availableSizes, canAddAgain, previewOpt, esc, fmtDate, WIDGET_IDS, isTall } from './widgets.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -220,7 +220,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     const r = renderBody(slot);
     const tone = def.tone ? ` dash-w--${def.tone}` : '';
     return `
-      <section class="dash-w dash-w--${slot.size}${tone} dash-w--${slot.id}${editing ? ' is-editing' : ''}" data-idx="${idx}" data-widget-id="${esc(slot.id)}" ${editing ? 'draggable="true"' : ''} aria-label="${esc(def.title)}">
+      <section class="dash-w dash-w--${slot.size}${tone} dash-w--${slot.id}${isTall(slot, ctxBase) ? ' dash-w--tall' : ''}${editing ? ' is-editing' : ''}" data-idx="${idx}" data-widget-id="${esc(slot.id)}" ${editing ? 'draggable="true"' : ''} aria-label="${esc(def.title)}">
         <div class="dash-w-head"><h2 class="dash-w-title">${esc(def.title)}</h2></div>
         <div class="dash-w-body" data-body>${r.html}</div>
         ${editing ? toolsHtml(slot, idx) : ''}
@@ -240,7 +240,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
             const preview = renderBody({ id, size: def.def, opt }, {});
             return `
               <div class="dash-gallery-item">
-                <div class="dash-gallery-preview dash-w--${def.def}${def.tone ? ` dash-w--${def.tone}` : ''} dash-w--${id}" aria-hidden="true" inert>
+                <div class="dash-gallery-preview dash-w--${def.def}${def.tone ? ` dash-w--${def.tone}` : ''} dash-w--${id}${isTall({ id, size: def.def, opt }, ctxBase) ? ' dash-w--tall' : ''}" aria-hidden="true" inert>
                   <div class="dash-w-body">${preview.html}</div>
                 </div>
                 <div class="dash-gallery-foot">
