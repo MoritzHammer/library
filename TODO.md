@@ -935,7 +935,7 @@ Den „Heute“-Tab in „Dashboard“ oder „Übersicht“ umbenennen (finale 
 Priorität: P2
 Das Lieblingszitat im „Bücher“-Bereich unterhalb des Dashboards anzeigen.
 - [x] Umgesetzt.
-- **Stand 16.12.2026:** Lieblingszitat direkt unter dem Seitenkopf der Bücher-Seite (dort gibt es keinen eigenen Kennzahlen-Block).
+- **Stand 16.12.2026:** Auf Wunsch verschoben: Das Lieblingszitat steht jetzt in der Übersicht unter den Kennzahlen, nicht mehr bei den Büchern.
 
 ### T65: Top-100-Buchlisten in Entdecken mit Import- und Wunschlisten-Funktion integrieren
 Priorität: P1
@@ -1006,7 +1006,7 @@ Priorität P1
 - Statt auf der Startseite erst sichtbar wenn man auf den Namen klickt
 - Zusätzlich soll neben dem namen ein dreieck nach unten sein, dass indiziert wird, dass man draufklicken kann
 - [x] Umgesetzt.
-- **Stand 16.12.2026:** Tag/Nacht/Bunt im Benutzer-Menü (Name mit ▾) und in den Profileinstellungen.
+- **Stand 16.12.2026:** Überarbeitet: Statt eines Dropdowns am Namen liegen Profileinstellungen, Generelle Einstellungen, Tag/Nacht/Bunt und die Links im Abschnitt „Konto“ der Seitenleiste. Der Name im Header öffnet die Seitenleiste dort. Der Stern-Button auf den Karten entfällt, Schnellbewertung per Longpress oder Rechtsklick.
 
 ### T75: Menüleiste rechts
 Priorität P1
@@ -1050,3 +1050,13 @@ Priorität: P3
 Priorität: P1
 
 - [ ] In einem privaten Fenster `https://<library-domain>/s/test` öffnen: Erwartet wird die „nicht gefunden“-Seite der Bibliothek, kein Authelia-Login. Sonst Ausnahme für `/s/` im Proxy bzw. Cloudflare Access ergänzen (siehe `SETUP.md`).
+
+### T87: Einführung für neue Nutzer und Funktions-Tour
+Priorität: P2
+
+- [ ] **Einrichtung beim ersten Login** (überspringbar, später erneut startbar): Willkommen und Anzeigename, Darstellung und Hintergrund, Bücher hinzufügen (Upload, BookDrop, Goodreads-/BookBuddy-Import), E-Reader verbinden (OPDS-Link, KOSync-Token und KOReader-Plugin, Kindle), Freigaben für öffentliche Ansicht und Kreis, Jahresziel. Die Schritte nutzen die vorhandenen Einstellungsblöcke (`createSettingsSections`) statt eigener Formulare.
+- [ ] **Funktions-Tour**, jederzeit über „Konto > Funktionen kennenlernen“ startbar: Hinweise direkt an den echten Elementen (Seitenleiste mit Suche, Longpress auf Karten, Regale, Bestenlisten, Teilen/QR, Zitate, Statistik), mit Weiter, Zurück und Beenden. Schritte als Daten (Route, Selektor, Titel, Text), fehlende Elemente werden übersprungen.
+- [ ] **„Was ist neu“** nach einem Update: kurze Liste der Neuerungen der aktuellen Version, einmal pro Nutzer.
+- [ ] Fortschritt pro Nutzer serverseitig speichern (`onboarding_done_at`, `tour_version_seen`), damit er auf allen Geräten gilt; Admin-Schritte nur für Admins.
+- [ ] Eigenes Modul `web/js/tour.js` per dynamischem `import()`, ohne Bibliothek; Fokusfalle, Esc, Tastatur; mobil als Bottom-Sheet; Hervorhebung ohne Animation bei `prefers-reduced-motion`.
+- **Abnahme:** Neuer Nutzer sieht die Einrichtung genau einmal; Tour läuft auf Desktop und Mobil durch und endet sauber; keine zusätzlichen Requests für Nutzer, die beides abgeschlossen haben.

@@ -38,7 +38,7 @@ import { createBookDetailModule } from './book-detail.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
 import { applyBackgroundPrefs } from './ui-prefs.js';
-import { initSidebar, refreshSidebar, closeDrawer } from './sidebar.js';
+import { initSidebar, refreshSidebar, closeDrawer, revealAccount } from './sidebar.js';
 import { coverMetaHtml, formatChipHtml } from './cover-badges.js';
 import { createAddBookModule } from './add-book.js';
 
@@ -902,6 +902,47 @@ function showBulkResultToast(msg, res, requestedCount) {
   }
 }
 
+// ─── LIEBLINGSZITAT (Übersicht) ───
+function quotePool() {
+  const favQuotes = (state.quotes || []).filter((q) => q.is_favorite);
+  return favQuotes.length ? favQuotes : (state.quotes || []);
+}
+
+function quoteSpotlightHtml() {
+  const pool = quotePool();
+  const featuredQuote = pool.length ? pool[state.featuredQuoteIdx % pool.length] : null;
+  if (!featuredQuote) return '';
+  const quotePoolLen = pool.length;
+  return `
+      <aside class="quote-spotlight" aria-label="Lieblingszitat">
+        <div class="quote-spotlight-head">
+          <span class="meta-label">${featuredQuote.is_favorite ? '<span aria-hidden="true">★</span> Lieblingszitat' : 'Zitat'}</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${quotePoolLen > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
+            <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
+          </div>
+        </div>
+        <blockquote class="quote-spotlight-text">„${esc(featuredQuote.quote_text)}“</blockquote>
+        <div class="quote-spotlight-meta">
+          <a href="#/book/${esc(featuredQuote.book_id)}" style="font-weight:700;text-decoration:underline;text-underline-offset:0.2em;">${esc(featuredQuote.book_title)}</a>
+          ${featuredQuote.book_authors?.length ? `<span class="meta-label">${esc(featuredQuote.book_authors.join(', '))}</span>` : ''}
+          ${featuredQuote.page_ref ? `<span class="meta-label">${esc(featuredQuote.page_ref)}</span>` : ''}
+        </div>
+      </aside>
+`;
+}
+
+// Nur das Zitat neu zeichnen, nicht die ganze Übersicht.
+function wireQuoteSpotlight(host) {
+  if (!host) return;
+  host.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest('#btn-next-quote')) return;
+    state.featuredQuoteIdx = (state.featuredQuoteIdx + 1) % Math.max(1, quotePool().length);
+    host.innerHTML = quoteSpotlightHtml();
+    $('#btn-next-quote', host)?.focus();
+  });
+}
+
 function renderOverview() {
   const f = state.filter;
   refreshSidebar();
@@ -927,12 +968,6 @@ function renderOverview() {
     .filter((x) => x.daysOut !== null && x.daysOut >= 60)
     .sort((a, b) => b.daysOut - a.daysOut);
 
-  const favQuotes = (state.quotes || []).filter((q) => q.is_favorite);
-  const quotePool = favQuotes.length ? favQuotes : (state.quotes || []);
-  const featuredQuote = quotePool.length
-    ? quotePool[state.featuredQuoteIdx % quotePool.length]
-    : null;
-
   const contentHtml = buildOverviewContentHtml(list);
 
   const selCount = state.selectedIds.size;
@@ -951,23 +986,6 @@ function renderOverview() {
       </div>
     </div>
 
-    ${featuredQuote ? `
-      <aside class="quote-spotlight" aria-label="Lieblingszitat">
-        <div class="quote-spotlight-head">
-          <span class="meta-label">${featuredQuote.is_favorite ? '<span aria-hidden="true">★</span> Lieblingszitat' : 'Zitat'}</span>
-          <div style="display:flex;gap:6px;align-items:center;">
-            ${quotePool.length > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
-            <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
-          </div>
-        </div>
-        <blockquote class="quote-spotlight-text">„${esc(featuredQuote.quote_text)}“</blockquote>
-        <div class="quote-spotlight-meta">
-          <a href="#/book/${esc(featuredQuote.book_id)}" style="font-weight:700;text-decoration:underline;text-underline-offset:0.2em;">${esc(featuredQuote.book_title)}</a>
-          ${featuredQuote.book_authors?.length ? `<span class="meta-label">${esc(featuredQuote.book_authors.join(', '))}</span>` : ''}
-          ${featuredQuote.page_ref ? `<span class="meta-label">${esc(featuredQuote.page_ref)}</span>` : ''}
-        </div>
-      </aside>
-    ` : ''}
 
     ${(state.me?.pending_suggestions || 0) > 0 ? `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--red);padding:12px 14px;">
@@ -1417,10 +1435,6 @@ function renderOverview() {
   });
   wireOverviewContent(overviewContent);
 
-  $('#btn-next-quote')?.addEventListener('click', () => {
-    state.featuredQuoteIdx = (state.featuredQuoteIdx + 1) % Math.max(1, quotePool.length);
-    renderOverview();
-  });
 
   // T27: Leiste ein-/ausblenden. Kein Neurendern, damit Eingaben und Fokus erhalten bleiben.
   $('#quick-add-input')?.addEventListener('input', (e) => { state.quickAddDraft = e.target.value; });
@@ -3089,6 +3103,8 @@ async function route() {
         await route();
       },
       onOpenAdd: () => openAddModal('upload'),
+      quoteHtml: quoteSpotlightHtml(),
+      wireQuote: wireQuoteSpotlight,
     });
   } else if (hash.startsWith('#/discover')) {
     updateNavActive('discover');
@@ -3302,7 +3318,7 @@ function wirePublicMenu() {
 
 async function boot() {
   applyBackgroundPrefs();
-  initUserMenus();
+  initUserMenus({ onOpen: revealAccount });
   initTheme();
   initImageFallback();
   initCoverPrefs();

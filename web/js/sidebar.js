@@ -5,6 +5,7 @@
 import { $, esc } from './ui.js';
 import { initGlobalSearch } from './global-search.js';
 import { readPrefs, writePrefs, applySidebarPrefs } from './ui-prefs.js';
+import { modeSegmentHtml } from './user-menu.js';
 
 const MOBILE_MQ = window.matchMedia('(max-width: 960px)');
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -18,6 +19,7 @@ const ICO = {
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
   sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[name]}</svg>`;
@@ -30,9 +32,6 @@ function template(state) {
       <div class="sb-mobile-head sb-mobile-only">
         <span class="meta-label">Menü</span>
         <button type="button" class="btn btn--outline btn--sm" id="sb-close" aria-label="Menü schließen" title="Menü schließen">✕</button>
-      </div>
-      <div class="sb-profile sb-mobile-only">
-        <div class="user-menu-slot user-menu-slot--mob" data-user-menu-slot="mob" hidden></div>
       </div>
       <section class="sb-section sb-search" aria-label="Suche">
         <div id="gs-root"></div>
@@ -52,17 +51,26 @@ function template(state) {
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-suggestions" data-sb-action="suggestions" title="Buchvorschläge">${svg('inbox')}<span class="btn-lbl">Vorschläge</span><span class="btn-badge" id="sb-sug-badge" hidden></span></button>
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-shelves" data-sb-action="shelves" title="Regale verwalten">${svg('layers')}<span class="btn-lbl">Regale (<span id="sb-shelf-count">0</span>)</span></button>
           ${isAdmin ? `<button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-public-requests" data-sb-action="public-requests" title="Öffentliche Buchanfragen &amp; Ablage">${svg('upload')}<span class="btn-lbl">Anfragen</span><span class="btn-badge" id="sb-req-badge" hidden></span></button>` : ''}
-          <a class="btn btn--outline btn--sm sb-action" id="btn-open-tools" href="#/settings/general" title="Generelle Einstellungen">${svg('sliders')}<span class="btn-lbl">Einstellungen</span></a>
         </div>
         <div class="sb-actions sb-mobile-only">
           <button type="button" class="btn btn--primary btn--sm sb-action" id="btn-open-add-mob" data-sb-action="add" title="Buch hinzufügen oder hochladen">${svg('plus')}<span class="btn-lbl">Buch / Upload</span></button>
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-scan-mob" data-sb-action="scan" title="ISBN mit Kamera scannen">${svg('scan')}<span class="btn-lbl">ISBN scannen</span></button>
         </div>
       </section>
-      <nav class="sb-section sb-links" aria-label="Schnellzugriff">
-        <a href="${esc(pubHref)}" target="_blank" rel="noopener" class="sb-link" title="Öffentliche Seite im neuen Tab öffnen">Öffentliche Seite <span aria-hidden="true">↗</span></a>
-        <a href="#/dashboard" class="sb-link" title="Startseite">Startseite</a>
-      </nav>
+      <section class="sb-section sb-account" id="sb-account" aria-label="Konto">
+        <span class="meta-label sb-label">Konto</span>
+        <span class="sb-account-name" data-um-name>${esc(state.me?.display_name || state.me?.username || '')}</span>
+        <nav class="sb-links" aria-label="Konto und Einstellungen">
+          <a href="#/settings/profile" class="sb-link">${svg('user')}Profileinstellungen</a>
+          <a href="#/settings/general" class="sb-link" id="btn-open-tools">${svg('sliders')}Generelle Einstellungen</a>
+        </nav>
+        <span class="meta-label sb-label">Darstellung</span>
+        ${modeSegmentHtml('sb-mode')}
+        <nav class="sb-links" aria-label="Schnellzugriff">
+          <a href="${esc(pubHref)}" target="_blank" rel="noopener" class="sb-link" title="Öffentliche Seite im neuen Tab öffnen">Öffentliche Seite <span aria-hidden="true">↗</span></a>
+          <a href="#/dashboard" class="sb-link" title="Startseite">Startseite</a>
+        </nav>
+      </section>
     </div>`;
 }
 
@@ -217,6 +225,18 @@ function onKeydown(e) {
     e.preventDefault();
     first.focus();
   }
+}
+
+// Name im Header: Seitenleiste zeigen und zum Abschnitt „Konto“ springen.
+export function revealAccount() {
+  if (isDrawerLayout()) openDrawer();
+  else if (!isDesktopOpen()) toggleDesktop();
+  const sec = $('#sb-account');
+  if (!sec) return;
+  requestAnimationFrame(() => {
+    sec.scrollIntoView({ block: 'nearest' });
+    sec.querySelector('a, button')?.focus({ preventScroll: true });
+  });
 }
 
 // Baut die Seitenleiste einmal nach dem Login und verdrahtet Umschalter und Drawer.

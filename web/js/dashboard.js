@@ -34,7 +34,7 @@ function coverThumb(book) {
   return `<div class="cover-fallback" data-accent="${accentFor(book.title)}"><span class="cover-fallback-title">${esc(book.title)}</span></div>`;
 }
 
-export async function renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd }) {
+export async function renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml = '', wireQuote = null }) {
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
@@ -215,6 +215,8 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
       </div>
     </div>
 
+    ${quoteHtml ? `<div class="dash-quote" id="dash-quote-host">${quoteHtml}</div>` : ''}
+
     <section class="panel" aria-label="Aktuell am Lesen" style="margin-bottom:24px;">
       <div class="panel-head">
         <h2 class="shelf-title">Aktuell am Lesen</h2>
@@ -309,6 +311,8 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
       `}
     </section>
   `;
+
+  if (wireQuote) wireQuote($('#dash-quote-host', viewRoot));
 
   $('#dash-toggle-log', viewRoot)?.addEventListener('click', () => {
     const p = $('#dash-log-panel', viewRoot);

@@ -64,27 +64,23 @@ test.describe('Einstellungsseiten (T70, T62, T63)', () => {
   });
 });
 
-test.describe('Benutzer-Menü (T74)', () => {
-  test('Menü öffnet, Esc schließt und gibt den Fokus zurück', async ({ page }, testInfo) => {
+test.describe('Konto in der Seitenleiste (T74)', () => {
+  test('Name im Header öffnet die Seitenleiste beim Konto-Abschnitt', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Header');
     await page.goto('/app#/');
-    const toggle = page.locator('.user-menu-slot--desk [data-um-toggle]');
-    await expect(toggle).toHaveAttribute('aria-haspopup', 'menu');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('.user-menu-slot--desk [role="menu"]')).toBeVisible();
-    await expect(page.locator('.user-menu-slot--desk [role="menuitem"]').first()).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.user-menu-slot--desk [role="menu"]')).toBeHidden();
-    await expect(toggle).toBeFocused();
+    await page.locator('#btn-sidebar-toggle').click();
+    await expect(page.locator('#app-sidebar')).toBeHidden();
+    await page.locator('.user-menu-slot--desk [data-um-open]').click();
+    await expect(page.locator('#sb-account')).toBeVisible();
+    await expect(page.locator('#sb-account a').first()).toBeFocused();
+    await expect(page.locator('.user-pill-caret')).toHaveCount(0);
   });
 
-  test('Profil-Eintrag im Menü führt zu den Profileinstellungen', async ({ page }, testInfo) => {
-    test.skip(isMobile(testInfo), 'Desktop-Header');
+  test('Profileinstellungen und Darstellung liegen in der Seitenleiste', async ({ page }, testInfo) => {
+    test.skip(isMobile(testInfo), 'Desktop-Spalte');
     await page.goto('/app#/');
-    await page.locator('.user-menu-slot--desk [data-um-toggle]').click();
-    await page.locator('.user-menu-slot--desk a', { hasText: 'Profileinstellungen' }).click();
+    await expect(page.locator('#sb-account [data-mode-btn]')).toHaveCount(3);
+    await page.locator('#sb-account a', { hasText: 'Profileinstellungen' }).click();
     await expect(page).toHaveURL(/#\/settings\/profile$/);
     await expect(page.locator('h1.section-title')).toHaveText('PROFILEINSTELLUNGEN');
   });
