@@ -4244,3 +4244,9 @@ body.is-bunt .modal-title {
   .page-head-brand .brand-mark--user { width: 52px; height: 52px; }
 }
 
+/* === T69: One-Click-Share auf der Buchdetailseite und QR-Dialog === */
+.detail-share-row { display: flex; gap: 8px; margin: 12px 0 0; }
+.detail-share-row .btn { width: 44px; min-width: 44px; min-height: 44px; padding: 0; }
+.share-qr-modal { display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center; }
+.share-qr-img { width: min(320px, 80vw); height: auto; aspect-ratio: 1 / 1; border-radius: var(--radius-sm); }
+.share-qr-url { margin: 0; word-break: break-all; }

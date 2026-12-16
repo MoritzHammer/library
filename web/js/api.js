@@ -305,6 +305,8 @@ export const api = {
   booklist: (id) => request(`/api/booklists/${encodeURIComponent(id)}`),
   bookBooklists: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/booklists`),
   featuredShelves: () => request('/api/public/featured-shelves'),
+  createBookShare: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/share`, { method: 'POST' }),
+  revokeBookShare: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/share`, { method: 'DELETE' }),
   importCsv: (file, opts = {}) => {
     const fd = new FormData();
     fd.append('csv', file, file.name);

@@ -40,6 +40,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/booklists", get(crate::booklists::list_booklists))
         .route("/booklists/{id}", get(crate::booklists::get_booklist))
         .route("/books/{id}/booklists", get(crate::booklists::book_booklists))
+        .route("/books/{id}/share", post(crate::shares::create_share).delete(crate::shares::revoke_share))
         .route("/admin/drops", get(crate::public_drops::admin_list_drops))
         .route("/admin/drops/zip", get(crate::public_drops::admin_download_drops_zip))
         .route("/admin/drops/{id}/download", get(crate::public_drops::admin_download_drop_file))

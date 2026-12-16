@@ -21,6 +21,7 @@ Dieses Dokument beschreibt den **Ist-Zustand**. Offene Aufgaben stehen ausschlie
 | Tracking & Auswertung | `activity.rs`, `stats.rs`, `discover.rs` | Leselogs, Heatmap und Streaks, Ziele (`goal_progress` als einzige Quelle für Jahresziele), Reading DNA, Empfehlungen mit Reihenfolge der Bände, Buchuniversum |
 | Inhalte & Öffentlich | `quotes.rs`, `public.rs` | Zitate und Kindle-Clippings, öffentliches Profil, Vorschläge, Wunschlisten-Reservierung |
 | Bestenlisten | `booklists.rs`, `booklists/*.json` | Eingebettete Top-100-Listen, Abgleich mit der Bibliothek (ISBN, sonst Titel und Nachname), Startseiten-Regale und Listencover |
+| Teilen | `shares.rs`, `qr.rs` | Öffentliche Buchseite `/s/{token}` mit Download und QR-Code; eigener QR-Encoder ohne Abhängigkeit |
 | Externe Provider | `providers/*` | Metadaten, Cover, Reihen, Community-Score, Wikidata, optional Anna's Archive |
 | REST-Handler | `api/{mod,books,extra,search,stats}.rs` | Dünne Adapter zwischen Axum und den Fachmodulen |
 | Sichtbarkeit & Protokoll | `visibility.rs`, `audit.rs` | Strikte Nutzer-Isolation (Besitzer, Freigabe, Filter) und Protokoll von Löschungen und Zusammenführungen |
@@ -83,6 +84,7 @@ Gesamtbackup (Snapshot plus Medien oder kontrollierter Stopp), externe Kopie, Re
 
 ## Sichtbarkeit und Teilen
 
+- Teilen per Link (`src/shares.rs`): `POST /api/books/{id}/share` liefert den aktiven Link oder legt einen an (128 Bit, base64url). `DELETE` widerruft ihn. Die Seite `/s/{token}` ist ohne Anmeldung erreichbar und zeigt nur Buchdaten, Cover, optional den Download und den QR-Code. Widerrufene oder unbekannte Links liefern 404.
 
 Jedes Buch gehört dem Nutzer in `books.added_by`. Standard ist privat: Andere Nutzer sehen und öffnen es nicht (Antwort 404, damit die Existenz nicht verraten wird). Gibt der Besitzer es frei (`books.shared = 1`), können andere es ansehen, lesen und herunterladen. Ändern, löschen und zusammenführen darf nur der Besitzer; bei Büchern ohne Besitzer nur der Admin (403 bei sichtbaren fremden Büchern).
 
