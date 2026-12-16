@@ -89,3 +89,22 @@ test.describe('Benutzer-Menü (T74)', () => {
     await expect(page.locator('h1.section-title')).toHaveText('PROFILEINSTELLUNGEN');
   });
 });
+
+test.describe('Hintergrund (T73)', () => {
+  test('Stil und Intensität wirken sofort und bleiben nach Reload erhalten', async ({ page }) => {
+    await page.goto('/app#/settings/general');
+    await expect(page.locator('html')).toHaveAttribute('data-bg', 'sanft');
+    await page.locator('[data-bg-choice="warm"]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-bg', 'warm');
+    await expect(page.locator('[data-bg-choice="warm"]')).toHaveAttribute('aria-pressed', 'true');
+    const range = page.locator('#bg-intensity');
+    await range.fill('80');
+    await range.dispatchEvent('change');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-bg', 'warm');
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--bg-int').trim())).toBe('80');
+    await page.goto('/app#/settings/general');
+    await page.locator('[data-bg-choice="schlicht"]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-bg', 'schlicht');
+  });
+});

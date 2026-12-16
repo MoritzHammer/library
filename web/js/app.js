@@ -36,6 +36,7 @@ import {
 import { createBookDetailModule } from './book-detail.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
+import { applyBackgroundPrefs } from './ui-prefs.js';
 import { createAddBookModule } from './add-book.js';
 
 const state = {
@@ -3285,6 +3286,7 @@ function initImageFallback() {
 }
 
 async function boot() {
+  applyBackgroundPrefs();
   initUserMenus();
   initTheme();
   initImageFallback();

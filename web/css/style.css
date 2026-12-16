@@ -4250,3 +4250,45 @@ body.is-public-view .mode-row--public { display: flex; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding-top: 14px; border-top: 1px solid var(--line);
 }
+
+/* === T73: Hintergrund als leichter Farbverlauf (Tag, Nacht und Bunt folgen den Tokens) === */
+/* Verlauf auf einem fixed Pseudo-Element (kein background-attachment: fixed, das ist mobil teuer).
+   Akzentanteil je Stil max. 8 % bei Intensität 100, Standard 3,2 % (40), damit Text-Kontraste AA bleiben. */
+:root { --bg-a: calc(var(--bg-int, 40) * 0.08%); }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--paper);
+}
+html[data-bg="schlicht"] body::before { display: none; }
+html[data-bg="sanft"] body::before {
+  background:
+    radial-gradient(ellipse 80% 60% at 0% 0%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 70% 55% at 100% 100%, color-mix(in srgb, var(--yellow) var(--bg-a), transparent) 0%, transparent 70%),
+    var(--paper);
+}
+html[data-bg="warm"] body::before {
+  background:
+    radial-gradient(ellipse 75% 60% at 100% 0%, color-mix(in srgb, var(--red) var(--bg-a), transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 65% 55% at 0% 100%, color-mix(in srgb, var(--yellow) var(--bg-a), transparent) 0%, transparent 70%),
+    var(--paper);
+}
+html[data-bg="kuehl"] body::before {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 0%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 50% at 100% 100%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 70%),
+    var(--paper);
+}
+html[data-bg="bauhaus"] body::before {
+  background:
+    radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--red) var(--bg-a), transparent) 0%, transparent 45%),
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--yellow) var(--bg-a), transparent) 0%, transparent 40%),
+    radial-gradient(circle at 50% 100%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 50%),
+    var(--paper);
+}
+/* Bunt-Modus bringt eigenen Körper-Verlauf mit. Der Pseudo-Layer bleibt dort aus. */
+body.is-bunt::before { display: none; }
+
+.settings-bg-group { max-width: 100%; }
+.settings-bg-group button { min-height: 44px; }
+.settings-bg-intensity { margin-top: 14px; }
+.settings-bg-intensity output { font-variant-numeric: tabular-nums; margin-left: 6px; }
