@@ -478,6 +478,11 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  // EPUB-Rückschreiben und Reparatur (nur Eigentümer).
+  writeFileMetadata: (bookId, fileId) => request(`/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/write-metadata`, { method: 'POST' }),
+  restoreFileOriginal: (bookId, fileId) => request(`/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/restore-original`, { method: 'POST' }),
+  checkFileRepair: (bookId, fileId) => request(`/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/repair-check`),
+  applyFileRepair: (bookId, fileId) => request(`/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/repair`, { method: 'POST' }),
   updateMySettings: (payload) => request('/api/me/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

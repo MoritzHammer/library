@@ -482,6 +482,11 @@ export function createBookDetailModule({
             ${f.format === 'epub' ? `<a class="btn ${isFirstEpub ? 'btn--primary' : 'btn--outline'} btn--sm" href="#/read/${esc(book.id)}/${esc(f.id)}" title="EPUB im integrierten Browser-Reader öffnen">Lesen</a>` : ''}
             ${offlineBtnHtml}
             <a class="btn btn--outline btn--sm" href="${api.fileDownloadUrl(book.id, f.id)}" aria-label="Datei ${esc(f.original_name)} herunterladen" title="Datei herunterladen">Herunterladen</a>
+            ${f.format === 'epub' && book.is_mine !== false ? `
+              <button type="button" class="btn btn--outline btn--sm" data-write-meta="${esc(f.id)}" title="Titel, Autoren, Serie, Sprache, ISBN, Beschreibung und Cover in die Datei schreiben">In Datei schreiben</button>
+              <button type="button" class="btn btn--outline btn--sm" data-repair-check="${esc(f.id)}" title="EPUB auf typische Fehler prüfen, ändert nichts">Prüfen</button>
+              ${f.has_original ? `<button type="button" class="btn btn--outline btn--sm" data-restore-orig="${esc(f.id)}" title="Die gesicherte Originaldatei zurückholen">Original wiederherstellen</button>` : ''}
+            ` : ''}
             ${book.is_mine === false ? '' : `<button type="button" class="icon-btn" data-del-file="${esc(f.id)}" aria-label="Datei löschen" title="Datei aus diesem Buch entfernen"><span aria-hidden="true">✕</span></button>`}
           </div>
         </div>`;
@@ -2236,6 +2241,33 @@ export function createBookDetailModule({
       summaryEl.textContent = parts.join(' · ');
     }
 
+    // Ergebnis der Prüfung unter der Datei. „Reparieren“ erscheint nur bei behebbaren Befunden.
+    function showRepairReport(rowEl, fileId, rep) {
+      if (!rowEl) return;
+      rowEl.nextElementSibling?.classList.contains('file-repair-report') && rowEl.nextElementSibling.remove();
+      const items = rep.issues.length
+        ? rep.issues.map((i) => `<li>${i.fixed ? 'Behebbar' : 'Nicht automatisch behebbar'}: ${esc(i.detail)}</li>`).join('')
+        : '<li>Keine Probleme gefunden.</li>';
+      const box = document.createElement('div');
+      box.className = 'file-repair-report';
+      box.innerHTML = `
+        <p class="meta-label">${rep.fixable} ${rep.fixable === 1 ? 'Problem' : 'Probleme'} behebbar, ${rep.unfixable} nicht automatisch behebbar</p>
+        <ul class="meta-label" style="margin:6px 0 8px 18px;">${items}</ul>
+        ${rep.fixable ? `<button type="button" class="btn btn--primary btn--sm" data-repair-apply="${esc(fileId)}" title="Behebbare Probleme korrigieren, das Original bleibt als Sicherung erhalten">Reparieren</button>` : ''}`;
+      rowEl.after(box);
+      box.querySelector('[data-repair-apply]')?.addEventListener('click', async (ev) => {
+        ev.currentTarget.disabled = true;
+        try {
+          const res = await api.applyFileRepair(book.id, fileId);
+          toast(res.message, 'ok');
+          if (isMounted()) renderBookDetail(book.id);
+        } catch (err) {
+          ev.currentTarget.disabled = false;
+          toast(err.message, 'error');
+        }
+      });
+    }
+
     function refreshFileList() {
       const listEl = $('#detail-files-list');
       if (!listEl || !isMounted()) return;
@@ -2247,6 +2279,45 @@ export function createBookDetailModule({
     function bindFileListHandlers() {
       const listEl = $('#detail-files-list');
       if (!listEl) return;
+
+      listEl.querySelectorAll('[data-write-meta]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Metadaten in die EPUB-Datei schreiben? Das Original bleibt als Sicherung erhalten.')) return;
+          btn.disabled = true;
+          try {
+            const res = await api.writeFileMetadata(book.id, btn.dataset.writeMeta);
+            toast(res.message, 'ok');
+            if (isMounted()) renderBookDetail(book.id);
+          } catch (err) {
+            btn.disabled = false;
+            toast(err.message, 'error');
+          }
+        });
+      });
+
+      listEl.querySelectorAll('[data-restore-orig]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Die Datei auf das gesicherte Original zurücksetzen? Änderungen aus der Bibliothek in der Datei gehen dabei verloren.')) return;
+          try {
+            await api.restoreFileOriginal(book.id, btn.dataset.restoreOrig);
+            toast('Original wiederhergestellt.', 'ok');
+            if (isMounted()) renderBookDetail(book.id);
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+
+      listEl.querySelectorAll('[data-repair-check]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            const rep = await api.checkFileRepair(book.id, btn.dataset.repairCheck);
+            showRepairReport(btn.closest('.file-row'), btn.dataset.repairCheck, rep);
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
 
       listEl.querySelectorAll('[data-del-file]').forEach((btn) => {
         btn.addEventListener('click', async () => {

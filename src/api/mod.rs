@@ -130,6 +130,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/{id}/files/{file_id}/chapter/{idx}/text", get(extra::reader_chapter_text))
         .route("/books/{id}/files/{file_id}/asset/{*asset_path}", get(extra::reader_asset))
         .route("/books/{id}/files/{file_id}", delete(books::delete_file))
+        .route("/books/{id}/files/{file_id}/write-metadata", post(crate::file_writeback::api_write_metadata))
+        .route("/books/{id}/files/{file_id}/restore-original", post(crate::file_writeback::api_restore_original))
+        .route("/books/{id}/files/{file_id}/repair-check", get(crate::file_writeback::api_repair_check))
+        .route("/books/{id}/files/{file_id}/repair", post(crate::file_writeback::api_repair_apply))
         .route(
             "/books/{id}/cover",
             get(books::get_cover)
@@ -355,6 +359,14 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
     .await
     .unwrap_or_default();
 
+    let (write_metadata_to_file, repair_epub_on_import): (bool, bool) = sqlx::query_as(
+        "SELECT write_metadata_to_file, repair_epub_on_import FROM users WHERE id = ?",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap_or((false, false));
+
     let kosync_connected = last_kosync_at.is_some() || !ko_devices.is_empty();
     let opds_connected = last_opds_at.is_some();
     let circle_enabled = state.config.auth_mode != AuthMode::None;
@@ -373,6 +385,8 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "public_reading": public_reading,
         "public_wishlist": public_wishlist,
         "accept_suggestions": accept_suggestions,
+        "write_metadata_to_file": write_metadata_to_file,
+        "repair_epub_on_import": repair_epub_on_import,
         "onboarding_done": onboarding_done,
         "tour_done": tour_done,
         "pending_suggestions": pending_suggestions,

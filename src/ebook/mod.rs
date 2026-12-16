@@ -5,6 +5,8 @@
 
 pub mod convert;
 pub(crate) mod epub;
+pub mod epub_repair;
+pub mod epub_write;
 pub(crate) mod mobi;
 
 use std::{io::Read, path::Path};

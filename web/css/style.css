@@ -898,6 +898,8 @@ body.is-night .rh-delta--down { color: var(--red); background: rgba(242, 92, 92,
 .file-row > .file-row-name { flex: 1 1 140px; min-width: 0; max-width: 100%; }
 .file-row-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .file-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.file-repair-report { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line, currentColor); border-radius: var(--radius-md, 4px); }
+.file-repair-report ul { list-style: disc; }
 
 /* ─── STATISTICS TAB ─── */
 .kpi-grid {

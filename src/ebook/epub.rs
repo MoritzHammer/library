@@ -16,7 +16,7 @@ struct ManifestItem {
     properties: String,
 }
 
-fn read_entry(zip: &mut ZipArchive<File>, name: &str) -> anyhow::Result<Vec<u8>> {
+pub(crate) fn read_entry(zip: &mut ZipArchive<File>, name: &str) -> anyhow::Result<Vec<u8>> {
     let entry = zip.by_name(name).with_context(|| format!("missing entry {name}"))?;
     let mut buf = Vec::with_capacity(entry.size().min(MAX_ENTRY_BYTES) as usize);
     entry.take(MAX_ENTRY_BYTES).read_to_end(&mut buf)?;
@@ -31,7 +31,7 @@ fn attr(e: &quick_xml::events::BytesStart, name: &[u8]) -> Option<String> {
 }
 
 /// Resolves `href` relative to the directory of the OPF file and decodes %XX.
-fn resolve(base_dir: &str, href: &str) -> String {
+pub(crate) fn resolve(base_dir: &str, href: &str) -> String {
     let href = href.split('#').next().unwrap_or(href);
     let mut parts: Vec<&str> = if base_dir.is_empty() { vec![] } else { base_dir.split('/').collect() };
     for seg in href.split('/') {
@@ -73,7 +73,7 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn find_opf_path(zip: &mut ZipArchive<File>) -> anyhow::Result<String> {
+pub(crate) fn find_opf_path(zip: &mut ZipArchive<File>) -> anyhow::Result<String> {
     if let Ok(container) = read_entry(zip, "META-INF/container.xml") {
         let mut reader = Reader::from_reader(container.as_slice());
         let mut buf = Vec::new();

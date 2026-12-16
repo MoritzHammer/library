@@ -89,6 +89,62 @@ async fn ingest_temp_file_with(
     res
 }
 
+fn original_backup_path(books_dir: &Path, book_id: &str, file_id: &str) -> PathBuf {
+    books_dir.join(book_id).join("original").join(format!("{file_id}.original.epub"))
+}
+
+/// Repariert eine EPUB beim Import, wenn der Nutzer das eingestellt hat. Liefert den Pfad der
+/// Originalbytes, wenn etwas geändert wurde. Fehler lassen den Import mit der Originaldatei weiterlaufen.
+async fn repair_on_import(state: &AppState, user_id: i64, tmp_path: &Path, original_name: &str) -> Option<PathBuf> {
+    let enabled: bool = sqlx::query_scalar("SELECT repair_epub_on_import FROM users WHERE id = ?")
+        .bind(user_id)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(false);
+    eprintln!("DBG enabled={enabled}");
+    if !enabled {
+        return None;
+    }
+    let (src, name) = (tmp_path.to_path_buf(), original_name.to_string());
+    let outcome = tokio::task::spawn_blocking(move || -> anyhow::Result<Option<PathBuf>> {
+        eprintln!("DBG detect={:?}", ebook::detect(&src, &name));
+        if ebook::detect(&src, &name) != Some(ebook::Format::Epub) {
+            return Ok(None);
+        }
+        let out = src.with_file_name(format!("{}.repair", src.file_name().unwrap_or_default().to_string_lossy()));
+        let bak = src.with_file_name(format!("{}.orig", src.file_name().unwrap_or_default().to_string_lossy()));
+        let dbg = crate::file_writeback::repair_import_file(&src, &out, None);
+        eprintln!("DBG result={:?}", dbg.as_ref().map(|o| o.is_some()).map_err(|e| e.to_string()));
+        match dbg {
+            Ok(None) => {
+                let _ = std::fs::remove_file(&out);
+                Ok(None)
+            }
+            Ok(Some(_)) => {
+                std::fs::copy(&src, &bak)?;
+                if let Err(err) = std::fs::rename(&out, &src) {
+                    let _ = std::fs::remove_file(&bak);
+                    let _ = std::fs::remove_file(&out);
+                    return Err(err.into());
+                }
+                Ok(Some(bak))
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "EPUB repair on import skipped");
+                let _ = std::fs::remove_file(&out);
+                Ok(None)
+            }
+        }
+    })
+    .await;
+    match outcome {
+        Ok(Ok(bak)) => bak,
+        _ => None,
+    }
+}
+
 /// Legt die Datei unter `dest_path` ab. Gibt zurück, ob `dest_dir` dabei neu angelegt wurde.
 async fn place_file(
     tmp_path: &Path,
@@ -133,6 +189,12 @@ async fn ingest_inner(
     faults: IngestFaults,
 ) -> AppResult<IngestOutcome> {
     let safe_name = sanitize_filename(original_name);
+    // Auf Wunsch EPUBs beim Import reparieren (T84). Die Originalbytes werden vorher gesichert.
+    let import_backup = repair_on_import(state, user_id, tmp_path, original_name).await;
+    let original_sha = match &import_backup {
+        Some(bak) => Some(sha256_file(bak).await?),
+        None => None,
+    };
     let (sha256, file_size) = sha256_file(tmp_path).await?;
     if file_size == 0 {
         return Err(AppError::bad("Die Datei ist leer."));
@@ -243,6 +305,19 @@ async fn ingest_inner(
         .bind(now_iso())
         .execute(&mut *tx)
         .await?;
+        if let (Some(bak), Some((orig_sha, orig_size))) = (&import_backup, &original_sha) {
+            let orig_dest = original_backup_path(&state.config.books_dir(), &book_id, &file_id);
+            tokio::fs::create_dir_all(orig_dest.parent().unwrap_or(&dest_dir)).await?;
+            tokio::fs::rename(bak, &orig_dest).await?;
+            sqlx::query("UPDATE book_files SET original_path = ?, original_sha256 = ?, original_size = ?, repaired_at = ? WHERE id = ?")
+                .bind(format!("{book_id}/original/{file_id}.original.epub"))
+                .bind(orig_sha)
+                .bind(*orig_size)
+                .bind(now_iso())
+                .bind(&file_id)
+                .execute(&mut *tx)
+                .await?;
+        }
         Ok::<(), AppError>(())
     }
     .await;
@@ -254,6 +329,10 @@ async fn ingest_inner(
     if let Err(err) = committed {
         // Transaktion wird beim Drop zurückgerollt (falls nicht schon geschehen).
         cleanup_failed_placement(&dest_dir, &dest_path, created_dir).await;
+        if let Some(bak) = &import_backup {
+            let _ = tokio::fs::remove_file(bak).await;
+            let _ = tokio::fs::remove_file(original_backup_path(&state.config.books_dir(), &book_id, &file_id)).await;
+        }
         tracing::warn!(error = %err, %book_id, attached_to_existing, "ingest failed, rolled back");
         return Err(err);
     }
