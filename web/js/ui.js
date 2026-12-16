@@ -2,6 +2,8 @@
 
 import { api } from './api.js';
 import { formatDate, formatDateTime, formatDayMonth, todayIso } from './dates.js';
+import { getCoverPrefs } from './cover-prefs.js';
+import { coverPlaceholderHtml } from './cover-placeholders.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -198,16 +200,24 @@ export function closeModal(restoreFocus = true) {
 }
 
 // ─── BOOK CARD & PRIORITY HELPERS ───
+// Platzhalter-Cover (T71): Stil aus den Cover-Einstellungen. Echte Cover werden nur bei aktiver Vorschau-Option ersetzt.
+export function coverFallbackHtml({ id, title, author, accent }) {
+  return coverPlaceholderHtml({
+    style: getCoverPrefs().placeholderStyle,
+    id,
+    title,
+    author: author || 'Ohne Autor',
+    accent,
+  });
+}
+
 export function renderCoverMarkup(book, thumb = true) {
   const author = (book.authors || [])[0] || '';
-  if (book.has_cover) {
-    return `<img class="book-cover-img" src="${api.coverUrl(book, thumb)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(author || 'Ohne Autor')}" data-accent="${accentFor(book.id)}" loading="lazy" width="360" height="540" />`;
+  const prefs = getCoverPrefs();
+  if (book.has_cover && !prefs.placeholdersForAll) {
+    return `<img class="book-cover-img" src="${api.coverUrl(book, thumb)}" alt="Cover von ${esc(book.title)}" data-book-id="${esc(book.id)}" data-title="${esc(book.title)}" data-author="${esc(author || 'Ohne Autor')}" data-accent="${accentFor(book.id)}" loading="lazy" width="360" height="540" />`;
   }
-  return `
-    <div class="cover-fallback" data-accent="${accentFor(book.id)}">
-      <span class="cover-fallback-title">${esc(book.title)}</span>
-      <span class="cover-fallback-author">${esc(author || 'Ohne Autor')}</span>
-    </div>`;
+  return coverFallbackHtml({ id: book.id, title: book.title, author, accent: accentFor(book.id) });
 }
 
 export function progressPercent(book) {

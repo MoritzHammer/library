@@ -6,6 +6,8 @@
 import { api } from './api.js';
 import { brandMarkGridSvg, brandMarkSvg } from './brand.js';
 import { formatDate } from './dates.js';
+import { coverFallbackHtml } from './ui.js';
+import { getCoverPrefs } from './cover-prefs.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -65,12 +67,9 @@ function setOwnReserveToken(username, bookId, token) {
 
 function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', username = '') {
   const authors = (book.authors || []).join(', ') || 'Unbekannter Autor';
-  const cover = book.has_cover
-    ? `<img class="book-cover-img" src="${api.publicCoverUrl(book)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" loading="lazy" width="360" height="540" />`
-    : `<div class="cover-fallback" data-accent="${accentFor(book.title)}">
-         <div class="cover-fallback-title">${esc(book.title)}</div>
-         <div class="cover-fallback-author">${esc(authors)}</div>
-       </div>`;
+  const cover = book.has_cover && !getCoverPrefs().placeholdersForAll
+    ? `<img class="book-cover-img" src="${api.publicCoverUrl(book)}" alt="Cover von ${esc(book.title)}" data-book-id="${esc(book.id)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" loading="lazy" width="360" height="540" />`
+    : coverFallbackHtml({ id: book.id, title: book.title, author: authors, accent: accentFor(book.title) });
 
   const leftBadge = mode === 'reading'
     ? '<span class="badge badge--reading">Liest</span>'
@@ -163,6 +162,8 @@ const LIBRARY_PAGE = 24;
 const WISHLIST_PAGE = 8;
 
 export async function bootPublicView({ viewRoot, toast }) {
+  document.body.classList.add('is-public-view');
+  $('#menu-btn')?.setAttribute('aria-controls', 'mobile-menu');
   const logoLink = $('.logo');
   if (logoLink) logoLink.setAttribute('href', '/');
 
@@ -617,6 +618,21 @@ export async function bootPublicView({ viewRoot, toast }) {
 
   const DEFAULT_PUBLIC_TITLE = 'Bibliothek · E-Book-Archiv & Lesestatistik';
 
+  /** Regale aus den Bestenlisten (T67): Daten einmal laden, dann im Speicher wiederverwenden. */
+  async function mountFeaturedShelves(root) {
+    try {
+      if (!pubState.featured) {
+        const res = await api.featuredShelves();
+        pubState.featured = res.shelves || [];
+      }
+      const { renderFeaturedShelves } = await import('./booklists.js');
+      const host = root.querySelector('#pub-featured-host');
+      if (host) renderFeaturedShelves(host, pubState.featured);
+    } catch {
+      // Regale sind optional: ohne sie bleibt die Auswahl vollständig nutzbar.
+    }
+  }
+
   function renderUserPicker() {
     document.title = DEFAULT_PUBLIC_TITLE;
     const selectable = pubState.users.filter((u) => u.public_profile || u.public_wishlist || u.accept_suggestions);
@@ -660,8 +676,12 @@ export async function bootPublicView({ viewRoot, toast }) {
                 ${pubState.requestFormOpen ? 'Anfrage schließen' : 'Bücher anfragen'}
               </button>
             ` : ''}
-            <a href="/app" class="btn btn--outline btn--sm">Zur eigenen Verwaltung</a>
           </div>
+        </div>
+
+        <div id="pub-featured-host" class="pub-featured"></div>
+        <div class="pub-picker-foot">
+          <a href="/app" class="btn btn--outline btn--sm">Zur eigenen Verwaltung</a>
         </div>
 
         ${(dropsEnabled && !dropsLocked && pubState.requestFormOpen) ? `
@@ -928,12 +948,9 @@ export async function bootPublicView({ viewRoot, toast }) {
     const titleAuthors = rawAuthors.join(', ');
     document.title = [book.title, titleAuthors, book.user.display_name, 'Bibliothek'].filter(Boolean).join(' · ');
     const authors = titleAuthors || 'Unbekannter Autor';
-    const coverHtml = book.has_cover
-      ? `<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" width="360" height="540" />`
-      : `<div class="cover-fallback" data-accent="${accentFor(book.title)}">
-           <div class="cover-fallback-title">${esc(book.title)}</div>
-           <div class="cover-fallback-author">${esc(authors)}</div>
-         </div>`;
+    const coverHtml = book.has_cover && !getCoverPrefs().placeholdersForAll
+      ? `<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-book-id="${esc(book.id)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" width="360" height="540" />`
+      : coverFallbackHtml({ id: book.id, title: book.title, author: authors, accent: accentFor(book.title) });
 
     const eyebrowParts = [statusTextDe(book.status)];
     const ownLabel = ownershipTextDe(book.ownership, book.on_wishlist);
@@ -1121,6 +1138,7 @@ export async function bootPublicView({ viewRoot, toast }) {
     const d = pubState.data;
     if (!d) {
       renderUserPicker();
+      mountFeaturedShelves(viewRoot);
       return;
     }
     if (pubState.selectedBookId && pubState.bookDetail) {
@@ -1153,7 +1171,7 @@ export async function bootPublicView({ viewRoot, toast }) {
       <section id="public-catalog">
         <div class="page-head">
           <div class="page-head-brand">
-            ${brandMarkSvg()}
+            ${brandMarkGridSvg({ className: 'brand-mark--user' })}
             <div class="page-head-titles">
               <p class="meta-label">Öffentliche Ansicht${metaParts.length ? ` · ${metaParts.join(' · ')}` : ''}</p>
               <h1 class="section-title">${esc(d.user.display_name)}</h1>
@@ -1161,7 +1179,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           </div>
           <div class="page-head-meta">
             ${userSelectHtml}
-            <button type="button" class="btn btn--outline btn--sm" id="pub-change-user" title="Zur Benutzerauswahl zurückkehren">Nutzer wechseln</button>
+            <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="pub-change-user" aria-label="Auswahl aufheben" title="Auswahl aufheben">✕</button>
             ${d.user.accept_suggestions ? '<a href="#suggest-section" id="btn-pub-suggest" class="btn btn--outline btn--sm" title="Zum Vorschlagsformular springen">Buch vorschlagen</a>' : ''}
           </div>
         </div>

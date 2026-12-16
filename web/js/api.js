@@ -301,6 +301,12 @@ export const api = {
     `/api/discover/external?mood=${encodeURIComponent(mood)}`,
   ),
   discoverUniverse: () => request('/api/discover/universe'),
+  booklists: () => request('/api/booklists'),
+  booklist: (id) => request(`/api/booklists/${encodeURIComponent(id)}`),
+  bookBooklists: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/booklists`),
+  featuredShelves: () => request('/api/public/featured-shelves'),
+  createBookShare: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/share`, { method: 'POST' }),
+  revokeBookShare: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/share`, { method: 'DELETE' }),
   importCsv: (file, opts = {}) => {
     const fd = new FormData();
     fd.append('csv', file, file.name);
@@ -642,4 +648,5 @@ export const api = {
   }),
   circleMarkNotificationsRead: () => request('/api/circle/notifications/read', { method: 'POST' }),
   circleFeed: (cursor = null) => request(`/api/circle/feed${cursor != null ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+  circleDeleteFeedEvent: (id) => request(`/api/circle/feed/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };

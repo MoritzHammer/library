@@ -15,6 +15,7 @@ import {
   ICO,
   bookAgeLabel as bookAgeLabelBase,
   closeModal,
+  coverFallbackHtml,
   daysSince,
   daysUntilDue,
   esc,
@@ -34,7 +35,11 @@ import {
   toast,
 } from './ui.js';
 import { createBookDetailModule } from './book-detail.js';
-import { createToolsModule } from './tools.js';
+import { syncModeButtons } from './bunt-mode.js';
+import { initUserMenus, mountUserMenus } from './user-menu.js';
+import { applyBackgroundPrefs } from './ui-prefs.js';
+import { initSidebar, refreshSidebar, closeDrawer } from './sidebar.js';
+import { coverMetaHtml, formatChipHtml } from './cover-badges.js';
 import { createAddBookModule } from './add-book.js';
 
 const state = {
@@ -98,14 +103,7 @@ function applyTheme(night) {
   document.body.classList.toggle('is-night', night);
   syncFavicon(night);
   try { localStorage.setItem('mh_theme', night ? 'night' : 'day'); } catch {}
-  for (const id of ['btn-day', 'btn-day-mob']) {
-    const b = document.getElementById(id);
-    if (b) b.setAttribute('aria-pressed', String(!night));
-  }
-  for (const id of ['btn-night', 'btn-night-mob']) {
-    const b = document.getElementById(id);
-    if (b) b.setAttribute('aria-pressed', String(night));
-  }
+  syncModeButtons();
 }
 
 function initTheme() {
@@ -113,8 +111,12 @@ function initTheme() {
   try { saved = localStorage.getItem('mh_theme'); } catch {}
   const night = saved ? saved === 'night' : window.matchMedia('(prefers-color-scheme: dark)').matches;
   applyTheme(night);
-  for (const id of ['btn-day', 'btn-day-mob']) document.getElementById(id)?.addEventListener('click', () => applyTheme(false));
-  for (const id of ['btn-night', 'btn-night-mob']) document.getElementById(id)?.addEventListener('click', () => applyTheme(true));
+  // Tag/Nacht-Umschalter überall (Header-Menü, mobiles Menü, Profileinstellungen) über data-mode-btn.
+  document.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-mode-btn]') : null;
+    if (!btn || btn.dataset.modeBtn === 'bunt') return;
+    applyTheme(btn.dataset.modeBtn === 'night');
+  });
 }
 
 // ─── BOOK CARD RENDERING ───
@@ -132,8 +134,10 @@ function renderBookCard(book) {
   const prioCfg = priorityConfig(book.status, book.ownership, onWishlist);
   const dueBadge = book.ownership === 'library' && book.library_due_at ? renderDueBadge(book.library_due_at) : '';
   const isWishlistOnly = book.ownership === 'none' && !(book.formats && book.formats.length) && onWishlist;
-  const formatBadge = (book.formats && book.formats.length)
-    ? `<span class="badge">${esc(book.ownership === 'both' ? 'Physisch + ' + book.formats.join('/') : book.formats.join(' / '))}</span>`
+  // Dateiformate stehen als Chip unten rechts (formatChipHtml); oben bleibt nur der Besitz-Badge ohne Dateien.
+  const hasFormats = Boolean(book.formats && book.formats.length);
+  const formatBadge = hasFormats
+    ? ''
     : book.ownership === 'physical'
       ? '<span class="badge badge--nofile">Physisch</span>'
       : book.ownership === 'both'
@@ -183,10 +187,12 @@ function renderBookCard(book) {
       <div class="book-cover-wrap">
         <div class="book-cover-frame">
           ${renderCoverMarkup(book, true)}
+          ${formatChipHtml(book)}
+          ${coverMetaHtml(book)}
           ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
           <div class="cover-badges">
             <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}`}</span>
-            <span>${formatBadge}</span>
+            ${hasFormats ? '' : `<span>${formatBadge}</span>`}
           </div>
           ${pct !== null ? `<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" style="width:${pct}%"></div></div>` : ''}
         </div>
@@ -813,23 +819,7 @@ function updateOverviewHeaderMeta() {
     const readCount = state.books.filter((b) => b.status === 'read').length;
     metaEl.textContent = `${meName ? `Angemeldet als ${meName} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen`;
   }
-  const shelvesLbl = $('#btn-manage-shelves .btn-lbl', viewRoot);
-  if (shelvesLbl) shelvesLbl.textContent = `Regale (${state.shelves.length})`;
-  const sugBtn = $('#btn-open-suggestions', viewRoot);
-  if (sugBtn) {
-    const cnt = state.me?.pending_suggestions || 0;
-    let badge = sugBtn.querySelector('.btn-badge');
-    if (cnt > 0) {
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = 'btn-badge';
-        sugBtn.appendChild(badge);
-      }
-      badge.textContent = String(cnt);
-    } else if (badge) {
-      badge.remove();
-    }
-  }
+  refreshSidebar();
 }
 
 function patchOverviewBookCards(bookId) {
@@ -915,6 +905,7 @@ function showBulkResultToast(msg, res, requestedCount) {
 
 function renderOverview() {
   const f = state.filter;
+  refreshSidebar();
   const genres = allGenres();
   const list = filteredBooks();
   const total = state.books.length;
@@ -952,31 +943,32 @@ function renderOverview() {
     <div class="page-head">
       <div>
         <p class="meta-label" id="overview-head-meta">${meName ? `Angemeldet als ${esc(meName)} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen</p>
-        <h1 class="section-title">ÜBERSICHT</h1>
+        <h1 class="section-title">BÜCHER</h1>
       </div>
       <div class="page-head-meta">
         <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="btn-toggle-bulk" aria-pressed="${state.bulkMode}" aria-label="${state.bulkMode ? 'Auswahl beenden' : 'Bücher auswählen'}" title="${state.bulkMode ? 'Auswahl beenden' : 'Bücher auswählen'}">
           ${ICO.check}
         </button>
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-surprise" aria-label="Überrasch mich" title="Zufallsauswahl">
-          ${ICO.dice}<span class="btn-lbl">Zufall</span>
-        </button>
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-suggestions" aria-label="Buchvorschläge" title="Buchvorschläge">
-          ${ICO.inbox}<span class="btn-lbl">Vorschläge</span>${(state.me?.pending_suggestions || 0) > 0 ? `<span class="btn-badge">${state.me.pending_suggestions}</span>` : ''}
-        </button>
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-manage-shelves" aria-label="Regale" title="Regale">
-          ${ICO.layers}<span class="btn-lbl">Regale (${state.shelves.length})</span>
-        </button>
-        ${state.me?.is_admin ? `
-          <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-public-requests" aria-label="Buchanfragen" title="Öffentliche Buchanfragen &amp; Ablage">
-            ${ICO.upload}<span class="btn-lbl">Anfragen</span>${(state.me?.open_public_requests || 0) > 0 ? `<span class="btn-badge">${state.me.open_public_requests}</span>` : ''}
-          </button>
-        ` : ''}
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-tools" aria-label="Tools und OPDS" title="Profil, OPDS &amp; Import">
-          ${ICO.sliders}<span class="btn-lbl">Tools</span>
-        </button>
       </div>
     </div>
+
+    ${featuredQuote ? `
+      <aside class="quote-spotlight" aria-label="Lieblingszitat">
+        <div class="quote-spotlight-head">
+          <span class="meta-label">${featuredQuote.is_favorite ? '<span aria-hidden="true">★</span> Lieblingszitat' : 'Zitat'}</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${quotePool.length > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
+            <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
+          </div>
+        </div>
+        <blockquote class="quote-spotlight-text">„${esc(featuredQuote.quote_text)}“</blockquote>
+        <div class="quote-spotlight-meta">
+          <a href="#/book/${esc(featuredQuote.book_id)}" style="font-weight:700;text-decoration:underline;text-underline-offset:0.2em;">${esc(featuredQuote.book_title)}</a>
+          ${featuredQuote.book_authors?.length ? `<span class="meta-label">${esc(featuredQuote.book_authors.join(', '))}</span>` : ''}
+          ${featuredQuote.page_ref ? `<span class="meta-label">${esc(featuredQuote.page_ref)}</span>` : ''}
+        </div>
+      </aside>
+    ` : ''}
 
     ${(state.me?.pending_suggestions || 0) > 0 ? `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--red);padding:12px 14px;">
@@ -1027,24 +1019,6 @@ function renderOverview() {
       </div>
     ` : ''}
 
-    ${featuredQuote ? `
-      <aside class="quote-spotlight" aria-label="Lieblingszitat">
-        <div class="quote-spotlight-head">
-          <span class="meta-label">${featuredQuote.is_favorite ? '<span aria-hidden="true">★</span> Lieblingszitat' : 'Zitat'}</span>
-          <div style="display:flex;gap:6px;align-items:center;">
-            ${quotePool.length > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
-            <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
-          </div>
-        </div>
-        <blockquote class="quote-spotlight-text">„${esc(featuredQuote.quote_text)}“</blockquote>
-        <div class="quote-spotlight-meta">
-          <a href="#/book/${esc(featuredQuote.book_id)}" style="font-weight:700;text-decoration:underline;text-underline-offset:0.2em;">${esc(featuredQuote.book_title)}</a>
-          ${featuredQuote.book_authors?.length ? `<span class="meta-label">${esc(featuredQuote.book_authors.join(', '))}</span>` : ''}
-          ${featuredQuote.page_ref ? `<span class="meta-label">${esc(featuredQuote.page_ref)}</span>` : ''}
-        </div>
-      </aside>
-    ` : ''}
-
     <div class="quick-add-bar" id="quick-add-bar" role="region" aria-label="Schnell hinzufügen"${isQuickAddHidden() ? ' hidden' : ''}>
       <form class="quick-add-form" id="quick-add-form">
         <input type="search" id="quick-add-input" class="input" placeholder="Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" value="${esc(state.quickAddDraft)}" />
@@ -1061,7 +1035,7 @@ function renderOverview() {
     <div class="toolbar${state.mobileFiltersOpen ? ' is-filters-open' : ''}">
       <div class="toolbar-primary">
         <div class="search-field">
-          <input type="search" id="filter-q" class="input" placeholder="Bibliothek filtern (/) …" value="${esc(f.q)}" aria-label="Bibliothek durchsuchen" />
+          <input type="search" id="filter-q" class="input" placeholder="Bibliothek filtern …" value="${esc(f.q)}" aria-label="Bibliothek durchsuchen" />
         </div>
         <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}" title="Filter ein- oder ausblenden">
           Filter${filterCnt ? ` (${filterCnt})` : ''}
@@ -1194,7 +1168,7 @@ function renderOverview() {
     if (!container) return;
     $('#empty-upload', container)?.addEventListener('click', () => openAddModal('upload'));
     $('#empty-search', container)?.addEventListener('click', () => openAddModal('search'));
-    $('#empty-tools', container)?.addEventListener('click', () => openToolsModal());
+    $('#empty-tools', container)?.addEventListener('click', () => { location.hash = '#/settings/general?sec=sec-import'; });
     $('#btn-strip-manage-shelves', container)?.addEventListener('click', () => openShelvesModal());
     $('#reset-filters', container)?.addEventListener('click', async () => {
       const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
@@ -1510,10 +1484,7 @@ function renderOverview() {
 
   $('#btn-quick-scan')?.addEventListener('click', () => openAddModal('scan'));
   $('#btn-quick-more')?.addEventListener('click', () => openAddModal('upload'));
-  $('#btn-surprise')?.addEventListener('click', () => openSurpriseModal());
-  $('#btn-open-suggestions')?.addEventListener('click', () => openSuggestionsModal());
   $('#btn-banner-suggestions')?.addEventListener('click', () => openSuggestionsModal());
-  $('#btn-open-public-requests')?.addEventListener('click', () => openPublicDropsModal());
   $('#btn-banner-public-requests')?.addEventListener('click', () => openPublicDropsModal());
   $('#btn-filter-lent-banner')?.addEventListener('click', () => {
     state.filter.files = 'lent';
@@ -1521,8 +1492,6 @@ function renderOverview() {
     resetGridLimit();
     renderOverview();
   });
-  $('#btn-open-tools')?.addEventListener('click', () => openToolsModal());
-  $('#btn-manage-shelves')?.addEventListener('click', () => openShelvesModal());
   $('#btn-toggle-bulk')?.addEventListener('click', () => {
     state.bulkMode = !state.bulkMode;
     if (!state.bulkMode) state.selectedIds.clear();
@@ -2853,7 +2822,15 @@ let openAddModal = () => {};
   openAddModal: (tab, opts) => openAddModal(tab, opts),
 }));
 
-const { openToolsModal } = createToolsModule({
+// Einstellungsseiten (settings-pages.js) werden erst beim ersten Aufruf geladen.
+let circleSettingsSavedCb = null;
+
+// Gleicher Hash wird neu gerendert (z. B. Suche auf derselben Seite), sonst feuert hashchange nicht.
+function navigateTo(hash) {
+  if (location.hash === hash) window.dispatchEvent(new Event('hashchange'));
+  else location.hash = hash;
+}
+const settingsDeps = {
   state,
   refreshLibrary,
   renderOverview,
@@ -2863,7 +2840,12 @@ const { openToolsModal } = createToolsModule({
   openDuplicatesModal,
   openQualityInboxModal,
   openImportManualModal,
-});
+  onCircleSaved: (saved) => {
+    const cb = circleSettingsSavedCb;
+    circleSettingsSavedCb = null;
+    cb?.(saved);
+  },
+};
 
 // ─── READING GOAL MODAL (MULTI-GOALS) ───
 function openGoalModal(year, existing) {
@@ -3074,6 +3056,18 @@ async function renderDiscoverRoute() {
         toast(`„${item.title}“ auf die Wunschliste gesetzt.`, 'ok');
       },
     });
+    // Bestenlisten laden erst nach dem Rendern des Entdecken-Bereichs (eigenes Modul, dynamisch).
+    const booklistsHost = viewRoot.querySelector('#booklists-host');
+    if (booklistsHost) {
+      import('./booklists.js')
+        .then(({ mountBooklists }) => mountBooklists(booklistsHost, {
+          notify: toast,
+          onBookCreated: (book) => upsertBookInState(book),
+        }))
+        .catch(() => {
+          booklistsHost.innerHTML = '<p class="meta-label">Bestenlisten konnten nicht geladen werden.</p>';
+        });
+    }
   } catch (err) {
     viewRoot.innerHTML = `
       <div class="alert-box" role="alert">
@@ -3091,8 +3085,8 @@ async function route() {
     state.cleanupView = null;
   }
   const hash = location.hash || '#/';
-  $('#mobile-menu').hidden = true;
-  $('#menu-btn').setAttribute('aria-expanded', 'false');
+  closeDrawer(false);
+  refreshSidebar();
 
   if (hash.startsWith('#/dashboard')) {
     updateNavActive('dashboard');
@@ -3134,13 +3128,20 @@ async function route() {
       toast,
       onRefreshLibrary: refreshLibrary,
       onUnreadChange: updateCircleBadges,
-      onOpenSettings: (onSaved) => openToolsModal({ focusCircle: true, onCircleSettingsSaved: onSaved }),
+      onOpenSettings: (onSaved) => {
+        circleSettingsSavedCb = onSaved;
+        location.hash = '#/settings/profile?sec=sec-kreis';
+      },
     });
   } else if (hash.startsWith('#/feeds')) {
     // T23: Feeds-Bereich entfernt. Alte Links und Lesezeichen führen zu Entdecken.
     toast('Der Feeds-Bereich wurde entfernt. Empfehlungen findest du unter Entdecken.');
     location.replace('#/discover');
     return;
+  } else if (hash.startsWith('#/settings/')) {
+    updateNavActive('');
+    const { renderSettingsRoute } = await import('./settings-pages.js');
+    renderSettingsRoute({ hash, viewRoot, state, deps: settingsDeps });
   } else if (hash.startsWith('#/read/')) {
     updateNavActive('overview');
     const [bookId, fileId] = hash.slice('#/read/'.length).split('/').map(decodeURIComponent);
@@ -3239,22 +3240,30 @@ function initGlobalDrop() {
   });
 }
 
+// Platzhalter- und Vorschau-Optionen ändern das Markup: Katalog neu zeichnen, außer die Einstellungsseite ist offen
+// (sie aktualisiert ihre Vorschau selbst und darf dabei nicht verloren gehen).
+function initCoverPrefs() {
+  document.addEventListener('bib:cover-prefs', (e) => {
+    if (!e.detail?.markupChanged) return;
+    if (document.querySelector('[data-cover-settings]')) return;
+    route();
+  });
+}
+
 function initImageFallback() {
   document.addEventListener('error', (e) => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement)) return;
     if (img.classList.contains('book-cover-img')) {
-      const fb = document.createElement('div');
-      fb.className = 'cover-fallback';
-      fb.dataset.accent = img.dataset.accent || 'ink';
-      const titleEl = document.createElement('span');
-      titleEl.className = 'cover-fallback-title';
-      titleEl.textContent = img.dataset.title || img.alt.replace(/^Cover von\s+/i, '') || 'Buch';
-      const authorEl = document.createElement('span');
-      authorEl.className = 'cover-fallback-author';
-      authorEl.textContent = img.dataset.author || 'Ohne Autor';
-      fb.append(titleEl, authorEl);
-      img.replaceWith(fb);
+      // Platzhalter gemäß Cover-Einstellungen (T71); das Typografie-Cover bleibt der Standard.
+      const tpl = document.createElement('template');
+      tpl.innerHTML = coverFallbackHtml({
+        id: img.dataset.bookId || '',
+        title: img.dataset.title || img.alt.replace(/^Cover von\s+/i, '') || 'Buch',
+        author: img.dataset.author || 'Ohne Autor',
+        accent: img.dataset.accent || 'ink',
+      });
+      img.replaceWith(tpl.content);
     } else if (img.closest('.cover-option')) {
       // Remove broken external cover preview options from the cover picker grid.
       img.closest('.cover-option').remove();
@@ -3273,11 +3282,8 @@ function initImageFallback() {
   }, true);
 }
 
-async function boot() {
-  initTheme();
-  initImageFallback();
-  initOfflineSupport();
-
+// Mobiles Menü der öffentlichen Seite (#mobile-menu). In der App übernimmt die Seitenleiste.
+function wirePublicMenu() {
   // Ein einziger Schalter öffnet und schließt das Mobilmenü (T29). Die
   // Beschriftung folgt dem Zustand; Escape schließt und gibt den Fokus zurück.
   const menuBtn = $('#menu-btn');
@@ -3303,9 +3309,20 @@ async function boot() {
     menuBtn.focus();
   });
 
+}
+
+async function boot() {
+  applyBackgroundPrefs();
+  initUserMenus();
+  initTheme();
+  initImageFallback();
+  initCoverPrefs();
+  initOfflineSupport();
+
   // Unauthenticated public storefront on '/' and '/u/<username>';
   // authenticated library app runs under '/app' (behind Authelia ForwardAuth).
   if (!window.location.pathname.startsWith('/app')) {
+    wirePublicMenu();
     await bootPublicView({ viewRoot, toast });
     return;
   }
@@ -3321,14 +3338,6 @@ async function boot() {
   }
 
   $('#btn-open-add').addEventListener('click', () => openAddModal('upload'));
-  $('#btn-open-add-mob').addEventListener('click', () => {
-    $('#mobile-menu').hidden = true;
-    openAddModal('upload');
-  });
-  $('#btn-open-scan-mob').addEventListener('click', () => {
-    $('#mobile-menu').hidden = true;
-    openAddModal('scan');
-  });
 
   $('#modal-close').addEventListener('click', () => closeModal());
   modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) closeModal(); });
@@ -3339,10 +3348,7 @@ async function boot() {
     }
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (!modalBackdrop.hidden) return;
-    if (e.key === '/') {
-      const qEl = $('#filter-q');
-      if (qEl) { e.preventDefault(); qEl.focus(); }
-    } else if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       openAddModal('upload');
     }
@@ -3352,27 +3358,34 @@ async function boot() {
   try {
     const [me] = await Promise.all([api.me(), refreshLibrary()]);
     state.me = me;
-    const label = me.display_name || me.username;
-    const pill = $('#user-pill');
-    pill.textContent = label;
-    pill.hidden = false;
-    pill.onclick = () => openToolsModal();
-    const pubBtn = $('#btn-open-public-view');
-    if (pubBtn) {
-      pubBtn.href = `/u/${encodeURIComponent(state.me?.username || '')}`;
-      pubBtn.hidden = !state.me?.username;
-    }
-    const pillMob = $('#user-pill-mob');
-    const rowMob = $('#mobile-user-row');
-    if (pillMob && rowMob) {
-      pillMob.textContent = label;
-      rowMob.hidden = false;
-      pillMob.onclick = () => {
-        $('#mobile-menu').hidden = true;
-        $('#menu-btn').setAttribute('aria-expanded', 'false');
-        openToolsModal();
-      };
-    }
+    initSidebar({
+      state,
+      go: navigateTo,
+      setView: (view) => {
+        state.filter.view = view;
+        resetGridLimit();
+        if (!location.hash || location.hash === '#/') renderOverview();
+        else location.hash = '#/';
+      },
+      setShelf: (shelfId) => {
+        state.filter.shelf = shelfId === 'all' || state.shelves.some((s) => s.id === shelfId) ? shelfId : 'all';
+        resetGridLimit();
+        if (!location.hash || location.hash === '#/') {
+          renderOverview();
+          window.scrollTo({ top: 0 });
+        } else location.hash = '#/';
+        refreshSidebar();
+      },
+      actions: {
+        surprise: () => openSurpriseModal(),
+        suggestions: () => openSuggestionsModal(),
+        shelves: () => openShelvesModal(),
+        'public-requests': () => openPublicDropsModal(),
+        add: () => openAddModal('upload'),
+        scan: () => openAddModal('scan'),
+      },
+    });
+    mountUserMenus(me);
     $('#footer-status').textContent = '';
     if (me.auth_mode !== 'none') {
       document.querySelectorAll('[data-circle-nav]').forEach((el) => { el.hidden = false; });

@@ -3,7 +3,7 @@
 
 import { api } from './api.js';
 import { formatDate } from './dates.js';
-import { $, esc, statusLabel } from './ui.js';
+import { $, esc, ICO, statusLabel } from './ui.js';
 
 function fmtStars(rating) {
   if (!rating) return '';
@@ -49,6 +49,17 @@ function eventActionText(ev) {
     case 'quoted': return 'hat ein Zitat geteilt aus';
     case 'added': return 'hat hinzugefügt';
     default: return 'Aktivität zu';
+  }
+}
+
+function ownEventActionText(ev) {
+  switch (ev.event_type) {
+    case 'started': return 'liest jetzt';
+    case 'finished': return 'hast beendet';
+    case 'rated': return 'hast bewertet';
+    case 'quoted': return 'hast ein Zitat geteilt aus';
+    case 'added': return 'hast hinzugefügt';
+    default: return 'hast Aktivität zu';
   }
 }
 
@@ -135,6 +146,15 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
             circleState.feed.unshift(item);
             if (circleState.tab === 'feed') paint();
           }
+        } catch { /* ignore parse error */ }
+      });
+      sse.addEventListener('activity-deleted', (evt) => {
+        if (disposed) return;
+        try {
+          const { id } = JSON.parse(evt.data);
+          const before = circleState.feed.length;
+          circleState.feed = circleState.feed.filter((f) => f.id !== id);
+          if (circleState.feed.length !== before && circleState.tab === 'feed') paint();
         } catch { /* ignore parse error */ }
       });
       sse.addEventListener('notification', async (evt) => {
@@ -263,7 +283,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
     return `
       <div class="circle-feed-grid">
         ${circleState.feed.map((ev) => {
-          const actor = userLabel(ev.actor_display_name, ev.actor_username);
+          const actor = ev.is_own ? 'Du' : userLabel(ev.actor_display_name, ev.actor_username);
           const p = ev.payload || {};
           const title = p.title || 'Unbekanntes Buch';
           const authors = Array.isArray(p.authors) ? p.authors : [];
@@ -276,13 +296,13 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
             : `<div class="circle-feed-cover circle-feed-cover--empty" aria-hidden="true">${esc(title.slice(0, 1).toUpperCase())}</div>`;
 
           return `
-            <article class="circle-card">
+            <article class="circle-card${ev.is_own ? ' circle-card--own' : ''}">
               <div class="circle-card-top">
                 ${coverHtml}
                 <div class="circle-card-body">
                   <div class="circle-card-meta">
                     <strong>${esc(actor)}</strong>
-                    <span>${esc(eventActionText(ev))}</span>
+                    <span>${esc(ev.is_own ? ownEventActionText(ev) : eventActionText(ev))}</span>
                     <span class="meta-label">${esc(fmtTime(ev.created_at))}</span>
                   </div>
                   <h3 class="circle-book-title">${esc(title)}</h3>
@@ -297,7 +317,12 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                   ${quoteText ? `<blockquote class="circle-quote">„${esc(quoteText)}“</blockquote>` : ''}
                 </div>
               </div>
-              ${ev.book_id ? `
+              ${ev.is_own ? `
+                <div class="circle-card-actions">
+                  <button type="button" class="btn btn--danger btn--sm btn-icon-only" data-feed-delete="${esc(ev.id)}" aria-label="Beitrag löschen" title="Beitrag löschen">${ICO.trash}</button>
+                </div>
+              ` : ''}
+              ${ev.book_id && !ev.is_own ? `
                 <div class="circle-card-actions">
                   ${ev.can_direct_clone ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-clone-book="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="Buch inklusive Datei direkt in eigene Bibliothek übernehmen">Übernehmen</button>` : ''}
                   ${ev.can_request_ebook ? (pendingEbook
@@ -308,7 +333,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
                     : (pendingLoan
                       ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine Ausleih-Anfrage ist noch offen">Ausleihe angefragt</button>'
                       : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>`)) : ''}
-                  ${!ev.already_owned ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(title)}" data-wl-authors="${esc(JSON.stringify(authors))}" title="Buch auf deine Wunschliste setzen">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
+                  ${(!ev.already_owned && !ev.is_own) ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(title)}" data-wl-authors="${esc(JSON.stringify(authors))}" title="Buch auf deine Wunschliste setzen">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
                 </div>
               ` : ''}
             </article>
@@ -589,6 +614,23 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
     $('#circle-goto-members', viewRoot)?.addEventListener('click', () => {
       circleState.tab = 'members';
       paint();
+    });
+
+    viewRoot.querySelectorAll('[data-feed-delete]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.feedDelete);
+        if (!confirm('Diesen Beitrag aus dem Kreis entfernen?')) return;
+        btn.disabled = true;
+        try {
+          await api.circleDeleteFeedEvent(id);
+          circleState.feed = circleState.feed.filter((f) => f.id !== id);
+          toast('Beitrag gelöscht.', 'ok');
+          paint();
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
     });
 
     $('#circle-feed-more', viewRoot)?.addEventListener('click', async (e) => {

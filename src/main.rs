@@ -4,6 +4,7 @@ mod assets;
 mod audit;
 mod auth;
 mod backup_verify;
+mod booklists;
 mod books;
 mod circle;
 mod config;
@@ -22,6 +23,8 @@ mod public_drops;
 mod quality;
 mod quotes;
 mod reader;
+mod qr;
+mod shares;
 mod shelves;
 mod state;
 mod stats;
@@ -141,6 +144,10 @@ async fn main() -> anyhow::Result<()> {
         .nest("/opds", opds::router())
         .nest("/koreader", koreader::router(state.config.max_upload_bytes))
         .route("/u/{username}/book/{book_id}", axum::routing::get(public::serve_public_book_page))
+        .route("/s/{token}", axum::routing::get(shares::serve_share_page))
+        .route("/s/{token}/cover", axum::routing::get(shares::share_cover))
+        .route("/s/{token}/download", axum::routing::get(shares::share_download))
+        .route("/s/{token}/qr.svg", axum::routing::get(shares::share_qr_svg))
         .fallback(assets::serve)
         .layer(middleware::from_fn(security_headers))
         .layer(CompressionLayer::new())
@@ -199,7 +206,9 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let h = resp.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
-    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("strict-origin-when-cross-origin"));
+    // Vorhandene Werte (z. B. no-referrer auf Teilen-Seiten) bleiben erhalten.
+    h.entry(header::REFERRER_POLICY)
+        .or_insert(HeaderValue::from_static("strict-origin-when-cross-origin"));
     h.insert(
         header::HeaderName::from_static("permissions-policy"),
         HeaderValue::from_static("camera=(self), microphone=(), geolocation=()"),

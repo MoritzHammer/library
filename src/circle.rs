@@ -25,6 +25,10 @@ pub enum CircleBroadcastEvent {
         event_id: i64,
         actor_id: i64,
     },
+    ActivityDeleted {
+        event_id: i64,
+        actor_id: i64,
+    },
     Notification {
         user_id: i64,
         kind: String,
@@ -1759,6 +1763,8 @@ pub struct FeedItem {
     pub can_request_ebook: bool,
     pub can_request_loan: bool,
     pub already_owned: bool,
+    /// true, wenn der Betrachter selbst der Urheber ist (eigener Beitrag, löschbar).
+    pub is_own: bool,
     pub created_at: String,
 }
 
@@ -1808,29 +1814,37 @@ const FEED_SELECT: &str = r#"
            rs.lent_to,
            EXISTS(SELECT 1 FROM book_files bf WHERE bf.book_id = ae.book_id) AS has_files
     FROM activity_events ae
-    JOIN user_follows uf ON uf.follower_id = ? AND uf.followee_id = ae.actor_id
+    LEFT JOIN user_follows uf ON uf.follower_id = ? AND uf.followee_id = ae.actor_id
     JOIN users u ON u.id = ae.actor_id
-    JOIN user_sharing_settings s ON s.user_id = ae.actor_id
+    LEFT JOIN user_sharing_settings s ON s.user_id = ae.actor_id
     LEFT JOIN books b ON b.id = ae.book_id
     LEFT JOIN reading_states rs ON rs.book_id = ae.book_id AND rs.user_id = ae.actor_id
     LEFT JOIN book_quotes q ON q.id = ae.quote_id
-    WHERE (
-            ae.book_id IS NULL
-            OR (b.id IS NOT NULL AND b.internal_visibility != 'private' AND COALESCE(rs.is_private, 0) = 0)
-          )
+    WHERE (ae.actor_id = ? OR uf.follower_id IS NOT NULL)
       AND (
-            (ae.event_type IN ('started', 'finished') AND s.share_reading_status = 1)
-            OR (ae.event_type = 'rated' AND s.share_ratings = 1)
-            OR (ae.event_type = 'quoted' AND s.share_quotes = 1 AND (ae.quote_id IS NULL OR COALESCE(q.is_shared, 0) = 1))
-            OR (ae.event_type = 'added' AND s.catalog_mode != 'private')
+            ae.actor_id = ?
+            OR (
+                (
+                    ae.book_id IS NULL
+                    OR (b.id IS NOT NULL AND b.internal_visibility != 'private' AND COALESCE(rs.is_private, 0) = 0)
+                )
+                AND (
+                    (ae.event_type IN ('started', 'finished') AND s.share_reading_status = 1)
+                    OR (ae.event_type = 'rated' AND s.share_ratings = 1)
+                    OR (ae.event_type = 'quoted' AND s.share_quotes = 1 AND (ae.quote_id IS NULL OR COALESCE(q.is_shared, 0) = 1))
+                    OR (ae.event_type = 'added' AND s.catalog_mode != 'private')
+                )
+            )
           )
 "#;
 
 fn map_feed_row(
+    viewer_id: i64,
     r: FeedRow,
     viewer_cloned_ids: &std::collections::HashSet<String>,
     viewer_isbns: &std::collections::HashSet<String>,
 ) -> FeedItem {
+    let is_own = r.actor_id == viewer_id;
     let mut payload: Value = serde_json::from_str(&r.payload_json).unwrap_or_else(|_| json!({}));
     // Never leak rating on 'finished' events if actor revoked share_ratings.
     if !r.share_ratings {
@@ -1850,11 +1864,12 @@ fn map_feed_row(
     let is_physical = matches!(r.ownership.as_deref(), Some("physical" | "both"));
     let is_lent = r.lent_to.as_deref().is_some_and(|s| !s.trim().is_empty());
     let has_book = r.book_id.is_some();
+    // Eigene Beiträge verweisen auf das eigene Buch: keine Klon- oder Anfrage-Aktionen.
     let can_direct_clone =
-        has_book && r.catalog_mode == "direct_clone" && r.has_files && !already_owned;
+        !is_own && has_book && r.catalog_mode == "direct_clone" && r.has_files && !already_owned;
     let can_request_ebook =
-        has_book && r.catalog_mode == "metadata" && r.has_files && !already_owned;
-    let can_request_loan = has_book && r.catalog_mode != "private" && is_physical;
+        !is_own && has_book && r.catalog_mode == "metadata" && r.has_files && !already_owned;
+    let can_request_loan = !is_own && has_book && r.catalog_mode != "private" && is_physical;
 
     FeedItem {
         id: r.id,
@@ -1874,6 +1889,7 @@ fn map_feed_row(
         can_request_ebook,
         can_request_loan,
         already_owned,
+        is_own,
         created_at: r.created_at,
     }
 }
@@ -1889,6 +1905,8 @@ pub async fn list_feed(
         "{FEED_SELECT} AND (? IS NULL OR ae.id < ?) ORDER BY ae.id DESC LIMIT ?"
     );
     let rows: Vec<FeedRow> = sqlx::query_as(&sql)
+        .bind(viewer_id)
+        .bind(viewer_id)
         .bind(viewer_id)
         .bind(cursor)
         .bind(cursor)
@@ -1921,7 +1939,7 @@ pub async fn list_feed(
 
     let items: Vec<FeedItem> = sliced
         .into_iter()
-        .map(|r| map_feed_row(r, &viewer_cloned_ids, &viewer_isbns))
+        .map(|r| map_feed_row(viewer_id, r, &viewer_cloned_ids, &viewer_isbns))
         .collect();
     let next_cursor = if has_more {
         items.last().map(|i| i.id)
@@ -1940,6 +1958,8 @@ pub async fn get_feed_item_for_viewer(
 ) -> AppResult<Option<FeedItem>> {
     let sql = format!("{FEED_SELECT} AND ae.id = ? LIMIT 1");
     let row: Option<FeedRow> = sqlx::query_as(&sql)
+        .bind(viewer_id)
+        .bind(viewer_id)
         .bind(viewer_id)
         .bind(event_id)
         .fetch_optional(db)
@@ -1965,7 +1985,25 @@ pub async fn get_feed_item_for_viewer(
     .unwrap_or_default()
     .into_iter()
     .collect();
-    Ok(Some(map_feed_row(r, &viewer_cloned_ids, &viewer_isbns)))
+    Ok(Some(map_feed_row(viewer_id, r, &viewer_cloned_ids, &viewer_isbns)))
+}
+
+/// Löscht einen eigenen Feed-Beitrag. Fremde oder unbekannte IDs liefern 404,
+/// damit die Existenz fremder Beiträge nicht preisgegeben wird.
+pub async fn delete_feed_event(state: &AppState, viewer_id: i64, event_id: i64) -> AppResult<()> {
+    let result = sqlx::query("DELETE FROM activity_events WHERE id = ? AND actor_id = ?")
+        .bind(event_id)
+        .bind(viewer_id)
+        .execute(&state.db)
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    let _ = state.circle_tx.send(CircleBroadcastEvent::ActivityDeleted {
+        event_id,
+        actor_id: viewer_id,
+    });
+    Ok(())
 }
 
 #[cfg(test)]
@@ -2743,5 +2781,46 @@ mod tests {
             .await
             .unwrap();
         assert!(!req_dave.book_is_lent);
+    }
+
+    #[tokio::test]
+    async fn own_feed_events_are_listed_and_only_author_can_delete() {
+        let (state, alice_id) = test_state("circle_own_feed").await;
+        let bob_id = create_user(&state.db, "bob_own", "Bob").await;
+
+        let event_id = record_event(
+            &state,
+            alice_id,
+            "finished",
+            None,
+            None,
+            json!({ "title": "Eigenes Buch" }),
+        )
+        .await
+        .unwrap();
+
+        // Eigene Beiträge erscheinen ohne Follow-Beziehung, markiert als eigene.
+        let own_feed = list_feed(&state.db, alice_id, None, 20).await.unwrap();
+        assert_eq!(own_feed.items.len(), 1);
+        assert!(own_feed.items[0].is_own);
+
+        // Fremder Nutzer (auch ohne Follow) sieht den Beitrag nicht.
+        let bob_feed = list_feed(&state.db, bob_id, None, 20).await.unwrap();
+        assert!(bob_feed.items.is_empty());
+
+        // Fremder kann nicht löschen: NotFound, ohne Existenz preiszugeben.
+        let foreign = delete_feed_event(&state, bob_id, event_id).await;
+        assert!(matches!(foreign, Err(AppError::NotFound)));
+        let still_there = list_feed(&state.db, alice_id, None, 20).await.unwrap();
+        assert_eq!(still_there.items.len(), 1);
+
+        // Urheber darf löschen.
+        delete_feed_event(&state, alice_id, event_id).await.unwrap();
+        let after = list_feed(&state.db, alice_id, None, 20).await.unwrap();
+        assert!(after.items.is_empty());
+
+        // Zweiter Löschversuch auf eine nicht mehr vorhandene ID -> NotFound.
+        let again = delete_feed_event(&state, alice_id, event_id).await;
+        assert!(matches!(again, Err(AppError::NotFound)));
     }
 }

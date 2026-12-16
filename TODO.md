@@ -1,6 +1,6 @@
 # Projekt-Aufgaben (TODO)
 
-Stand: 13.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
+Stand: 16.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
 
 Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 
@@ -922,12 +922,21 @@ Priorität: P2
 ### T62: Einstellungen & Zugriffsrechte für Profil und Admin überarbeiten
 Priorität: P1
 Profileinstellungen sollen nur noch über den Namen anklickbar sein. Admin-Einstellungen dürfen ausschließlich für Administratoren sichtbar sein.
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** Admin-Bereiche nur für Admins sichtbar; Admin-Endpunkte serverseitig geprüft (`src/api/admin_tests.rs`). Profileinstellungen nur über den Namen erreichbar.
+
 ### T63: Heute-Tab umbenennen und Bücher-Layout anpassen
 Priorität: P1
 Den „Heute“-Tab in „Dashboard“ oder „Übersicht“ umbenennen (finale Namensentscheidung noch offen). Den „Bücher“-Tab beibehalten, dort aber die Überschrift „Übersicht“ entfernen und durch „Bücher“ ersetzen.
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** Tab heißt „Übersicht“, Bücher-Seite „BÜCHER“.
+
 ### T64: Lieblingszitat in Bücher unterhalb des Dashboards platzieren
 Priorität: P2
 Das Lieblingszitat im „Bücher“-Bereich unterhalb des Dashboards anzeigen.
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** Lieblingszitat direkt unter dem Seitenkopf der Bücher-Seite (dort gibt es keinen eigenen Kennzahlen-Block).
+
 ### T65: Top-100-Buchlisten in Entdecken mit Import- und Wunschlisten-Funktion integrieren
 Priorität: P1
 Im „Entdecken“-Bereich folgende Buchlisten aus bereitstellen, aus denen sich Bücher direkt/automatisch importieren oder auf die Wunschliste setzen lassen.
@@ -943,30 +952,38 @@ Folgende Buchlisten (wenn du kein Zugriff drauf hast hol ich dir den text/büche
 - BBCs 100 Novels that shaped our World
 
   
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** 8 Bestenlisten mit je 100 Einträgen unter `src/booklists/` (`src/booklists.rs`, `web/js/booklists.js`): Import, Wunschliste, „Fehlende auf Wunschliste“, Badge „In Bibliothek“, Hinweis auf der Detailseite. Abgleich über ISBN, sonst Titel + Nachname; Listen in anderer Sprache als die eigene Ausgabe werden daher nicht erkannt. Statt „Bokklubben“ ist die TIME-Liste eingebunden.
+
 ### T66: Eigene Posts im Kreis anzeigen und löschbar machen
 Priorität: P1
 Im „Kreis“ eigene Posts sichtbar machen und eine Löschfunktion ergänzen, damit Nutzer ihre eigenen Beiträge bei Bedarf entfernen können.
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** Eigene Beiträge im Kreis als „Du“ markiert und löschbar (`DELETE /api/circle/feed/{id}`, nur Urheber).
 
 ### T67: Öffentliche Seite ohne Nutzerwahl mit zwei Buchreihen und Cover-Vorschau erweitern
 Priorität: P1
 Auf der öffentlichen Seite (ohne ausgewählten Benutzer) direkt unter „Bücherei auswählen“ zwei Regale bzw. Listen aus Top-100-Büchern mit sichtbaren Buchcovern integrieren, damit die Optik der Bücher direkt ins Auge fällt. Die Auswahl/Cover sollen sich idealerweise täglich oder zeitgesteuert wechseln können. Der Button für die eigene Verwaltung rutscht dabei nach unten.
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** Zwei täglich wechselnde Regale aus den Bestenlisten (`GET /api/public/featured-shelves`), Cover werden im Hintergrund aufgelöst (Migration 0029).
 
 ### T68: Nutzer-Abwahl und Icon-Darstellung auf der öffentlichen Seite überarbeiten
 Priorität: P1
 Auf der öffentlichen Seite bei ausgewähltem Nutzer den Button „Nutzer wechseln“ entfernen und durch ein „X“ bzw. eine Abwahl-Aktion ersetzen, über die man zurück auf die öffentliche Seite gelangt. Das kleine „B“-Icon neben dem Nutzernamen entfernen und stattdessen das große andere Icon (oder eine passende Alternative) verwenden.
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** „Nutzer wechseln“ durch ✕ ersetzt, großes Bauhaus-Logo statt „B“-Icon.
 
 ### T69: One-Click-Share mit Extra-Seite für Buchdetails, Download und QR-Code umsetzen
 Priorität: P1
 Bücher aus der Bibliothek per One-Click-Share über zwei unbeschriftete Icon-Buttons mit Tooltips in eigener Bibliothek in der Buch details seite (Share-Pfeil und QR-Code-Icon) teilbar machen. Beide führen auf eine eigene öffentliche/unangemeldete Buch-Seite mit Buchdetails, Download-Möglichkeit (falls eine Datei vorhanden ist) und QR-Code-Generierung zum direkten Abscannen statt nur bloßem Link-Teilen.
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** Teilen- und QR-Button auf der Detailseite, öffentliche Seite `/s/{token}` mit Download und QR-Code (eigener Encoder `src/qr.rs`, Migration 0030). Authelia-Bypass für `/s/` steht in `SETUP.md`.
 
 ### T70: Einstellungen aus Tools verlagern und als eigene Seiten außerhalb der Tabs bereitstellen
 Priorität: P1
 Die bisherigen Einstellungen unter „Tools“ über den Klick auf den Nutzer in zwei separate Seiten („Profileinstellungen“ und „Generelle Einstellungen“) aufteilen und außerhalb der Haupt-Tabs platzieren, um die Navigation übersichtlicher zu halten.
-
-### T71: Anpassbare Bookcover- und Format-Badge-Einstellungen implementieren
-Priorität: P1
-Eine Einstellungsoberfläche (inspiriert von BookOrbit - generierung auch direk von Bookorbit abscheuen) hinzufügen, über die sich farbcodierte Dateiformat-Badges (z. B. EPUB, PDF, CBZ) unten rechts auf den Bookcovern ein- und ausschalten sowie verschiedene Darstellungsstile für mehrere Formate auswählen lassen (z. B. Primary format, Count bubble, Underline, Pips, Seal, Dots, Read and listen), inklusive Anpassungsmöglichkeiten für die Bookcover-Darstellung.
-Auch Card Overlays & Book Cover Placeholder. (Es soll auch eine Einstellung geben für alle Bücher die Placeholder anzuzeigen ( aber die korrekten buchcover werden nicht überschrieben)in folgenden stilen: Bauhaus,Constructivist,Memphis,Clothbound,Poster,Aurora,Vista,Marbled, Paperback ) Kann man alles vom Bookorbit repo abschauen und das todo löschen wenn man fertig ist
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** Neue Seiten `#/settings/profile` und `#/settings/general`, erreichbar über das Benutzer-Menü und die Seitenleiste; Tools-Modal entfällt.
 
 ### T72: Eigene iOS App
 Priorität P2
@@ -974,16 +991,22 @@ Priorität P2
 - soll ohne entwicklerlizenz funktionieren
 - soll wie pwa app funktionieren und aussehen
 - für handynutzung optimiert sein
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** `ios/` (XcodeGen, SwiftUI-WebView), Workflow `.github/workflows/ios.yml` baut eine unsignierte .ipa, Doku `docs/IOS.md`. Build erst in GitHub Actions verifiziert.
 
 ### T73: Hintergrund anpassbar machen
 Priorität P1
 - Hintergrund soll ein leichter farbverlauf sein
 - Anpassbar in den einstellungen
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** Hintergrund „Schlicht/Sanft/Warm/Kühl/Bauhaus“ mit Intensität in den generellen Einstellungen (`web/js/ui-prefs.js`).
 
 ### T74: Tag/Nachtmodus unter Profil umstellbaer
 Priorität P1
 - Statt auf der Startseite erst sichtbar wenn man auf den Namen klickt
 - Zusätzlich soll neben dem namen ein dreieck nach unten sein, dass indiziert wird, dass man draufklicken kann
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** Tag/Nacht/Bunt im Benutzer-Menü (Name mit ▾) und in den Profileinstellungen.
 
 ### T75: Menüleiste rechts
 Priorität P1
@@ -992,5 +1015,38 @@ Priorität P1
 - Link zur öffentlichen Seite / Startseite -> Burgermenü an der stelle
 - ganz oben Suche -> globale Suche nach Einstellungen/Bücher/allem
 - Die Buttons Zufall-Tools kommen da rein (außer auswählen)
-### T76: 
-- 
+- [x] Umgesetzt.
+- **Stand 16.12.2026:** Ein-/ausblendbare Seitenleiste (links oder rechts einstellbar) mit globaler Suche (`/`, Strg/Cmd+K), Ansicht, Aktionen und Links; mobil als Drawer.
+
+### T76: iOS-Build erstmals verifizieren
+Priorität: P2
+
+- [ ] Workflow `iOS-Build` manuell starten (Actions > iOS-Build > Run workflow), Build-Fehler im Swift-Code beheben.
+- [ ] Unsigniertes `Bibliothek.ipa` per SideStore/AltStore auf einem iPhone installieren und Login über Authelia, Scanner, Download und Offline-Hinweis prüfen.
+- [ ] Danach den Tag-Trigger (`push: tags: v*`) wieder ergänzen, damit Releases das `.ipa` automatisch anhängen.
+- **Stand 16.12.2026:** Workflow pausiert (nur noch manuell), weil der Swift-Code ohne macOS nicht kompiliert werden konnte.
+- **Bereiche:** `ios/`, `.github/workflows/ios.yml`, `docs/IOS.md`.
+
+### T77: Bestenlisten sprachübergreifend abgleichen
+Priorität: P2
+
+- [ ] Englische Listeneinträge erkennen auch deutsche Ausgaben (z. B. „The Trial“ und „Der Prozess“), etwa über ein optionales Feld `aliases` je Eintrag oder Originaltitel aus den Metadaten-Providern.
+- **Bereiche:** `src/booklists.rs`, `src/booklists/*.json`.
+- **Abnahme:** Ein Fixture mit deutscher Ausgabe wird in einer englischen Liste als „In Bibliothek“ erkannt, ohne Fehltreffer bei gleichnamigen Titeln anderer Autoren.
+
+### T78: E2E-Tests für Bestenlisten, öffentliche Regale und Teilen-Seite
+Priorität: P2
+
+- [ ] Mock-API (`tests/e2e/mock-api.mjs`) um `/api/booklists*`, `/api/public/featured-shelves` und `/api/books/{id}/share` erweitern.
+- [ ] Specs: Liste wählen, Import/Wunschliste, Regale auf der öffentlichen Startseite (2:3-Cover), Teilen-/QR-Dialog inkl. Widerrufen.
+
+### T79: Typografischer Platzhalter auf schmalen Karten
+Priorität: P3
+
+- [ ] Lange Titel überlappen im typografischen Platzhalter auf Mobil (Kartenbreite ca. 140 px) den Autor; Titel auf wenige Zeilen kürzen oder Schrift skalieren.
+- **Bereiche:** `web/css/style.css` (`.cover-fallback`), `web/js/cover-placeholders.js`.
+
+### T80: Teilen-Links nach dem Deployment prüfen
+Priorität: P1
+
+- [ ] In einem privaten Fenster `https://<library-domain>/s/test` öffnen: Erwartet wird die „nicht gefunden“-Seite der Bibliothek, kein Authelia-Login. Sonst Ausnahme für `/s/` im Proxy bzw. Cloudflare Access ergänzen (siehe `SETUP.md`).

@@ -18,14 +18,32 @@
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=5" id="favicon-svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=5" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=5" />
+  <!-- Hintergrund-Stil synchron vor dem ersten Paint setzen (kein Flackern). Quelle: localStorage bib_ui_prefs. -->
+  <script>
+    (function () {
+      var h = document.documentElement, bg = 'sanft', n = 40, p = {};
+      try {
+        p = JSON.parse(localStorage.getItem('bib_ui_prefs') || '{}') || {};
+        if (['schlicht', 'sanft', 'warm', 'kuehl', 'bauhaus'].indexOf(p.bg) >= 0) bg = p.bg;
+        if (isFinite(Number(p.bgIntensity))) n = Math.round(Math.min(100, Math.max(0, Number(p.bgIntensity))));
+      } catch (e) { /* Speicher gesperrt: Standard verwenden */ }
+      h.setAttribute('data-bg', bg);
+      h.style.setProperty('--bg-int', String(n));
+      // Seitenleiste: gemerkter Schalter gewinnt, sonst Standard. Seite links oder rechts.
+      var open = (p.sidebarOpen === null || p.sidebarOpen === undefined) ? p.sidebarDefault !== 'closed' : !!p.sidebarOpen;
+      h.setAttribute('data-sidebar', open ? 'open' : 'closed');
+      h.setAttribute('data-sidebar-side', p.sidebarSide === 'right' ? 'right' : 'left');
+    })();
+  </script>
   <link rel="stylesheet" href="/css/style.css" />
+  <script src="/js/cover-boot.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Zum Inhalt springen</a>
 
   <header class="site-header" id="site-header">
     <div class="wrap nav-inner">
-      <a class="logo" href="#/" aria-label="Bibliothek, Übersicht" title="Zur Bibliotheks-Übersicht">
+      <a class="logo" href="#/" aria-label="Bibliothek, Bücher" title="Zur Bücher-Übersicht">
         <span class="mark" aria-hidden="true">
           <svg class="brand-mark" viewBox="52 52 408 408" focusable="false" xmlns="http://www.w3.org/2000/svg">
             <rect class="bm-spine" x="52" y="52" width="88" height="408" fill="currentColor"/>
@@ -38,7 +56,7 @@
       </a>
 
       <nav class="nav-tabs" aria-label="Hauptnavigation">
-        <a href="#/dashboard" class="nav-tab" data-tab="dashboard" title="Heute-Übersicht">Heute</a>
+        <a href="#/dashboard" class="nav-tab" data-tab="dashboard" title="Übersicht">Übersicht</a>
         <a href="#/" class="nav-tab" data-tab="overview" title="Bücher-Übersicht">Bücher</a>
         <a href="#/discover" class="nav-tab" data-tab="discover" title="Bücher entdecken">Entdecken</a>
         <a href="#/quotes" class="nav-tab" data-tab="quotes" title="Zitate &amp; Notizen">Zitate</a>
@@ -51,16 +69,16 @@
           <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span class="btn-lbl">Buch</span>
         </button>
-        <div class="mode-switch" role="group" aria-label="Darstellung">
-          <button type="button" id="btn-day" aria-pressed="true" aria-label="Tag-Modus" title="Tag-Modus"><span class="mode-ico" aria-hidden="true">☀</span><span class="btn-lbl">Tag</span></button>
-          <button type="button" id="btn-night" aria-pressed="false" aria-label="Nacht-Modus" title="Nacht-Modus"><span class="mode-ico" aria-hidden="true">☾</span><span class="btn-lbl">Nacht</span></button>
-          <button type="button" id="btn-bunt" aria-pressed="false" aria-label="Bunt-Modus" title="Bauhaus-Bunt-Modus"><span class="mode-ico" aria-hidden="true">◈</span><span class="btn-lbl">Bunt</span></button>
+        <div class="mode-switch mode-switch--public" role="group" aria-label="Darstellung">
+          <button type="button" data-mode-btn="day" aria-pressed="true" aria-label="Tag-Modus" title="Tag-Modus"><span class="mode-ico" aria-hidden="true">☀</span><span class="btn-lbl">Tag</span></button>
+          <button type="button" data-mode-btn="night" aria-pressed="false" aria-label="Nacht-Modus" title="Nacht-Modus"><span class="mode-ico" aria-hidden="true">☾</span><span class="btn-lbl">Nacht</span></button>
+          <button type="button" data-mode-btn="bunt" aria-pressed="false" aria-label="Bunt-Modus" title="Bauhaus-Bunt-Modus"><span class="mode-ico" aria-hidden="true">◈</span><span class="btn-lbl">Bunt</span></button>
         </div>
-        <button type="button" class="user-pill" id="user-pill" hidden title="Profil &amp; Einstellungen öffnen"></button>
-        <a href="/u/" class="btn btn--outline btn--sm btn-icon-only" id="btn-open-public-view" hidden aria-label="Öffentliche Bibliothek" title="Öffentliche Bibliothek öffnen">
-          <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-        </a>
-        <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="mobile-menu" aria-label="Menü öffnen" title="Menü öffnen">
+        <div class="user-menu-slot user-menu-slot--desk" data-user-menu-slot="desk" hidden></div>
+        <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="btn-sidebar-toggle" aria-controls="app-sidebar" aria-expanded="true" aria-label="Seitenleiste ausblenden" title="Seitenleiste ausblenden" hidden>
+          <svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        </button>
+        <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="app-sidebar" aria-label="Menü öffnen" title="Menü öffnen">
           <span class="btn-lbl">Menü</span>
           <span class="bars" aria-hidden="true"></span>
         </button>
@@ -69,28 +87,13 @@
 
     <div class="mobile-menu" id="mobile-menu" hidden>
       <div class="wrap mobile-menu-inner">
-        <div class="mobile-menu-row" id="mobile-user-row" hidden>
-          <span class="meta-label">Profil</span>
-          <button type="button" class="btn btn--outline btn--sm" id="user-pill-mob" title="Profil &amp; Einstellungen öffnen"></button>
-        </div>
-        <nav class="mobile-links" aria-label="Mobile Navigation">
-          <a href="#/dashboard" data-tab="dashboard" title="Heute-Übersicht">Heute</a>
-          <a href="#/" data-tab="overview" title="Bücher-Übersicht">Bücher</a>
-          <a href="#/discover" data-tab="discover" title="Bücher entdecken">Entdecken</a>
-          <a href="#/quotes" data-tab="quotes" title="Zitate &amp; Notizen">Zitate</a>
-          <a href="#/circle" data-tab="circle" data-circle-nav hidden title="Lesekreis">Kreis<span class="nav-badge" id="circle-badge-mob" hidden></span></a>
-          <a href="#/stats" data-tab="stats" title="Lesestatistik">Statistik</a>
-        </nav>
-        <div class="mobile-menu-actions">
-          <button type="button" class="btn btn--accent" id="btn-open-add-mob" title="Buch hinzufügen oder hochladen">+ Buch / Upload</button>
-          <button type="button" class="btn btn--outline" id="btn-open-scan-mob" title="ISBN mit Kamera scannen">ISBN scannen</button>
-        </div>
-        <div class="mobile-menu-row">
+        <nav class="mobile-links" aria-label="Mobile Navigation"></nav>
+        <div class="mobile-menu-row mode-row--public">
           <span class="meta-label">Modus</span>
-          <div class="mode-switch" role="group" aria-label="Darstellung mobil">
-            <button type="button" id="btn-day-mob" aria-pressed="true" title="Tag-Modus"><span aria-hidden="true">☀</span> Tag</button>
-            <button type="button" id="btn-night-mob" aria-pressed="false" title="Nacht-Modus"><span aria-hidden="true">☾</span> Nacht</button>
-            <button type="button" id="btn-bunt-mob" aria-pressed="false" aria-label="Bunt-Modus" title="Bauhaus-Bunt-Modus"><span aria-hidden="true">◈</span> Bunt</button>
+          <div class="mode-switch mode-switch--public" role="group" aria-label="Darstellung mobil">
+            <button type="button" data-mode-btn="day" aria-pressed="true" title="Tag-Modus"><span aria-hidden="true">☀</span> Tag</button>
+            <button type="button" data-mode-btn="night" aria-pressed="false" title="Nacht-Modus"><span aria-hidden="true">☾</span> Nacht</button>
+            <button type="button" data-mode-btn="bunt" aria-pressed="false" aria-label="Bunt-Modus" title="Bauhaus-Bunt-Modus"><span aria-hidden="true">◈</span> Bunt</button>
           </div>
         </div>
       </div>
@@ -108,13 +111,17 @@
     </div>
   </div>
 
-  <main id="main" class="main-shell" tabindex="-1">
-    <div id="view-root" class="wrap">
-      <div class="state-box" role="status" aria-live="polite">
-        <p class="meta-label">Lade Bibliothek und Lesestatus …</p>
+  <div class="app-body" id="app-body">
+    <aside class="app-sidebar" id="app-sidebar" aria-label="Seitenleiste" hidden></aside>
+    <div class="app-scrim" id="app-scrim" hidden></div>
+    <main id="main" class="main-shell" tabindex="-1">
+      <div id="view-root" class="wrap">
+        <div class="state-box" role="status" aria-live="polite">
+          <p class="meta-label">Lade Bibliothek und Lesestatus …</p>
+        </div>
       </div>
-    </div>
-  </main>
+    </main>
+  </div>
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
@@ -125,14 +132,14 @@
 
   <!-- Mobile bottom navigation bar (authenticated app only) -->
   <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Hauptnavigation" hidden>
-    <a href="#/dashboard" class="mbn-item" data-tab="dashboard" aria-label="Heute" title="Heute-Übersicht">
+    <a href="#/dashboard" class="mbn-item" data-tab="dashboard" aria-label="Übersicht" title="Übersicht">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <rect x="3" y="3" width="7" height="9" rx="1"/>
         <rect x="14" y="3" width="7" height="5" rx="1"/>
         <rect x="14" y="12" width="7" height="9" rx="1"/>
         <rect x="3" y="16" width="7" height="5" rx="1"/>
       </svg>
-      <span>Heute</span>
+      <span>Übersicht</span>
     </a>
     <a href="#/" class="mbn-item" data-tab="overview" aria-label="Bücher" title="Bücher-Übersicht">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

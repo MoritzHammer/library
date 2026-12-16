@@ -1,0 +1,609 @@
+{
+ "id": "nyt-21st-century",
+ "title": "100 Best Books of the 21st Century (NYT)",
+ "source_label": "The New York Times, via thegreatestbooks.org",
+ "source_url": "https://thegreatestbooks.org/lists/431",
+ "language": "en",
+ "ranked": true,
+ "entries": [
+  {
+   "rank": 1,
+   "title": "My Brilliant Friend",
+   "author": "Elena Ferrante",
+   "year": 2012
+  },
+  {
+   "rank": 2,
+   "title": "The Warmth of Other Suns",
+   "author": "Isabel Wilkerson",
+   "year": 2010
+  },
+  {
+   "rank": 3,
+   "title": "Wolf Hall",
+   "author": "Hilary Mantel",
+   "year": 2009
+  },
+  {
+   "rank": 4,
+   "title": "The Known World",
+   "author": "Edward P. Jones",
+   "year": 2003
+  },
+  {
+   "rank": 5,
+   "title": "The Corrections",
+   "author": "Jonathan Franzen",
+   "year": 2001
+  },
+  {
+   "rank": 6,
+   "title": "2666",
+   "author": "Roberto Bolaño",
+   "year": 2004
+  },
+  {
+   "rank": 7,
+   "title": "The Underground Railroad",
+   "author": "Colson Whitehead",
+   "year": 2016
+  },
+  {
+   "rank": 8,
+   "title": "Austerlitz",
+   "author": "W. G. Sebald",
+   "year": 2001
+  },
+  {
+   "rank": 9,
+   "title": "Never Let Me Go",
+   "author": "Kazuo Ishiguro",
+   "year": 2005
+  },
+  {
+   "rank": 10,
+   "title": "Gilead",
+   "author": "Marilynne Robinson",
+   "year": 2004
+  },
+  {
+   "rank": 11,
+   "title": "The Brief Wondrous Life of Oscar Wao",
+   "author": "Junot Díaz",
+   "year": 2007
+  },
+  {
+   "rank": 12,
+   "title": "The Year of Magical Thinking",
+   "author": "Joan Didion",
+   "year": 2005
+  },
+  {
+   "rank": 13,
+   "title": "The Road",
+   "author": "Cormac McCarthy",
+   "year": 2006
+  },
+  {
+   "rank": 14,
+   "title": "Outline",
+   "author": "Rachel Cusk",
+   "year": 2014
+  },
+  {
+   "rank": 15,
+   "title": "Pachinko",
+   "author": "Min Jin Lee",
+   "year": 2017
+  },
+  {
+   "rank": 16,
+   "title": "The Amazing Adventures of Kavalier & Clay",
+   "author": "Michael Chabon",
+   "year": 2000
+  },
+  {
+   "rank": 17,
+   "title": "The Sellout",
+   "author": "Paul Beatty",
+   "year": 2015
+  },
+  {
+   "rank": 18,
+   "title": "Lincoln in the Bardo",
+   "author": "George Saunders",
+   "year": 2017
+  },
+  {
+   "rank": 19,
+   "title": "Say Nothing",
+   "author": "Patrick Radden Keefe",
+   "year": 2018
+  },
+  {
+   "rank": 20,
+   "title": "Erasure",
+   "author": "Percival Everett",
+   "year": 2001
+  },
+  {
+   "rank": 21,
+   "title": "Evicted",
+   "author": "Matthew Desmond",
+   "year": 2016
+  },
+  {
+   "rank": 22,
+   "title": "Behind the Beautiful Forevers",
+   "author": "Katherine Boo",
+   "year": 2012
+  },
+  {
+   "rank": 23,
+   "title": "Hateship, Friendship, Courtship, Loveship, Marriage",
+   "author": "Alice Munro",
+   "year": 2001
+  },
+  {
+   "rank": 24,
+   "title": "The Overstory",
+   "author": "Richard Powers",
+   "year": 2018
+  },
+  {
+   "rank": 25,
+   "title": "Random Family",
+   "author": "Adrian Nicole LeBlanc",
+   "year": 2003
+  },
+  {
+   "rank": 26,
+   "title": "Atonement",
+   "author": "Ian McEwan",
+   "year": 2001
+  },
+  {
+   "rank": 27,
+   "title": "Americanah",
+   "author": "Chimamanda Ngozi Adichie",
+   "year": 2013
+  },
+  {
+   "rank": 28,
+   "title": "Cloud Atlas",
+   "author": "David Mitchell",
+   "year": 2004
+  },
+  {
+   "rank": 29,
+   "title": "The Last Samurai",
+   "author": "Helen DeWitt",
+   "year": 2000
+  },
+  {
+   "rank": 30,
+   "title": "Sing, Unburied, Sing",
+   "author": "Jesmyn Ward",
+   "year": 2017
+  },
+  {
+   "rank": 31,
+   "title": "White Teeth",
+   "author": "Zadie Smith",
+   "year": 2000
+  },
+  {
+   "rank": 32,
+   "title": "The Line of Beauty",
+   "author": "Alan Hollinghurst",
+   "year": 2004
+  },
+  {
+   "rank": 33,
+   "title": "Salvage the Bones",
+   "author": "Jesmyn Ward",
+   "year": 2011
+  },
+  {
+   "rank": 34,
+   "title": "Citizen",
+   "author": "Claudia Rankine",
+   "year": 2014
+  },
+  {
+   "rank": 35,
+   "title": "Fun Home",
+   "author": "Alison Bechdel",
+   "year": 2006
+  },
+  {
+   "rank": 36,
+   "title": "Between the World and Me",
+   "author": "Ta-Nehisi Coates",
+   "year": 2015
+  },
+  {
+   "rank": 37,
+   "title": "The Years",
+   "author": "Annie Ernaux",
+   "year": 2008
+  },
+  {
+   "rank": 38,
+   "title": "The Savage Detectives",
+   "author": "Roberto Bolaño",
+   "year": 1998
+  },
+  {
+   "rank": 39,
+   "title": "A Visit from the Goon Squad",
+   "author": "Jennifer Egan",
+   "year": 2010
+  },
+  {
+   "rank": 40,
+   "title": "H Is for Hawk",
+   "author": "Helen Macdonald",
+   "year": 2014
+  },
+  {
+   "rank": 41,
+   "title": "Small Things Like These",
+   "author": "Claire Keegan",
+   "year": 2021
+  },
+  {
+   "rank": 42,
+   "title": "A Brief History of Seven Killings",
+   "author": "Marlon James",
+   "year": 2014
+  },
+  {
+   "rank": 43,
+   "title": "Postwar",
+   "author": "Tony Judt",
+   "year": 2005
+  },
+  {
+   "rank": 44,
+   "title": "The Fifth Season",
+   "author": "N. K. Jemisin",
+   "year": 2015
+  },
+  {
+   "rank": 45,
+   "title": "The Argonauts",
+   "author": "Maggie Nelson",
+   "year": 2015
+  },
+  {
+   "rank": 46,
+   "title": "The Goldfinch",
+   "author": "Donna Tartt",
+   "year": 2013
+  },
+  {
+   "rank": 47,
+   "title": "A Mercy",
+   "author": "Toni Morrison",
+   "year": 2008
+  },
+  {
+   "rank": 48,
+   "title": "Persepolis",
+   "author": "Marjane Satrapi",
+   "year": 2000
+  },
+  {
+   "rank": 49,
+   "title": "The Vegetarian",
+   "author": "Han Kang",
+   "year": 2007
+  },
+  {
+   "rank": 50,
+   "title": "Trust",
+   "author": "Hernan Diaz",
+   "year": 2022
+  },
+  {
+   "rank": 51,
+   "title": "Life After Life",
+   "author": "Kate Atkinson",
+   "year": 2013
+  },
+  {
+   "rank": 52,
+   "title": "Train Dreams",
+   "author": "Denis Johnson",
+   "year": 2002
+  },
+  {
+   "rank": 53,
+   "title": "Runaway",
+   "author": "Alice Munro",
+   "year": 2004
+  },
+  {
+   "rank": 54,
+   "title": "Tenth of December",
+   "author": "George Saunders",
+   "year": 2013
+  },
+  {
+   "rank": 55,
+   "title": "The Looming Tower",
+   "author": "Lawrence Wright",
+   "year": 2006
+  },
+  {
+   "rank": 56,
+   "title": "The Flamethrowers",
+   "author": "Rachel Kushner",
+   "year": 2013
+  },
+  {
+   "rank": 57,
+   "title": "Nickel and Dimed",
+   "author": "Barbara Ehrenreich",
+   "year": 2001
+  },
+  {
+   "rank": 58,
+   "title": "Stay True",
+   "author": "Hua Hsu",
+   "year": 2022
+  },
+  {
+   "rank": 59,
+   "title": "Middlesex",
+   "author": "Jeffrey Eugenides",
+   "year": 2002
+  },
+  {
+   "rank": 60,
+   "title": "Heavy",
+   "author": "Kiese Laymon",
+   "year": 2018
+  },
+  {
+   "rank": 61,
+   "title": "Demon Copperhead",
+   "author": "Barbara Kingsolver",
+   "year": 2022
+  },
+  {
+   "rank": 62,
+   "title": "10:04",
+   "author": "Ben Lerner",
+   "year": 2014
+  },
+  {
+   "rank": 63,
+   "title": "Veronica",
+   "author": "Mary Gaitskill",
+   "year": 2005
+  },
+  {
+   "rank": 64,
+   "title": "The Great Believers",
+   "author": "Rebecca Makkai",
+   "year": 2018
+  },
+  {
+   "rank": 65,
+   "title": "The Plot Against America",
+   "author": "Philip Roth",
+   "year": 2004
+  },
+  {
+   "rank": 66,
+   "title": "We the Animals",
+   "author": "Justin Torres",
+   "year": 2011
+  },
+  {
+   "rank": 67,
+   "title": "Far from the Tree",
+   "author": "Andrew Solomon",
+   "year": 2012
+  },
+  {
+   "rank": 68,
+   "title": "The Friend",
+   "author": "Sigrid Nunez",
+   "year": 2018
+  },
+  {
+   "rank": 69,
+   "title": "The New Jim Crow",
+   "author": "Michelle Alexander",
+   "year": 2010
+  },
+  {
+   "rank": 70,
+   "title": "All Aunt Hagar's Children",
+   "author": "Edward P. Jones",
+   "year": 2006
+  },
+  {
+   "rank": 71,
+   "title": "The Copenhagen Trilogy",
+   "author": "Tove Ditlevsen"
+  },
+  {
+   "rank": 72,
+   "title": "Secondhand Time",
+   "author": "Svetlana Alexievich",
+   "year": 2013
+  },
+  {
+   "rank": 73,
+   "title": "The Passage of Power",
+   "author": "Robert A. Caro",
+   "year": 2012
+  },
+  {
+   "rank": 74,
+   "title": "Olive Kitteridge",
+   "author": "Elizabeth Strout",
+   "year": 2008
+  },
+  {
+   "rank": 75,
+   "title": "Exit West",
+   "author": "Mohsin Hamid",
+   "year": 2017
+  },
+  {
+   "rank": 76,
+   "title": "Tomorrow, and Tomorrow, and Tomorrow",
+   "author": "Gabrielle Zevin",
+   "year": 2022
+  },
+  {
+   "rank": 77,
+   "title": "An American Marriage",
+   "author": "Tayari Jones",
+   "year": 2018
+  },
+  {
+   "rank": 78,
+   "title": "Septology",
+   "author": "Jon Fosse",
+   "year": 2019
+  },
+  {
+   "rank": 79,
+   "title": "A Manual for Cleaning Women",
+   "author": "Lucia Berlin",
+   "year": 2015
+  },
+  {
+   "rank": 80,
+   "title": "The Story of the Lost Child",
+   "author": "Elena Ferrante",
+   "year": 2014
+  },
+  {
+   "rank": 81,
+   "title": "Pulphead",
+   "author": "John Jeremiah Sullivan",
+   "year": 2011
+  },
+  {
+   "rank": 82,
+   "title": "Hurricane Season",
+   "author": "Fernanda Melchor",
+   "year": 2017
+  },
+  {
+   "rank": 83,
+   "title": "When We Cease to Understand the World",
+   "author": "Benjamín Labatut",
+   "year": 2020
+  },
+  {
+   "rank": 84,
+   "title": "The Emperor of All Maladies",
+   "author": "Siddhartha Mukherjee",
+   "year": 2010
+  },
+  {
+   "rank": 85,
+   "title": "Pastoralia",
+   "author": "George Saunders",
+   "year": 2000
+  },
+  {
+   "rank": 86,
+   "title": "Frederick Douglass",
+   "author": "David W. Blight",
+   "year": 2018
+  },
+  {
+   "rank": 87,
+   "title": "Detransition, Baby",
+   "author": "Torrey Peters",
+   "year": 2021
+  },
+  {
+   "rank": 88,
+   "title": "The Collected Stories of Lydia Davis",
+   "author": "Lydia Davis",
+   "year": 2009
+  },
+  {
+   "rank": 89,
+   "title": "The Return",
+   "author": "Hisham Matar",
+   "year": 2016
+  },
+  {
+   "rank": 90,
+   "title": "The Sympathizer",
+   "author": "Viet Thanh Nguyen",
+   "year": 2015
+  },
+  {
+   "rank": 91,
+   "title": "The Human Stain",
+   "author": "Philip Roth",
+   "year": 2000
+  },
+  {
+   "rank": 92,
+   "title": "The Days of Abandonment",
+   "author": "Elena Ferrante",
+   "year": 2002
+  },
+  {
+   "rank": 93,
+   "title": "Station Eleven",
+   "author": "Emily St. John Mandel",
+   "year": 2014
+  },
+  {
+   "rank": 94,
+   "title": "On Beauty",
+   "author": "Zadie Smith",
+   "year": 2005
+  },
+  {
+   "rank": 95,
+   "title": "Bring Up the Bodies",
+   "author": "Hilary Mantel",
+   "year": 2012
+  },
+  {
+   "rank": 96,
+   "title": "Wayward Lives, Beautiful Experiments",
+   "author": "Saidiya Hartman",
+   "year": 2019
+  },
+  {
+   "rank": 97,
+   "title": "Men We Reaped",
+   "author": "Jesmyn Ward",
+   "year": 2013
+  },
+  {
+   "rank": 98,
+   "title": "Bel Canto",
+   "author": "Ann Patchett",
+   "year": 2001
+  },
+  {
+   "rank": 99,
+   "title": "How to Be Both",
+   "author": "Ali Smith",
+   "year": 2014
+  },
+  {
+   "rank": 100,
+   "title": "Tree of Smoke",
+   "author": "Denis Johnson",
+   "year": 2007
+  }
+ ]
+}

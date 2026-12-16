@@ -198,6 +198,16 @@ export function renderDiscoverView(
       </section>
     ` : ''}
 
+    <section class="panel" style="margin-bottom:20px;" aria-label="Bestenlisten" id="booklists-section">
+      <div class="panel-head">
+        <div>
+          <h2 class="shelf-title">Bestenlisten</h2>
+          <span class="meta-label">Bücher importieren oder auf die Wunschliste setzen</span>
+        </div>
+      </div>
+      <div id="booklists-host"></div>
+    </section>
+
     <section class="panel" style="margin-bottom:20px;" aria-label="Neue Entdeckungen per OpenLibrary">
       <div class="panel-head">
         <div>

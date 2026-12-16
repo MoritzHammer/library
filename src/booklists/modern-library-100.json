@@ -1,0 +1,510 @@
+{
+ "id": "modern-library-100",
+ "title": "Modern Library 100 Best Novels",
+ "source_label": "Modern Library (Penguin Random House)",
+ "source_url": "https://sites.prh.com/modern-library-top-100/",
+ "language": "en",
+ "ranked": true,
+ "entries": [
+  {
+   "rank": 1,
+   "title": "Ulysses",
+   "author": "James Joyce"
+  },
+  {
+   "rank": 2,
+   "title": "The Great Gatsby",
+   "author": "F. Scott Fitzgerald"
+  },
+  {
+   "rank": 3,
+   "title": "A Portrait of the Artist as a Young Man",
+   "author": "James Joyce"
+  },
+  {
+   "rank": 4,
+   "title": "Lolita",
+   "author": "Vladimir Nabokov"
+  },
+  {
+   "rank": 5,
+   "title": "Brave New World",
+   "author": "Aldous Huxley"
+  },
+  {
+   "rank": 6,
+   "title": "The Sound and the Fury",
+   "author": "William Faulkner"
+  },
+  {
+   "rank": 7,
+   "title": "Catch-22",
+   "author": "Joseph Heller"
+  },
+  {
+   "rank": 8,
+   "title": "Darkness at Noon",
+   "author": "Arthur Koestler"
+  },
+  {
+   "rank": 9,
+   "title": "Sons and Lovers",
+   "author": "D.H. Lawrence"
+  },
+  {
+   "rank": 10,
+   "title": "The Grapes of Wrath",
+   "author": "John Steinbeck"
+  },
+  {
+   "rank": 11,
+   "title": "Under the Volcano",
+   "author": "Malcolm Lowry"
+  },
+  {
+   "rank": 12,
+   "title": "The Way of All Flesh",
+   "author": "Samuel Butler"
+  },
+  {
+   "rank": 13,
+   "title": "1984",
+   "author": "George Orwell"
+  },
+  {
+   "rank": 14,
+   "title": "I, Claudius",
+   "author": "Robert Graves"
+  },
+  {
+   "rank": 15,
+   "title": "To the Lighthouse",
+   "author": "Virginia Woolf"
+  },
+  {
+   "rank": 16,
+   "title": "An American Tragedy",
+   "author": "Theodore Dreiser"
+  },
+  {
+   "rank": 17,
+   "title": "The Heart is a Lonely Hunter",
+   "author": "Carson McCullers"
+  },
+  {
+   "rank": 18,
+   "title": "Slaughterhouse-Five",
+   "author": "Kurt Vonnegut"
+  },
+  {
+   "rank": 19,
+   "title": "Invisible Man",
+   "author": "Ralph Ellison"
+  },
+  {
+   "rank": 20,
+   "title": "Native Son",
+   "author": "Richard Wright"
+  },
+  {
+   "rank": 21,
+   "title": "Henderson the Rain King",
+   "author": "Saul Bellow"
+  },
+  {
+   "rank": 22,
+   "title": "Appointment in Samarra",
+   "author": "John O’Hara"
+  },
+  {
+   "rank": 23,
+   "title": "U.s.a.(trilogy)",
+   "author": "John Dos Passos"
+  },
+  {
+   "rank": 24,
+   "title": "Winesburg, Ohio",
+   "author": "Sherwood Anderson"
+  },
+  {
+   "rank": 25,
+   "title": "A Passage to India",
+   "author": "E.M. Forster"
+  },
+  {
+   "rank": 26,
+   "title": "The Wings of the Dove",
+   "author": "Henry James"
+  },
+  {
+   "rank": 27,
+   "title": "The Ambassadors",
+   "author": "Henry James"
+  },
+  {
+   "rank": 28,
+   "title": "Tender is the Night",
+   "author": "F. Scott Fitzgerald"
+  },
+  {
+   "rank": 29,
+   "title": "The Studs Lonigan Trilogy",
+   "author": "James T. Farrell"
+  },
+  {
+   "rank": 30,
+   "title": "The Good Soldier",
+   "author": "Ford Madox Ford"
+  },
+  {
+   "rank": 31,
+   "title": "Animal Farm",
+   "author": "George Orwell"
+  },
+  {
+   "rank": 32,
+   "title": "The Golden Bowl",
+   "author": "Henry James"
+  },
+  {
+   "rank": 33,
+   "title": "Sister Carrie",
+   "author": "Theodore Dreiser"
+  },
+  {
+   "rank": 34,
+   "title": "A Handful of Dust",
+   "author": "Evelyn Waugh"
+  },
+  {
+   "rank": 35,
+   "title": "As I Lay Dying",
+   "author": "William Faulkner"
+  },
+  {
+   "rank": 36,
+   "title": "All the King’s Men",
+   "author": "Robert Penn Warren"
+  },
+  {
+   "rank": 37,
+   "title": "The Bridge of San Luis Rey",
+   "author": "Thornton Wilder"
+  },
+  {
+   "rank": 38,
+   "title": "Howards End",
+   "author": "E.M. Forster"
+  },
+  {
+   "rank": 39,
+   "title": "Go Tell It on the Mountain",
+   "author": "James Baldwin"
+  },
+  {
+   "rank": 40,
+   "title": "The Heart of the Matter",
+   "author": "Graham Greene"
+  },
+  {
+   "rank": 41,
+   "title": "Lord of the Flies",
+   "author": "William Golding"
+  },
+  {
+   "rank": 42,
+   "title": "Deliverance",
+   "author": "James Dickey"
+  },
+  {
+   "rank": 43,
+   "title": "A Dance to the Music of Time (series)",
+   "author": "Anthony Powell"
+  },
+  {
+   "rank": 44,
+   "title": "Point Counter Point",
+   "author": "Aldous Huxley"
+  },
+  {
+   "rank": 45,
+   "title": "The Sun Also Rises",
+   "author": "Ernest Hemingway"
+  },
+  {
+   "rank": 46,
+   "title": "The Secret Agent",
+   "author": "Joseph Conrad"
+  },
+  {
+   "rank": 47,
+   "title": "Nostromo",
+   "author": "Joseph Conrad"
+  },
+  {
+   "rank": 48,
+   "title": "The Rainbow",
+   "author": "D.H. Lawrence"
+  },
+  {
+   "rank": 49,
+   "title": "Women in Love",
+   "author": "D.H. Lawrence"
+  },
+  {
+   "rank": 50,
+   "title": "Tropic of Cancer",
+   "author": "Henry Miller"
+  },
+  {
+   "rank": 51,
+   "title": "The Naked and the Dead",
+   "author": "Norman Mailer"
+  },
+  {
+   "rank": 52,
+   "title": "Portnoy’s Complaint",
+   "author": "Philip Roth"
+  },
+  {
+   "rank": 53,
+   "title": "Pale Fire",
+   "author": "Vladimir Nabokov"
+  },
+  {
+   "rank": 54,
+   "title": "Light in August",
+   "author": "William Faulkner"
+  },
+  {
+   "rank": 55,
+   "title": "On the Road",
+   "author": "Jack Kerouac"
+  },
+  {
+   "rank": 56,
+   "title": "The Maltese Falcon",
+   "author": "Dashiell Hammett"
+  },
+  {
+   "rank": 57,
+   "title": "Parade’s End",
+   "author": "Ford Madox Ford"
+  },
+  {
+   "rank": 58,
+   "title": "The Age of Innocence",
+   "author": "Edith Wharton"
+  },
+  {
+   "rank": 59,
+   "title": "Zuleika Dobson",
+   "author": "Max Beerbohm"
+  },
+  {
+   "rank": 60,
+   "title": "The Moviegoer",
+   "author": "Walker Percy"
+  },
+  {
+   "rank": 61,
+   "title": "Death Comes for the Archbishop",
+   "author": "Willa Cather"
+  },
+  {
+   "rank": 62,
+   "title": "From Here to Eternity",
+   "author": "James Jones"
+  },
+  {
+   "rank": 63,
+   "title": "The Wapshot Chronicle",
+   "author": "John Cheever"
+  },
+  {
+   "rank": 64,
+   "title": "The Catcher in the Rye",
+   "author": "J.D. Salinger"
+  },
+  {
+   "rank": 65,
+   "title": "A Clockwork Orange",
+   "author": "Anthony Burgess"
+  },
+  {
+   "rank": 66,
+   "title": "Of Human Bondage",
+   "author": "W. Somerset Maugham"
+  },
+  {
+   "rank": 67,
+   "title": "Heart of Darkness",
+   "author": "Joseph Conrad"
+  },
+  {
+   "rank": 68,
+   "title": "Main Street",
+   "author": "Sinclair Lewis"
+  },
+  {
+   "rank": 69,
+   "title": "The House of Mirth",
+   "author": "Edith Wharton"
+  },
+  {
+   "rank": 70,
+   "title": "The Alexandria Quartet",
+   "author": "Lawrence Durrell"
+  },
+  {
+   "rank": 71,
+   "title": "A High Wind in Jamaica",
+   "author": "Richard Hughes"
+  },
+  {
+   "rank": 72,
+   "title": "A House for Mr Biswas",
+   "author": "V.S. Naipaul"
+  },
+  {
+   "rank": 73,
+   "title": "The Day of the Locust",
+   "author": "Nathanael West"
+  },
+  {
+   "rank": 74,
+   "title": "A Farewell to Arms",
+   "author": "Ernest Hemingway"
+  },
+  {
+   "rank": 75,
+   "title": "Scoop",
+   "author": "Evelyn Waugh"
+  },
+  {
+   "rank": 76,
+   "title": "The Prime of Miss Jean Brodie",
+   "author": "Muriel Spark"
+  },
+  {
+   "rank": 77,
+   "title": "Finnegans Wake",
+   "author": "James Joyce"
+  },
+  {
+   "rank": 78,
+   "title": "Kim",
+   "author": "Rudyard Kipling"
+  },
+  {
+   "rank": 79,
+   "title": "A Room with a View",
+   "author": "E.M. Forster"
+  },
+  {
+   "rank": 80,
+   "title": "Brideshead Revisited",
+   "author": "Evelyn Waugh"
+  },
+  {
+   "rank": 81,
+   "title": "The Adventures of Augie March",
+   "author": "Saul Bellow"
+  },
+  {
+   "rank": 82,
+   "title": "Angle of Repose",
+   "author": "Wallace Stegner"
+  },
+  {
+   "rank": 83,
+   "title": "A Bend in the River",
+   "author": "V.S. Naipaul"
+  },
+  {
+   "rank": 84,
+   "title": "The Death of the Heart",
+   "author": "Elizabeth Bowen"
+  },
+  {
+   "rank": 85,
+   "title": "Lord Jim",
+   "author": "Joseph Conrad"
+  },
+  {
+   "rank": 86,
+   "title": "Ragtime",
+   "author": "E.L. Doctorow"
+  },
+  {
+   "rank": 87,
+   "title": "The Old Wives’ Tale",
+   "author": "Arnold Bennett"
+  },
+  {
+   "rank": 88,
+   "title": "The Call of the Wild",
+   "author": "Jack London"
+  },
+  {
+   "rank": 89,
+   "title": "Loving",
+   "author": "Henry Green"
+  },
+  {
+   "rank": 90,
+   "title": "Midnight’s Children",
+   "author": "Salman Rushdie"
+  },
+  {
+   "rank": 91,
+   "title": "Tobacco Road",
+   "author": "Erskine Caldwell"
+  },
+  {
+   "rank": 92,
+   "title": "Ironweed",
+   "author": "William Kennedy"
+  },
+  {
+   "rank": 93,
+   "title": "The Magus",
+   "author": "John Fowles"
+  },
+  {
+   "rank": 94,
+   "title": "Wide Sargasso Sea",
+   "author": "Jean Rhys"
+  },
+  {
+   "rank": 95,
+   "title": "Under the Net",
+   "author": "Iris Murdoch"
+  },
+  {
+   "rank": 96,
+   "title": "Sophie’s Choice",
+   "author": "William Styron"
+  },
+  {
+   "rank": 97,
+   "title": "The Sheltering Sky",
+   "author": "Paul Bowles"
+  },
+  {
+   "rank": 98,
+   "title": "The Postman Always Rings Twice",
+   "author": "James M. Cain"
+  },
+  {
+   "rank": 99,
+   "title": "The Ginger Man",
+   "author": "J.P. Donleavy"
+  },
+  {
+   "rank": 100,
+   "title": "The Magnificent Ambersons",
+   "author": "Booth Tarkington"
+  }
+ ]
+}
