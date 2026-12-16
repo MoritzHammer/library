@@ -203,7 +203,7 @@ async fn ingest_inner(
     // Reject exact file duplicates cleanly with a link to the existing book.
     if let Some(existing_book_id) = sqlx::query_scalar::<_, String>(
         "SELECT f.book_id FROM book_files f JOIN books b ON b.id = f.book_id
-         WHERE f.sha256 = ? AND b.added_by = ? LIMIT 1",
+         WHERE ?1 IN (f.sha256, f.original_sha256) AND b.added_by = ?2 LIMIT 1",
     )
     .bind(&sha256)
     .bind(user_id)

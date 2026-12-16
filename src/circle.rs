@@ -1087,7 +1087,7 @@ pub async fn clone_book(
             "SELECT bf.book_id
              FROM book_files bf
              JOIN books b ON b.id = bf.book_id
-             WHERE b.added_by = ? AND bf.sha256 = ?
+             WHERE b.added_by = ?1 AND ?2 IN (bf.sha256, bf.original_sha256)
              LIMIT 1",
         )
         .bind(recipient_id)
