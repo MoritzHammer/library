@@ -39,6 +39,8 @@ const SHELL_URLS = [
   '/js/cover-prefs.js',
   '/js/cover-settings.js',
   '/js/global-search.js',
+  '/js/nav-memory.js',
+  '/js/shortcuts.js',
   '/js/settings-pages.js',
   '/js/sidebar.js',
   '/js/ui-prefs.js',

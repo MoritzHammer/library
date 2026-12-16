@@ -16,6 +16,7 @@ const SETTINGS_INDEX = [
   { label: 'Import & Export', route: '#/settings/general', sec: 'sec-import', kw: 'csv json goodreads bookbuddy export import' },
   { label: 'Hintergrund', route: '#/settings/general', sec: 'sec-hintergrund', kw: 'farbverlauf schlicht sanft warm kühl bauhaus intensität' },
   { label: 'Seitenleiste', route: '#/settings/general', sec: 'sec-seitenleiste', kw: 'menü links rechts ein ausblenden sidebar' },
+  { label: 'Tastenbefehle', route: '#/settings/general', sec: 'sec-tastenbefehle', kw: 'tastenbefehle tasten tastatur shortcuts hotkeys kurzbefehle' },
   { label: 'Cover & Formate', route: '#/settings/general', sec: 'settings-covers-slot', kw: 'cover badge format epub pdf platzhalter overlay schatten buchrücken bauhaus memphis' },
   { label: 'Öffentliche E-Book-Ablage & Anfragen', route: '#/settings/general', sec: 'sec-admin-drops', kw: 'ablage anfragen mobi zip admin', admin: true },
   { label: 'Nacht-Jobs, EPUB->MOBI & Backups', route: '#/settings/general', sec: 'sec-admin-jobs', kw: 'nacht jobs backup sqlite konverter admin', admin: true },
