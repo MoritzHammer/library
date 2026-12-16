@@ -8,9 +8,45 @@ const json = (route, body, status = 200) => route.fulfill({
   body: JSON.stringify(body),
 });
 
+// Bestenlisten (T65): Antwortformen wie in src/booklists.rs. Zustand (Import, Wunschliste) je Test.
+export const BL_LISTS = [
+  { id: 'test-list', title: 'Testliste', source_label: 'Test', source_url: 'https://example.invalid/', language: 'de', ranked: true, pending: false, entries: [
+    { rank: 1, title: 'Probebuch Eins', author: 'Kim Beispiel', year: 1950, isbn13: null },
+    { rank: 2, title: 'Probebuch Zwei', author: 'Kim Beispiel', year: 1951, isbn13: null },
+    { rank: 3, title: 'Probebuch Drei', author: 'Lee Muster', year: 1952, isbn13: null },
+  ] },
+  { id: 'unsort', title: 'Ungeordnete Liste', source_label: 'Test', source_url: 'https://example.invalid/', language: 'de', ranked: false, pending: false, entries: [
+    { rank: null, title: 'Ohne Rang Eins', author: 'Kim Beispiel', year: 1960, isbn13: null },
+    { rank: null, title: 'Ohne Rang Zwei', author: 'Lee Muster', year: 1961, isbn13: null },
+  ] },
+  { id: 'folgt', title: 'Liste folgt', source_label: 'Test', source_url: 'https://example.invalid/', language: 'de', ranked: true, pending: true, entries: [] },
+];
+
 export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
   // Zustand der Tags (pro Test neu): Tags und Zuordnungen je Buch-ID.
-  const store = { tags: [], bookTags: {}, seq: 0, widgetLayout: null, widgetKey: null, works: { of: {}, rejected: [] } };
+  const store = {
+    tags: [], bookTags: {}, seq: 0, widgetLayout: null, widgetKey: null, works: { of: {}, rejected: [] },
+    // Bestenlisten: Schlüssel „Liste:Index“ -> Buch-ID (Import oder Wunschbuch); Teilen je Buch-ID.
+    bl: { imported: {}, wish: {} },
+    created: {},
+    shares: {},
+  };
+  const blSummary = (l) => ({
+    id: l.id, title: l.title, source_label: l.source_label, source_url: l.source_url, language: l.language,
+    ranked: l.ranked, pending: l.pending, count: l.entries.length,
+    owned_count: l.entries.filter((_, i) => store.bl.imported[`${l.id}:${i}`]).length,
+  });
+  const blEntry = (l, i) => {
+    const e = l.entries[i];
+    const key = `${l.id}:${i}`;
+    return {
+      rank: l.ranked ? e.rank : null, title: e.title, author: e.author, year: e.year, isbn13: e.isbn13,
+      owned_book_id: store.bl.imported[key] || null,
+      on_wishlist: Boolean(store.bl.wish[key]),
+      wishlist_book_id: store.bl.wish[key] || null,
+    };
+  };
+  const blFind = (id) => BL_LISTS.find((l) => l.id === id);
   const tagOut = (t) => ({
     id: t.id,
     name: t.name,
@@ -99,6 +135,67 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
         .map((b) => ({ edition: cardOf(b), reason: 'Gleicher Titel und Autor' }));
       return { work_id: wid || null, editions: wid ? editionsOf(wid).map(cardOf) : [], suggestions };
     };
+    // Bestenlisten: Import und Wunschliste laufen über POST /api/books (Titel-Abgleich) und PUT .../reading.
+    if (p === '/api/books' && method === 'POST') {
+      const body = route.request().postDataJSON();
+      const id = `neu${++store.seq}`;
+      store.created[id] = {
+        id, title: body.title, authors: body.authors || [], formats: [], shelf_ids: [], has_cover: false,
+        ownership: body.ownership || 'none', status: body.status || 'unread', tags: [],
+      };
+      const wish = body.ownership === 'none';
+      for (const l of BL_LISTS) {
+        l.entries.forEach((e, i) => {
+          if (e.title !== body.title) return;
+          const key = `${l.id}:${i}`;
+          if (wish) store.bl.wish[key] = id;
+          else { store.bl.imported[key] = id; delete store.bl.wish[key]; }
+        });
+      }
+      return json(route, store.created[id], 201);
+    }
+    m = p.match(/^\/api\/books\/([^/]+)\/reading$/);
+    if (m && method === 'PUT') {
+      const id = decodeURIComponent(m[1]);
+      for (const [key, bid] of Object.entries(store.bl.wish)) {
+        if (bid === id) { store.bl.imported[key] = id; delete store.bl.wish[key]; }
+      }
+      return json(route, {});
+    }
+    // Teilen-Link (T69): aktiver Link wird wiederverwendet, Widerruf macht ihn ungültig.
+    m = p.match(/^\/api\/books\/([^/]+)\/share$/);
+    if (m && method === 'POST') {
+      const id = decodeURIComponent(m[1]);
+      if (!store.shares[id] || store.shares[id].revoked) store.shares[id] = { token: `tok${++store.seq}Abc`, revoked: false };
+      return json(route, { token: store.shares[id].token, path: `/s/${store.shares[id].token}` });
+    }
+    if (m && method === 'DELETE') {
+      const s = store.shares[decodeURIComponent(m[1])];
+      const revoked = s && !s.revoked ? 1 : 0;
+      if (s) s.revoked = true;
+      return json(route, { revoked });
+    }
+    m = p.match(/^\/api\/books\/([^/]+)\/booklists$/);
+    if (m) return json(route, []);
+    if (p === '/api/booklists') return json(route, BL_LISTS.map(blSummary));
+    m = p.match(/^\/api\/booklists\/([^/]+)\/entries\/(\d+)$/);
+    if (m) {
+      const l = blFind(decodeURIComponent(m[1]));
+      const i = Number(m[2]);
+      if (!l || !l.entries[i]) return json(route, { message: 'nicht gefunden' }, 404);
+      return json(route, { list: blSummary(l), index: i, entry: blEntry(l, i), cover_url: null, also_in: [] });
+    }
+    m = p.match(/^\/api\/booklists\/([^/]+)$/);
+    if (m) {
+      const l = blFind(decodeURIComponent(m[1]));
+      if (!l) return json(route, { message: 'nicht gefunden' }, 404);
+      return json(route, { ...blSummary(l), entries: l.entries.map((_, i) => blEntry(l, i)) });
+    }
+    if (p === '/api/public/featured-shelves') return json(route, { date: '2026-12-16', shelves: [] });
+    // Entdecken (Empfehlungen, Buchuniversum): leere Antworten, damit die Bestenlisten-Schritte sofort erscheinen.
+    if (p.startsWith('/api/discover/')) {
+      return json(route, { mood: 'all', favorite_authors: [], top_genres: [], from_library: [], co_readers: [] });
+    }
     if (p === '/api/books') {
       return json(route, fx.appBooks.map((b) => ({
         ...b,
@@ -133,7 +230,7 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
     }
     m = p.match(/^\/api\/books\/([^/]+)$/);
     if (m && method === 'GET') {
-      const book = fx.appBooks.find((b) => b.id === decodeURIComponent(m[1]));
+      const book = fx.appBooks.find((b) => b.id === decodeURIComponent(m[1])) || store.created[decodeURIComponent(m[1])];
       if (!book) return json(route, { message: 'nicht gefunden' }, 404);
       return json(route, {
         ...book,
