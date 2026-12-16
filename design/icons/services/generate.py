@@ -184,8 +184,6 @@ def main():
          [TILE["dark"], FG["dark"], BLUE, RED, YELLOW]),
         ("immich-light", "immich-light-icon.png", "light", [TILE["light"], FG["light"], BLUE, RED, YELLOW]),
         ("immich-dark", "immich-dark-icon.png", "dark", [TILE["dark"], FG["dark"], BLUE, RED, YELLOW]),
-        ("library-light", "library-dark-icon.png", "light", [TILE["light"], FG["light"], BLUE, RED, YELLOW]),
-        ("library-dark", "library-light-icon.png", "dark", [TILE["dark"], FG["dark"], BLUE, RED, YELLOW]),
     ]:
         svg = trace(os.path.join(hom, src_file), variant, pal)
         write(name, svg)
