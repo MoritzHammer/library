@@ -4415,6 +4415,8 @@ body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); 
 }
 @media (prefers-reduced-transparency: reduce) {
   body.has-app-sidebar .app-sidebar { background: var(--paper) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+
 /* === T71: Cover, Format-Badges, Overlays & Platzhalter === */
 /* Sichtbarkeit kommt aus data-* auf <html> (cover-prefs.js, cover-boot.js). Ohne Attribut gelten die Standardwerte. */
 html[data-cover-badges="off"] .cover-fmt,
