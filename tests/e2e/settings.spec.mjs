@@ -87,22 +87,19 @@ test.describe('Einstellungsseiten (T70, T62, T63)', () => {
 });
 
 test.describe('Konto in der Seitenleiste (T74)', () => {
-  test('Name im Header öffnet die Seitenleiste beim Konto-Abschnitt', async ({ page }, testInfo) => {
+  test('Name im Header führt zu den Kontoeinstellungen', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Header');
     await page.goto('/app#/');
-    await page.locator('#btn-sidebar-toggle').click();
-    await expect(page.locator('#app-sidebar')).toBeHidden();
     await page.locator('.user-menu-slot--desk [data-um-open]').click();
-    await expect(page.locator('#sb-account')).toBeVisible();
-    await expect(page.locator('#sb-account a').first()).toBeFocused();
+    await expect(page).toHaveURL(/#\/settings\/profile$/);
     await expect(page.locator('.user-pill-caret')).toHaveCount(0);
   });
 
-  test('Profileinstellungen und Darstellung liegen in der Seitenleiste', async ({ page }, testInfo) => {
+  test('Konto-Knopf und Darstellung liegen in der Seitenleiste', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Spalte');
     await page.goto('/app#/');
-    await expect(page.locator('#sb-account [data-mode-btn]')).toHaveCount(3);
-    await page.locator('#sb-account a', { hasText: 'Profileinstellungen' }).click();
+    await expect(page.locator('#sb-display [data-mode-btn]')).toHaveCount(3);
+    await page.locator('#btn-open-account').click();
     await expect(page).toHaveURL(/#\/settings\/profile$/);
     await expect(page.locator('h1.section-title')).toHaveText('PROFILEINSTELLUNGEN');
   });

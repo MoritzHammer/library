@@ -38,7 +38,7 @@ import { createBookDetailModule } from './book-detail.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
 import { applyBackgroundPrefs, applyPageWidthPrefs } from './ui-prefs.js';
-import { initSidebar, refreshSidebar, closeDrawer, revealAccount } from './sidebar.js';
+import { initSidebar, refreshSidebar, closeDrawer } from './sidebar.js';
 import { initNavMemory, beginRoute, finishRoute } from './nav-memory.js';
 import { initShortcuts } from './shortcuts.js';
 import { coverMetaHtml, formatChipHtml } from './cover-badges.js';
@@ -3431,7 +3431,7 @@ function startTourFromApp() {
 async function boot() {
   applyBackgroundPrefs();
   applyPageWidthPrefs();
-  initUserMenus({ onOpen: revealAccount });
+  initUserMenus({ onOpen: () => { location.hash = '#/settings/profile'; } });
   initTheme();
   initImageFallback();
   initCoverPrefs();

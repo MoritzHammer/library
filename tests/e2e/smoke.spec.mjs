@@ -114,8 +114,8 @@ test.describe('Logo und Favicon (T30)', () => {
     await page.goto('/app#/');
     const fav = page.locator('#favicon-svg');
     await expect(page.locator('.logo .brand-mark')).toBeVisible();
-    // T74: Darstellung liegt im Konto-Abschnitt der Seitenleiste (mobil im Drawer).
-    const scope = '#sb-account';
+    // T74: Darstellung liegt ganz oben in der Seitenleiste (mobil im Drawer).
+    const scope = '#sb-display';
     if (isMobile(testInfo)) await page.locator('#menu-btn').click();
     await page.locator(`${scope} [data-mode-btn="night"]`).click();
     await expect(fav).toHaveAttribute('href', /icon-dark\.svg/);

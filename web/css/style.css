@@ -4354,11 +4354,6 @@ body.is-public-view .mode-row--public { display: flex; }
 }
 
 /* Konto-Abschnitt in der Seitenleiste: Name, Einstellungen, Darstellung, Links. */
-.sb-account { padding-top: 12px; border-top: 1px solid var(--line); }
-.sb-account-name { font-family: "Big Shoulders Display", sans-serif; font-weight: 800; font-size: 22px; line-height: 1.1; text-transform: uppercase; overflow-wrap: anywhere; }
-.sb-account .sb-links { padding-top: 0; border-top: 0; }
-.sb-account .sb-link { gap: 10px; }
-.sb-account .sb-link-btn { width: 100%; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
 .sb-mode { width: 100%; }
 .sb-mode button { flex: 1 1 0; justify-content: center; min-height: 44px; }
 
@@ -4881,8 +4876,9 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
 .sb-shelf { min-height: 36px; padding-block: 6px; }
 .sb-shelves { max-height: min(36vh, 320px); }
 .sb-view button, .sb-mode button { min-height: 36px; }
-.sb-account .sb-link { min-height: 36px; }
-.sb-account-name { font-size: 18px; }
+/* Links und Abmelden sitzen immer am unteren Rand der Seitenleiste. */
+.app-sidebar-inner { min-height: 100%; }
+.sb-footer-links { margin-top: auto; }
 .sb-logout { padding-top: 4px; }
 .sb-logout .btn { width: 100%; min-height: 36px; }
 @media (max-width: 960px) { .sb-logout .btn { min-height: 44px; } }
@@ -4892,7 +4888,7 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
 }
 /* Mobil und PWA: Tap-Ziele bleiben 44px hoch (DESIGN.md). */
 @media (max-width: 960px) {
-  .sb-actions .sb-action, .sb-shelf, .sb-view button, .sb-mode button, .sb-account .sb-link { min-height: 44px; }
+  .sb-actions .sb-action, .sb-shelf, .sb-view button, .sb-mode button { min-height: 44px; }
 }
 
 /* Kleine Vorschaubilder (Übersicht, Entdecken, Dialoge): Titel-Etikett der Platzhalter ausblenden, der Titel steht daneben. */

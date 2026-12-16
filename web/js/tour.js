@@ -12,7 +12,7 @@ const GAP = 14;
 
 // Datenliste der Tour. `sel` darf mehrere Selektoren mit Komma enthalten (erster sichtbarer gewinnt).
 export const TOUR_STEPS = [
-  { route: '#/', sel: '#gs-root, #sb-account', title: 'Seitenleiste', text: 'Hier liegen Konto, Darstellung, Suche, Ansicht und Aktionen. Die Suche findet Bücher, Regale, Tags und Einstellungen.', mobileText: 'Über „Menü“ erreichst du Konto, Darstellung, Suche, Ansicht und Aktionen.' },
+  { route: '#/', sel: '#gs-root', title: 'Seitenleiste', text: 'Hier liegen Darstellung, Suche, Ansicht, Aktionen und Einstellungen. Die Suche findet Bücher, Regale, Tags und Einstellungen.', mobileText: 'Über „Menü“ erreichst du Darstellung, Suche, Ansicht, Aktionen und Einstellungen.' },
   { route: '#/', sel: '.book-card', title: 'Buchkarten', text: 'Ein Klick öffnet das Buch. Mit der rechten Maustaste öffnest du das Schnellmenü.', mobileText: 'Lang auf eine Karte drücken öffnet das Schnellmenü.' },
   { route: '#/', sel: '.shelf-section', title: 'Regale', text: 'Regale ordnen Bücher nach Themen oder Status. Mit R wechselst du zur Normalansicht.', mobileText: 'Regale ordnen Bücher nach Themen oder Status. Im Menü wechselst du zur Normalansicht.' },
   { route: '#/', sel: '#btn-manage-tags', title: 'Tags', text: 'Tags sind farbige Schlagwörter. Du vergibst sie pro Buch und filterst danach.' },

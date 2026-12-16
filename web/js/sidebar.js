@@ -35,17 +35,9 @@ function template(state) {
         <span class="meta-label">Menü</span>
         <button type="button" class="btn btn--outline btn--sm" id="sb-close" aria-label="Menü schließen" title="Menü schließen">✕</button>
       </div>
-      <section class="sb-section sb-account" id="sb-account" aria-label="Konto">
-        <span class="meta-label sb-label">Konto</span>
-        <span class="sb-account-name" data-um-name>${esc(state.me?.display_name || state.me?.username || '')}</span>
-        <nav class="sb-links" aria-label="Konto und Einstellungen">
-          <a href="#/settings/profile" class="sb-link">${svg('user')}Profileinstellungen</a>
-          <a href="#/settings/general" class="sb-link" id="btn-open-tools">${svg('sliders')}Generelle Einstellungen</a>
-          <button type="button" class="sb-link sb-link-btn" data-tour-start title="Funktionen in einer kurzen Tour zeigen">${svg('layers')}Tour starten</button>
-        </nav>
+      <section class="sb-section" id="sb-display" aria-label="Darstellung">
         <span class="meta-label sb-label">Darstellung</span>
         ${modeSegmentHtml('sb-mode')}
-        ${showLogout ? `<div class="sb-logout">${logoutButtonHtml('btn-sb-logout')}</div>` : ''}
       </section>
       <section class="sb-section sb-search" aria-label="Suche">
         <div id="gs-root"></div>
@@ -60,21 +52,24 @@ function template(state) {
       </section>
       <section class="sb-section" aria-label="Aktionen">
         <span class="meta-label sb-label">Aktionen</span>
+        <div class="sb-actions sb-mobile-only">
+          <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-scan-mob" data-sb-action="scan" title="ISBN mit Kamera scannen">${svg('scan')}<span class="btn-lbl">ISBN scannen</span></button>
+        </div>
         <div class="sb-actions">
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-surprise" data-sb-action="surprise" title="Zufallsauswahl">${svg('dice')}<span class="btn-lbl">Zufall</span></button>
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-suggestions" data-sb-action="suggestions" title="Buchvorschläge">${svg('inbox')}<span class="btn-lbl">Vorschläge</span><span class="btn-badge" id="sb-sug-badge" hidden></span></button>
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-shelves" data-sb-action="shelves" title="Regale verwalten">${svg('layers')}<span class="btn-lbl">Regale (<span id="sb-shelf-count">0</span>)</span></button>
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-tags" data-sb-action="tags" title="Tags verwalten">${svg('tag')}<span class="btn-lbl">Tags (<span id="sb-tag-count">0</span>)</span></button>
           ${isAdmin ? `<button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-public-requests" data-sb-action="public-requests" title="Öffentliche Buchanfragen &amp; Ablage">${svg('upload')}<span class="btn-lbl">Anfragen</span><span class="btn-badge" id="sb-req-badge" hidden></span></button>` : ''}
-        </div>
-        <div class="sb-actions sb-mobile-only">
-          <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-scan-mob" data-sb-action="scan" title="ISBN mit Kamera scannen">${svg('scan')}<span class="btn-lbl">ISBN scannen</span></button>
+          <a href="#/settings/general" class="btn btn--outline btn--sm sb-action" id="btn-open-tools" title="Generelle Einstellungen öffnen">${svg('sliders')}<span class="btn-lbl">Generelle Einstellungen</span></a>
+          <a href="#/settings/profile" class="btn btn--outline btn--sm sb-action" id="btn-open-account" title="Kontoeinstellungen öffnen">${svg('user')}<span class="btn-lbl">Konto</span></a>
         </div>
       </section>
       <nav class="sb-links sb-footer-links" aria-label="Schnellzugriff">
         <a href="${esc(pubHref)}" target="_blank" rel="noopener" class="sb-link" title="Öffentliche Seite im neuen Tab öffnen">Öffentliche Seite <span aria-hidden="true">↗</span></a>
         <a href="/" class="sb-link" title="Öffentliche Startseite der Bibliothek">Startseite</a>
       </nav>
+      ${showLogout ? `<div class="sb-logout">${logoutButtonHtml('btn-sb-logout')}</div>` : ''}
     </div>`;
 }
 
@@ -236,18 +231,6 @@ function onKeydown(e) {
     e.preventDefault();
     first.focus();
   }
-}
-
-// Name im Header: Seitenleiste zeigen und zum Abschnitt „Konto“ springen.
-export function revealAccount() {
-  if (isDrawerLayout()) openDrawer();
-  else if (!isDesktopOpen()) toggleDesktop();
-  const sec = $('#sb-account');
-  if (!sec) return;
-  requestAnimationFrame(() => {
-    sec.scrollIntoView({ block: 'nearest' });
-    sec.querySelector('a, button')?.focus({ preventScroll: true });
-  });
 }
 
 // Die Seitenleiste beginnt direkt unter dem Header. Dessen Höhe steht in --site-header-h.
