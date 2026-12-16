@@ -427,6 +427,7 @@ body.is-night .btn--accent { border-color: var(--yellow); }
 }
 .page-head > div:first-child { display: flex; flex-direction: column; gap: 8px; }
 .page-head-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#public-catalog .page-head { gap: 20px 32px; }
 
 .toolbar {
   display: flex; flex-direction: column; gap: 10px; align-items: stretch;
@@ -1927,6 +1928,7 @@ body.is-night .btn-badge {
   .page-head { gap: 12px; padding-bottom: 14px; margin-bottom: 16px; }
   .page-head-meta { width: 100%; gap: 8px; }
   .page-head-meta .btn--sm { flex: 1 1 auto; padding: 0 10px; font-size: 12px; }
+  #public-catalog .page-head { gap: 20px; }
 
   .quick-add-bar { flex-wrap: wrap; padding: 12px; gap: 8px; margin-bottom: 16px; }
   .quick-add-form { flex: 1 1 100%; }

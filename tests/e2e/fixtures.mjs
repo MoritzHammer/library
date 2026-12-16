@@ -9,6 +9,7 @@ export const publicUser = {
   username: 'anna',
   display_name: 'Anna Test',
   public_profile: true,
+  public_reading: true,
   public_wishlist: true,
   accept_suggestions: false,
 };
@@ -47,15 +48,49 @@ export const emptyUser = {
   username: 'leer',
   display_name: 'Leer Test',
   public_profile: true,
+  public_reading: true,
   public_wishlist: true,
   accept_suggestions: false,
 };
 
 export const emptyLibrary = { user: emptyUser, library: [], wishlist: [], currently_reading: [] };
 
+// Nur "Aktuell am Lesen" öffentlich: Bestand und Wunschliste bleiben aus.
+export const readerUser = {
+  username: 'leser',
+  display_name: 'Leser Test',
+  public_profile: false,
+  public_reading: true,
+  public_wishlist: false,
+  accept_suggestions: false,
+};
+
+export const readerLibrary = {
+  user: readerUser,
+  library: [],
+  wishlist: [],
+  currently_reading: [{
+    id: 'lese-1',
+    title: 'Aktuelles Buch',
+    authors: ['Autorin'],
+    genres: [],
+    series: null,
+    ownership: 'physical',
+    added_at: iso(YEAR, 1, 1),
+    rating: null,
+    page_count: 300,
+    current_page: 120,
+    progress_pct: 40,
+    has_cover: false,
+    cover_version: 0,
+    status: 'reading',
+  }],
+};
+
 export const publicUsers = [
-  { ...publicUser, library_count: publicLibraryBooks.length, wishlist_count: 20 },
-  { ...emptyUser, library_count: 0, wishlist_count: 0 },
+  { ...publicUser, library_count: publicLibraryBooks.length, reading_count: 0, wishlist_count: 20 },
+  { ...emptyUser, library_count: 0, reading_count: 0, wishlist_count: 0 },
+  { ...readerUser, library_count: 0, reading_count: 1, wishlist_count: 0 },
 ];
 
 export function publicBookDetail(id) {

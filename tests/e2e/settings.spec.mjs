@@ -62,6 +62,28 @@ test.describe('Einstellungsseiten (T70, T62, T63)', () => {
     await page.locator('.settings-back').first().click();
     await expect(page).toHaveURL(/#\/$/);
   });
+
+  test('Profil: "Aktuell am Lesen öffentlich" ist eigene Option und wird gespeichert', async ({ page }) => {
+    await mockApi(page);
+    let sent = null;
+    await page.route('**/api/me/settings', async (route) => {
+      sent = route.request().postDataJSON();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...sent, username: 'tester' }),
+      });
+    });
+    await page.goto('/app#/settings/profile');
+    const readBox = page.locator('#prof-public-reading');
+    await expect(readBox).not.toBeChecked();
+    await expect(page.locator('#profile-settings-form')).toContainText('Aktuell am Lesen öffentlich');
+    await readBox.check();
+    await expect(page.locator('#prof-visibility-summary')).toContainText('Aktuell am Lesen Öffentlich');
+    await page.locator('#profile-settings-form button[type="submit"]').click();
+    await expect.poll(() => sent?.public_reading).toBe(true);
+    expect(sent.public_profile).toBe(true);
+  });
 });
 
 test.describe('Konto in der Seitenleiste (T74)', () => {

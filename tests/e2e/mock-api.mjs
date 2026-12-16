@@ -18,6 +18,7 @@ export async function mockApi(page, { unknown = [] } = {}) {
     if (m) {
       if (m[1] === fx.publicUser.username) return json(route, fx.publicLibrary);
       if (m[1] === fx.emptyUser.username) return json(route, fx.emptyLibrary);
+      if (m[1] === fx.readerUser.username) return json(route, fx.readerLibrary);
       return json(route, { message: 'nicht gefunden' }, 404);
     }
     m = p.match(/^\/api\/public\/users\/([^/]+)\/books\/([^/]+)$/);

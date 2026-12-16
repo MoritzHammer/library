@@ -111,6 +111,10 @@ export function createSettingsSections(deps) {
               <span>Bibliothek öffentlich</span>
             </label>
             <label class="checkbox-row">
+              <input type="checkbox" id="prof-public-reading" ${state.me?.public_reading === true ? 'checked' : ''} />
+              <span>Aktuell am Lesen öffentlich</span>
+            </label>
+            <label class="checkbox-row">
               <input type="checkbox" id="prof-public-wishlist" ${state.me?.public_wishlist !== false ? 'checked' : ''} />
               <span>Wunschliste öffentlich</span>
             </label>
@@ -134,12 +138,13 @@ export function createSettingsSections(deps) {
       const el = $('#prof-visibility-summary', root);
       if (!el) return;
       const libPub = $('#prof-public', root).checked;
+      const readPub = $('#prof-public-reading', root).checked;
       const wlPub = $('#prof-public-wishlist', root).checked;
       const sugPub = $('#prof-suggestions', root).checked;
-      el.textContent = `Aktuelle Sichtbarkeit: Bibliothek ${libPub ? 'Öffentlich' : 'Privat'} · Wunschliste ${wlPub ? 'Öffentlich' : 'Privat'} · Buchvorschläge ${sugPub ? 'Aktiv' : 'Aus'}`;
+      el.textContent = `Aktuelle Sichtbarkeit: Bibliothek ${libPub ? 'Öffentlich' : 'Privat'} · Aktuell am Lesen ${readPub ? 'Öffentlich' : 'Privat'} · Wunschliste ${wlPub ? 'Öffentlich' : 'Privat'} · Buchvorschläge ${sugPub ? 'Aktiv' : 'Aus'}`;
     }
     syncVisibilitySummary();
-    ['#prof-public', '#prof-public-wishlist', '#prof-suggestions'].forEach((sel) => {
+    ['#prof-public', '#prof-public-reading', '#prof-public-wishlist', '#prof-suggestions'].forEach((sel) => {
       $(sel, root)?.addEventListener('change', syncVisibilitySummary);
     });
 
@@ -169,12 +174,14 @@ export function createSettingsSections(deps) {
         const updated = await api.updateMySettings({
           display_name: $('#prof-display-name', root).value.trim() || null,
           public_profile: $('#prof-public', root).checked,
+          public_reading: $('#prof-public-reading', root).checked,
           public_wishlist: $('#prof-public-wishlist', root).checked,
           accept_suggestions: $('#prof-suggestions', root).checked,
         });
         if (state.me) {
           state.me.display_name = updated.display_name;
           state.me.public_profile = updated.public_profile;
+          state.me.public_reading = updated.public_reading;
           state.me.public_wishlist = updated.public_wishlist;
           state.me.accept_suggestions = updated.accept_suggestions;
         }

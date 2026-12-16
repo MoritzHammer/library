@@ -91,3 +91,35 @@ test('Wunschliste blockiert die Bestandsuche nicht (390 px)', async ({ page }, t
   expect(publicLibrary.wishlist.length).toBeGreaterThan(8);
   await expect(page.locator('#pub-wishlist-grid .book-grid > *')).toHaveCount(8);
 });
+
+test('Nur "Aktuell am Lesen" öffentlich: nur der Lesebereich ist sichtbar', async ({ page }) => {
+  await page.goto('/u/leser');
+  await expect(page.locator('#reading')).toContainText('Aktuelles Buch');
+  await expect(page.locator('#public-library-section')).toHaveCount(0);
+  await expect(page.locator('#wishlist')).toHaveCount(0);
+  await expect(page.locator('.pub-section-nav')).toHaveCount(0);
+  await expect(page.locator('.page-head')).toContainText('Bibliothek privat');
+});
+
+test('Nutzerauswahl ohne sichtbares Label, Name per aria-label', async ({ page }) => {
+  await page.goto('/u/anna');
+  const select = page.locator('#pub-user-select');
+  await expect(select).toHaveAttribute('aria-label', 'Nutzer');
+  await expect(page.locator('label[for="pub-user-select"]')).toHaveCount(0);
+  // Der Nutzer mit nur "Aktuell am Lesen" ist auswählbar.
+  await expect(select.locator('option[value="leser"]')).toHaveCount(1);
+});
+
+test('PIN-Feld ohne sichtbares Label, mit aria-label und Platzhalter', async ({ page }) => {
+  await page.route('**/api/public/drops', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ enabled: true, files: [], pin_required: true, unlocked: false }),
+  }));
+  await page.goto('/');
+  const input = page.locator('#pub-drops-pin-input');
+  await expect(input).toHaveAttribute('aria-label', 'PIN');
+  await expect(input).toHaveAttribute('placeholder', 'PIN eingeben …');
+  await expect(page.locator('label[for="pub-drops-pin-input"]')).toHaveCount(0);
+  await expect(page.locator('#pub-drops-pin-form button[type="submit"]')).toBeVisible();
+});

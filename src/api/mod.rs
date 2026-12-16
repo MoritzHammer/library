@@ -269,16 +269,16 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 }
 
 async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUser>) -> Json<Value> {
-    let settings: Option<(Option<String>, bool, bool, bool)> = sqlx::query_as(
-        "SELECT display_name, public_profile, public_wishlist, accept_suggestions FROM users WHERE id = ?",
+    let settings: Option<(Option<String>, bool, bool, bool, bool)> = sqlx::query_as(
+        "SELECT display_name, public_profile, public_reading, public_wishlist, accept_suggestions FROM users WHERE id = ?",
     )
     .bind(user.id)
     .fetch_optional(&state.db)
     .await
     .ok()
     .flatten();
-    let (db_display_name, public_profile, public_wishlist, accept_suggestions) =
-        settings.unwrap_or((user.display_name.clone(), true, true, true));
+    let (db_display_name, public_profile, public_reading, public_wishlist, accept_suggestions) =
+        settings.unwrap_or((user.display_name.clone(), true, false, true, true));
 
     let pending_suggestions: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM book_suggestions WHERE target_user_id = ? AND status = 'pending'",
@@ -348,6 +348,7 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "display_name": db_display_name.or(user.display_name),
         "is_admin": is_admin,
         "public_profile": public_profile,
+        "public_reading": public_reading,
         "public_wishlist": public_wishlist,
         "accept_suggestions": accept_suggestions,
         "pending_suggestions": pending_suggestions,
