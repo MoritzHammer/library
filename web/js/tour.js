@@ -6,17 +6,17 @@ import { openDrawer, closeDrawer } from './sidebar.js';
 
 const MOBILE_MQ = window.matchMedia('(max-width: 960px)');
 const REDUCED_MQ = window.matchMedia('(prefers-reduced-motion: reduce)');
-const WAIT_MS = 1500;
+const WAIT_MS = 4000;
 const GAP = 14;
 
 // Datenliste der Tour. `sel` darf mehrere Selektoren mit Komma enthalten (erster sichtbarer gewinnt).
 export const TOUR_STEPS = [
-  { route: '#/', sel: '#gs-root, #sb-account', title: 'Seitenleiste', text: 'Links liegen Konto, Suche, Ansicht und Aktionen. Auf dem Handy öffnest du sie über das Menü.' },
+  { route: '#/', sel: '#gs-root, #sb-account', title: 'Seitenleiste', text: 'Hier liegen Konto, Darstellung, Suche, Ansicht und Aktionen. Die Suche findet Bücher, Regale, Tags und Einstellungen.', mobileText: 'Über „Menü“ erreichst du Konto, Darstellung, Suche, Ansicht und Aktionen.' },
   { route: '#/', sel: '.book-card', title: 'Buchkarten', text: 'Ein Klick öffnet das Buch. Mit der rechten Maustaste öffnest du das Schnellmenü.', mobileText: 'Lang auf eine Karte drücken öffnet das Schnellmenü.' },
-  { route: '#/', sel: '.shelf-section', title: 'Regale', text: 'Regale ordnen Bücher nach Themen oder Status. Mit R wechselst du zur Normalansicht.' },
+  { route: '#/', sel: '.shelf-section', title: 'Regale', text: 'Regale ordnen Bücher nach Themen oder Status. Mit R wechselst du zur Normalansicht.', mobileText: 'Regale ordnen Bücher nach Themen oder Status. Im Menü wechselst du zur Normalansicht.' },
   { route: '#/', sel: '#btn-manage-tags', title: 'Tags', text: 'Tags sind farbige Schlagwörter. Du vergibst sie pro Buch und filterst danach.' },
-  { route: '#/', sel: '#filter-owner', title: 'Filter', text: 'Filter schränken die Liste ein, zum Beispiel nach Besitz.' },
-  { route: '#/discover', sel: '.booklist-section, .booklist-row', title: 'Bestenlisten', text: 'Bestenlisten zeigen bekannte Titel. Bücher, die bei dir schon stehen, erkennst du sofort.' },
+  { route: '#/', sel: '#btn-mobile-filters, #filter-owner', title: 'Filter', text: 'Filter schränken die Liste ein, zum Beispiel nach Besitz, Genre oder Tag.' },
+  { route: '#/discover', sel: '#booklists-section', title: 'Bestenlisten', text: 'Bestenlisten zeigen bekannte Titel. Bücher, die bei dir schon stehen, erkennst du sofort.' },
   { route: 'book', needsBook: true, sel: '#btn-share-book', title: 'Teilen und QR-Code', text: 'Teilen erzeugt einen Link und einen QR-Code zur Buchseite. Die Freigabe lässt sich widerrufen.' },
   { route: '#/quotes', sel: '#view-root .page-head', title: 'Zitate', text: 'Zitate sammelst du aus deinen Büchern oder importierst sie aus Kindle-Clippings.' },
   { route: '#/stats', sel: '#btn-export-png', title: 'Statistik', text: 'Die Statistik zeigt Lesezeiten und Ziele. Als PNG speicherst oder teilst du sie.' },
@@ -180,11 +180,20 @@ function renderStep(index, el) {
   prev.hidden = index === 0;
   const next = root.querySelector('#tour-next');
   next.textContent = last ? 'Fertig' : 'Weiter';
-  el.scrollIntoView({ block: 'center', behavior: REDUCED_MQ.matches ? 'auto' : 'smooth' });
+  // Mobil verdeckt das Bottom-Sheet die untere Hälfte, hohe Ziele beginnen immer oben.
+  const top = mobile || el.offsetHeight > window.innerHeight * 0.6;
+  el.style.scrollMarginTop = '88px';
+  el.scrollIntoView({ block: top ? 'start' : 'center', behavior: REDUCED_MQ.matches ? 'auto' : 'smooth' });
+  el.style.scrollMarginTop = '';
   next.focus({ preventScroll: true });
-  // Der Scroll-Vorgang kann noch laufen: nach dem nächsten Frame neu positionieren.
-  requestAnimationFrame(() => reposition());
-  reposition();
+  // Scrollen, Drawer-Animation und nachladende Inhalte verschieben das Ziel: kurz nachführen.
+  const until = performance.now() + 900;
+  const follow = () => {
+    if (!run || run.current !== el) return;
+    reposition();
+    if (performance.now() < until) requestAnimationFrame(follow);
+  };
+  follow();
 }
 
 // Hervorhebung und Sprechblase am Ziel. Die Blase bleibt im Fenster; mobil ist sie unten fixiert.

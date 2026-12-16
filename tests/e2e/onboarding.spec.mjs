@@ -222,7 +222,7 @@ async function startTourFromSettings(page) {
 
   test('fehlende Elemente werden übersprungen', async ({ page }) => {
     await newUser(page, { done: true });
-    await page.addStyleTag({ content: '#filter-owner { display: none !important; }' });
+    await page.addStyleTag({ content: '#btn-mobile-filters, #filter-owner { display: none !important; }' });
     await startTourFromSettings(page);
     const titles = [];
     let guard = 0;
@@ -251,5 +251,6 @@ async function startTourFromSettings(page) {
       if (label.trim() === 'Fertig') break;
     }
     expect(titles).not.toContain('Anfragen und Ablage');
+    expect(titles).toContain('Filter');
   });
 });

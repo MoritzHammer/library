@@ -227,7 +227,7 @@ function renderBooks(host) {
     ['BookDrop', 'Neue E-Books aus dem Inbox-Ordner übernimmt „Inbox scannen“ unter Generelle Einstellungen, Bibliothek und Wartung.'],
   ];
   host.innerHTML = `
-    <p class="onb-lead">Es gibt mehrere Wege, Bücher in die Bibliothek zu bringen. Du kannst jetzt einen auswählen oder später alle nutzen.</p>
+    <p class="onb-lead">So kommen Bücher nach der Einrichtung in deine Bibliothek.</p>
     <ul class="onb-cards">
       ${items.map(([t, d]) => `<li class="onb-card"><strong>${esc(t)}</strong><span class="meta-label">${esc(d)}</span></li>`).join('')}
     </ul>`;
@@ -249,7 +249,7 @@ function renderShare(host, ctx) {
       <span>${esc(label)}<span class="meta-label onb-hint">${esc(hint)}</span></span>
     </label>`;
   host.innerHTML = `
-    <p class="onb-lead">Hier ist der aktuelle Stand. Nichts wird ohne deine Auswahl freigegeben.</p>
+    <p class="onb-lead">Angehakte Bereiche sind für alle sichtbar, auch ohne Anmeldung. Entferne den Haken bei allem, was privat bleiben soll.</p>
     <div class="tools-check-row onb-checks">
       ${check('onb-pub-profile', 'Öffentliche Bibliothek', me.public_profile !== false, 'Startseite und Profil')}
       ${check('onb-pub-reading', 'Aktuell am Lesen', me.public_reading === true, 'Nur das Buch, das du gerade liest')}

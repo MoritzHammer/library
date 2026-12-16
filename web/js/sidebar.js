@@ -41,7 +41,7 @@ function template(state) {
         <nav class="sb-links" aria-label="Konto und Einstellungen">
           <a href="#/settings/profile" class="sb-link">${svg('user')}Profileinstellungen</a>
           <a href="#/settings/general" class="sb-link" id="btn-open-tools">${svg('sliders')}Generelle Einstellungen</a>
-          <button type="button" class="sb-link sb-link-btn" data-tour-start title="Funktionen in einer kurzen Tour zeigen">${svg('layers')}Funktionen kennenlernen</button>
+          <button type="button" class="sb-link sb-link-btn" data-tour-start title="Funktionen in einer kurzen Tour zeigen">${svg('layers')}Tour starten</button>
         </nav>
         <span class="meta-label sb-label">Darstellung</span>
         ${modeSegmentHtml('sb-mode')}
