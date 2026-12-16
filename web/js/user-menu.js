@@ -1,5 +1,4 @@
-// Name im Header (T74, überarbeitet): Konto, Einstellungen und Darstellung liegen in der Seitenleiste.
-// Der Name-Button öffnet die Seitenleiste und springt zum Abschnitt „Konto“ (onOpen aus app.js).
+// Name im Header (T74, überarbeitet): Der Name-Button führt direkt zu den Kontoeinstellungen (onOpen aus app.js).
 
 import { esc, toast } from './ui.js';
 import { syncModeButtons } from './bunt-mode.js';
@@ -49,7 +48,7 @@ export function mountUserMenus(me) {
   const name = me?.display_name || me?.username || '';
   document.querySelectorAll('[data-user-menu-slot]').forEach((slot) => {
     slot.innerHTML = `
-      <button type="button" class="user-pill" data-um-open aria-controls="app-sidebar" title="Konto und Einstellungen in der Seitenleiste">
+      <button type="button" class="user-pill" data-um-open title="Kontoeinstellungen öffnen">
         <span class="user-pill-name" data-um-name>${esc(name)}</span>
       </button>`;
     slot.hidden = false;

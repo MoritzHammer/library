@@ -17,25 +17,28 @@ test.afterEach(async ({}, testInfo) => {
 });
 
 test.describe('Seitenleiste: Aufbau', () => {
-  test('Konto und Darstellung stehen oben, Schnelllinks unten', async ({ page }, testInfo) => {
+  test('Darstellung und Suche stehen oben, Abmelden ganz unten', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Spalte');
     await page.goto('/app#/');
     const labels = await page.locator('#app-sidebar > .app-sidebar-inner > section, #app-sidebar > .app-sidebar-inner > nav').evaluateAll(
       (els) => els.map((el) => el.getAttribute('aria-label')),
     );
-    expect(labels).toEqual(['Konto', 'Suche', 'Ansicht', 'Aktionen', 'Schnellzugriff']);
+    expect(labels).toEqual(['Darstellung', 'Suche', 'Ansicht', 'Aktionen', 'Schnellzugriff']);
+    await expect(page.locator('#app-sidebar > .app-sidebar-inner > :last-child #btn-sb-logout')).toBeVisible();
+    await expect(page.locator('.sb-actions #btn-open-tools')).toHaveAttribute('href', '#/settings/general');
+    await expect(page.locator('.sb-actions #btn-open-account')).toHaveAttribute('href', '#/settings/profile');
   });
 
-  test('Abmelden steht im Konto-Bereich', async ({ page }, testInfo) => {
+  test('Abmelden ist in der Seitenleiste erreichbar', async ({ page }, testInfo) => {
     await page.goto('/app#/');
     if (isMobile(testInfo)) await page.locator('#menu-btn').click();
-    await expect(page.locator('#sb-account #btn-sb-logout')).toBeVisible();
+    await expect(page.locator('#btn-sb-logout')).toBeVisible();
   });
 
   test('Ohne Anmeldung (AUTH_MODE=none) fehlt der Abmelden-Knopf', async ({ page }) => {
     await page.route('**/api/me', (route) => route.fulfill({ json: { ...fx.me, auth_mode: 'none' } }));
     await page.goto('/app#/');
-    await expect(page.locator('#sb-account')).toBeAttached();
+    await expect(page.locator('#btn-open-account')).toBeAttached();
     await expect(page.locator('#btn-sb-logout')).toHaveCount(0);
   });
 
