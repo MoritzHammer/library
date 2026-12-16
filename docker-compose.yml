@@ -86,7 +86,7 @@ services:
       # Optional: Homepage Dashboard Labels (URLs bei Bedarf per ENV überschreiben)
       - "homepage.group=Medien"
       - "homepage.name=Bibliothek"
-      - "homepage.icon=mdi-bookshelf"
+      - "homepage.icon=${LIBRARY_PUBLIC_URL:-https://library.example.com}/icons/library-light.svg"
       - "homepage.href=${LIBRARY_PUBLIC_URL:-https://library.example.com}"
       - "homepage.description=E-Books, Lesetracking & Statistik"
       - "homepage.siteMonitor=${LIBRARY_MONITOR_URL:-http://127.0.0.1:8085/api/health}"
