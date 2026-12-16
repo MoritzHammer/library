@@ -80,7 +80,7 @@ export function initUserMenus() {
     if (toggle) {
       const wrap = toggle.closest('[data-user-menu]');
       if (toggle.getAttribute('aria-expanded') === 'true') closeMenus(null);
-      else openMenu(wrap, false);
+      else openMenu(wrap, true);
       return;
     }
     const item = t.closest('[role="menuitem"]');

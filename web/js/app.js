@@ -34,7 +34,6 @@ import {
   toast,
 } from './ui.js';
 import { createBookDetailModule } from './book-detail.js';
-import { createToolsModule } from './tools.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
 import { createAddBookModule } from './add-book.js';
@@ -971,9 +970,9 @@ function renderOverview() {
             ${ICO.upload}<span class="btn-lbl">Anfragen</span>${(state.me?.open_public_requests || 0) > 0 ? `<span class="btn-badge">${state.me.open_public_requests}</span>` : ''}
           </button>
         ` : ''}
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-tools" aria-label="Tools und OPDS" title="Profil, OPDS &amp; Import">
-          ${ICO.sliders}<span class="btn-lbl">Tools</span>
-        </button>
+        <a href="#/settings/general" class="btn btn--outline btn--sm btn-icon-mob" id="btn-open-tools" aria-label="Generelle Einstellungen" title="Generelle Einstellungen">
+          ${ICO.sliders}<span class="btn-lbl">Einstellungen</span>
+        </a>
       </div>
     </div>
 
@@ -1193,7 +1192,7 @@ function renderOverview() {
     if (!container) return;
     $('#empty-upload', container)?.addEventListener('click', () => openAddModal('upload'));
     $('#empty-search', container)?.addEventListener('click', () => openAddModal('search'));
-    $('#empty-tools', container)?.addEventListener('click', () => openToolsModal());
+    $('#empty-tools', container)?.addEventListener('click', () => { location.hash = '#/settings/general?sec=sec-import'; });
     $('#btn-strip-manage-shelves', container)?.addEventListener('click', () => openShelvesModal());
     $('#reset-filters', container)?.addEventListener('click', async () => {
       const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
@@ -1520,7 +1519,6 @@ function renderOverview() {
     resetGridLimit();
     renderOverview();
   });
-  $('#btn-open-tools')?.addEventListener('click', () => openToolsModal());
   $('#btn-manage-shelves')?.addEventListener('click', () => openShelvesModal());
   $('#btn-toggle-bulk')?.addEventListener('click', () => {
     state.bulkMode = !state.bulkMode;
@@ -2852,7 +2850,9 @@ let openAddModal = () => {};
   openAddModal: (tab, opts) => openAddModal(tab, opts),
 }));
 
-const { openToolsModal } = createToolsModule({
+// Einstellungsseiten (settings-pages.js) werden erst beim ersten Aufruf geladen.
+let circleSettingsSavedCb = null;
+const settingsDeps = {
   state,
   refreshLibrary,
   renderOverview,
@@ -2862,7 +2862,12 @@ const { openToolsModal } = createToolsModule({
   openDuplicatesModal,
   openQualityInboxModal,
   openImportManualModal,
-});
+  onCircleSaved: (saved) => {
+    const cb = circleSettingsSavedCb;
+    circleSettingsSavedCb = null;
+    cb?.(saved);
+  },
+};
 
 // ─── READING GOAL MODAL (MULTI-GOALS) ───
 function openGoalModal(year, existing) {
@@ -3133,13 +3138,20 @@ async function route() {
       toast,
       onRefreshLibrary: refreshLibrary,
       onUnreadChange: updateCircleBadges,
-      onOpenSettings: (onSaved) => openToolsModal({ focusCircle: true, onCircleSettingsSaved: onSaved }),
+      onOpenSettings: (onSaved) => {
+        circleSettingsSavedCb = onSaved;
+        location.hash = '#/settings/profile?sec=sec-kreis';
+      },
     });
   } else if (hash.startsWith('#/feeds')) {
     // T23: Feeds-Bereich entfernt. Alte Links und Lesezeichen führen zu Entdecken.
     toast('Der Feeds-Bereich wurde entfernt. Empfehlungen findest du unter Entdecken.');
     location.replace('#/discover');
     return;
+  } else if (hash.startsWith('#/settings/')) {
+    updateNavActive('');
+    const { renderSettingsRoute } = await import('./settings-pages.js');
+    renderSettingsRoute({ hash, viewRoot, state, deps: settingsDeps });
   } else if (hash.startsWith('#/read/')) {
     updateNavActive('overview');
     const [bookId, fileId] = hash.slice('#/read/'.length).split('/').map(decodeURIComponent);

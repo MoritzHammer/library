@@ -4235,3 +4235,18 @@ body.is-public-view .mode-row--public { display: flex; }
   }
   .mobile-menu .user-menu-group { border-top-color: var(--line); }
 }
+
+/* === T70: Einstellungsseiten außerhalb der Tabs (Profil & Generelle Einstellungen) === */
+.settings-back { margin-bottom: 8px; align-self: flex-start; }
+.settings-stack { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+.settings-block { min-width: 0; }
+.settings-block > .tools-section { margin: 0; }
+.settings-group-title { margin: 14px 0 -4px; font-size: 22px; letter-spacing: 0.02em; }
+.settings-subblock { margin-top: 4px; }
+.settings-panel { padding: 16px; }
+.settings-mode { width: 100%; }
+.settings-mode button { flex: 1 1 0; justify-content: center; }
+.settings-logout {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding-top: 14px; border-top: 1px solid var(--line);
+}
