@@ -2067,24 +2067,38 @@ body.is-night .btn-badge {
   gap: 14px;
 }
 .dash-reading-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: calc(104px * var(--cover-scale, 1)) minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: start;
   min-width: 0;
-  padding: 12px;
+  padding: 12px 12px 0;
+  overflow: hidden;
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
 .dash-reading-thumb {
-  flex: 0 0 84px;
-  width: 84px;
-  height: 126px;
+  width: calc(104px * var(--cover-scale, 1));
   aspect-ratio: 2 / 3;
   border-radius: var(--radius-sm);
   overflow: hidden;
   border: 1px solid var(--line);
   display: block;
+}
+.dash-reading-progress {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+  margin-inline: -12px;
+}
+.dash-reading-progress > .meta-label { padding-inline: 12px; }
+.dash-reading-progress--empty { margin-bottom: 12px; }
+.dash-reading-progress--empty > .meta-label { padding-inline: 12px; }
+.dash-reading-progress .bar-track {
+  height: 6px; margin: 0; border: 0; border-radius: 0; background: var(--paper-2);
 }
 .dash-reading-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .dash-reading-thumb .cover-fallback {
@@ -2100,7 +2114,6 @@ body.is-night .btn-badge {
   overflow-wrap: anywhere;
 }
 .dash-reading-info {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -2144,11 +2157,8 @@ body.is-night .btn-badge {
   padding-top: 10px;
 }
 @media (max-width: 420px) {
-  .dash-reading-thumb {
-    flex: 0 0 64px;
-    width: 64px;
-    height: 96px;
-  }
+  .dash-reading-card { grid-template-columns: calc(84px * var(--cover-scale, 1)) minmax(0, 1fr); column-gap: 12px; }
+  .dash-reading-thumb { width: calc(84px * var(--cover-scale, 1)); }
 }
 .dash-next-list {
   display: grid;
@@ -2231,33 +2241,48 @@ body.is-night .btn-badge {
   grid-auto-columns: 12px;
   gap: 3px;
 }
+/* Tagmodus: leer = helles neutrales Grau, mehr gelesen = kräftigeres Grün (nie schwarz). */
 .hm-cell {
   width: 12px;
   height: 12px;
   border-radius: 2px;
-  /* Mehr gelesen = heller: In beiden Themes dieselbe Skala von dunkel (keine/wenig) bis leuchtend (viel). */
-  background: #1d2128;
-  border: 1px solid #2c313c;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
 }
 .hm-cell--empty {
   visibility: hidden;
 }
-.hm-cell--1 { background: #0e4429; border-color: #155c38; }
-.hm-cell--2 { background: #006d32; border-color: #0b8742; }
-.hm-cell--3 { background: #26a641; border-color: #32ba4f; }
-.hm-cell--4 { background: #39d353; border-color: #5ee375; }
+.hm-cell--1 { background: color-mix(in srgb, var(--green) 30%, var(--paper)); border-color: color-mix(in srgb, var(--green) 40%, var(--paper)); }
+.hm-cell--2 { background: color-mix(in srgb, var(--green) 55%, var(--paper)); border-color: color-mix(in srgb, var(--green) 65%, var(--paper)); }
+.hm-cell--3 { background: color-mix(in srgb, var(--green) 80%, var(--paper)); border-color: var(--green); }
+.hm-cell--4 { background: var(--green); border-color: var(--green); }
 
-/* Helle Seitenfarben: Die Heatmap liegt auf einer dunklen Fläche, damit „heller = mehr“ lesbar bleibt. */
+/* Nachtmodus: dunkle Skala, mehr gelesen = heller. */
+body.is-night .hm-cell {
+  background: #1d2128;
+  border-color: #2c313c;
+}
+body.is-night .hm-cell--1 { background: #0e4429; border-color: #155c38; }
+body.is-night .hm-cell--2 { background: #006d32; border-color: #0b8742; }
+body.is-night .hm-cell--3 { background: #26a641; border-color: #32ba4f; }
+body.is-night .hm-cell--4 { background: #39d353; border-color: #5ee375; }
+
 .heatmap-inner {
-  background: #0d1117;
+  background: var(--paper-2);
   border-radius: var(--radius-sm);
   padding: 10px;
+  color: var(--muted);
+}
+body.is-night .heatmap-inner {
+  background: #0d1117;
   color: #8b949e;
 }
 .heatmap-inner .heatmap-months,
 .heatmap-inner .heatmap-days-axis {
-  color: #8b949e;
+  color: inherit;
 }
+
+
 
 .hm-legend {
   display: flex;
@@ -4545,28 +4570,37 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
 .booklist-pending .booklist-source { margin-top: 6px; }
 .booklist-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .booklist-row {
-  display: grid; grid-template-columns: 52px minmax(0, 1fr) auto;
+  position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto;
   gap: 6px 12px; align-items: center; padding: 8px 0;
   border-bottom: 1px solid var(--line);
+  transition: background-color 0.15s var(--ease-out);
 }
+.booklist-row--unranked { grid-template-columns: minmax(0, 1fr) auto; }
+.booklist-row:hover { background: var(--paper-2); }
+.booklist-row:focus-within { background: var(--paper-2); }
+.booklist-row:has(.booklist-link:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
 .booklist-rank {
   font-family: var(--font-display); font-weight: 800; font-size: 20px;
   color: var(--muted); text-align: right; font-variant-numeric: tabular-nums;
 }
-.booklist-rank--none { display: block; }
 .booklist-info { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .booklist-title {
   font-family: var(--font-serif); font-size: 18px; line-height: 1.25;
   color: var(--ink); overflow-wrap: anywhere;
 }
-.booklist-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
+/* Die ganze Zeile ist klickbar: der Titel-Link legt sich über die Zeile, die Knöpfe liegen darüber. */
+.booklist-link::after { content: ""; position: absolute; inset: 0; }
+.booklist-row:hover .booklist-title { text-decoration: underline; text-underline-offset: 0.18em; }
+.booklist-actions { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
 .booklist-actions a.badge { min-height: 44px; padding: 0 10px; }
 .detail-booklists { margin: 8px 0 0; }
 .detail-booklists[hidden] { display: none; }
 @media (max-width: 560px) {
   .booklist-row { grid-template-columns: 36px minmax(0, 1fr); }
+  .booklist-row--unranked { grid-template-columns: minmax(0, 1fr); }
   .booklist-rank { font-size: 16px; }
   .booklist-actions { grid-column: 1 / -1; justify-content: flex-start; padding-left: 48px; }
+  .booklist-row--unranked .booklist-actions { padding-left: 0; }
 }
 
 /* === T68: Abwahl-Button und Logo auf der öffentlichen Nutzerseite === */

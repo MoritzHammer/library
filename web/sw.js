@@ -24,6 +24,7 @@ const SHELL_URLS = [
   '/js/progress-sync.js',
   '/js/public.js',
   '/js/stats.js',
+  '/js/stats-export.js',
   '/js/tierlist.js',
   '/js/tools.js',
   '/js/quotes.js',

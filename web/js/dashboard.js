@@ -238,10 +238,6 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
                 <div class="dash-reading-info">
                   <a href="#/book/${esc(b.id)}" class="dash-reading-title">${esc(b.title)}</a>
                   <span class="meta-label">${esc((b.authors || []).join(', '))}</span>
-                  ${pct !== null ? `
-                    <div class="bar-track" style="margin:8px 0 4px;"><div class="bar-fill bar-fill--blue" style="width:${pct}%"></div></div>
-                    <span class="meta-label">${pct}% · ${b.current_page}/${b.page_count} S.</span>
-                  ` : '<span class="meta-label" style="margin-top:6px;">Seiten optional nachtragen</span>'}
                   <div class="dash-reading-actions">
                     <a href="${continueHref}" class="btn btn--primary btn--sm" title="${continueTitle}">Weiterlesen</a>
                     <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="15" title="15 gelesene Seiten für dieses Buch loggen">+15 S.</button>
@@ -249,6 +245,12 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
                     <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm">Details</a>
                   </div>
                 </div>
+                ${pct !== null ? `
+                  <div class="dash-reading-progress">
+                    <span class="meta-label">${pct}% · ${b.current_page}/${b.page_count} S.</span>
+                    <div class="bar-track" role="progressbar" aria-label="Lesefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="bar-fill bar-fill--blue" style="width:${pct}%"></div></div>
+                  </div>
+                ` : '<div class="dash-reading-progress dash-reading-progress--empty"><span class="meta-label">Seiten optional nachtragen</span></div>'}
               </article>`;
           }).join('')}
         </div>

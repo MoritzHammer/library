@@ -647,7 +647,7 @@ function renderWrappedSection(wrapped) {
 export function renderStatsView(
   container,
   data,
-  { year, mode, activity, books, onFilterChange, onEditGoal, onLogActivity, onEnrichContinents },
+  { year, mode, activity, books, me, onFilterChange, onEditGoal, onLogActivity, onEnrichContinents },
 ) {
   const t = data.totals;
   const wrapped = buildWrappedData(data, activity, year);
@@ -675,6 +675,7 @@ export function renderStatsView(
           <button type="button" data-mode="finished" aria-pressed="${mode === 'finished'}" title="Seiten vollständig dem Abschlussmonat zurechnen">Abschlussmonat</button>
           <button type="button" data-mode="spread" aria-pressed="${mode === 'spread'}" title="Seiten anteilig auf die Lesetage verteilen">Anteilig / Tag</button>
         </div>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-export-png" title="Lesestatistik als PNG-Bild speichern oder teilen">Als PNG</button>
       </div>
     </div>
 
@@ -859,6 +860,22 @@ export function renderStatsView(
     btn.addEventListener('click', () => {
       onFilterChange({ year, mode: btn.dataset.mode });
     });
+  });
+  container.querySelector('#btn-export-png')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const prev = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Erstelle PNG …';
+    try {
+      const { exportStatsPng } = await import('./stats-export.js');
+      await exportStatsPng({ data, activity, year, displayName: me?.display_name || me?.username || '' });
+      btn.textContent = prev;
+    } catch {
+      btn.textContent = 'PNG fehlgeschlagen';
+      setTimeout(() => { btn.textContent = prev; }, 1800);
+    } finally {
+      btn.disabled = false;
+    }
   });
   container.querySelector('#btn-tierlist')?.addEventListener('click', () => {
     openModal(`Tierliste ${goalYear}`, (body) => { mountTierlist(body, books || [], goalYear); }, { full: true });

@@ -2958,6 +2958,7 @@ async function renderStatsRoute() {
       mode: state.stats.mode,
       activity,
       books: state.books,
+      me: state.me,
       onFilterChange: ({ year, mode }) => {
         state.stats.year = year;
         state.stats.mode = mode;
