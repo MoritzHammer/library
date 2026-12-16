@@ -56,6 +56,16 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ shared: Boolean(shared) }),
   }),
+  getWidgets: () => request('/api/me/widgets'),
+  // layout = null setzt die Übersicht auf die Standardanordnung zurück.
+  putWidgets: (layout) => request('/api/me/widgets', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ layout }),
+  }),
+  getWidgetKey: () => request('/api/me/widget-key'),
+  createWidgetKey: () => request('/api/me/widget-key', { method: 'POST' }),
+  revokeWidgetKey: () => request('/api/me/widget-key', { method: 'DELETE' }),
   getBook: (id) => request(`/api/books/${encodeURIComponent(id)}`),
   createBook: (payload) => request('/api/books', {
     method: 'POST',

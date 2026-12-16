@@ -51,6 +51,8 @@ const SHELL_URLS = [
   '/js/ui-prefs.js',
   '/js/reading-time.js',
   '/js/user-menu.js',
+  '/js/widgets.js',
+  '/js/widget-embed.js',
   '/manifest.webmanifest',
   '/favicon.svg',
   '/icons/icon-192.png',
@@ -132,6 +134,7 @@ self.addEventListener('fetch', (event) => {
     const excluded = /^\/api\/books\/.*\/files\/.*\/(download|asset(\/|$))/.test(url.pathname)
       || url.pathname === '/api/admin/drops'
       || url.pathname.startsWith('/api/admin/drops/')
+      || url.pathname.startsWith('/api/me/widget')
       || url.pathname === '/api/public/drops'
       || url.pathname.startsWith('/api/public/drops/');
     const cacheable = !excluded && [
