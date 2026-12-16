@@ -542,12 +542,40 @@ pub struct ChapterText {
     pub chars: Vec<char>,
     /// HTML-Byte-Bereich je Zeichen; `None` für virtuelle Leerzeichen zwischen Blöcken.
     spans: Vec<Option<(usize, usize)>>,
+    /// Beginn je Blockelement (Zeichenposition, Art).
+    blocks: Vec<(usize, BlockKind)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BlockKind {
+    Paragraph,
+    ListItem,
+    Heading,
+}
+
+impl BlockKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BlockKind::Paragraph => "p",
+            BlockKind::ListItem => "li",
+            BlockKind::Heading => "h",
+        }
+    }
+}
+
+/// Absatz für die Textansicht: Text ist ein exakter Ausschnitt des normalisierten Kapiteltextes.
+#[derive(Debug, Clone, Serialize)]
+pub struct Paragraph {
+    pub kind: &'static str,
+    pub text: String,
+    pub start: usize,
 }
 
 struct TextBuilder {
     chars: Vec<char>,
     spans: Vec<Option<(usize, usize)>>,
     pending_block: bool,
+    blocks: Vec<(usize, BlockKind)>,
 }
 
 impl TextBuilder {
@@ -607,7 +635,7 @@ fn decode_entity(s: &str) -> Option<(char, usize)> {
 /// Zerlegt sanitisiertes Kapitel-HTML in normalisierten Text mit HTML-Herkunft je Zeichen.
 /// Eingabe stammt aus `sanitize_chapter_html`: Tags und Entitäten sind dort kontrolliert.
 pub fn analyze_chapter(html: &str) -> ChapterText {
-    let mut b = TextBuilder { chars: Vec::new(), spans: Vec::new(), pending_block: false };
+    let mut b = TextBuilder { chars: Vec::new(), spans: Vec::new(), pending_block: false, blocks: Vec::new() };
     let mut i = 0usize;
     while i < html.len() {
         if html.as_bytes()[i] == b'<' {
@@ -623,6 +651,16 @@ pub fn analyze_chapter(html: &str) -> ChapterText {
                 .to_ascii_lowercase();
             if BLOCK_TAGS.contains(&name.as_str()) {
                 b.pending_block = true;
+                if !inner_is_closing(&html[i + 1..inner_end]) {
+                    let kind = if matches!(name.as_str(), "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
+                        BlockKind::Heading
+                    } else if name == "li" {
+                        BlockKind::ListItem
+                    } else {
+                        BlockKind::Paragraph
+                    };
+                    b.blocks.push((b.chars.len(), kind));
+                }
             }
             i = next;
             continue;
@@ -662,7 +700,43 @@ pub fn analyze_chapter(html: &str) -> ChapterText {
         b.chars.pop();
         b.spans.pop();
     }
-    ChapterText { chars: b.chars, spans: b.spans }
+    ChapterText { chars: b.chars, spans: b.spans, blocks: b.blocks }
+}
+
+fn inner_is_closing(inner: &str) -> bool {
+    inner.starts_with('/')
+}
+
+/// Absätze der Textansicht. Zerlegt an Blockgrenzen; leere Absätze entfallen.
+pub fn chapter_paragraphs(text: &ChapterText) -> Vec<Paragraph> {
+    let n = text.chars.len();
+    // Mehrere Blöcke an derselben Stelle: stärkste Art gewinnt (Überschrift > Listenpunkt > Absatz).
+    let mut starts: Vec<(usize, BlockKind)> = Vec::new();
+    for &(pos, kind) in &text.blocks {
+        match starts.last_mut() {
+            Some((p, k)) if *p == pos => *k = (*k).max(kind),
+            _ => starts.push((pos, kind)),
+        }
+    }
+    if starts.first().map(|s| s.0) != Some(0) {
+        starts.insert(0, (0, BlockKind::Paragraph));
+    }
+    let mut out = Vec::new();
+    for (i, &(from, kind)) in starts.iter().enumerate() {
+        let to = starts.get(i + 1).map(|s| s.0).unwrap_or(n).min(n);
+        let mut a = from.min(n);
+        let mut b = to;
+        while a < b && text.chars[a] == ' ' {
+            a += 1;
+        }
+        while b > a && text.chars[b - 1] == ' ' {
+            b -= 1;
+        }
+        if a < b {
+            out.push(Paragraph { kind: kind.as_str(), text: text.chars[a..b].iter().collect(), start: a });
+        }
+    }
+    out
 }
 
 /// Normalisiert Text wie den Kapiteltext: Whitespace-Läufe werden zu einem Leerzeichen, Rand wird entfernt.
@@ -1407,5 +1481,31 @@ mod highlight_tests {
         let html = "<p>A &amp; B</p>";
         let out = mark_chapter_html(html, &[MarkRange { id: "e".into(), color: "blue".into(), start: 2, end: 3 }]);
         assert_eq!(out, "<p>A <mark class=\"hl hl-blue\" data-hl=\"e\">&amp;</mark> B</p>");
+    }
+}
+
+#[cfg(test)]
+mod text_view_tests {
+    use super::*;
+
+    #[test]
+    fn paragraphs_split_at_blocks_keep_kind_and_offsets() {
+        let t = analyze_chapter("<h1>Titel</h1>\n<p>Erster <em>Absatz</em>.</p><ul><li>Punkt</li></ul><hr/><p>  </p><p>Letzter 😀</p>");
+        let paras = chapter_paragraphs(&t);
+        let got: Vec<(&str, &str, usize)> = paras.iter().map(|p| (p.kind, p.text.as_str(), p.start)).collect();
+        assert_eq!(got[0], ("h", "Titel", 0));
+        assert_eq!(got[1], ("p", "Erster Absatz.", 6));
+        assert_eq!(got[2], ("li", "Punkt", 21));
+        // Start-Offset zeigt in den normalisierten Text.
+        let last = paras.last().unwrap();
+        assert_eq!(last.text, "Letzter 😀");
+        assert_eq!(t.chars[last.start..last.start + 8].iter().collect::<String>(), "Letzter ");
+    }
+
+    #[test]
+    fn hr_is_not_a_heading() {
+        let t = analyze_chapter("<p>A</p><hr/><p>B</p>");
+        let paras = chapter_paragraphs(&t);
+        assert!(paras.iter().all(|p| p.kind == "p"));
     }
 }

@@ -185,6 +185,50 @@ pub async fn reader_chapter(
     Ok(Json(content))
 }
 
+/// Textansicht eines Kapitels: nur Absätze mit Start-Offset und eigene Markierungen, kein HTML.
+pub async fn reader_chapter_text(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path((book_id, file_id, chapter_idx)): Path<(String, String, usize)>,
+) -> AppResult<Json<serde_json::Value>> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
+    let path = resolve_epub_path(&state, &book_id, &file_id).await?;
+    let prefix = format!("/api/books/{book_id}/files/{file_id}/asset/");
+    let content = tokio::task::spawn_blocking(move || reader::load_chapter(&path, chapter_idx, &prefix))
+        .await?
+        .map_err(|_| AppError::NotFound)?;
+    let text = reader::analyze_chapter(&content.html);
+    let paragraphs = reader::chapter_paragraphs(&text);
+    let ranges = crate::quotes::reader_mark_ranges(&state.db, user.id, &book_id, &file_id, chapter_idx as i64, &text.chars)
+        .await?;
+    let notes: std::collections::HashMap<String, Option<String>> =
+        crate::quotes::reader_anchor_list(&state.db, user.id, &book_id, &file_id)
+            .await?
+            .into_iter()
+            .map(|r| (r.id, r.note))
+            .collect();
+    let marks: Vec<serde_json::Value> = ranges
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.id,
+                "color": m.color,
+                "start": m.start,
+                "end": m.end,
+                "note": notes.get(&m.id).cloned().flatten(),
+            })
+        })
+        .collect();
+    Ok(Json(json!({
+        "index": content.index,
+        "total_chapters": content.total_chapters,
+        "title": content.title,
+        "length": text.chars.len(),
+        "paragraphs": paragraphs,
+        "marks": marks,
+    })))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ReaderHighlightsQuery {
     pub file_id: String,

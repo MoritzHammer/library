@@ -297,6 +297,17 @@ export const api = {
   readerChapter: (bookId, fileId, idx) => request(
     `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/chapter/${idx}`,
   ),
+  readerChapterText: (bookId, fileId, idx) => request(
+    `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/chapter/${idx}/text`,
+  ),
+  readerHighlights: (bookId, fileId) => request(
+    `/api/books/${encodeURIComponent(bookId)}/reader-highlights?file_id=${encodeURIComponent(fileId)}`,
+  ),
+  createReaderHighlight: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/reader-highlights`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   saveReaderProgress: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/reader-progress`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

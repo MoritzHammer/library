@@ -3259,10 +3259,16 @@ async function renderRoute() {
     renderSettingsRoute({ hash, viewRoot, state, deps: settingsDeps });
   } else if (hash.startsWith('#/read/')) {
     updateNavActive('overview');
-    const [bookId, fileId] = hash.slice('#/read/'.length).split('/').map(decodeURIComponent);
+    const [routePart, queryPart = ''] = hash.slice('#/read/'.length).split('?');
+    const [bookId, fileId] = routePart.split('/').map(decodeURIComponent);
+    const query = new URLSearchParams(queryPart);
+    const openChapter = query.has('ch') ? Number(query.get('ch')) : null;
+    const openHighlight = query.get('hl');
     state.cleanupView = await mountReader(viewRoot, {
       bookId,
       fileId,
+      openChapter: Number.isInteger(openChapter) ? openChapter : null,
+      openHighlight,
       onProgressSaved: () => {
         api.getBook(bookId).then((b) => upsertBookInState(b)).catch(() => {});
       },

@@ -413,6 +413,7 @@ pub async fn update_quote(
 pub struct ReaderHighlightInput {
     pub file_id: String,
     pub chapter_idx: i64,
+    #[serde(default)]
     pub text: String,
     /// Ungefähre Startposition aus dem Client (Zeichen im normalisierten Kapiteltext).
     #[serde(default)]
@@ -427,6 +428,11 @@ pub struct ReaderHighlightInput {
     pub note: Option<String>,
     #[serde(default)]
     pub category: Option<String>,
+    /// Auswahl als Bereich im normalisierten Kapiteltext (Zeichen). Hat Vorrang vor `text`.
+    #[serde(default)]
+    pub range_start: Option<i64>,
+    #[serde(default)]
+    pub range_end: Option<i64>,
 }
 
 const ANCHOR_CONTEXT_CHARS: usize = 40;
@@ -464,22 +470,38 @@ pub async fn create_reader_highlight(
         return Err(AppError::bad("Ungültiges Kapitel."));
     }
 
-    let quote = crate::reader::normalize_match_text(&input.text);
+    let (quote, before, after, pos) = match (input.range_start, input.range_end) {
+        (Some(s), Some(e)) => {
+            // Auswahl als Bereich: Der Text kommt aus dem Kapitel, nicht vom Client.
+            let (s, e) = (usize::try_from(s).unwrap_or(usize::MAX), usize::try_from(e).unwrap_or(0));
+            if s >= e || e > chapter.len() {
+                return Err(AppError::bad("Die Auswahl ist ungültig. Bitte wähle den Text erneut."));
+            }
+            let quote = crate::reader::normalize_match_text(&chapter[s..e].iter().collect::<String>());
+            let before: String = chapter[s.saturating_sub(ANCHOR_CONTEXT_CHARS)..s].iter().collect();
+            let after: String = chapter[e..(e + ANCHOR_CONTEXT_CHARS).min(chapter.len())].iter().collect();
+            (quote, before, after, s)
+        }
+        _ => {
+            let quote = crate::reader::normalize_match_text(&input.text);
+            let before = crate::reader::normalize_match_text(input.before.as_deref().unwrap_or(""));
+            let after = crate::reader::normalize_match_text(input.after.as_deref().unwrap_or(""));
+            let before = tail_chars(&before, ANCHOR_CONTEXT_CHARS);
+            let after = head_chars(&after, ANCHOR_CONTEXT_CHARS);
+            let before_chars: Vec<char> = before.chars().collect();
+            let after_chars: Vec<char> = after.chars().collect();
+            let offset = input.offset.unwrap_or(0).max(0) as usize;
+            let pos = crate::reader::resolve_quote_position(chapter, &quote, offset, &before_chars, &after_chars)
+                .ok_or_else(|| AppError::bad("Die Auswahl ließ sich im Kapitel nicht eindeutig finden. Bitte wähle den Text erneut."))?;
+            (quote, before, after, pos)
+        }
+    };
     if quote.is_empty() {
         return Err(AppError::bad("Bitte wähle einen Text aus."));
     }
     if quote.len() > 4000 {
         return Err(AppError::bad("Die Markierung darf höchstens 4000 Zeichen lang sein."));
     }
-    let before = crate::reader::normalize_match_text(input.before.as_deref().unwrap_or(""));
-    let after = crate::reader::normalize_match_text(input.after.as_deref().unwrap_or(""));
-    let before = tail_chars(&before, ANCHOR_CONTEXT_CHARS);
-    let after = head_chars(&after, ANCHOR_CONTEXT_CHARS);
-    let before_chars: Vec<char> = before.chars().collect();
-    let after_chars: Vec<char> = after.chars().collect();
-    let offset = input.offset.unwrap_or(0).max(0) as usize;
-    let pos = crate::reader::resolve_quote_position(chapter, &quote, offset, &before_chars, &after_chars)
-        .ok_or_else(|| AppError::bad("Die Auswahl ließ sich im Kapitel nicht eindeutig finden. Bitte wähle den Text erneut."))?;
 
     let text: String = quote.iter().collect();
     let key = norm_match_key(&text);
@@ -2197,6 +2219,8 @@ mod reader_highlight_tests {
             color: color.map(str::to_string),
             note: None,
             category: None,
+            range_start: None,
+            range_end: None,
         }
     }
 

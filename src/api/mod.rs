@@ -125,6 +125,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/{id}/files/{file_id}/download", get(books::download_file))
         .route("/books/{id}/files/{file_id}/toc", get(extra::reader_toc))
         .route("/books/{id}/files/{file_id}/chapter/{idx}", get(extra::reader_chapter))
+        .route("/books/{id}/files/{file_id}/chapter/{idx}/text", get(extra::reader_chapter_text))
         .route("/books/{id}/files/{file_id}/asset/{*asset_path}", get(extra::reader_asset))
         .route("/books/{id}/files/{file_id}", delete(books::delete_file))
         .route(
