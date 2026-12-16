@@ -952,7 +952,7 @@ function renderOverview() {
     <div class="page-head">
       <div>
         <p class="meta-label" id="overview-head-meta">${meName ? `Angemeldet als ${esc(meName)} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen</p>
-        <h1 class="section-title">ÜBERSICHT</h1>
+        <h1 class="section-title">BÜCHER</h1>
       </div>
       <div class="page-head-meta">
         <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="btn-toggle-bulk" aria-pressed="${state.bulkMode}" aria-label="${state.bulkMode ? 'Auswahl beenden' : 'Bücher auswählen'}" title="${state.bulkMode ? 'Auswahl beenden' : 'Bücher auswählen'}">

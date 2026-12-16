@@ -39,7 +39,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     <div class="page-head">
       <div>
         <span class="meta-label">Lese-Dashboard</span>
-        <h1 class="section-title">HEUTE</h1>
+        <h1 class="section-title">ÜBERSICHT</h1>
       </div>
     </div>
     <div class="state-box" role="status" aria-live="polite"><p class="meta-label">Lade Lese-Dashboard, Aktivität und Ziele …</p></div>
@@ -131,7 +131,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     <div class="page-head">
       <div class="page-head-titles">
         <span class="meta-label">${esc(fmtDateDe(todayStr))}${me?.display_name ? ` · ${esc(me.display_name)}` : ''}</span>
-        <h1 class="section-title">HEUTE</h1>
+        <h1 class="section-title">ÜBERSICHT</h1>
         <div class="continent-chips" style="margin-top:6px;">
           <span class="conn-pill ${sync.opds_connected ? 'conn-pill--ok' : ''}" title="${sync.opds_connected ? `OPDS aktiv (${esc(sync.last_opds_client || 'Client')}, ${esc(opdsAgo || '')})` : 'Noch kein OPDS-Abruf registriert'}">
             <span class="conn-dot" aria-hidden="true"></span>OPDS${sync.opds_connected ? ` · ${esc(sync.last_opds_client || 'aktiv')}${opdsAgo ? ` (${esc(opdsAgo)})` : ''}` : ': offen'}
