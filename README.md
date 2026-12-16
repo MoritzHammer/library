@@ -39,6 +39,7 @@ GitHub-Heatmap, Reading Streaks, Multi-Ziele (Bücher, Seiten, Autoren, Genres, 
 - **Strikte Nutzer-Isolation:** Jeder Nutzer (`Remote-User`) sieht standardmäßig nur seine eigenen Bücher. Bücher anderer Nutzer erscheinen erst, wenn der Besitzer sie ausdrücklich freigibt, und nur über den Filter „Geteilt“ bzw. „Alle“ (mit Besitzerfilter und Kennzeichnung).
 - **Öffentliche Ansicht (`/`) & Multi-User:** Getrennte Sichtbarkeits-Schalter für öffentliche Bibliothek und Wunschliste (inkl. anonymer Geschenk-Reservierung), schreibgeschützte Buchübersicht und Besucher-Buchvorschläge mit 1-Klick-Übernahme.
 - **Mobile-First PWA:** Offline-Service-Worker, Bottom-Navigation, 44px-Icon-Buttons auf Mobilgeräten und kompakte UI-Texte.
+- **iOS-App (sideloadbar, ohne Entwicklerlizenz):** Vollbild-WebView um die Web-App, Build über GitHub Actions. Siehe [docs/IOS.md](docs/IOS.md).
 
 ## Architektur
 
