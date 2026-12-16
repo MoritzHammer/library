@@ -187,43 +187,20 @@ function text(ctx, str, x, y, o) {
   ctx.letterSpacing = '0px';
 }
 
-/** Bauhaus-Rasterzeichen wie in brand.js (brandMarkGridSvg), gezeichnet per Path2D. */
+/** Logo wie im Kopf der App (brand.js, brandMarkSvg), gezeichnet per Path2D. */
 function drawMark(ctx, x, y, size, ink) {
-  const s = size / 428;
+  const s = size / 408;
   ctx.save();
-  ctx.translate(x - 42 * s, y - 42 * s);
+  ctx.translate(x - 52 * s, y - 52 * s);
   ctx.scale(s, s);
-  const ring = (cx, cy, color) => {
-    ctx.beginPath();
-    ctx.arc(cx, cy, 51, 0, Math.PI * 2);
-    ctx.lineWidth = 34;
-    ctx.strokeStyle = color;
-    ctx.stroke();
-  };
-  ctx.fillStyle = BLUE;
-  ctx.fillRect(42, 42, 136, 136);
-  ring(256, 110, YELLOW);
-  ctx.fillStyle = RED;
-  ctx.fillRect(334, 42, 68, 136);
   ctx.fillStyle = ink;
-  ctx.fill(new Path2D('M42 198L110 219V318L42 297Z'));
-  ctx.globalAlpha = 0.72;
-  ctx.fill(new Path2D('M110 219L178 198V297L110 318Z'));
-  ctx.globalAlpha = 1;
-  ring(256, 256, BLUE);
-  ctx.fillStyle = RED;
-  ctx.fill(new Path2D('M334 188A136 136 0 0 1 470 324H334Z'));
+  ctx.fillRect(52, 52, 88, 408);
   ctx.fillStyle = YELLOW;
-  ctx.fillRect(42, 388, 136, 68);
+  ctx.fill(new Path2D('M168 52H251A95 95 0 0 1 251 242H168Z'));
+  ctx.fillStyle = BLUE;
+  ctx.fill(new Path2D('M168 276A184 184 0 0 1 352 460H168Z'));
   ctx.fillStyle = RED;
-  ctx.fill(new Path2D('M188 334H324V456L256 422L188 456Z'));
-  ctx.globalAlpha = 0.38;
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(335.5, 335.5, 133, 133);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = ink;
-  ctx.fill(new Path2D('M402 334H470V470H334V388H402Z'));
+  ctx.fill(new Path2D('M374 52H460V242L417 198L374 242Z'));
   ctx.restore();
 }
 
@@ -250,7 +227,7 @@ function drawHeader(ctx, m, model) {
   const px = fitPx(ctx, yearText, 900, DISPLAY, CW * 0.62, 230, 120);
   text(ctx, yearText, M - 6, 350, { weight: 900, px, family: DISPLAY, color: m.ink });
   text(ctx, 'Lesestatistik', W - M, 300, { weight: 600, px: 22, color: m.muted, align: 'right', spacing: 4, upper: true });
-  text(ctx, model.numericYear ? 'Lesejahr' : 'Alle Jahre', W - M, 332, { weight: 600, px: 22, color: m.muted, align: 'right', spacing: 4, upper: true });
+  text(ctx, model.numericYear ? 'Mein Jahr in Büchern' : 'Alle Jahre', W - M, 332, { weight: 600, px: 22, color: m.muted, align: 'right', spacing: 4, upper: true });
   return 360;
 }
 
@@ -269,9 +246,9 @@ function drawTiles(ctx, m, model, y) {
     const pad = 22;
     const numText = nf0.format(tile.value);
     const px = fitPx(ctx, numText, 900, DISPLAY, w - 2 * pad, 120, 56);
-    text(ctx, numText, x + pad, y + 124, { weight: 900, px, family: DISPLAY, color: fg });
-    text(ctx, tile.label, x + pad, y + 150, { weight: 600, px: 20, color: fg, spacing: 2, upper: true, maxW: w - 2 * pad });
-    if (tile.caption) text(ctx, tile.caption, x + pad, y + 172, { weight: 400, px: 20, color: fg, maxW: w - 2 * pad });
+    text(ctx, numText, x + pad, y + 112, { weight: 900, px, family: DISPLAY, color: fg });
+    text(ctx, tile.label, x + pad, y + 140, { weight: 600, px: 20, color: fg, spacing: 2, upper: true, maxW: w - 2 * pad });
+    if (tile.caption) text(ctx, tile.caption, x + pad, y + 165, { weight: 400, px: 20, color: fg, maxW: w - 2 * pad });
   });
   return h;
 }
@@ -359,9 +336,9 @@ function drawGenresAndBest(ctx, m, model, y) {
   if (hasBest) {
     const b = model.bestBook;
     text(ctx, 'Bestbewertet', rightX, y + 24, { weight: 600, px: 20, color: m.muted, upper: true, spacing: 2 });
-    text(ctx, b.title, rightX, y + 58, { weight: 400, px: 34, family: SERIF, color: m.ink, maxW: rightW });
-    if (b.author) text(ctx, b.author, rightX, y + 90, { weight: 400, px: 22, color: m.muted, maxW: rightW });
-    text(ctx, `${nf1.format(b.stars)} ★`, rightX, y + 122, { weight: 800, px: 36, family: DISPLAY, color: m.ink });
+    text(ctx, b.title, rightX, y + 68, { weight: 400, px: 34, family: SERIF, color: m.ink, maxW: rightW });
+    if (b.author) text(ctx, b.author, rightX, y + 104, { weight: 400, px: 22, color: m.muted, maxW: rightW });
+    text(ctx, `${nf1.format(b.stars)} ★`, W - M, y + 27, { weight: 800, px: 32, family: DISPLAY, color: m.ink, align: 'right' });
   }
   return 124;
 }
@@ -426,7 +403,8 @@ export async function exportStatsPng({ data, activity, year, displayName }) {
   const name = `lesestatistik-${model.year}.png`;
   const file = new File([blob], name, { type: 'image/png' });
 
-  if (navigator.canShare?.({ files: [file] })) {
+  // Teilen nur auf Touch-Geräten, am Rechner immer als Datei speichern.
+  if (window.matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: `Lesestatistik ${model.year}` });
       return 'shared';
