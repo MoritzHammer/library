@@ -1173,7 +1173,7 @@ export async function bootPublicView({ viewRoot, toast }) {
       <section id="public-catalog">
         <div class="page-head">
           <div class="page-head-brand">
-            ${brandMarkSvg()}
+            ${brandMarkGridSvg({ className: 'brand-mark--user' })}
             <div class="page-head-titles">
               <p class="meta-label">Öffentliche Ansicht${metaParts.length ? ` · ${metaParts.join(' · ')}` : ''}</p>
               <h1 class="section-title">${esc(d.user.display_name)}</h1>
@@ -1181,7 +1181,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           </div>
           <div class="page-head-meta">
             ${userSelectHtml}
-            <button type="button" class="btn btn--outline btn--sm" id="pub-change-user" title="Zur Benutzerauswahl zurückkehren">Nutzer wechseln</button>
+            <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="pub-change-user" aria-label="Auswahl aufheben" title="Auswahl aufheben">✕</button>
             ${d.user.accept_suggestions ? '<a href="#suggest-section" id="btn-pub-suggest" class="btn btn--outline btn--sm" title="Zum Vorschlagsformular springen">Buch vorschlagen</a>' : ''}
           </div>
         </div>

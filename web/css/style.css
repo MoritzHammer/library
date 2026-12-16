@@ -4237,3 +4237,10 @@ body.is-bunt .modal-title {
 .pub-picker-foot { display: flex; justify-content: flex-start; margin: 4px 0 28px; }
 .pub-picker-foot .btn { min-height: 44px; }
 
+/* === T68: Abwahl-Button und Logo auf der öffentlichen Nutzerseite === */
+#pub-change-user { width: 44px; min-width: 44px; padding: 0; font-size: 18px; line-height: 1; }
+.page-head-brand .brand-mark--user { width: 64px; height: 64px; }
+@media (max-width: 560px) {
+  .page-head-brand .brand-mark--user { width: 52px; height: 52px; }
+}
+
