@@ -86,6 +86,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/circle/requests/{id}/respond", post(circle::respond_request))
         .route("/circle/notifications/read", post(circle::mark_notifications_read))
         .route("/circle/feed", get(circle::list_feed))
+        .route("/circle/feed/{id}", axum::routing::delete(circle::delete_feed_event))
         .route("/circle/stream", get(circle::stream))
         .route("/books/{id}/enrichment", get(search::book_enrichment))
         .route("/books/{id}/sync-history", get(extra::book_sync_history))

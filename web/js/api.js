@@ -642,4 +642,5 @@ export const api = {
   }),
   circleMarkNotificationsRead: () => request('/api/circle/notifications/read', { method: 'POST' }),
   circleFeed: (cursor = null) => request(`/api/circle/feed${cursor != null ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+  circleDeleteFeedEvent: (id) => request(`/api/circle/feed/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };

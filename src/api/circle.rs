@@ -250,6 +250,16 @@ pub async fn list_feed(
     Ok(Json(resp))
 }
 
+pub async fn delete_feed_event(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+) -> AppResult<StatusCode> {
+    ensure_multi_user(&state)?;
+    circle::delete_feed_event(&state, user.id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 const MAX_SSE_PER_USER: usize = 4;
 const MAX_SSE_LIFETIME: Duration = Duration::from_secs(20 * 60);
 
@@ -351,11 +361,22 @@ pub async fn stream(
                                 break;
                             }
                         }
-                        Ok(CircleBroadcastEvent::Activity { event_id, actor_id }) => {
-                            if actor_id == viewer_id {
+                        Ok(CircleBroadcastEvent::ActivityDeleted { event_id, actor_id }) => {
+                            if actor_id != viewer_id
+                                && !circle::is_following(&db, viewer_id, actor_id).await
+                            {
                                 continue;
                             }
-                            if !circle::is_following(&db, viewer_id, actor_id).await {
+                            let frame = format!("event: activity-deleted\ndata: {}\n\n", json!({ "id": event_id }));
+                            if writer.write_all(frame.as_bytes()).await.is_err() {
+                                break;
+                            }
+                        }
+                        Ok(CircleBroadcastEvent::Activity { event_id, actor_id }) => {
+                            // Eigene Beiträge (z. B. aus einem anderen Tab) gehen ebenfalls live ein.
+                            if actor_id != viewer_id
+                                && !circle::is_following(&db, viewer_id, actor_id).await
+                            {
                                 continue;
                             }
                             if let Ok(Some(item)) = circle::get_feed_item_for_viewer(&db, viewer_id, event_id).await {
