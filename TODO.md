@@ -935,7 +935,7 @@ Den „Heute“-Tab in „Dashboard“ oder „Übersicht“ umbenennen (finale 
 Priorität: P2
 Das Lieblingszitat im „Bücher“-Bereich unterhalb des Dashboards anzeigen.
 - [x] Umgesetzt.
-- **Stand 16.12.2026:** Lieblingszitat direkt unter dem Seitenkopf der Bücher-Seite (dort gibt es keinen eigenen Kennzahlen-Block).
+- **Stand 16.12.2026:** Auf Wunsch verschoben: Das Lieblingszitat steht jetzt in der Übersicht unter den Kennzahlen, nicht mehr bei den Büchern.
 
 ### T65: Top-100-Buchlisten in Entdecken mit Import- und Wunschlisten-Funktion integrieren
 Priorität: P1
@@ -1006,7 +1006,7 @@ Priorität P1
 - Statt auf der Startseite erst sichtbar wenn man auf den Namen klickt
 - Zusätzlich soll neben dem namen ein dreieck nach unten sein, dass indiziert wird, dass man draufklicken kann
 - [x] Umgesetzt.
-- **Stand 16.12.2026:** Tag/Nacht/Bunt im Benutzer-Menü (Name mit ▾) und in den Profileinstellungen.
+- **Stand 16.12.2026:** Überarbeitet: Statt eines Dropdowns am Namen liegen Profileinstellungen, Generelle Einstellungen, Tag/Nacht/Bunt und die Links im Abschnitt „Konto“ der Seitenleiste. Der Name im Header öffnet die Seitenleiste dort. Der Stern-Button auf den Karten entfällt, Schnellbewertung per Longpress oder Rechtsklick.
 
 ### T75: Menüleiste rechts
 Priorität P1
@@ -1050,3 +1050,65 @@ Priorität: P3
 Priorität: P1
 
 - [ ] In einem privaten Fenster `https://<library-domain>/s/test` öffnen: Erwartet wird die „nicht gefunden“-Seite der Bibliothek, kein Authelia-Login. Sonst Ausnahme für `/s/` im Proxy bzw. Cloudflare Access ergänzen (siehe `SETUP.md`).
+
+### T81: Benachrichtigungen über ntfy oder Webhook
+Priorität: P2
+
+- [ ] Pro Nutzer konfigurierbares Ziel in den Profileinstellungen: ntfy (Server-URL, Topic, optional Token) oder generischer Webhook (JSON-POST).
+- [ ] Ereignisse einzeln an-/abwählbar: neues Buch aus Inbox/BookDrop importiert, Ausleihe fällig oder überfällig, neue Kreis-Anfrage, öffentliche Buchanfrage (nur Admin), Nacht-Job oder Backup fehlgeschlagen (nur Admin).
+- [ ] Versand im Hintergrund über das vorhandene `reqwest` (kein neues Crate), mit Timeout, ohne Wiederholungsflut, Fehler nur im Log. Button „Test senden“.
+- **Bereiche:** neues `src/notify.rs`, `src/jobs.rs`, `src/ingest.rs`, `src/circle.rs`, `web/js/settings-pages.js`.
+- **Abnahme:** Testnachricht kommt an; jedes Ereignis löst genau eine Nachricht aus; ohne Konfiguration keine ausgehenden Requests; Token wird nie an den Browser zurückgegeben.
+
+### T82: Markieren und Notizen im Web-Reader
+Priorität: P2
+
+- [ ] Im eingebauten EPUB-Reader Text auswählen und als Markierung (optional mit Notiz und Kategorie) speichern; landet direkt in den Zitaten des Buchs.
+- [ ] Gespeicherte Markierungen im Reader wieder hervorheben und über eine Liste anspringen (Position per Kapitel + Zeichen-Offset, robust gegen Neu-Umbruch).
+- [ ] Dubletten mit KOReader-/Kindle-Importen über den vorhandenen idempotenten Abgleich vermeiden.
+- **Bereiche:** `web/js/reader.js`, `src/reader.rs`, `src/quotes.rs`, Migration für Positionsfelder.
+- **Abnahme:** Markierung bleibt nach Neuladen an derselben Stelle, erscheint in „Zitate“, lässt sich im Reader und in „Zitate“ löschen; Tastatur- und Touch-Bedienung funktionieren.
+
+### T83: Metadaten in die EPUB-Datei zurückschreiben
+Priorität: P2
+
+- [ ] Optional (Einstellung, Standard aus) Titel, Autoren, Serie mit Nummer, Sprache, ISBN, Beschreibung und Cover beim Speichern in die OPF bzw. das Cover-Bild der EPUB schreiben, damit E-Reader korrekte Daten zeigen.
+- [ ] Umsetzung mit dem vorhandenen `zip`-Crate: in temporäre Datei schreiben, prüfen, dann atomar ersetzen; Prüfsumme und Integritätscheck aktualisieren; Original vorher einmalig sichern.
+- **Bereiche:** `src/ebook/epub.rs`, `src/books.rs`, `src/ingest.rs`.
+- **Abnahme:** Geänderte Metadaten stehen nach Download in der Datei (Calibre/KOReader zeigen sie); Datei bleibt gültig; Abbruch mitten im Schreiben hinterlässt keine kaputte Datei; KOSync-Zuordnung (Dokument-Hash) bleibt erhalten oder wird mitgeführt.
+
+### T84: EPUB-Reparatur
+Priorität: P3
+
+- [ ] Typische Fehler automatisch beheben: fehlendes oder ungültiges Sprach-Tag, falsche Zeichenkodierung (XML-Deklaration ohne UTF-8), kaputte interne Links, fehlende `mimetype`-Datei bzw. falsche Reihenfolge im ZIP.
+- [ ] Beim Import optional automatisch, sonst per Button auf der Detailseite; Ergebnisbericht „x Probleme behoben“.
+- **Bereiche:** `src/ebook/epub.rs`, `src/ingest.rs`, `web/js/book-detail.js`.
+- **Abnahme:** Fixtures mit je einem Fehler werden repariert und sind danach gültig; unveränderte EPUBs bleiben bytegleich.
+
+### T85: Widget-Endpunkt für das Homepage-Dashboard
+Priorität: P3
+
+- [ ] Endpunkt `GET /api/widget` (Token-geschützt wie OPDS, ohne Authelia) mit kompakten Werten: aktuelles Buch mit Fortschritt, Jahresziel (x von y), Lesesträhne, Bücher im Bestand, ungelesen.
+- [ ] Doku mit fertigem `customapi`-Beispiel für Homepage in `SETUP.md`.
+- **Bereiche:** neues Handler-Modul, `src/stats.rs`, `src/shelves.rs` (Jahresziele), `SETUP.md`.
+- **Abnahme:** Antwort unter 50 ms aus vorhandenen Aggregaten, ohne Token 401, keine Daten anderer Nutzer.
+
+### T86: Lesezeit pro Buch abschätzen
+Priorität: P2
+
+- [ ] Persönliches Lesetempo aus `reading_logs` berechnen: Seiten pro Minute aus Einträgen mit `minutes_read > 0` der letzten 180 Tage (gewichteter Median, robust gegen Ausreißer); ohne genug Daten Standardwert von 1 Seite/Minute mit Hinweis „geschätzt“.
+- [ ] Pro Buch Gesamt- und Restlesezeit aus Seitenzahl und Fortschritt („ca. 6 Std. · noch 2 Std. 10 Min.“) plus voraussichtliches Fertig-Datum aus dem Tagestempo (`basis_pages_per_day` in `src/stats.rs`).
+- [ ] Anzeige auf der Detailseite und optional als Karten-Overlay (Cover-Einstellungen); Filter bzw. Sortierung „kurze Bücher“ (z. B. unter 3 Std.).
+- [ ] Tempo einmal pro Anfrage mit einer Aggregat-Abfrage berechnen und pro Nutzer zwischenspeichern, bei neuem Leselog invalidieren; keine Abfrage pro Buch.
+- **Bereiche:** `src/stats.rs`, `src/books.rs` (Feld im Buch-JSON), `web/js/book-detail.js`, `web/js/cover-badges.js`, `web/js/app.js`.
+- **Abnahme:** Fixtures mit bekannten Logs liefern das erwartete Tempo; Bücher ohne Seitenzahl zeigen keine Schätzung; Katalog-Lasttest bleibt gleich schnell.
+
+### T87: Einführung für neue Nutzer und Funktions-Tour
+Priorität: P2
+
+- [ ] **Einrichtung beim ersten Login** (überspringbar, später erneut startbar): Willkommen und Anzeigename, Darstellung und Hintergrund, Bücher hinzufügen (Upload, BookDrop, Goodreads-/BookBuddy-Import), E-Reader verbinden (OPDS-Link, KOSync-Token und KOReader-Plugin, Kindle), Freigaben für öffentliche Ansicht und Kreis, Jahresziel. Die Schritte nutzen die vorhandenen Einstellungsblöcke (`createSettingsSections`) statt eigener Formulare.
+- [ ] **Funktions-Tour**, jederzeit über „Konto > Funktionen kennenlernen“ startbar: Hinweise direkt an den echten Elementen (Seitenleiste mit Suche, Longpress auf Karten, Regale, Bestenlisten, Teilen/QR, Zitate, Statistik), mit Weiter, Zurück und Beenden. Schritte als Daten (Route, Selektor, Titel, Text), fehlende Elemente werden übersprungen.
+- [ ] **„Was ist neu“** nach einem Update: kurze Liste der Neuerungen der aktuellen Version, einmal pro Nutzer.
+- [ ] Fortschritt pro Nutzer serverseitig speichern (`onboarding_done_at`, `tour_version_seen`), damit er auf allen Geräten gilt; Admin-Schritte nur für Admins.
+- [ ] Eigenes Modul `web/js/tour.js` per dynamischem `import()`, ohne Bibliothek; Fokusfalle, Esc, Tastatur; mobil als Bottom-Sheet; Hervorhebung ohne Animation bei `prefers-reduced-motion`.
+- **Abnahme:** Neuer Nutzer sieht die Einrichtung genau einmal; Tour läuft auf Desktop und Mobil durch und endet sauber; keine zusätzlichen Requests für Nutzer, die beides abgeschlossen haben.

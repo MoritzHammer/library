@@ -89,7 +89,7 @@ test.describe('Seitenleiste (T75)', () => {
     await expect(page.locator('#btn-open-tools')).toHaveAttribute('href', '#/settings/general');
   });
 
-  test('Mobil: Drawer enthält Aktionen, Schnellzugriff und Profil-Menü', async ({ page }, testInfo) => {
+  test('Mobil: Drawer enthält Aktionen, Schnellzugriff und Konto', async ({ page }, testInfo) => {
     test.skip(!isMobile(testInfo), 'Mobil-Drawer');
     await page.goto('/app#/');
     await page.locator('#menu-btn').click();
@@ -98,7 +98,8 @@ test.describe('Seitenleiste (T75)', () => {
     await expect(drawer.locator('#btn-surprise')).toBeVisible();
     await expect(drawer.locator('#btn-manage-shelves')).toBeVisible();
     await expect(drawer.locator('#gs-input')).toBeVisible();
-    await expect(drawer.locator('.user-menu-slot--mob [data-um-toggle]')).toBeVisible();
+    await expect(drawer.locator('#sb-account [data-mode-btn]')).toHaveCount(3);
+    await expect(drawer.locator('#sb-account a', { hasText: 'Profileinstellungen' })).toBeVisible();
     await expect(page.locator('#btn-open-public-view')).toHaveCount(0);
   });
 });

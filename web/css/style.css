@@ -1198,29 +1198,7 @@ body.is-reader-mode .main-shell {
 .quick-add-form .input { background: var(--paper); }
 .quick-add-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* ─── CARD QUICK-RATE BUTTON & MULTI-SELECT STATE ─── */
-.card-quick-btn {
-  position: absolute; right: 6px; bottom: 10px; z-index: 3;
-  min-width: 44px; min-height: 44px; padding: 0 10px;
-  border-radius: var(--radius-sm);
-  background: var(--paper); color: var(--ink);
-  border: 1.5px solid var(--ink);
-  font-size: 13px; font-weight: 800; line-height: 1;
-  display: inline-flex; align-items: center; justify-content: center;
-  opacity: 0.96;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s var(--ease-out);
-}
-.card-quick-btn:active:not(:disabled) {
-  transform: scale(0.95);
-  background: var(--red);
-  border-color: var(--red);
-  color: #FFFFFF;
-}
-body.is-night .card-quick-btn:active:not(:disabled) { color: #101113; }
-@media (hover: hover) {
-  .card-quick-btn:hover { background: var(--red); border-color: var(--red); color: #FFFFFF; }
-  body.is-night .card-quick-btn:hover { color: #101113; }
-}
+/* ─── CARD MULTI-SELECT STATE ─── */
 .book-card.is-selected .book-cover-frame {
   outline: 3px solid var(--red); outline-offset: 2px; border-color: var(--red);
 }
@@ -2075,7 +2053,6 @@ body.is-night .btn-badge {
   .icon-btn:active:not(:disabled),
   .star-btn:active:not(:disabled),
   .star-step-btn:active:not(:disabled),
-  .card-quick-btn:active:not(:disabled),
   .modal-tab:active:not(:disabled),
   .shelf-toggle:active:not(:disabled),
   .pub-user-card:active { transform: none !important; }
@@ -4200,44 +4177,21 @@ body.is-bunt .modal-title {
 body.is-public-view .mode-switch--public { display: inline-flex; }
 body.is-public-view .mode-row--public { display: flex; }
 
-.user-menu { position: relative; }
 .user-menu-slot { display: inline-flex; }
-.user-pill-caret { font-size: 11px; line-height: 1; }
-.user-pill[aria-expanded="true"] .user-pill-caret { transform: rotate(180deg); }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .user-pill-caret { transition: transform 0.16s ease; }
-}
 .user-pill:focus-visible,
-.user-menu-item:focus-visible,
+.sb-link:focus-visible,
 .mode-switch button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
-.user-menu-panel {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 120;
-  min-width: 264px; display: flex; flex-direction: column; gap: 2px; padding: 8px;
-  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
-}
-.user-menu-item {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-height: 44px; padding: 0 10px; border-radius: var(--radius-sm);
-  font-size: 14px; font-weight: 700; letter-spacing: 0.03em;
-}
-@media (hover: hover) { .user-menu-item:hover { background: var(--paper); color: var(--red); } }
-.user-menu-group {
-  display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 8px;
-  margin-top: 4px; border-top: 1px solid var(--line);
-}
-.user-menu-group .mode-switch { width: 100%; }
-.user-menu-group .mode-switch button { flex: 1 1 0; justify-content: center; }
-
-/* Im Header nur auf dem Desktop, im Mobil-Menü nur mobil. */
 @media (max-width: 960px) {
   .nav-actions .user-menu-slot--desk { display: none; }
-  .mobile-menu .user-pill { display: inline-flex; }
-  .mobile-menu .user-menu-panel {
-    position: static; min-width: 0; box-shadow: none; margin-top: 8px;
-    background: transparent; border: 0; padding: 0;
-  }
-  .mobile-menu .user-menu-group { border-top-color: var(--line); }
 }
+
+/* Konto-Abschnitt in der Seitenleiste: Name, Einstellungen, Darstellung, Links. */
+.sb-account { padding-top: 12px; border-top: 1px solid var(--line); }
+.sb-account-name { font-family: "Big Shoulders Display", sans-serif; font-weight: 800; font-size: 22px; line-height: 1.1; text-transform: uppercase; overflow-wrap: anywhere; }
+.sb-account .sb-links { padding-top: 0; border-top: 0; }
+.sb-account .sb-link { gap: 10px; }
+.sb-mode { width: 100%; }
+.sb-mode button { flex: 1 1 0; justify-content: center; min-height: 44px; }
 
 /* === T70: Einstellungsseiten außerhalb der Tabs (Profil & Generelle Einstellungen) === */
 .settings-back { margin-bottom: 8px; align-self: flex-start; }
@@ -4396,12 +4350,6 @@ body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); 
   .sb-mobile-only { display: block; }
   .sb-mobile-head { display: flex; }
   .sb-actions.sb-mobile-only { display: flex; }
-  .sb-profile.sb-mobile-only { display: block; }
-  .app-sidebar .user-pill { display: inline-flex; }
-  .app-sidebar .user-menu-panel {
-    position: static; min-width: 0; box-shadow: none; margin-top: 8px;
-    background: transparent; border: 0; padding: 0;
-  }
   .app-sidebar-inner { padding-bottom: calc(24px + env(safe-area-inset-bottom)); min-height: 100%; }
 }
 @supports (backdrop-filter: blur(1px)) {
