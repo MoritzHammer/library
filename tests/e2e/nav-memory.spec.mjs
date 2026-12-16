@@ -92,6 +92,7 @@ test.describe('Zurück merkt sich die Herkunft (Navigation)', () => {
     await page.goto('/app#/');
     await page.locator('a[href="#/book/b1"]').first().click();
     await expect(page).toHaveURL(/#\/book\/b1$/);
+    await expect(page.locator('.detail-back')).toBeVisible(); // erst gerendert, dann weiter
     await page.evaluate(() => { location.hash = '#/book/b2'; });
     await expect(page).toHaveURL(/#\/book\/b2$/);
     await expect(page.locator('.detail-back')).toHaveText(/Zurück zum Buch/);
