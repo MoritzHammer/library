@@ -222,8 +222,9 @@ async function startTourFromSettings(page) {
 
   test('fehlende Elemente werden übersprungen', async ({ page }) => {
     await newUser(page, { done: true });
-    await page.addStyleTag({ content: '#btn-mobile-filters, #filter-owner { display: none !important; }' });
     await startTourFromSettings(page);
+    // Erst nach dem Start: der Helfer lädt die Seite neu.
+    await page.addStyleTag({ content: '#btn-mobile-filters, #filter-owner { display: none !important; }' });
     const titles = [];
     let guard = 0;
     while (await page.locator('.tour').count() && guard < 20) {
