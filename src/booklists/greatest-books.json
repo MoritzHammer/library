@@ -1,0 +1,10 @@
+{
+  "id": "greatest-books",
+  "title": "The Greatest Books of All Time",
+  "source_label": "thegreatestbooks.org",
+  "source_url": "https://thegreatestbooks.org/",
+  "language": "en",
+  "ranked": true,
+  "pending": true,
+  "entries": []
+}

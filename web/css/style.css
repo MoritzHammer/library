@@ -4582,3 +4582,61 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
   .cs-preview { gap: 8px; }
   .cs-preview .cover-fmt { font-size: 10px; }
 }
+
+/* === T65: Bestenlisten in Entdecken und Hinweis auf der Buchdetailseite === */
+.booklist-chips { flex-wrap: wrap; margin-bottom: 14px; }
+.booklist-chips button.is-pending { color: var(--muted); border-style: dashed; }
+.booklist-panel .panel-head { flex-wrap: wrap; gap: 10px 12px; }
+.booklist-source {
+  display: inline-flex; align-items: center; min-height: 44px;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.booklist-pending { color: var(--muted); }
+.booklist-pending .booklist-source { margin-top: 6px; }
+.booklist-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.booklist-row {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 6px 12px; align-items: center; padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.booklist-rank {
+  font-family: var(--font-display); font-weight: 800; font-size: 20px;
+  color: var(--muted); text-align: right; font-variant-numeric: tabular-nums;
+}
+.booklist-rank--none { display: block; }
+.booklist-info { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.booklist-title {
+  font-family: var(--font-serif); font-size: 18px; line-height: 1.25;
+  color: var(--ink); overflow-wrap: anywhere;
+}
+.booklist-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
+.booklist-actions a.badge { min-height: 44px; padding: 0 10px; }
+.detail-booklists { margin: 8px 0 0; }
+.detail-booklists[hidden] { display: none; }
+@media (max-width: 560px) {
+  .booklist-row { grid-template-columns: 36px minmax(0, 1fr); }
+  .booklist-rank { font-size: 16px; }
+  .booklist-actions { grid-column: 1 / -1; justify-content: flex-start; padding-left: 48px; }
+}
+
+/* === T67: Regale aus den Bestenlisten auf der öffentlichen Startseite === */
+.pub-featured { margin: 18px 0 0; }
+.pub-featured .featured-shelf { margin-bottom: 28px; }
+.featured-row:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+.featured-card-title { display: block; font-size: 15px; font-weight: 700; }
+.pub-picker-foot { display: flex; justify-content: flex-start; margin: 4px 0 28px; }
+.pub-picker-foot .btn { min-height: 44px; }
+
+/* === T68: Abwahl-Button und Logo auf der öffentlichen Nutzerseite === */
+#pub-change-user { width: 44px; min-width: 44px; padding: 0; font-size: 18px; line-height: 1; }
+.page-head-brand .brand-mark--user { width: 64px; height: 64px; }
+@media (max-width: 560px) {
+  .page-head-brand .brand-mark--user { width: 52px; height: 52px; }
+}
+
+/* === T69: One-Click-Share auf der Buchdetailseite und QR-Dialog === */
+.detail-share-row { display: flex; gap: 8px; margin: 12px 0 0; }
+.detail-share-row .btn { width: 44px; min-width: 44px; min-height: 44px; padding: 0; }
+.share-qr-modal { display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center; }
+.share-qr-img { width: min(320px, 80vw); height: auto; aspect-ratio: 1 / 1; border-radius: var(--radius-sm); }
+.share-qr-url { margin: 0; word-break: break-all; }

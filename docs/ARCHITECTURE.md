@@ -20,6 +20,8 @@ Dieses Dokument beschreibt den **Ist-Zustand**. Offene Aufgaben stehen ausschlie
 | Sync & Auslieferung | `opds.rs`, `koreader.rs`, `public_drops.rs` | OPDS je Nutzer, KOSync mit Historie, öffentliche Anfragen und Admin-Ablage |
 | Tracking & Auswertung | `activity.rs`, `stats.rs`, `discover.rs` | Leselogs, Heatmap und Streaks, Ziele (`goal_progress` als einzige Quelle für Jahresziele), Reading DNA, Empfehlungen mit Reihenfolge der Bände, Buchuniversum |
 | Inhalte & Öffentlich | `quotes.rs`, `public.rs` | Zitate und Kindle-Clippings, öffentliches Profil, Vorschläge, Wunschlisten-Reservierung |
+| Bestenlisten | `booklists.rs`, `booklists/*.json` | Eingebettete Top-100-Listen, Abgleich mit der Bibliothek (ISBN, sonst Titel und Nachname), Startseiten-Regale und Listencover |
+| Teilen | `shares.rs`, `qr.rs` | Öffentliche Buchseite `/s/{token}` mit Download und QR-Code; eigener QR-Encoder ohne Abhängigkeit |
 | Externe Provider | `providers/*` | Metadaten, Cover, Reihen, Community-Score, Wikidata, optional Anna's Archive |
 | REST-Handler | `api/{mod,books,extra,search,stats}.rs` | Dünne Adapter zwischen Axum und den Fachmodulen |
 | Sichtbarkeit & Protokoll | `visibility.rs`, `audit.rs` | Strikte Nutzer-Isolation (Besitzer, Freigabe, Filter) und Protokoll von Löschungen und Zusammenführungen |
@@ -57,6 +59,14 @@ SQLite im WAL-Modus mit `FOREIGN KEY`-Enforcement. Migrationen sind nummeriert, 
 - Gespeichert wird nur per `PUT /api/books/{id}/reader-progress` mit `chapter`, `total_chapters`, `client_updated_at` (Zeitpunkt des Lesens) und optional `force`. Ist der Serverstand neuer und zeigt auf ein anderes Kapitel (z. B. von KOReader), antwortet der Server `409` mit dem Serverstand.
 - Der Browser merkt jeden Stand zuerst in `localStorage` (`mh_reader_pending_v1`) vor; erst die Bestätigung entfernt ihn. Übertragen wird beim Kapitelwechsel, beim App-Start, bei `online` und bei Rückkehr in den Tab.
 
+### Bestenlisten (`src/booklists.rs`)
+
+- Listen liegen als JSON unter `src/booklists/` (Felder `id`, `title`, `source_label`, `source_url`, `language`, `ranked`, `entries` mit `rank`, `title`, `author`, optional `year` und `isbn`) und werden per `include_str!` eingebettet. Einmal geparst (`OnceLock`).
+- Neue Liste ergänzen: JSON-Datei anlegen und eine Zeile in `SOURCES` (`src/booklists.rs`) eintragen. `"pending": true` blendet die Liste mit „Liste folgt“ ein, bis die Einträge da sind.
+- Abgleich mit eigenen Büchern: erst ISBN, sonst Schlüssel aus Titel (ohne Untertitel, Artikel und Diakritika) und Nachname des ersten Autors. Ein Eintrag gehört höchstens einem Buch; Wunschbücher zählen nicht als Besitz.
+- Startseiten-Regale (`GET /api/public/featured-shelves`) sind generisch und ohne Nutzerdaten. Die Auswahl hängt vom Datum ab. Cache bis Mitternacht.
+- Listencover (Tabelle `booklist_covers`) werden beim Start und danach einmal täglich im Hintergrund aufgelöst, höchstens 120 je Lauf, über die Cover-Semaphore. Fehlschläge werden mit wachsendem Abstand wiederholt, nach fünf Versuchen nicht mehr.
+
 ### Nachtlauf (`src/jobs.rs`)
 
 - Ein 1-Minuten-Takt prüft per `scheduler_decision`, ob der Tageslauf fällig ist: ab der eingestellten Uhrzeit (`nightly_job_time`, Standard `03:00`, `off` deaktiviert), solange für den lokalen Tag kein Erfolg gespeichert ist. Ein Neustart holt einen verpassten Lauf nach; mehrere verpasste Tage ergeben einen Lauf.
@@ -73,6 +83,8 @@ Gesamtbackup (Snapshot plus Medien oder kontrollierter Stopp), externe Kopie, Re
 - Lokal vor jedem Commit: siehe [AGENTS.md](../AGENTS.md), Abschnitt 3.
 
 ## Sichtbarkeit und Teilen
+
+- Teilen per Link (`src/shares.rs`): `POST /api/books/{id}/share` liefert den aktiven Link oder legt einen an (128 Bit, base64url). `DELETE` widerruft ihn. Die Seite `/s/{token}` ist ohne Anmeldung erreichbar und zeigt nur Buchdaten, Cover, optional den Download und den QR-Code. Widerrufene oder unbekannte Links liefern 404.
 
 Jedes Buch gehört dem Nutzer in `books.added_by`. Standard ist privat: Andere Nutzer sehen und öffnen es nicht (Antwort 404, damit die Existenz nicht verraten wird). Gibt der Besitzer es frei (`books.shared = 1`), können andere es ansehen, lesen und herunterladen. Ändern, löschen und zusammenführen darf nur der Besitzer; bei Büchern ohne Besitzer nur der Admin (403 bei sichtbaren fremden Büchern).
 

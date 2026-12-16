@@ -1,6 +1,10 @@
 // Book detail view and its associated modals (cover picker, metadata edit, metadata enrich).
 
 import { api } from './api.js';
+
+// Schlichte Strichsymbole für die beiden Teilen-Buttons (unbeschriftet, mit title und aria-label).
+const SHARE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
+const QR_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v0M14 20h3M20 17v4M17 20h3"/></svg>';
 import {
   downloadBookOffline,
   getOfflineBookInfo,
@@ -55,6 +59,78 @@ export function createBookDetailModule({
 }) {
   let activeDetailToken = 0;
   let activeDetailCleanup = null;
+
+  /** Teilen: Link holen (oder den aktiven wiederverwenden), dann Teilen-Dialog oder Zwischenablage. */
+  async function shareBook(book) {
+    try {
+      const res = await api.createBookShare(book.id);
+      const url = new URL(res.path, location.origin).href;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: book.title, url });
+          return;
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        toast('Link kopiert', 'ok');
+      } catch {
+        window.prompt('Link zum Kopieren:', url);
+      }
+    } catch (err) {
+      toast(err.message || 'Teilen ist fehlgeschlagen.', 'error');
+    }
+  }
+
+  /** QR-Code der öffentlichen Buchseite, mit Link und Widerruf. */
+  async function showShareQr(book) {
+    try {
+      const res = await api.createBookShare(book.id);
+      const url = new URL(res.path, location.origin).href;
+      openModal('QR-Code zum Teilen', (body) => {
+        body.innerHTML = `
+          <div class="share-qr-modal">
+            <img class="share-qr-img" src="/s/${encodeURIComponent(res.token)}/qr.svg" width="320" height="320" alt="QR-Code zur Buchseite von ${esc(book.title)}" decoding="async" />
+            <p class="meta-label share-qr-url">${esc(url)}</p>
+            <div class="form-actions">
+              <a class="btn btn--outline btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Seite öffnen <span aria-hidden="true">↗</span></a>
+              <button type="button" class="btn btn--danger btn--sm" id="btn-share-revoke" title="Link und QR-Code ungültig machen">Freigabe widerrufen</button>
+            </div>
+          </div>`;
+        body.querySelector('#btn-share-revoke')?.addEventListener('click', async () => {
+          if (!confirm('Freigabe widerrufen? Der Link und der QR-Code funktionieren danach nicht mehr.')) return;
+          try {
+            await api.revokeBookShare(book.id);
+            closeModal();
+            toast('Freigabe widerrufen.', 'ok');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  /** „In Bestenlisten: …“ nur bei Treffern; Modul und Daten werden erst hier geladen. */
+  async function loadBookLists(bookId) {
+    try {
+      const [{ bookListsSummary }, hits] = await Promise.all([
+        import('./booklists.js'),
+        api.bookBooklists(bookId),
+      ]);
+      const el = viewRoot.querySelector(`#detail-booklists[data-book="${CSS.escape(bookId)}"]`);
+      if (el && hits.length) {
+        el.hidden = false;
+        el.innerHTML = `In Bestenlisten: ${bookListsSummary(hits)}`;
+      }
+    } catch {
+      // Der Hinweis ist optional.
+    }
+  }
 
   function ownershipLabel(own) {
     if (own === 'physical') return 'Physisch';
@@ -432,6 +508,12 @@ export function createBookDetailModule({
                 ? book.authors.map((a) => `<button type="button" class="author-link" data-author="${esc(a)}" title="Alle Bücher von ${esc(a)} anzeigen">${esc(a)}</button>`).join(', ')
                 : 'Unbekannter Autor'}
             </p>
+            ${book.is_mine === false ? '' : `
+              <div class="detail-share-row">
+                <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="btn-share-book" aria-label="Teilen" title="Teilen">${SHARE_ICON}</button>
+                <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="btn-share-qr" aria-label="QR-Code" title="QR-Code">${QR_ICON}</button>
+              </div>`}
+            <p class="meta-label detail-booklists" id="detail-booklists" data-book="${esc(book.id)}" hidden></p>
 
             <div class="meta-strip">
               <div class="meta-cell">
@@ -2171,6 +2253,10 @@ export function createBookDetailModule({
         btn.disabled = false;
       }
     });
+
+    $('#btn-share-book')?.addEventListener('click', () => shareBook(book));
+    $('#btn-share-qr')?.addEventListener('click', () => showShareQr(book));
+    if (book.is_mine !== false) loadBookLists(book.id);
 
     $('#btn-delete-book')?.addEventListener('click', async () => {
       if (!confirm(`„${book.title}“ inklusive aller zugehörigen Dateien endgültig löschen?`)) return;

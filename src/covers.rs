@@ -77,7 +77,7 @@ pub fn is_placeholder_image(img: &DynamicImage) -> bool {
     is_grayscale && has_white_border && mostly_white && no_dark_tones
 }
 
-fn process(bytes: &[u8]) -> AppResult<(Vec<u8>, Vec<u8>)> {
+pub fn process(bytes: &[u8]) -> AppResult<(Vec<u8>, Vec<u8>)> {
     let img = image::load_from_memory(bytes)
         .map_err(|_| AppError::bad("Das Bild konnte nicht gelesen werden (unterstützt: JPEG, PNG, WebP, GIF)."))?;
     if img.width() < 40 || img.height() < 40 {

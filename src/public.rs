@@ -663,7 +663,7 @@ fn valid_host(raw: &str) -> Option<&str> {
     Some(host)
 }
 
-fn derive_origin(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn derive_origin(headers: &HeaderMap) -> Option<String> {
     let raw_host = if let Some(host_hdr) = headers.get(header::HOST) {
         host_hdr.to_str().ok()?
     } else if let Some(xfh) = headers.get("x-forwarded-host") {

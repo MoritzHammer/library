@@ -39,6 +39,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
         .route("/tierlist", get(crate::tierlist::get_tierlist).put(crate::tierlist::put_tierlist))
+        .route("/booklists", get(crate::booklists::list_booklists))
+        .route("/booklists/{id}", get(crate::booklists::get_booklist))
+        .route("/books/{id}/booklists", get(crate::booklists::book_booklists))
+        .route("/books/{id}/share", post(crate::shares::create_share).delete(crate::shares::revoke_share))
         .route("/admin/drops", get(crate::public_drops::admin_list_drops))
         .route("/admin/drops/zip", get(crate::public_drops::admin_download_drops_zip))
         .route("/admin/drops/{id}/download", get(crate::public_drops::admin_download_drop_file))
@@ -88,6 +92,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/circle/requests/{id}/respond", post(circle::respond_request))
         .route("/circle/notifications/read", post(circle::mark_notifications_read))
         .route("/circle/feed", get(circle::list_feed))
+        .route("/circle/feed/{id}", axum::routing::delete(circle::delete_feed_event))
         .route("/circle/stream", get(circle::stream))
         .route("/books/{id}/enrichment", get(search::book_enrichment))
         .route("/books/{id}/sync-history", get(extra::book_sync_history))
@@ -186,7 +191,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/public/drops/unlock", post(crate::public_drops::unlock_public_drops))
         .route("/public/drops/zip", get(crate::public_drops::download_public_drops_zip))
         .route("/public/drops/{id}/download", get(crate::public_drops::download_public_drop))
-        .route("/public/requests", post(crate::public_drops::submit_public_requests));
+        .route("/public/requests", post(crate::public_drops::submit_public_requests))
+        .route("/public/featured-shelves", get(crate::booklists::featured_shelves))
+        .route("/public/booklist-covers/{list_id}/{rank}", get(crate::booklists::get_booklist_cover));
 
     Router::new()
         .route("/health", get(health))

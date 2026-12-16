@@ -1,0 +1,510 @@
+{
+ "id": "dw-100",
+ "title": "100 gute Bücher (Kulturredaktion der DW)",
+ "source_label": "Deutsche Welle, Liste auf Goodreads",
+ "source_url": "https://www.goodreads.com/list/show/175717.100_gute_B_cher_Kulturredaktion_der_DW_",
+ "language": "de",
+ "ranked": false,
+ "entries": [
+  {
+   "rank": 1,
+   "title": "Im Westen nichts Neues",
+   "author": "Erich Maria Remarque"
+  },
+  {
+   "rank": 2,
+   "title": "Buddenbrooks. Verfall einer Familie",
+   "author": "Thomas Mann"
+  },
+  {
+   "rank": 3,
+   "title": "Der Prozess",
+   "author": "Franz Kafka"
+  },
+  {
+   "rank": 4,
+   "title": "Homo faber",
+   "author": "Max Frisch"
+  },
+  {
+   "rank": 5,
+   "title": "Die Blechtrommel",
+   "author": "Günter Grass"
+  },
+  {
+   "rank": 6,
+   "title": "Die verlorene Ehre der Katharina Blum",
+   "author": "Heinrich Böll"
+  },
+  {
+   "rank": 7,
+   "title": "Der Vorleser",
+   "author": "Bernhard Schlink"
+  },
+  {
+   "rank": 8,
+   "title": "Der Untertan",
+   "author": "Heinrich Mann"
+  },
+  {
+   "rank": 9,
+   "title": "Berlin Alexanderplatz",
+   "author": "Alfred Döblin"
+  },
+  {
+   "rank": 10,
+   "title": "Hiob",
+   "author": "Joseph Roth"
+  },
+  {
+   "rank": 11,
+   "title": "Das kunstseidene Mädchen",
+   "author": "Irmgard Keun"
+  },
+  {
+   "rank": 12,
+   "title": "Jeder stirbt für sich allein",
+   "author": "Hans Fallada"
+  },
+  {
+   "rank": 13,
+   "title": "Menschen im Hotel",
+   "author": "Vicki Baum"
+  },
+  {
+   "rank": 14,
+   "title": "Das siebte Kreuz",
+   "author": "Anna Seghers"
+  },
+  {
+   "rank": 15,
+   "title": "Der Engel mit der Posaune",
+   "author": "Ernst Lothar"
+  },
+  {
+   "rank": 16,
+   "title": "Der Tod in Rom",
+   "author": "Wolfgang Koeppen"
+  },
+  {
+   "rank": 17,
+   "title": "Die Wand",
+   "author": "Marlen Haushofer"
+  },
+  {
+   "rank": 18,
+   "title": "Memoiren eines Antisemiten",
+   "author": "Gregor von Rezzori"
+  },
+  {
+   "rank": 19,
+   "title": "Der geteilte Himmel",
+   "author": "Christa Wolf"
+  },
+  {
+   "rank": 20,
+   "title": "Die Klavierspielerin",
+   "author": "Elfriede Jelinek"
+  },
+  {
+   "rank": 21,
+   "title": "Das Parfum",
+   "author": "Patrick Süskind"
+  },
+  {
+   "rank": 22,
+   "title": "Schlafes Bruder",
+   "author": "Robert Schneider"
+  },
+  {
+   "rank": 23,
+   "title": "Tintenherz",
+   "author": "Cornelia Funke"
+  },
+  {
+   "rank": 24,
+   "title": "Nachtzug nach Lissabon",
+   "author": "Pascal Mercier"
+  },
+  {
+   "rank": 25,
+   "title": "Austerlitz",
+   "author": "W. G. Sebald"
+  },
+  {
+   "rank": 26,
+   "title": "Die Vermessung der Welt",
+   "author": "Daniel Kehlmann"
+  },
+  {
+   "rank": 27,
+   "title": "Der Turm",
+   "author": "Uwe Tellkamp"
+  },
+  {
+   "rank": 28,
+   "title": "Atemschaukel",
+   "author": "Herta Müller"
+  },
+  {
+   "rank": 29,
+   "title": "In Zeiten des abnehmenden Lichts",
+   "author": "Eugen Ruge"
+  },
+  {
+   "rank": 30,
+   "title": "Die Verwirrungen des Zöglings Törleß",
+   "author": "Robert Musil"
+  },
+  {
+   "rank": 31,
+   "title": "Jakob von Gunten",
+   "author": "Robert Walser"
+  },
+  {
+   "rank": 32,
+   "title": "Die Aufzeichnungen des Malte Laurids Brigge",
+   "author": "Rainer Maria Rilke"
+  },
+  {
+   "rank": 33,
+   "title": "Mein Herz",
+   "author": "Else Lasker-Schüler"
+  },
+  {
+   "rank": 34,
+   "title": "Der Hals der Giraffe",
+   "author": "Judith Schalansky"
+  },
+  {
+   "rank": 35,
+   "title": "Rheinsberg. Ein Bilderbuch für Verliebte",
+   "author": "Kurt Tucholsky"
+  },
+  {
+   "rank": 36,
+   "title": "Demian",
+   "author": "Hermann Hesse"
+  },
+  {
+   "rank": 37,
+   "title": "In Stahlgewittern",
+   "author": "Ernst Jünger"
+  },
+  {
+   "rank": 38,
+   "title": "Vom Ende der Einsamkeit",
+   "author": "Benedict Wells"
+  },
+  {
+   "rank": 39,
+   "title": "Der Gang vor die Hunde",
+   "author": "Erich Kästner"
+  },
+  {
+   "rank": 40,
+   "title": "Blutsbrüder",
+   "author": "Ernst Haffner"
+  },
+  {
+   "rank": 41,
+   "title": "Die Geschwister Oppermann",
+   "author": "Lion Feuchtwanger"
+  },
+  {
+   "rank": 42,
+   "title": "Dreigroschenroman",
+   "author": "Bertolt Brecht"
+  },
+  {
+   "rank": 43,
+   "title": "Die Blendung",
+   "author": "Elias Canetti"
+  },
+  {
+   "rank": 44,
+   "title": "Mephisto",
+   "author": "Klaus Mann"
+  },
+  {
+   "rank": 45,
+   "title": "Ungeduld des Herzens",
+   "author": "Stefan Zweig"
+  },
+  {
+   "rank": 46,
+   "title": "Die größere Hoffnung",
+   "author": "Ilse Aichinger"
+  },
+  {
+   "rank": 47,
+   "title": "Die Dämonen",
+   "author": "Heimito von Doderer"
+  },
+  {
+   "rank": 48,
+   "title": "Vergeltung",
+   "author": "Gert Ledig"
+  },
+  {
+   "rank": 49,
+   "title": "Eine Frau in Berlin",
+   "author": "Anonyma"
+  },
+  {
+   "rank": 50,
+   "title": "Jakob der Lügner",
+   "author": "Jurek Becker"
+  },
+  {
+   "rank": 51,
+   "title": "Jahrestage",
+   "author": "Uwe Johnson"
+  },
+  {
+   "rank": 52,
+   "title": "Malina",
+   "author": "Ingeborg Bachmann"
+  },
+  {
+   "rank": 53,
+   "title": "Der kurze Brief zum langen Abschied",
+   "author": "Peter Handke"
+  },
+  {
+   "rank": 54,
+   "title": "Die neuen Leiden des jungen W.",
+   "author": "Ulrich Plenzdorf"
+  },
+  {
+   "rank": 55,
+   "title": "Der Nazi & der Friseur",
+   "author": "Edgar Hilsenrath"
+  },
+  {
+   "rank": 56,
+   "title": "Ein fliehendes Pferd",
+   "author": "Martin Walser"
+  },
+  {
+   "rank": 57,
+   "title": "Der Mauerspringer",
+   "author": "Peter Schneider"
+  },
+  {
+   "rank": 58,
+   "title": "Irre",
+   "author": "Rainald Goetz"
+  },
+  {
+   "rank": 59,
+   "title": "Die Entdeckung der Langsamkeit",
+   "author": "Sten Nadolny"
+  },
+  {
+   "rank": 60,
+   "title": "Holzfällen. Eine Erregung",
+   "author": "Thomas Bernhard"
+  },
+  {
+   "rank": 61,
+   "title": "Rohstoff",
+   "author": "Jörg Fauser"
+  },
+  {
+   "rank": 62,
+   "title": "Der Kinoerzähler",
+   "author": "Gert Hofmann"
+  },
+  {
+   "rank": 63,
+   "title": "Das Muschelessen",
+   "author": "Birgit Vanderbeke"
+  },
+  {
+   "rank": 64,
+   "title": "Du bist nicht so wie andre Mütter",
+   "author": "Angelika Schrobsdorff"
+  },
+  {
+   "rank": 65,
+   "title": "Das Leben ist eine Karawanserei, hat zwei Türen, aus einer kam ich rein, aus der anderen ging ich raus",
+   "author": "Emine Sevgi Özdamar"
+  },
+  {
+   "rank": 66,
+   "title": "Ich",
+   "author": "Wolfgang Hilbig"
+  },
+  {
+   "rank": 67,
+   "title": "Animal triste",
+   "author": "Monika Maron"
+  },
+  {
+   "rank": 68,
+   "title": "Johannisnacht",
+   "author": "Uwe Timm"
+  },
+  {
+   "rank": 69,
+   "title": "Agnes",
+   "author": "Peter Stamm"
+  },
+  {
+   "rank": 70,
+   "title": "Der Verlorene",
+   "author": "Hans-Ulrich Treichel"
+  },
+  {
+   "rank": 71,
+   "title": "Die Schildkröten",
+   "author": "Veza Canetti"
+  },
+  {
+   "rank": 72,
+   "title": "Die Schattenboxerin",
+   "author": "Inka Parei"
+  },
+  {
+   "rank": 73,
+   "title": "Frau Sartoris",
+   "author": "Elke Schmitter"
+  },
+  {
+   "rank": 74,
+   "title": "Die Architekten",
+   "author": "Stefan Heym"
+  },
+  {
+   "rank": 75,
+   "title": "Herr Lehmann",
+   "author": "Sven Regener"
+  },
+  {
+   "rank": 76,
+   "title": "Der Schwimmer",
+   "author": "Zsuzsa Bánk"
+  },
+  {
+   "rank": 77,
+   "title": "Der Schwarm",
+   "author": "Frank Schätzing"
+  },
+  {
+   "rank": 78,
+   "title": "Junges Licht",
+   "author": "Ralf Rothmann"
+  },
+  {
+   "rank": 79,
+   "title": "Alle Tage",
+   "author": "Terézia Mora"
+  },
+  {
+   "rank": 80,
+   "title": "Wie der Soldat das Grammofon repariert",
+   "author": "Saša Stanišić"
+  },
+  {
+   "rank": 81,
+   "title": "Der Weltensammler",
+   "author": "Ilija Trojanow"
+  },
+  {
+   "rank": 82,
+   "title": "Die Mittagsfrau",
+   "author": "Julia Franck"
+  },
+  {
+   "rank": 83,
+   "title": "Der nasse Fisch",
+   "author": "Volker Kutscher"
+  },
+  {
+   "rank": 84,
+   "title": "Scherbenpark",
+   "author": "Alina Bronsky"
+  },
+  {
+   "rank": 85,
+   "title": "Heimsuchung",
+   "author": "Jenny Erpenbeck"
+  },
+  {
+   "rank": 86,
+   "title": "Schweigeminute",
+   "author": "Siegfried Lenz"
+  },
+  {
+   "rank": 87,
+   "title": "Corpus Delicti. Ein Prozess",
+   "author": "Juli Zeh"
+  },
+  {
+   "rank": 88,
+   "title": "Eine exklusive Liebe",
+   "author": "Johanna Adorján"
+  },
+  {
+   "rank": 89,
+   "title": "Apostoloff",
+   "author": "Sibylle Lewitscharoff"
+  },
+  {
+   "rank": 90,
+   "title": "Sommerfrische",
+   "author": "Esther Kinsky"
+  },
+  {
+   "rank": 91,
+   "title": "Tschick",
+   "author": "Wolfgang Herrndorf"
+  },
+  {
+   "rank": 92,
+   "title": "Der Russe ist einer, der Birken liebt",
+   "author": "Olga Grjasnowa"
+  },
+  {
+   "rank": 93,
+   "title": "Atlas eines ängstlichen Mannes",
+   "author": "Christoph Ransmayr"
+  },
+  {
+   "rank": 94,
+   "title": "Im Stein",
+   "author": "Clemens Meyer"
+  },
+  {
+   "rank": 95,
+   "title": "Vielleicht Esther",
+   "author": "Katja Petrowskaja"
+  },
+  {
+   "rank": 96,
+   "title": "Ein ganzes Leben",
+   "author": "Robert Seethaler"
+  },
+  {
+   "rank": 97,
+   "title": "Etüden im Schnee",
+   "author": "Yoko Tawada"
+  },
+  {
+   "rank": 98,
+   "title": "Kruso",
+   "author": "Lutz Seiler"
+  },
+  {
+   "rank": 99,
+   "title": "Altes Land",
+   "author": "Dörte Hansen"
+  },
+  {
+   "rank": 100,
+   "title": "Hool",
+   "author": "Philipp Winkler"
+  }
+ ]
+}
