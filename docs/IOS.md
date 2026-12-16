@@ -4,8 +4,8 @@ Die App ist eine Hülle um die Web-App: Sie öffnet `<Server>/app` in einem Voll
 
 ## Build (GitHub Actions)
 
-- Workflow `.github/workflows/ios.yml` läuft manuell (`workflow_dispatch`) oder bei Tags `v*`.
-- Ergebnis: `Bibliothek.ipa` als Artefakt. Bei Tags zusätzlich am GitHub-Release (`Bibliothek-<Tag>.ipa`).
+- Workflow `.github/workflows/ios.yml` ist vorerst pausiert und läuft nur manuell (Actions > iOS-Build > Run workflow).
+- Ergebnis: `Bibliothek.ipa` als Artefakt des Laufs.
 - Bundle-ID-Präfix in `ios/project.yml` (`bundleIdPrefix`) anpassen.
 
 ## Installation mit SideStore oder AltStore

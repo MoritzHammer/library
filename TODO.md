@@ -1,6 +1,6 @@
 # Projekt-Aufgaben (TODO)
 
-Stand: 13.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
+Stand: 16.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
 
 Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 
@@ -1018,5 +1018,35 @@ Priorität P1
 - [x] Umgesetzt.
 - **Stand 16.12.2026:** Ein-/ausblendbare Seitenleiste (links oder rechts einstellbar) mit globaler Suche (`/`, Strg/Cmd+K), Ansicht, Aktionen und Links; mobil als Drawer.
 
-### T76: 
-- 
+### T76: iOS-Build erstmals verifizieren
+Priorität: P2
+
+- [ ] Workflow `iOS-Build` manuell starten (Actions > iOS-Build > Run workflow), Build-Fehler im Swift-Code beheben.
+- [ ] Unsigniertes `Bibliothek.ipa` per SideStore/AltStore auf einem iPhone installieren und Login über Authelia, Scanner, Download und Offline-Hinweis prüfen.
+- [ ] Danach den Tag-Trigger (`push: tags: v*`) wieder ergänzen, damit Releases das `.ipa` automatisch anhängen.
+- **Stand 16.12.2026:** Workflow pausiert (nur noch manuell), weil der Swift-Code ohne macOS nicht kompiliert werden konnte.
+- **Bereiche:** `ios/`, `.github/workflows/ios.yml`, `docs/IOS.md`.
+
+### T77: Bestenlisten sprachübergreifend abgleichen
+Priorität: P2
+
+- [ ] Englische Listeneinträge erkennen auch deutsche Ausgaben (z. B. „The Trial“ und „Der Prozess“), etwa über ein optionales Feld `aliases` je Eintrag oder Originaltitel aus den Metadaten-Providern.
+- **Bereiche:** `src/booklists.rs`, `src/booklists/*.json`.
+- **Abnahme:** Ein Fixture mit deutscher Ausgabe wird in einer englischen Liste als „In Bibliothek“ erkannt, ohne Fehltreffer bei gleichnamigen Titeln anderer Autoren.
+
+### T78: E2E-Tests für Bestenlisten, öffentliche Regale und Teilen-Seite
+Priorität: P2
+
+- [ ] Mock-API (`tests/e2e/mock-api.mjs`) um `/api/booklists*`, `/api/public/featured-shelves` und `/api/books/{id}/share` erweitern.
+- [ ] Specs: Liste wählen, Import/Wunschliste, Regale auf der öffentlichen Startseite (2:3-Cover), Teilen-/QR-Dialog inkl. Widerrufen.
+
+### T79: Typografischer Platzhalter auf schmalen Karten
+Priorität: P3
+
+- [ ] Lange Titel überlappen im typografischen Platzhalter auf Mobil (Kartenbreite ca. 140 px) den Autor; Titel auf wenige Zeilen kürzen oder Schrift skalieren.
+- **Bereiche:** `web/css/style.css` (`.cover-fallback`), `web/js/cover-placeholders.js`.
+
+### T80: Teilen-Links nach dem Deployment prüfen
+Priorität: P1
+
+- [ ] In einem privaten Fenster `https://<library-domain>/s/test` öffnen: Erwartet wird die „nicht gefunden“-Seite der Bibliothek, kein Authelia-Login. Sonst Ausnahme für `/s/` im Proxy bzw. Cloudflare Access ergänzen (siehe `SETUP.md`).

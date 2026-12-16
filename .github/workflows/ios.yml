@@ -1,10 +1,9 @@
 name: iOS-Build
 
+# Pausiert (T76): läuft nicht mehr automatisch bei Release-Tags, nur noch manuell über "Run workflow".
+# Zum Reaktivieren den push/tags-Trigger wieder ergänzen.
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "v*"
 
 permissions:
   contents: write
