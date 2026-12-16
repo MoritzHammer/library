@@ -1090,7 +1090,7 @@ Priorität: P3
 
 - [ ] Endpunkt `GET /api/widget` (Token-geschützt wie OPDS, ohne Authelia) mit kompakten Werten: aktuelles Buch mit Fortschritt, Jahresziel (x von y), Lesesträhne, Bücher im Bestand, ungelesen.
 - [ ] Doku mit fertigem `customapi`-Beispiel für Homepage in `SETUP.md`.
-- **Bereiche:** neues Handler-Modul, `src/stats.rs`, `src/goals`, `SETUP.md`.
+- **Bereiche:** neues Handler-Modul, `src/stats.rs`, `src/shelves.rs` (Jahresziele), `SETUP.md`.
 - **Abnahme:** Antwort unter 50 ms aus vorhandenen Aggregaten, ohne Token 401, keine Daten anderer Nutzer.
 
 ### T86: Lesezeit pro Buch abschätzen
