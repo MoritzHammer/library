@@ -134,6 +134,9 @@ pub fn router(state: AppState) -> Router<AppState> {
             post(extra::import_koreader_quotes).layer(DefaultBodyLimit::max(15 * 1024 * 1024)),
         )
         .route("/koreader/plugin.zip", get(extra::download_koreader_plugin_zip))
+        .route("/tags", get(crate::tags::list_tags_handler).post(crate::tags::create_tag_handler))
+        .route("/tags/{id}", put(crate::tags::update_tag_handler).delete(crate::tags::delete_tag_handler))
+        .route("/books/{id}/tags", put(crate::tags::set_book_tags_handler))
         .route("/shelves", get(extra::list_shelves).post(extra::create_shelf))
         .route("/shelves/{id}", delete(extra::delete_shelf))
         .route("/shelves/{id}/pin", put(extra::pin_shelf))

@@ -40,6 +40,7 @@ const SHELL_URLS = [
   '/js/global-search.js',
   '/js/settings-pages.js',
   '/js/sidebar.js',
+  '/js/tags.js',
   '/js/ui-prefs.js',
   '/js/user-menu.js',
   '/manifest.webmanifest',

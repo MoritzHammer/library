@@ -44,19 +44,28 @@ let cache = null;
 function buildIndex(state) {
   const isAdmin = Boolean(state.me?.is_admin);
   const circle = Boolean(state.me?.auth_mode && state.me.auth_mode !== 'none');
-  if (cache && cache.src.books === state.books && cache.src.shelves === state.shelves && cache.src.isAdmin === isAdmin && cache.src.circle === circle) {
+  if (cache && cache.src.books === state.books && cache.src.shelves === state.shelves && cache.src.tags === state.tags && cache.src.isAdmin === isAdmin && cache.src.circle === circle) {
     return cache;
   }
   const books = (state.books || []).map((b) => {
     const authors = Array.isArray(b.authors) ? b.authors : [];
     const series = b.series ? String(b.series) : '';
+    const tagNames = (b.tags || []).map((t) => t.name);
     return {
       label: b.title || 'Ohne Titel',
       sub: [authors.join(', '), series].filter(Boolean).join(' · '),
-      hay: norm([b.title, ...authors, series, b.isbn13, b.isbn10].filter(Boolean).join(' ')),
+      hay: norm([b.title, ...authors, series, b.isbn13, b.isbn10, ...tagNames].filter(Boolean).join(' ')),
+      tagHay: norm(tagNames.join(' ')),
       hash: `#/book/${encodeURIComponent(b.id)}`,
     };
   });
+  const tags = (state.tags || []).map((t) => ({
+    label: t.name,
+    sub: `${t.book_count ?? 0} ${t.book_count === 1 ? 'Buch' : 'Bücher'}`,
+    hay: norm(t.name),
+    tagId: t.id,
+    hash: '#/',
+  }));
   const shelves = (state.shelves || []).map((s) => ({
     label: s.name || 'Regal',
     sub: `${s.book_count ?? 0} Bücher`,
@@ -69,7 +78,7 @@ function buildIndex(state) {
   const settings = SETTINGS_INDEX
     .filter((s) => (!s.admin || isAdmin) && (!s.auth || circle))
     .map((s) => ({ label: s.label, sub: 'Einstellungen', hay: norm(`${s.label} ${s.kw}`), hash: `${s.route}?sec=${s.sec}` }));
-  cache = { src: { books: state.books, shelves: state.shelves, isAdmin, circle }, books, shelves, pages, settings };
+  cache = { src: { books: state.books, shelves: state.shelves, tags: state.tags, isAdmin, circle }, books, shelves, tags, pages, settings };
   return cache;
 }
 
@@ -78,9 +87,19 @@ export function searchGroups(query, state) {
   if (!q) return [];
   const ix = buildIndex(state);
   const pick = (list) => list.filter((it) => it.hay.includes(q)).slice(0, LIMIT);
+  // "#name" sucht nur in Tags: Bücher mit diesem Tag und Tags mit diesem Namen.
+  if (q.startsWith('#')) {
+    const needle = q.slice(1).trim();
+    if (!needle) return [];
+    return [
+      { title: 'Bücher mit Tag', items: ix.books.filter((it) => it.tagHay.includes(needle)).slice(0, LIMIT) },
+      { title: 'Tags', items: ix.tags.filter((it) => it.hay.includes(needle)).slice(0, LIMIT) },
+    ].filter((g) => g.items.length);
+  }
   return [
     { title: 'Bücher', items: pick(ix.books) },
     { title: 'Regale', items: pick(ix.shelves) },
+    { title: 'Tags', items: pick(ix.tags) },
     { title: 'Seiten', items: pick(ix.pages) },
     { title: 'Einstellungen', items: pick(ix.settings) },
   ].filter((g) => g.items.length);
@@ -152,6 +171,7 @@ export function initGlobalSearch({ root, state, go, ensureVisible }) {
     const it = items[idx];
     if (!it) return;
     if (it.shelfId) state.filter.shelf = it.shelfId;
+    if (it.tagId) state.filter.tags = [it.tagId];
     input.value = '';
     close();
     input.blur();

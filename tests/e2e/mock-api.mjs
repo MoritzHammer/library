@@ -8,13 +8,105 @@ const json = (route, body, status = 200) => route.fulfill({
   body: JSON.stringify(body),
 });
 
-export async function mockApi(page, { unknown = [] } = {}) {
+export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
+  // Zustand der Tags (pro Test neu): Tags und Zuordnungen je Buch-ID.
+  const store = { tags: [], bookTags: {}, seq: 0 };
+  const tagOut = (t) => ({
+    id: t.id,
+    name: t.name,
+    color: t.color,
+    book_count: Object.values(store.bookTags).filter((ids) => ids.includes(t.id)).length,
+    created_at: '2026-01-01T10:00:00Z',
+  });
+  const bookTagsOut = (bookId) => store.tags
+    .filter((t) => (store.bookTags[bookId] || []).includes(t.id))
+    .map((t) => ({ id: t.id, name: t.name, color: t.color }));
+  const validName = (raw) => String(raw || '').trim();
+  const validColor = (raw) => /^#[0-9a-fA-F]{6}$/.test(String(raw || ''));
+
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());
     const p = url.pathname;
+    const method = route.request().method();
+    let m = null;
+    if (p === '/api/tags' || p.startsWith('/api/tags/')) {
+      if (tagsFail) return json(route, { message: 'Tags nicht verfügbar' }, 500);
+      if (p === '/api/tags' && method === 'GET') return json(route, store.tags.map(tagOut));
+      if (p === '/api/tags' && method === 'POST') {
+        const body = route.request().postDataJSON();
+        const name = validName(body.name);
+        if (!name || name.length > 40) return json(route, { message: 'Der Tag-Name muss zwischen 1 und 40 Zeichen lang sein.' }, 400);
+        if (!validColor(body.color)) return json(route, { message: 'Die Farbe muss im Format #RRGGBB angegeben werden.' }, 400);
+        if (store.tags.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
+          return json(route, { message: 'Ein Tag mit diesem Namen existiert bereits.' }, 400);
+        }
+        const tag = { id: `t${++store.seq}`, name, color: body.color.toLowerCase() };
+        store.tags.push(tag);
+        return json(route, tagOut(tag), 201);
+      }
+      m = p.match(/^\/api\/tags\/([^/]+)$/);
+      const tag = m && store.tags.find((t) => t.id === m[1]);
+      if (tag && method === 'PUT') {
+        const body = route.request().postDataJSON();
+        if (body.name !== undefined) {
+          const name = validName(body.name);
+          if (!name || name.length > 40) return json(route, { message: 'Der Tag-Name muss zwischen 1 und 40 Zeichen lang sein.' }, 400);
+          if (store.tags.some((t) => t !== tag && t.name.toLowerCase() === name.toLowerCase())) {
+            return json(route, { message: 'Ein Tag mit diesem Namen existiert bereits.' }, 400);
+          }
+          tag.name = name;
+        }
+        if (body.color !== undefined) {
+          if (!validColor(body.color)) return json(route, { message: 'Die Farbe muss im Format #RRGGBB angegeben werden.' }, 400);
+          tag.color = body.color.toLowerCase();
+        }
+        return json(route, tagOut(tag));
+      }
+      if (tag && method === 'DELETE') {
+        store.tags = store.tags.filter((t) => t !== tag);
+        for (const id of Object.keys(store.bookTags)) store.bookTags[id] = store.bookTags[id].filter((x) => x !== tag.id);
+        return route.fulfill({ status: 204, body: '' });
+      }
+      return json(route, { message: 'nicht gefunden' }, 404);
+    }
+    m = p.match(/^\/api\/books\/([^/]+)\/tags$/);
+    if (m && method === 'PUT') {
+      const body = route.request().postDataJSON();
+      const ids = body.tag_ids || [];
+      if (ids.some((id) => !store.tags.some((t) => t.id === id))) {
+        return json(route, { message: 'Mindestens ein Tag existiert nicht oder gehört nicht dir.' }, 400);
+      }
+      store.bookTags[m[1]] = [...new Set(ids)];
+      return json(route, bookTagsOut(m[1]));
+    }
+    if (p === '/api/books') {
+      return json(route, fx.appBooks.map((b) => ({ ...b, tags: bookTagsOut(b.id) })));
+    }
+    m = p.match(/^\/api\/books\/([^/]+)$/);
+    if (m && method === 'GET') {
+      const book = fx.appBooks.find((b) => b.id === decodeURIComponent(m[1]));
+      if (!book) return json(route, { message: 'nicht gefunden' }, 404);
+      return json(route, {
+        ...book,
+        tags: bookTagsOut(book.id),
+        description: null,
+        publisher: null,
+        isbn10: null,
+        annas_md5: null,
+        notes: null,
+        updated_at: '2026-01-01T10:00:00Z',
+        internal_visibility: 'private',
+        files: [],
+        series_books: [],
+        rating_history: [],
+        sessions: [],
+        quotes: [],
+        suggested_by: [],
+      });
+    }
     if (p === '/api/public/users') return json(route, fx.publicUsers);
     if (p === '/api/public/drops') return json(route, { enabled: false, files: [], pin_required: false });
-    let m = p.match(/^\/api\/public\/users\/([^/]+)\/library$/);
+    m = p.match(/^\/api\/public\/users\/([^/]+)\/library$/);
     if (m) {
       if (m[1] === fx.publicUser.username) return json(route, fx.publicLibrary);
       if (m[1] === fx.emptyUser.username) return json(route, fx.emptyLibrary);
@@ -26,7 +118,6 @@ export async function mockApi(page, { unknown = [] } = {}) {
       return detail ? json(route, detail) : json(route, { message: 'nicht gefunden' }, 404);
     }
     if (p === '/api/me') return json(route, fx.me);
-    if (p === '/api/books') return json(route, fx.appBooks);
     if (p === '/api/shelves') return json(route, []);
     if (p === '/api/quotes') return json(route, []);
     if (p === '/api/stats') return json(route, fx.statsFor(url.searchParams.get('year')));

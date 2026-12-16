@@ -956,6 +956,7 @@ mod tests {
             genres: vec![],
             formats: vec![],
             shelf_ids: vec![],
+            tags: vec![],
         }
     }
 
