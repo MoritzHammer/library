@@ -4192,3 +4192,227 @@ body.is-bunt .modal-title {
   width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh;
   max-height: 100vh; max-height: 100dvh; border-radius: 0; margin: 0;
 }
+
+/* === T74: Benutzer-Menü am Namen & Darstellung (Tag/Nacht/Bunt) === */
+/* Der Tag/Nacht/Bunt-Umschalter steht nur noch auf der öffentlichen Seite im Header. */
+.mode-switch--public { display: none; }
+.mode-row--public { display: none; }
+body.is-public-view .mode-switch--public { display: inline-flex; }
+body.is-public-view .mode-row--public { display: flex; }
+
+.user-menu { position: relative; }
+.user-menu-slot { display: inline-flex; }
+.user-pill-caret { font-size: 11px; line-height: 1; }
+.user-pill[aria-expanded="true"] .user-pill-caret { transform: rotate(180deg); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .user-pill-caret { transition: transform 0.16s ease; }
+}
+.user-pill:focus-visible,
+.user-menu-item:focus-visible,
+.mode-switch button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.user-menu-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 120;
+  min-width: 264px; display: flex; flex-direction: column; gap: 2px; padding: 8px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+}
+.user-menu-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 44px; padding: 0 10px; border-radius: var(--radius-sm);
+  font-size: 14px; font-weight: 700; letter-spacing: 0.03em;
+}
+@media (hover: hover) { .user-menu-item:hover { background: var(--paper); color: var(--red); } }
+.user-menu-group {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 8px;
+  margin-top: 4px; border-top: 1px solid var(--line);
+}
+.user-menu-group .mode-switch { width: 100%; }
+.user-menu-group .mode-switch button { flex: 1 1 0; justify-content: center; }
+
+/* Im Header nur auf dem Desktop, im Mobil-Menü nur mobil. */
+@media (max-width: 960px) {
+  .nav-actions .user-menu-slot--desk { display: none; }
+  .mobile-menu .user-pill { display: inline-flex; }
+  .mobile-menu .user-menu-panel {
+    position: static; min-width: 0; box-shadow: none; margin-top: 8px;
+    background: transparent; border: 0; padding: 0;
+  }
+  .mobile-menu .user-menu-group { border-top-color: var(--line); }
+}
+
+/* === T70: Einstellungsseiten außerhalb der Tabs (Profil & Generelle Einstellungen) === */
+.settings-back { margin-bottom: 8px; align-self: flex-start; }
+.settings-stack { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+.settings-block { min-width: 0; }
+.settings-block > .tools-section { margin: 0; }
+.settings-group-title { margin: 14px 0 -4px; font-size: 22px; letter-spacing: 0.02em; }
+.settings-subblock { margin-top: 4px; }
+.settings-panel { padding: 16px; }
+.settings-mode { width: 100%; }
+.settings-mode button { flex: 1 1 0; justify-content: center; }
+.settings-logout {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding-top: 14px; border-top: 1px solid var(--line);
+}
+
+/* === T73: Hintergrund als leichter Farbverlauf (Tag, Nacht und Bunt folgen den Tokens) === */
+/* Verlauf auf einem fixed Pseudo-Element (kein background-attachment: fixed, das ist mobil teuer).
+   Akzentanteil je Stil max. 8 % bei Intensität 100, Standard 3,2 % (40), damit Text-Kontraste AA bleiben. */
+:root { --bg-a: calc(var(--bg-int, 40) * 0.08%); }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--paper);
+}
+html[data-bg="schlicht"] body::before { display: none; }
+html[data-bg="sanft"] body::before {
+  background:
+    radial-gradient(ellipse 80% 60% at 0% 0%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 70% 55% at 100% 100%, color-mix(in srgb, var(--yellow) var(--bg-a), transparent) 0%, transparent 70%),
+    var(--paper);
+}
+html[data-bg="warm"] body::before {
+  background:
+    radial-gradient(ellipse 75% 60% at 100% 0%, color-mix(in srgb, var(--red) var(--bg-a), transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 65% 55% at 0% 100%, color-mix(in srgb, var(--yellow) var(--bg-a), transparent) 0%, transparent 70%),
+    var(--paper);
+}
+html[data-bg="kuehl"] body::before {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 0%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 50% at 100% 100%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 70%),
+    var(--paper);
+}
+html[data-bg="bauhaus"] body::before {
+  background:
+    radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--red) var(--bg-a), transparent) 0%, transparent 45%),
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--yellow) var(--bg-a), transparent) 0%, transparent 40%),
+    radial-gradient(circle at 50% 100%, color-mix(in srgb, var(--blue) var(--bg-a), transparent) 0%, transparent 50%),
+    var(--paper);
+}
+/* Bunt-Modus bringt eigenen Körper-Verlauf mit. Der Pseudo-Layer bleibt dort aus. */
+body.is-bunt::before { display: none; }
+
+.settings-bg-group { max-width: 100%; }
+.settings-bg-group button { min-height: 44px; }
+.settings-bg-intensity { margin-top: 14px; }
+.settings-bg-intensity output { font-variant-numeric: tabular-nums; margin-left: 6px; }
+
+/* === T75: Seitenleiste (Suche, Ansicht, Aktionen, Links) & mobiler Drawer === */
+/* Nur in der angemeldeten App. Desktop: Spalte links oder rechts, Inhalt rückt per Grid zur Seite.
+   Mobil (<= 960 px): Off-Canvas-Drawer über #menu-btn mit Fokusfalle, Esc und Abdunklung. */
+.app-body { flex: 1 0 auto; display: block; }
+.app-scrim:not([hidden]) {
+  position: fixed; inset: 0; z-index: 140; background: rgba(17, 17, 17, 0.42);
+}
+body.is-night .app-scrim:not([hidden]) { background: rgba(0, 0, 0, 0.6); }
+body:not(.has-app-sidebar) .app-sidebar,
+body.is-reader-mode .app-sidebar { display: none !important; }
+body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); }
+.app-sidebar-inner { display: flex; flex-direction: column; gap: 20px; padding: 16px 16px 24px; }
+.sb-section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sb-label { font-size: 11px; }
+.sb-search { position: relative; }
+.sb-view { width: 100%; }
+.sb-view button { flex: 1 1 0; justify-content: center; min-height: 44px; }
+.sb-actions { display: flex; flex-direction: column; gap: 6px; }
+.sb-action {
+  width: 100%; min-height: 44px; justify-content: flex-start; gap: 10px;
+}
+.sb-action .btn-badge { margin-left: auto; }
+.sb-links {
+  display: flex; flex-direction: column; gap: 2px;
+  padding-top: 12px; border-top: 1px solid var(--line);
+}
+.sb-link {
+  display: flex; align-items: center; min-height: 44px; padding: 0 8px; border-radius: var(--radius-sm);
+  font-size: 14px; font-weight: 700; letter-spacing: 0.03em;
+}
+.sb-mobile-only { display: none; }
+.sb-mobile-head { align-items: center; justify-content: space-between; }
+
+/* Globale Suche */
+.gs-wrap { position: relative; }
+.gs-label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.gs-input { width: 100%; min-height: 44px; }
+.gs-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 130;
+  max-height: min(60vh, 420px); overflow-y: auto; padding: 6px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+}
+.gs-group { display: flex; flex-direction: column; gap: 2px; padding: 4px 0 6px; }
+.gs-group + .gs-group { border-top: 1px solid var(--line); padding-top: 8px; }
+.gs-group-title { padding: 2px 8px; font-size: 11px; }
+.gs-item {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  min-height: 44px; padding: 6px 10px; border-radius: var(--radius-sm); cursor: pointer;
+}
+.gs-item.is-active { background: var(--paper); color: var(--red); }
+@media (hover: hover) { .gs-item:hover { background: var(--paper); color: var(--red); } }
+.gs-item-label { font-size: 14px; font-weight: 700; line-height: 1.3; }
+.gs-item-sub { font-size: 11px; }
+.gs-empty { padding: 10px 8px; }
+
+/* Desktop: einblendbare Spalte */
+@media (min-width: 961px) {
+  body.has-app-sidebar .app-body { display: grid; grid-template-columns: minmax(0, 1fr); }
+  html[data-sidebar="open"] body.has-app-sidebar .app-body { grid-template-columns: 248px minmax(0, 1fr); }
+  html[data-sidebar="open"][data-sidebar-side="right"] body.has-app-sidebar .app-body { grid-template-columns: minmax(0, 1fr) 248px; }
+  body.is-reader-mode .app-body { grid-template-columns: minmax(0, 1fr) !important; }
+  html[data-sidebar="closed"] body.has-app-sidebar .app-sidebar { display: none; }
+  body.has-app-sidebar .app-sidebar {
+    position: sticky; top: 16px; align-self: start;
+    max-height: calc(100vh - 32px); overflow-y: auto;
+    border-right: 1px solid var(--line); border-radius: var(--radius-md);
+    margin: 16px 0 0 12px;
+  }
+  html[data-sidebar-side="right"] body.has-app-sidebar .app-sidebar {
+    order: 2; border-right: 0; border-left: 1px solid var(--line);
+    margin: 16px 12px 0 0;
+  }
+  body.has-app-sidebar .app-body > .app-sidebar { width: 248px; }
+  #btn-sidebar-toggle { display: inline-flex; }
+}
+
+/* Mobil und PWA: Drawer statt Spalte */
+@media (max-width: 960px) {
+  #btn-sidebar-toggle { display: none !important; }
+  body.has-app-sidebar .app-sidebar {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 150;
+    width: min(320px, 86vw); max-height: none; overflow-y: auto; overscroll-behavior: contain;
+    padding-top: env(safe-area-inset-top);
+    border-right: 1px solid var(--line-strong); border-radius: 0; margin: 0;
+    transform: translateX(-100%); visibility: hidden;
+  }
+  html[data-sidebar-side="right"] body.has-app-sidebar .app-sidebar {
+    left: auto; right: 0; order: 0; border-right: 0; border-left: 1px solid var(--line-strong); margin: 0;
+    transform: translateX(100%);
+  }
+  body.has-app-sidebar.sb-drawer-open .app-sidebar { transform: none; visibility: visible; }
+  @media (prefers-reduced-motion: no-preference) {
+    body.has-app-sidebar .app-sidebar { transition: transform 0.2s var(--ease-out), visibility 0.2s; }
+  }
+  .sb-mobile-only { display: block; }
+  .sb-mobile-head { display: flex; }
+  .sb-actions.sb-mobile-only { display: flex; }
+  .sb-profile.sb-mobile-only { display: block; }
+  .app-sidebar .user-pill { display: inline-flex; }
+  .app-sidebar .user-menu-panel {
+    position: static; min-width: 0; box-shadow: none; margin-top: 8px;
+    background: transparent; border: 0; padding: 0;
+  }
+  .app-sidebar-inner { padding-bottom: calc(24px + env(safe-area-inset-bottom)); min-height: 100%; }
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media (max-width: 960px), (display-mode: standalone) {
+    body.has-app-sidebar .app-sidebar {
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+    }
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  body.has-app-sidebar .app-sidebar { background: var(--paper) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}

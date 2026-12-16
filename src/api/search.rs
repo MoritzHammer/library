@@ -95,8 +95,15 @@ pub struct AnnasStatusQuery {
 
 pub async fn annas_status(
     State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
     Query(q): Query<AnnasStatusQuery>,
 ) -> AppResult<Json<annas::AnnasStatusInfo>> {
+    // Mirror-, Quota- und Schlüsselstatus ist Verwaltungsinfo und nur für den Admin.
+    if !state.config.is_admin(&user.username) {
+        return Err(AppError::Forbidden(
+            "Anna's-Archive-Status ist nur für den Administrator sichtbar.".into(),
+        ));
+    }
     Ok(Json(annas::status_info(&state, q.refresh.unwrap_or(false)).await?))
 }
 

@@ -1,6 +1,8 @@
 //! REST API routes.
 
 #[cfg(test)]
+mod admin_tests;
+#[cfg(test)]
 mod audit_tests;
 #[cfg(test)]
 mod visibility_tests;

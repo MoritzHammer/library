@@ -1,0 +1,112 @@
+// Einstellungsseiten außerhalb der Tabs (T70): Profileinstellungen und Generelle Einstellungen.
+// Wird per dynamischem import() aus app.js geladen. Admin-Abschnitte erscheinen nur für Admins;
+// die Rechte prüft das Backend zusätzlich bei jedem Aufruf.
+
+import { esc, $, toast } from './ui.js';
+import { modeSegmentHtml } from './user-menu.js';
+import { createSettingsSections } from './tools.js';
+import { renderBackgroundBlock, renderSidebarBlock } from './ui-prefs.js';
+
+const TITLES = {
+  profile: 'PROFILEINSTELLUNGEN',
+  general: 'GENERELLE EINSTELLUNGEN',
+};
+
+// `hash` z. B. "#/settings/general?sec=sec-import". `sec` öffnet und zeigt einen Abschnitt.
+export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
+  const [path, query = ''] = String(hash).split('?');
+  const kind = path.replace('#/settings/', '');
+  if (!TITLES[kind]) {
+    location.replace('#/');
+    return;
+  }
+  const focusSec = new URLSearchParams(query).get('sec') || '';
+
+  viewRoot.innerHTML = `
+    <div class="page-head">
+      <div class="page-head-titles">
+        <a href="#/" class="btn btn--outline btn--sm settings-back" title="Zurück zur Bücher-Übersicht"><span aria-hidden="true">←</span> Zurück</a>
+        <h1 class="section-title">${TITLES[kind]}</h1>
+      </div>
+    </div>
+    <div class="settings-stack" id="settings-stack"></div>`;
+  const stack = $('#settings-stack', viewRoot);
+  const S = createSettingsSections(deps);
+  const host = () => {
+    const d = document.createElement('div');
+    d.className = 'settings-block';
+    stack.append(d);
+    return d;
+  };
+
+  if (kind === 'profile') {
+    S.renderProfileBlock(host(), { open: true });
+    S.renderSyncBlock(host());
+    renderDarstellung(host());
+    renderLogout(host(), state);
+  } else {
+    S.renderMaintenanceBlock(host());
+    S.renderTransferBlock(host());
+    renderBackgroundBlock(host());
+    renderSidebarBlock(host());
+    // Platzhalter für die Cover-/Badge-Einstellungen (T71). Der Koordinator hängt dort später Inhalt ein.
+    stack.insertAdjacentHTML('beforeend', '<section class="panel" id="settings-covers-slot" data-settings-slot="covers" hidden></section>');
+    if (state.me?.is_admin) {
+      stack.insertAdjacentHTML('beforeend', '<h2 class="shelf-title settings-group-title">ADMINISTRATION</h2>');
+      S.renderAdminDropsBlock(host());
+      S.renderAdminJobsBlock(host());
+      if (state.me?.features?.annas_search || state.me?.features?.annas_legacy_config) {
+        S.renderAdminAnnasBlock(host());
+      }
+    }
+  }
+
+  if (focusSec) {
+    requestAnimationFrame(() => {
+      const el = document.getElementById(focusSec);
+      if (!el) return;
+      if (el.tagName === 'DETAILS') el.open = true;
+      el.scrollIntoView({ block: 'start' });
+    });
+  }
+}
+
+function renderDarstellung(host) {
+  host.innerHTML = `
+    <section class="panel settings-panel" id="sec-darstellung">
+      <div class="panel-head">
+        <h2 class="shelf-title" style="font-size:15px;">Darstellung</h2>
+      </div>
+      <p class="meta-label" style="margin:0 0 10px;">Tag, Nacht oder Bunt. Die Auswahl gilt sofort auf allen Seiten.</p>
+      ${modeSegmentHtml('settings-mode')}
+    </section>`;
+}
+
+function renderLogout(host, state) {
+  host.innerHTML = `
+    <div class="settings-logout">
+      <span class="meta-label">Angemeldet als <strong>${esc(state.me?.display_name || state.me?.username || '')}</strong></span>
+      <button type="button" class="btn btn--danger btn--sm" id="btn-tools-logout" title="Von der aktuellen Sitzung abmelden">Abmelden</button>
+    </div>`;
+  $('#btn-tools-logout', host)?.addEventListener('click', () => {
+    if (state.me?.auth_mode === 'none') {
+      toast('Im Single-User-Modus (AUTH_MODE=none) ist keine Abmeldung erforderlich.', 'info');
+      return;
+    }
+    const rd = encodeURIComponent(`${location.origin}/`);
+    let target = state.me?.logout_url || '';
+    if (target) {
+      if (!/[?&]rd=/.test(target)) {
+        target += (target.includes('?') ? '&' : '?') + `rd=${rd}`;
+      }
+    } else {
+      const parts = location.hostname.split('.');
+      if (parts.length >= 3) {
+        target = `${location.protocol}//auth.${parts.slice(1).join('.')}/logout?rd=${rd}`;
+      } else {
+        target = `/authelia/logout?rd=${rd}`;
+      }
+    }
+    window.location.assign(target);
+  });
+}
