@@ -41,6 +41,7 @@ function template(state) {
         <nav class="sb-links" aria-label="Konto und Einstellungen">
           <a href="#/settings/profile" class="sb-link">${svg('user')}Profileinstellungen</a>
           <a href="#/settings/general" class="sb-link" id="btn-open-tools">${svg('sliders')}Generelle Einstellungen</a>
+          <button type="button" class="sb-link sb-link-btn" data-tour-start title="Funktionen in einer kurzen Tour zeigen">${svg('layers')}Funktionen kennenlernen</button>
         </nav>
         <span class="meta-label sb-label">Darstellung</span>
         ${modeSegmentHtml('sb-mode')}
@@ -213,6 +214,7 @@ function onClick(e) {
 }
 
 function onKeydown(e) {
+  if (document.body.classList.contains('is-guided')) return;
   if (!document.body.classList.contains('sb-drawer-open')) return;
   if (!document.getElementById('modal-backdrop')?.hidden) return;
   if (e.key === 'Escape') {

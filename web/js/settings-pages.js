@@ -50,6 +50,7 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
   } else {
     S.renderMaintenanceBlock(host());
     S.renderTransferBlock(host());
+    renderSetupBlock(host());
     renderBackgroundBlock(host());
     renderPageWidthBlock(host());
     renderSidebarBlock(host());
@@ -107,4 +108,19 @@ function renderLogout(host, state) {
       ${logoutButtonHtml('btn-tools-logout')}
     </div>`;
   $('#btn-tools-logout', host)?.addEventListener('click', () => performLogout(state.me));
+}
+
+// Einrichtung und Funktions-Tour erneut starten (T87). Die Aktionen lädt app.js.
+function renderSetupBlock(host) {
+  host.innerHTML = `
+    <section class="panel settings-panel" id="sec-einrichtung">
+      <div class="panel-head">
+        <h2 class="shelf-title" style="font-size:15px;">Einrichtung &amp; Tour</h2>
+      </div>
+      <p class="meta-label" style="margin:0 0 10px;">Assistent für Anzeige, Bücher, Geräte und Freigaben oder eine kurze Tour durch die Funktionen.</p>
+      <div class="settings-setup-actions">
+        <button type="button" class="btn btn--outline btn--sm" data-onb-start title="Einrichtung von Anfang an starten">Einrichtung starten</button>
+        <button type="button" class="btn btn--outline btn--sm" data-tour-start title="Funktionen in einer kurzen Tour zeigen">Funktionen kennenlernen</button>
+      </div>
+    </section>`;
 }

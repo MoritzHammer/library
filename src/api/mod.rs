@@ -35,6 +35,7 @@ pub fn router(state: AppState) -> Router<AppState> {
     let protected = Router::new()
         .route("/me", get(me))
         .route("/me/settings", put(crate::public::update_my_settings))
+        .route("/me/onboarding", put(crate::onboarding::put_onboarding))
         .route("/me/sync-token/rotate", post(extra::rotate_sync_token))
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
@@ -307,6 +308,8 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         .await
         .unwrap_or(1);
 
+    let (onboarding_done, tour_done) = crate::onboarding::progress_flags(&state.db, user.id).await;
+
     let sync_token = crate::activity::ensure_user_sync_token(&state.db, user.id)
         .await
         .ok();
@@ -355,6 +358,8 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "public_reading": public_reading,
         "public_wishlist": public_wishlist,
         "accept_suggestions": accept_suggestions,
+        "onboarding_done": onboarding_done,
+        "tour_done": tour_done,
         "pending_suggestions": pending_suggestions,
         "open_public_requests": open_public_requests,
         "circle_unread": circle_unread,

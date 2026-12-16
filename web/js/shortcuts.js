@@ -101,6 +101,7 @@ function consume(e) {
 }
 
 function onKeydown(e) {
+  if (document.body.classList.contains('is-guided')) return;
   if (e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (isTyping(e.target) || modalOpen()) return;
   if (location.hash.startsWith('#/read/')) return;

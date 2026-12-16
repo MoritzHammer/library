@@ -16,6 +16,7 @@ mod ingest;
 mod jobs;
 mod koreader;
 mod net;
+mod onboarding;
 mod opds;
 mod providers;
 mod public;
