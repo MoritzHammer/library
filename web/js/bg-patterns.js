@@ -226,13 +226,22 @@ const STYLE_DEFS = {
     },
   },
   papier: {
-    gain: 0.9,
+    gain: 1,
     draw(S) {
-      for (const p of S.points(1.1)) {
+      // Lose Seiten mit Textzeilen und Eselsohr.
+      for (const p of S.points(1.15)) {
         const th = S.rng(-0.5, 0.5);
-        const pts = place(p.x, p.y, th, rectLocal(S.r * 0.42, S.r * 0.55));
-        S.fill('paper', polyPath(pts), 1);
-        S.stroke('ink', S.r * 0.014, polyPath(pts), 0.8);
+        const w = S.r * 0.5;
+        const h = S.r * 0.66;
+        const e = w * 0.26;
+        const c = S.pick(['muted', 'muted', 'blue', 'red', 'yellow']);
+        S.fill(c, polyPath(place(p.x, p.y, th, [[-w / 2, -h / 2], [w / 2 - e, -h / 2], [w / 2, -h / 2 + e], [w / 2, h / 2], [-w / 2, h / 2]])), 0.5);
+        S.fill('ink', polyPath(place(p.x, p.y, th, [[w / 2 - e, -h / 2], [w / 2, -h / 2 + e], [w / 2 - e, -h / 2 + e]])), 0.7);
+        for (let i = 0; i < 5; i += 1) {
+          const y = -h / 2 + h * (0.3 + i * 0.13);
+          const end = i === 4 ? w * S.rng(-0.1, 0.2) : w * 0.34;
+          S.stroke('ink', S.r * 0.018, openPath(place(p.x, p.y, th, [[-w * 0.34, y], [end, y]])), 0.6);
+        }
       }
     },
   },
@@ -330,22 +339,33 @@ const STYLE_DEFS = {
     },
   },
   dschungel: {
-    gain: 0.85,
+    gain: 1,
     draw(S) {
-      for (const p of S.points(1)) {
-        const L = S.r * S.rng(0.3, 0.45);
-        const th = S.rng(0, Math.PI * 2);
-        const wdt = L * 0.36;
-        const [ux, uy] = rot(L, 0, th);
-        const [px, py] = rot(0, wdt, th);
-        const bx = p.x - ux / 2;
-        const by = p.y - uy / 2;
-        const tipX = bx + ux;
-        const tipY = by + uy;
-        const midX = bx + ux / 2;
-        const midY = by + uy / 2;
-        S.fill('green', `M${f(bx)} ${f(by)}Q${f(midX + px)} ${f(midY + py)} ${f(tipX)} ${f(tipY)}Q${f(midX - px)} ${f(midY - py)} ${f(bx)} ${f(by)}Z`);
-        S.stroke('ink', S.r * 0.008, openPath([[bx, by], [tipX, tipY]]), 0.6);
+      // Fächer aus mehreren Blättern, dazwischen einzelne Blüten.
+      for (const p of S.points(1.1)) {
+        if (S.rnd() < 0.16) {
+          const c = S.pick(['red', 'yellow']);
+          const R = S.r * 0.1;
+          for (let i = 0; i < 5; i += 1) {
+            const a = (Math.PI * 2 * i) / 5;
+            S.fill(c, circPath(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R, R * 0.72));
+          }
+          S.fill('paper', circPath(p.x, p.y, R * 0.6), 1);
+          continue;
+        }
+        const n = 3 + Math.floor(S.rnd() * 4);
+        const dir = S.rng(0, Math.PI * 2);
+        const L = S.r * S.rng(0.5, 0.75);
+        for (let i = 0; i < n; i += 1) {
+          const th = dir + (i - (n - 1) / 2) * 0.48;
+          const len = L * (1 - Math.abs(i - (n - 1) / 2) * 0.12);
+          const q = (u, v) => {
+            const [x, y] = rot(u * len, v * len, th);
+            return `${f(p.x + x)} ${f(p.y + y)}`;
+          };
+          S.fill(i % 2 ? 'blue' : 'green', `M${q(0, 0)}Q${q(0.5, 0.22)} ${q(1, 0)}Q${q(0.5, -0.22)} ${q(0, 0)}Z`, i % 2 ? 0.55 : 0.95);
+          S.stroke('paper', S.r * 0.012, `M${q(0.12, 0)}L${q(0.86, 0)}`, 0.9);
+        }
       }
     },
   },
@@ -394,15 +414,20 @@ const STYLE_DEFS = {
     },
   },
   regen: {
-    gain: 0.9,
+    gain: 1,
     draw(S) {
-      for (const p of S.points(0.55)) {
-        const len = S.r * S.rng(0.3, 0.55);
-        const ang = S.rng(1.2, 1.4);
-        const dx = Math.cos(ang) * len;
-        const dy = Math.sin(ang) * len;
-        const c = S.rnd() < 0.7 ? 'blue' : 'ink';
-        S.stroke(c, S.r * S.rng(0.012, 0.022), openPath([[p.x, p.y], [p.x + dx, p.y + dy]]), S.rng(0.5, 1));
+      // Bunte Schirme im Regen. Unter einem Schirm bleibt es trocken.
+      const umbrellas = poisson(S.rnd, S.w, S.h, S.r * 2.1).map((p) => ({ ...p, R: S.r * S.rng(0.34, 0.5) }));
+      for (const p of S.points(0.42)) {
+        if (umbrellas.some((u) => Math.abs(u.x - p.x) < u.R * 1.25 && p.y > u.y - u.R * 1.6 && p.y < u.y + u.R * 1.5)) continue;
+        const len = S.r * S.rng(0.14, 0.26);
+        S.stroke('blue', S.r * 0.026, openPath([[p.x, p.y], [p.x - len * 0.22, p.y + len]]), 0.75);
+      }
+      for (const { x, y, R } of umbrellas) {
+        const k = R / 3;
+        const c = S.pick(['red', 'yellow', 'blue', 'green']);
+        S.fill(c, `M${f(x - R)} ${f(y)}A${f(R)} ${f(R)} 0 0 1 ${f(x + R)} ${f(y)}a${f(k)} ${f(k * 0.6)} 0 0 0 ${f(-2 * k)} 0a${f(k)} ${f(k * 0.6)} 0 0 0 ${f(-2 * k)} 0a${f(k)} ${f(k * 0.6)} 0 0 0 ${f(-2 * k)} 0Z`);
+        S.stroke('ink', R * 0.07, `M${f(x)} ${f(y - R * 1.1)}V${f(y - R)}M${f(x)} ${f(y - k * 0.5)}V${f(y + R * 0.85)}a${f(R * 0.14)} ${f(R * 0.14)} 0 0 1 ${f(-R * 0.28)} 0`);
       }
     },
   },
@@ -429,42 +454,45 @@ const STYLE_DEFS = {
     },
   },
   katzen: {
-    gain: 0.9,
+    gain: 1,
     draw(S) {
-      for (const p of S.points(1.3)) {
-        const s = S.r * S.rng(0.22, 0.3);
+      // Sitzende Katze von vorn: Körper, Kopf mit Ohren und Augen, geschwungener Schwanz.
+      for (const p of S.points(1.15)) {
+        const s = S.r * S.rng(0.26, 0.38);
+        const th = S.rng(-0.12, 0.12);
         const flip = S.rnd() < 0.5 ? -1 : 1;
-        const X = (u) => p.x + u * s * flip;
-        const Y = (v) => p.y + v * s;
-        // Körper als Ellipse (zwei Halbbögen)
-        const bw = 0.55 * s;
-        const bh = 0.32 * s;
-        S.fill('ink', `M${f(X(-0.55))} ${f(Y(0.1))}a${f(bw)} ${f(bh)} 0 1 0 ${f(2 * bw)} 0a${f(bw)} ${f(bh)} 0 1 0 ${f(-2 * bw)} 0Z`);
-        const hx = X(0.45);
-        const hy = Y(-0.3);
-        const R = 0.3 * s;
-        S.fill('ink', circPath(hx, hy, R));
-        S.fill('ink', polyPath([[hx - 0.7 * R, hy - 0.4 * R], [hx - 0.8 * R, hy - 1.5 * R], [hx + 0.2 * R, hy - 0.9 * R]]));
-        S.fill('ink', polyPath([[hx + 0.1 * R, hy - 0.9 * R], [hx + 0.8 * R, hy - 1.5 * R], [hx + 0.9 * R, hy - 0.4 * R]]));
-        S.stroke('ink', s * 0.09, openPath([[X(-0.5), Y(0.0)], [X(-1.2), Y(-0.1)], [X(-1.1), Y(-0.8)]]));
+        const c = S.pick(['ink', 'ink', 'red', 'blue', 'yellow']);
+        const at = (u, v) => {
+          const [x, y] = rot(u * s * flip, v * s, th);
+          return `${f(p.x + x)} ${f(p.y + y)}`;
+        };
+        const dot = (u, v, r) => {
+          const [x, y] = rot(u * s * flip, v * s, th);
+          return circPath(p.x + x, p.y + y, r * s);
+        };
+        S.stroke(c, s * 0.17, `M${at(0.35, 0.9)}C${at(1.15, 1)} ${at(1.2, 0.35)} ${at(0.85, 0.1)}`);
+        S.fill(c, `M${at(-0.55, 1)}C${at(-0.62, 0.3)} ${at(-0.34, 0)} ${at(0, 0)}C${at(0.34, 0)} ${at(0.62, 0.3)} ${at(0.55, 1)}Z`
+          + `M${at(-0.42, -0.2)}L${at(-0.42, -0.95)}L${at(0, -0.6)}L${at(0.42, -0.95)}L${at(0.42, -0.2)}C${at(0.42, 0.28)} ${at(-0.42, 0.28)} ${at(-0.42, -0.2)}Z`);
+        S.fill('paper', dot(-0.17, -0.28, 0.075) + dot(0.17, -0.28, 0.075), 1);
       }
     },
   },
   papierflieger: {
-    gain: 0.9,
+    gain: 1,
     draw(S) {
-      for (const p of S.points(1.4)) {
-        const s = S.r * 0.22;
-        const th = S.rng(-0.6, 0.6) + (S.rnd() < 0.5 ? 0 : Math.PI);
-        const plane = place(p.x, p.y, th, [[s, 0], [-s * 0.6, -s * 0.5], [-s * 0.25, 0], [-s * 0.6, s * 0.5]]);
-        S.fill('paper', polyPath(plane));
-        S.stroke('ink', Math.max(1.5, S.r * 0.012), polyPath(plane));
-        const L = S.r * S.rng(0.9, 1.2);
-        const tx = p.x - Math.cos(th) * L;
-        const ty = p.y - Math.sin(th) * L;
-        const cx = (p.x + tx) / 2 - Math.sin(th) * L * 0.2;
-        const cy = (p.y + ty) / 2 + Math.cos(th) * L * 0.2;
-        S.stroke('ink', Math.max(1.5, S.r * 0.01), `M${f(tx)} ${f(ty)}Q${f(cx)} ${f(cy)} ${f(p.x - Math.cos(th) * s * 0.4)} ${f(p.y - Math.sin(th) * s * 0.4)}`, 0.7, `${f(S.r * 0.03)} ${f(S.r * 0.04)}`);
+      for (const p of S.points(1.45)) {
+        const s = S.r * S.rng(0.3, 0.44);
+        const th = S.rng(-0.7, 0.3) + (S.rnd() < 0.5 ? 0 : Math.PI);
+        const c = S.pick(['red', 'blue', 'yellow', 'green']);
+        const q = (u, v) => {
+          const [x, y] = rot(u * s, v * s, th);
+          return `${f(p.x + x)} ${f(p.y + y)}`;
+        };
+        S.fill(c, `M${q(1, 0)}L${q(-0.7, -0.62)}L${q(-0.38, 0)}Z`, 0.95);
+        S.fill(c, `M${q(1, 0)}L${q(-0.38, 0)}L${q(-0.7, 0.5)}Z`, 0.55);
+        S.fill('ink', `M${q(1, 0)}L${q(-0.38, 0)}L${q(-0.5, 0.2)}Z`, 0.6);
+        // Flugbahn mit Looping
+        S.stroke('ink', Math.max(2, S.r * 0.016), `M${q(-0.6, 0)}C${q(-1.6, 0.5)} ${q(-2.2, -0.9)} ${q(-1.6, -0.7)}C${q(-1.1, -0.5)} ${q(-1.9, 0.7)} ${q(-2.9, 0.1)}`, 0.7, `${f(S.r * 0.045)} ${f(S.r * 0.05)}`);
       }
     },
   },
