@@ -196,7 +196,6 @@ function renderBookCard(book) {
           </div>
           ${pct !== null ? `<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" style="width:${pct}%"></div></div>` : ''}
         </div>
-        ${!state.bulkMode ? `<button type="button" class="card-quick-btn" data-quick-rate="${esc(book.id)}" aria-label="Schnell bewerten oder Status ändern für ${esc(book.title)}" title="Schnell bewerten &amp; Status">${book.rating ? (book.rating / 2).toFixed(1).replace('.', ',') + '★' : '★'}</button>` : ''}
       </div>
     </article>`;
 }
@@ -1366,7 +1365,6 @@ function renderOverview() {
 
   overviewContent?.addEventListener('pointerdown', (e) => {
     if (e.button && e.button !== 0) return;
-    if (e.target.closest('[data-quick-rate]')) return;
     const card = e.target.closest('.book-card[data-card-id]');
     if (!card) return;
     const book = state.books.find((x) => x.id === card.dataset.cardId);
@@ -1390,7 +1388,6 @@ function renderOverview() {
   overviewContent?.addEventListener('pointercancel', clearLpTimer);
   overviewContent?.addEventListener('scroll', clearLpTimer, { passive: true, capture: true });
   overviewContent?.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('[data-quick-rate]')) return;
     const card = e.target.closest('.book-card[data-card-id]');
     if (!card) return;
     const book = state.books.find((x) => x.id === card.dataset.cardId);
@@ -1405,14 +1402,6 @@ function renderOverview() {
       e.preventDefault();
       e.stopPropagation();
       suppressNextCardClick = false;
-      return;
-    }
-    const rateBtn = e.target.closest('[data-quick-rate]');
-    if (rateBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      const b = state.books.find((x) => x.id === rateBtn.dataset.quickRate);
-      if (b) openQuickRateModal(b);
       return;
     }
     if (state.bulkMode) {
