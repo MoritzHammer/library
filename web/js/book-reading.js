@@ -229,7 +229,7 @@ export function bindReading(ctx) {
           if (rep?.conflicts && rep.conflicts.length > 0) {
             const conflictText = rep.conflicts
               .map((c) => `${c.title ? `${c.title}: ` : ''}${c.reason}`)
-              .join(' · ');
+              .join(', ');
             if (isMounted()) showUndoAlert(conflictText);
             toast(`Rückgängig blockiert: ${conflictText}`, 'error', { duration: 8000 });
             return;
@@ -325,8 +325,8 @@ export function bindReading(ctx) {
       if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--nofile">Pausiert</span>';
       if (planSummaryEl) {
         planSummaryEl.textContent = remainingPages !== null
-          ? `Leseplan pausiert · Ziel: ${fmtDateDe(d.planTargetDate)} · noch ${remainingPages} ${remainingPages === 1 ? 'Seite' : 'Seiten'} offen.`
-          : `Leseplan pausiert · Ziel: ${fmtDateDe(d.planTargetDate)}.`;
+          ? `Leseplan pausiert, Ziel: ${fmtDateDe(d.planTargetDate)}, noch ${remainingPages} ${remainingPages === 1 ? 'Seite' : 'Seiten'} offen.`
+          : `Leseplan pausiert, Ziel: ${fmtDateDe(d.planTargetDate)}.`;
       }
       return;
     }
@@ -351,9 +351,9 @@ export function bindReading(ctx) {
       if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--library">Heute</span>';
       if (planSummaryEl) {
         if (remainingPages === 0) {
-          planSummaryEl.textContent = `Zieldatum heute (${fmtDateDe(d.planTargetDate)}) · alle Seiten erreicht.`;
+          planSummaryEl.textContent = `Zieldatum heute (${fmtDateDe(d.planTargetDate)}), alle Seiten erreicht.`;
         } else if (remainingPages !== null) {
-          planSummaryEl.textContent = `Zieldatum heute (${fmtDateDe(d.planTargetDate)}) · noch ${remainingPages} ${remainingPages === 1 ? 'Seite' : 'Seiten'}.`;
+          planSummaryEl.textContent = `Zieldatum heute (${fmtDateDe(d.planTargetDate)}), noch ${remainingPages} ${remainingPages === 1 ? 'Seite' : 'Seiten'}.`;
         } else {
           planSummaryEl.textContent = `Zieldatum ist heute (${fmtDateDe(d.planTargetDate)}).`;
         }
@@ -364,7 +364,7 @@ export function bindReading(ctx) {
     if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--reading">Aktiv</span>';
     if (planSummaryEl) {
       if (remainingPages === 0) {
-        planSummaryEl.textContent = `Alle Seiten erreicht · Ziel: ${fmtDateDe(d.planTargetDate)} (noch ${diff} ${diff === 1 ? 'Tag' : 'Tage'}).`;
+        planSummaryEl.textContent = `Alle Seiten erreicht, Ziel: ${fmtDateDe(d.planTargetDate)} (noch ${diff} ${diff === 1 ? 'Tag' : 'Tage'}).`;
       } else if (remainingPages !== null) {
         const perDay = Math.ceil(remainingPages / diff);
         planSummaryEl.textContent = `Richtwert: ca. ${perDay} ${perDay === 1 ? 'Seite' : 'Seiten'}/Tag (${remainingPages} Restseiten in ${diff} ${diff === 1 ? 'Tag' : 'Tagen'} bis ${fmtDateDe(d.planTargetDate)}).`;

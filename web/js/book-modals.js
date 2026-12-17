@@ -226,7 +226,7 @@ export function openEditMetaModal(book, ctx) {
 
 // ─── ENRICH EXISTING BOOK FROM GOOGLE BOOKS / DNB / OPENLIBRARY ───
 export function openEnrichModal(book, ctx) {
-  openModal('Metadaten abgleichen (Google · DNB · OpenLibrary)', (body) => {
+  openModal('Metadaten abgleichen', (body) => {
     body.innerHTML = `
       <form id="enrich-form" class="form-grid">
         <div class="field"><label for="en-title">Titel</label><input id="en-title" class="input" value="${esc(book.title)}" /></div>

@@ -47,7 +47,7 @@ export function renderOverviewHtml(book, ctx) {
       <div class="suggestion-origin-box">
         ${book.suggested_by.map((sg) => `
           <div class="suggestion-origin-item">
-            <span class="meta-label">Vorgeschlagen von <strong>${esc(sg.suggester_name)}</strong>${sg.created_at ? ` · ${esc(fmtDateDe(sg.created_at))}` : ''}</span>
+            <span class="meta-label">Vorgeschlagen von <strong>${esc(sg.suggester_name)}</strong>${sg.created_at ? `, ${esc(fmtDateDe(sg.created_at))}` : ''}</span>
             ${sg.message ? `<p class="suggestion-origin-msg">„${esc(sg.message)}“</p>` : ''}
           </div>
         `).join('')}
@@ -68,7 +68,7 @@ export function renderOverviewHtml(book, ctx) {
   const rows = factsRows(book);
   const extra = [];
   if (book.isbn13) extra.push(['ISBN-13', book.isbn13]);
-  if (book.added_at || book.created_at) extra.push(['Hinzugefügt am', [fmtDateDe(book.added_at || book.created_at), ctx.ageLabel].filter(Boolean).join(' · ')]);
+  if (book.added_at || book.created_at) extra.push(['Hinzugefügt am', [fmtDateDe(book.added_at || book.created_at), ctx.ageLabel].filter(Boolean).join(', ')]);
   if (rows.length || extra.length) {
     blocks.push(`
       <section class="panel book-block" aria-label="Fakten">
@@ -165,7 +165,7 @@ function enrichmentParts(en, book) {
   const parts = [];
   if (en.score_avg) {
     const avgStr = en.score_avg.toFixed(2).replace('.', ',');
-    const cntStr = en.score_count ? ` · ${en.score_count.toLocaleString('de-DE')} Bewertungen` : '';
+    const cntStr = en.score_count ? `, ${en.score_count.toLocaleString('de-DE')} Bewertungen` : '';
     parts.push(`
       <div class="hm-streak-pills" style="margin-bottom:10px;">
         <span class="hm-pill hm-pill--hot">Community-Score <strong>★ ${esc(avgStr)} / 5</strong></span>

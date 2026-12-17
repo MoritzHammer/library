@@ -143,7 +143,7 @@ export function bindSyncPanels(ctx) {
             `${pct}%`,
             entry.page_estimate != null ? `ca. S. ${entry.page_estimate}` : null,
             entry.chapter_estimate != null ? `ca. Kap. ${entry.chapter_estimate + 1}` : null,
-          ].filter(Boolean).join(' · ');
+          ].filter(Boolean).join(', ');
           return `
             <div class="file-row sync-diag-row">
               <div class="file-row-info">
@@ -290,7 +290,7 @@ export function bindSyncPanels(ctx) {
         koPanel.hidden = false;
         const ago = fmtRelativeAgo(hist.last_synced_at);
         if (koLast) {
-          koLast.textContent = `Zuletzt auf ${hist.last_device}${ago ? ` · ${ago}` : ''}`;
+          koLast.textContent = `Zuletzt auf ${hist.last_device}${ago ? `, ${ago}` : ''}`;
         }
         const milestonesHtml = (hist.device_milestones || []).length
           ? `
@@ -313,8 +313,8 @@ export function bindSyncPanels(ctx) {
                 ${hist.sessions.slice(0, 10).map((s) => `
                   <div class="file-row">
                     <div class="file-row-info">
-                      <span class="file-row-name">${esc(fmtDateDe(s.date))} · ${esc(s.start_time)}–${esc(s.end_time)} (${s.duration_minutes} Min.)</span>
-                      <span class="meta-label">${esc(s.device)} · ${Math.round(s.start_pct)}% <span aria-hidden="true">→</span> ${Math.round(s.end_pct)}%${s.pages_delta > 0 ? ` · +${s.pages_delta} S.` : ''}</span>
+                      <span class="file-row-name">${esc(fmtDateDe(s.date))}, ${esc(s.start_time)}–${esc(s.end_time)} (${s.duration_minutes} Min.)</span>
+                      <span class="meta-label">${esc(s.device)}, ${Math.round(s.start_pct)}% <span aria-hidden="true">→</span> ${Math.round(s.end_pct)}%${s.pages_delta > 0 ? `, +${s.pages_delta} S.` : ''}</span>
                     </div>
                   </div>
                 `).join('')}

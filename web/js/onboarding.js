@@ -159,7 +159,7 @@ function renderStep() {
   root.innerHTML = `
     <div class="onb-panel" tabindex="-1">
       <header class="onb-head">
-        <span class="onb-eyebrow">EINRICHTUNG · Schritt ${index + 1} von ${total}</span>
+        <span class="onb-eyebrow">Schritt ${index + 1} von ${total}</span>
         ${isFirst ? '' : '<button type="button" class="btn btn--outline btn--sm" id="onb-exit-toggle" aria-expanded="false" title="Einrichtung verlassen">Beenden</button>'}
       </header>
       <div class="onb-progress" role="progressbar" aria-label="Fortschritt der Einrichtung" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${index + 1}" aria-valuetext="Schritt ${index + 1} von ${total}">
