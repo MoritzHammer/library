@@ -5601,6 +5601,7 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
 }
 .sb-actions .sb-action.btn--primary { color: var(--ink); font-weight: 700; border-left-color: var(--red); }
 .sb-actions .sb-action .btn-ico, .sb-actions .sb-action svg { color: var(--muted); flex: none; }
+.sb-actions .sb-action[aria-current="page"] { font-weight: 700; box-shadow: inset 3px 0 0 var(--red); }
 .sb-actions .sb-action:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
 .sb-shelf { min-height: 36px; padding-block: 6px; }
 .sb-shelves { max-height: min(36vh, 320px); }

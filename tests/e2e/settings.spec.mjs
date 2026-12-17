@@ -204,13 +204,29 @@ test.describe('Konto in der Seitenleiste (T74)', () => {
     await expect(page.locator('.user-pill-caret')).toHaveCount(0);
   });
 
-  test('Konto-Knopf und Darstellung liegen in der Seitenleiste', async ({ page }, testInfo) => {
+  test('Ein Knopf für Einstellungen und Konto, Darstellung liegen in der Seitenleiste', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Spalte');
     await page.goto('/app#/');
     await expect(page.locator('#sb-display [data-mode-btn]')).toHaveCount(3);
-    await page.locator('#btn-open-account').click();
-    await expect(page).toHaveURL(/#\/settings\/konto$/);
+    const link = page.locator('#btn-open-tools');
+    await expect(link).not.toHaveAttribute('aria-current', 'page');
+    await link.click();
+    await expect(page).toHaveURL(/#\/settings$/);
     await expect(page.locator('.settings-detail h1')).toHaveText('Konto');
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    await page.goto('/app#/stats');
+    await expect(link).not.toHaveAttribute('aria-current', 'page');
+    await page.locator('[data-um-open]').click();
+    await expect(page.locator('.settings-detail h1')).toHaveText('Konto');
+  });
+
+  test('Lässt sich eine Seite nicht laden, erscheint ein Hinweis statt nichts', async ({ page }, testInfo) => {
+    await page.route('**/js/settings-pages.js', (r) => r.abort());
+    await page.goto('/app#/stats');
+    await page.evaluate(() => { location.hash = '#/settings'; });
+    await expect(page.getByRole('alert').filter({ hasText: 'konnte nicht geöffnet werden' })).toBeVisible();
+    await expect(page.locator('#route-reload')).toBeVisible();
+    testInfo.pageErrors.length = 0;
   });
 });
 

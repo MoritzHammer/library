@@ -19,7 +19,6 @@ const ICO = {
   layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
   sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>',
-  user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
 };
 const svg = (name) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[name]}</svg>`;
 
@@ -53,8 +52,7 @@ function template(state) {
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-shelves" data-sb-action="shelves" title="Regale verwalten">${svg('layers')}<span class="btn-lbl">Regale (<span id="sb-shelf-count">0</span>)</span></button>
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-tags" data-sb-action="tags" title="Tags verwalten">${svg('tag')}<span class="btn-lbl">Tags (<span id="sb-tag-count">0</span>)</span></button>
           ${isAdmin ? `<button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-public-requests" data-sb-action="public-requests" title="Öffentliche Buchanfragen &amp; Ablage">${svg('upload')}<span class="btn-lbl">Anfragen</span><span class="btn-badge" id="sb-req-badge" hidden></span></button>` : ''}
-          <a href="#/settings" class="btn btn--outline btn--sm sb-action" id="btn-open-tools" title="Einstellungen öffnen">${svg('sliders')}<span class="btn-lbl">Einstellungen</span></a>
-          <a href="#/settings/konto" class="btn btn--outline btn--sm sb-action" id="btn-open-account" title="Kontoeinstellungen öffnen">${svg('user')}<span class="btn-lbl">Konto</span></a>
+          <a href="#/settings" class="btn btn--outline btn--sm sb-action" id="btn-open-tools" title="Konto und Einstellungen öffnen">${svg('sliders')}<span class="btn-lbl">Einstellungen</span></a>
         </div>
       </section>
       <nav class="sb-links sb-footer-links" aria-label="Schnellzugriff">
@@ -82,6 +80,9 @@ export function refreshSidebar() {
   if (shelfCount) shelfCount.textContent = String(state.shelves?.length || 0);
   const tagCount = $('#sb-tag-count');
   if (tagCount) tagCount.textContent = String(state.tags?.length || 0);
+  const settingsLink = $('#btn-open-tools');
+  if (/^#\/settings(\/|\?|$)/.test(location.hash)) settingsLink?.setAttribute('aria-current', 'page');
+  else settingsLink?.removeAttribute('aria-current');
   const view = state.filter?.view;
   document.querySelectorAll('[data-sb-view]').forEach((b) => {
     const isShelves = b.dataset.sbView === 'shelves';
