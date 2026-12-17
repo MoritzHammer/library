@@ -22,7 +22,7 @@ import {
 
 export function createBookDetailModule({
   state,
-  viewRoot,
+  getViewRoot,
   renderBookCard,
   refreshLibrary,
   openShelvesModal,
@@ -36,6 +36,7 @@ export function createBookDetailModule({
 
   /** Zeichnet die Buchseite. `arg` ist die Buch-ID, optional mit „?teil=…“ aus der Adresse. */
   async function renderBookDetail(arg) {
+    const viewRoot = getViewRoot();
     const [rawId, query] = String(arg).split('?');
     let bookId = rawId;
     try { bookId = decodeURIComponent(rawId); } catch { /* unverändert lassen */ }
@@ -57,7 +58,7 @@ export function createBookDetailModule({
     try {
       book = await api.getBook(bookId);
     } catch (err) {
-      if (navToken !== activeDetailToken) return cleanup;
+      if (navToken !== activeDetailToken || !viewRoot.isConnected) return cleanup;
       viewRoot.innerHTML = `
         <div class="state-box">
           <h1 class="serif-heading">Buch nicht gefunden.</h1>
@@ -70,7 +71,7 @@ export function createBookDetailModule({
       document.querySelector('#detail-retry')?.addEventListener('click', () => renderBookDetail(bookId));
       return cleanup;
     }
-    if (navToken !== activeDetailToken) return cleanup;
+    if (navToken !== activeDetailToken || !viewRoot.isConnected) return cleanup;
     syncBookInState(state, book);
     const currentUsername = state.me?.username || '';
     if (currentUsername) setOfflineUser(currentUsername);
@@ -108,7 +109,7 @@ export function createBookDetailModule({
       ageLabel: bookAgeLabel(book, wlId),
       navToken,
       isMounted: () => navToken === activeDetailToken && Boolean(viewRoot.querySelector('.book-page')) && document.body.contains(viewRoot),
-      rerender: () => renderBookDetail(book.id),
+      rerender: () => (viewRoot.isConnected ? renderBookDetail(book.id) : undefined),
       addCleanup: (fn) => extraCleanups.push(fn),
       isLoaded: (p) => loaded.has(p),
       setPart: (p) => setPart(p, true),

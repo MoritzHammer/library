@@ -101,7 +101,8 @@ function setQuickAddHidden(hidden) {
   try { localStorage.setItem(quickAddKey(), hidden ? '1' : '0'); } catch { /* nur für diese Sitzung */ }
 }
 
-const viewRoot = $('#view-root');
+// Wird bei jedem Seitenwechsel ersetzt (freshViewRoot). Wer nach einem await schreibt, merkt sich die eigene Instanz.
+let viewRoot = $('#view-root');
 const modalBackdrop = $('#modal-backdrop');
 
 registerModalBeforeClose(() => {
@@ -2955,7 +2956,7 @@ let openAddModal = () => {};
 
 ({ renderBookDetail } = createBookDetailModule({
   state,
-  viewRoot,
+  getViewRoot: () => viewRoot,
   renderBookCard,
   refreshLibrary,
   openShelvesModal,
@@ -3078,8 +3079,9 @@ function openGoalModal(year, existing) {
 }
 
 // ─── STATISTICS TAB ───
-async function renderStatsRoute() {
-  viewRoot.innerHTML = '<div class="state-box" role="status" aria-live="polite"><p class="meta-label">Berechne Lesestatistik …</p></div>';
+async function renderStatsRoute(root = viewRoot) {
+  if (!root.isConnected) return;
+  root.innerHTML = '<div class="state-box" role="status" aria-live="polite"><p class="meta-label">Berechne Lesestatistik …</p></div>';
   try {
     let [data, activity] = await Promise.all([
       api.getStats(state.stats.year, state.stats.mode),
@@ -3093,7 +3095,7 @@ async function renderStatsRoute() {
       ]);
     }
     state.stats.initialized = true;
-    renderStatsView(viewRoot, data, {
+    renderStatsView(root, data, {
       year: state.stats.year,
       mode: state.stats.mode,
       activity,
@@ -3102,14 +3104,14 @@ async function renderStatsRoute() {
       onFilterChange: ({ year, mode }) => {
         state.stats.year = year;
         state.stats.mode = mode;
-        renderStatsRoute();
+        renderStatsRoute(root);
       },
       onEditGoal: (goalYear, existing) => openGoalModal(goalYear, existing),
       onLogActivity: async (payload) => {
         try {
           await api.logActivity(payload);
           toast('Lesetag gespeichert.', 'ok');
-          await renderStatsRoute();
+          await renderStatsRoute(root);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -3121,20 +3123,20 @@ async function renderStatsRoute() {
             `${rep.resolved} von ${rep.checked} Autoren zugeordnet${rep.remaining ? ` (${rep.remaining} offen)` : ''}.`,
             'ok',
           );
-          await renderStatsRoute();
+          await renderStatsRoute(root);
         } catch (err) {
           toast(err.message, 'error');
         }
       },
     });
   } catch (err) {
-    viewRoot.innerHTML = `
+    root.innerHTML = `
       <div class="alert-box" role="alert">
         <strong>Statistik konnte nicht geladen werden</strong>
         <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
         <button type="button" class="btn btn--outline btn--sm" id="stats-retry" style="align-self:flex-start;" title="Statistik erneut laden">Erneut versuchen</button>
       </div>`;
-    $('#stats-retry')?.addEventListener('click', renderStatsRoute);
+    $('#stats-retry', root)?.addEventListener('click', () => renderStatsRoute(root));
   }
 }
 
@@ -3238,13 +3240,47 @@ async function renderDiscoverRoute() {
   }
 }
 
-async function route() {
-  const navPlan = beginRoute();
-  try {
-    await renderRoute();
-  } finally {
-    finishRoute(navPlan);
+// Neue Version übernommen, während der Tab offen war: beim nächsten Seitenwechsel neu laden,
+// sonst trifft der alte Code im Speicher auf neu geladene Module.
+let reloadOnNextRoute = false;
+
+async function route(event) {
+  if (reloadOnNextRoute && event?.type === 'hashchange' && navigator.onLine !== false) {
+    reloadOnNextRoute = false;
+    location.reload();
+    return;
   }
+  const navPlan = beginRoute();
+  const rendering = renderRoute();
+  const root = viewRoot; // renderRoute() setzt den Bereich vor dem ersten await.
+  try {
+    await rendering;
+  } catch (err) {
+    if (root === viewRoot) showRouteError(err);
+    throw err;
+  } finally {
+    if (root === viewRoot) finishRoute(navPlan);
+  }
+}
+
+// Jede Adresse bekommt ihren eigenen Bereich. Späte Antworten einer verlassenen Ansicht schreiben
+// dann in den alten, schon entfernten Bereich und überschreiben die neue Ansicht nicht.
+let routedHash = null;
+function freshViewRoot() {
+  const next = viewRoot.cloneNode(false);
+  viewRoot.replaceWith(next);
+  viewRoot = next;
+}
+
+// Ein Klick darf nie folgenlos bleiben: Scheitert eine Ansicht, steht der Grund auf der Seite.
+function showRouteError(err) {
+  viewRoot.innerHTML = `
+    <div class="alert-box" role="alert">
+      <strong>Diese Seite konnte nicht geöffnet werden</strong>
+      <span>Ursache: ${esc(err?.message || 'Unbekannter Fehler')}</span>
+      <button type="button" class="btn btn--outline btn--sm" id="route-reload" style="align-self:flex-start;" title="Bibliothek neu laden">Neu laden</button>
+    </div>`;
+  $('#route-reload')?.addEventListener('click', () => location.reload());
 }
 
 async function renderRoute() {
@@ -3253,6 +3289,14 @@ async function renderRoute() {
     state.cleanupView = null;
   }
   const hash = location.hash || '#/';
+  if (hash !== routedHash) freshViewRoot();
+  routedHash = hash;
+  const root = viewRoot;
+  // Lädt eine Ansicht länger als der Nutzer wartet, wird sie gleich wieder aufgeräumt.
+  const keepCleanup = (fn) => {
+    if (root === viewRoot) state.cleanupView = fn;
+    else fn?.();
+  };
   closeMobileFilters();
   syncMehrBadge(state, state.circleUnread || 0);
   refreshSidebar();
@@ -3272,12 +3316,12 @@ async function renderRoute() {
       quoteHtml: quoteSpotlightHtml(),
       wireQuote: wireQuoteSpotlight,
     });
-    showOnboardingResumeHint();
+    if (root === viewRoot) showOnboardingResumeHint();
   } else if (hash.startsWith('#/booklist/')) {
     updateNavActive('discover');
     const { renderBooklistEntryPage } = await import('./booklists.js');
     await renderBooklistEntryPage({
-      viewRoot,
+      viewRoot: root,
       hash,
       notify: toast,
       onBookCreated: (book) => upsertBookInState(book),
@@ -3323,7 +3367,7 @@ async function renderRoute() {
   } else if (hash.startsWith('#/textsuche')) {
     updateNavActive('textsuche');
     const { renderFulltextSearch } = await import('./fulltext-search.js');
-    await renderFulltextSearch({ viewRoot, hash, toast });
+    await renderFulltextSearch({ viewRoot: root, hash, toast });
   } else if (hash.startsWith('#/quotes')) {
     updateNavActive('quotes');
     await renderQuotesView({
@@ -3339,14 +3383,14 @@ async function renderRoute() {
       return;
     }
     updateNavActive('circle');
-    state.cleanupView = await renderReadDetail(viewRoot, hash.slice('#/circle/reads/'.length), { toast });
+    keepCleanup(await renderReadDetail(viewRoot, hash.slice('#/circle/reads/'.length), { toast }));
   } else if (hash.startsWith('#/circle')) {
     if (!state.me || state.me.auth_mode === 'none') {
       location.replace('#/');
       return;
     }
     updateNavActive('circle');
-    state.cleanupView = await renderCircleView({
+    keepCleanup(await renderCircleView({
       viewRoot,
       me: state.me,
       toast,
@@ -3356,7 +3400,7 @@ async function renderRoute() {
         circleSettingsSavedCb = onSaved;
         location.hash = '#/settings/konto?sec=sec-kreis';
       },
-    });
+    }));
   } else if (hash.startsWith('#/feeds')) {
     // T23: Feeds-Bereich entfernt. Alte Links und Lesezeichen führen zu Entdecken.
     toast('Der Feeds-Bereich wurde entfernt. Empfehlungen findest du unter Entdecken.');
@@ -3365,7 +3409,8 @@ async function renderRoute() {
   } else if (/^#\/settings(\/|\?|$)/.test(hash)) {
     updateNavActive('settings');
     const { renderSettingsRoute } = await import('./settings-pages.js');
-    renderSettingsRoute({ hash, viewRoot, state, deps: settingsDeps });
+    if (root !== viewRoot) return;
+    renderSettingsRoute({ hash, viewRoot: root, state, deps: settingsDeps });
   } else if (hash.startsWith('#/read/')) {
     updateNavActive('overview');
     const [routePart, queryPart = ''] = hash.slice('#/read/'.length).split('?');
@@ -3374,7 +3419,7 @@ async function renderRoute() {
     const openChapter = query.has('ch') ? Number(query.get('ch')) : null;
     const openHighlight = query.get('hl');
     const findMatch = /^(\d+)-(\d+)$/.exec(query.get('find') || '');
-    state.cleanupView = await mountReader(viewRoot, {
+    keepCleanup(await mountReader(viewRoot, {
       bookId,
       fileId,
       openChapter: Number.isInteger(openChapter) ? openChapter : null,
@@ -3383,11 +3428,11 @@ async function renderRoute() {
       onProgressSaved: () => {
         api.getBook(bookId).then((b) => upsertBookInState(b)).catch(() => {});
       },
-    });
+    }));
   } else if (hash.startsWith('#/book/')) {
     updateNavActive('overview');
     const id = decodeURIComponent(hash.slice('#/book/'.length));
-    state.cleanupView = await renderBookDetail(id);
+    keepCleanup(await renderBookDetail(id));
   } else {
     updateNavActive('overview');
     renderOverview();
@@ -3441,7 +3486,21 @@ function initOfflineSupport() {
   syncOnline();
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    const sw = navigator.serviceWorker;
+    // Beim allerersten Besuch gibt es noch keinen Vorgänger, dann ist kein Neuladen nötig.
+    let hadController = Boolean(sw.controller);
+    sw.addEventListener('controllerchange', () => {
+      if (hadController) reloadOnNextRoute = true;
+      hadController = true;
+    });
+    sw.register('/sw.js', { scope: '/' }).then((reg) => {
+      let lastCheck = Date.now();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 5 * 60 * 1000) return;
+        lastCheck = Date.now();
+        reg.update().catch(() => {});
+      });
+    }).catch(() => {});
   }
 }
 

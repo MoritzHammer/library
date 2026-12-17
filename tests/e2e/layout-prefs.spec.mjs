@@ -26,7 +26,7 @@ test.describe('Seitenleiste: Aufbau', () => {
     expect(labels).toEqual(['Darstellung', 'Suche', 'Ansicht', 'Aktionen', 'Schnellzugriff']);
     await expect(page.locator('#app-sidebar > .app-sidebar-inner > :last-child #btn-sb-logout')).toBeVisible();
     await expect(page.locator('.sb-actions #btn-open-tools')).toHaveAttribute('href', '#/settings');
-    await expect(page.locator('.sb-actions #btn-open-account')).toHaveAttribute('href', '#/settings/konto');
+    await expect(page.locator('.sb-actions a')).toHaveCount(1);
   });
 
   test('Abmelden ist erreichbar (Seitenleiste, auf dem Handy unter Mehr)', async ({ page }, testInfo) => {
@@ -42,7 +42,7 @@ test.describe('Seitenleiste: Aufbau', () => {
   test('Ohne Anmeldung (AUTH_MODE=none) fehlt der Abmelden-Knopf', async ({ page }) => {
     await page.route('**/api/me', (route) => route.fulfill({ json: { ...fx.me, auth_mode: 'none' } }));
     await page.goto('/app#/');
-    await expect(page.locator('#btn-open-account')).toBeAttached();
+    await expect(page.locator('#btn-open-tools')).toBeAttached();
     await expect(page.locator('#btn-sb-logout')).toHaveCount(0);
   });
 
