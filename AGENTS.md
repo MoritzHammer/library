@@ -68,7 +68,9 @@ web/
     ├── dashboard.js        # Übersicht (#/dashboard) als Widget-Fläche: Raster, Anpassen-Modus, Layout speichern
     ├── widgets.js          # Widget-Registry der Übersicht (IDs, Größen, Render-Funktionen, Standardanordnung)
     ├── widget-embed.js     # Einstellungsblock "Widgets einbinden" (Schlüssel, Vorschau, iframe- und Homepage-Code)
-    ├── sidebar.js          # Seitenleiste: Suche, Ansicht und Regalauswahl, Aktionen, Konto; mobil als Drawer
+    ├── sidebar.js          # Seitenleiste nur am Desktop: Darstellung, Suche, Ansicht und Regalauswahl, Aktionen, Konto
+    ├── more.js             # Handy-Seite „Mehr“ (#/mehr): Zeilenliste mit Statistik, Zitaten, Lesekreis, Verwaltung, Darstellung, Abmelden; Abzeichen auf dem Tab
+    ├── search-page.js      # Handy-Seite „Suche“ (#/suche): großes Suchfeld, gruppierte Treffer, Regale und Tags als Schnellwahl
     ├── global-search.js    # Clientseitige Suche über Bücher, Regale, Seiten und Einstellungen
     ├── settings-pages.js   # Einstellungen: Liste (#/settings) und Unterseiten konto, darstellung, bibliothek, geraete, hilfe, verwaltung; alte Adressen leiten weiter
     ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter

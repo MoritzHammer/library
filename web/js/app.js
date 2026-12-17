@@ -40,7 +40,9 @@ import { createBookDetailModule } from './book-detail.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
 import { applyBackgroundPrefs, applyPageWidthPrefs } from './ui-prefs.js';
-import { initSidebar, refreshSidebar, closeDrawer } from './sidebar.js';
+import { initSidebar, refreshSidebar } from './sidebar.js';
+import { renderMoreView, syncMehrBadge } from './more.js';
+import { renderSearchPage } from './search-page.js';
 import { initNavMemory, beginRoute, finishRoute } from './nav-memory.js';
 import { initShortcuts } from './shortcuts.js';
 import { coverMetaHtml, coverTimeHtml, formatChipHtml } from './cover-badges.js';
@@ -868,14 +870,42 @@ function applySeriesAssignToState(seriesName, items = [], removeIds = []) {
   }
 }
 
+// Filter-Blatt auf dem Handy: schließen und den Fokus zurück zum Filter-Knopf geben.
+function closeFilterSheet() {
+  if (!state.mobileFiltersOpen) return;
+  state.mobileFiltersOpen = false;
+  renderOverview();
+  requestAnimationFrame(() => $('#btn-mobile-filters')?.focus());
+}
+
+function closeMobileFilters() {
+  state.mobileFiltersOpen = false;
+}
+
+// Alle Filter auf Ausgangswerte setzen (Leerzustand und Filter-Blatt).
+async function resetAllFilters() {
+  const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
+  state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', scope: 'mine', owner: 'all', tags: [] };
+  resetGridLimit();
+  if (needsReload) {
+    try { await refreshLibrary(); } catch (err) { toast(err.message, 'error'); }
+  }
+  renderOverview();
+}
+
+// „Ausgaben zusammenfassen“ (Seitenleiste und Filter-Blatt).
+function toggleEditionsAction() {
+  setGroupEditionsOn(state.me?.username, !editionsGrouped());
+  resetGridLimit();
+  refreshSidebar();
+  if (!location.hash || location.hash === '#/') renderOverview();
+  else location.hash = '#/';
+}
+
 function updateOverviewHeaderMeta() {
   const metaEl = $('#overview-head-meta', viewRoot);
   if (metaEl) {
-    const meName = state.me?.display_name || state.me?.username || '';
-    const total = state.books.length;
-    const readingCount = state.books.filter((b) => b.status === 'reading').length;
-    const readCount = state.books.filter((b) => b.status === 'read').length;
-    metaEl.textContent = `${meName ? `Angemeldet als ${meName} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen`;
+    metaEl.textContent = `${state.books.length} Bücher`;
   }
   refreshSidebar();
 }
@@ -1042,11 +1072,10 @@ function renderOverview() {
 
   const selCount = state.selectedIds.size;
 
-  const meName = state.me?.display_name || state.me?.username || '';
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
-        <p class="meta-label" id="overview-head-meta">${meName ? `Angemeldet als ${esc(meName)} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen</p>
+        <p class="meta-label" id="overview-head-meta">${total} Bücher</p>
         <h1 class="section-title">BÜCHER</h1>
       </div>
       <div class="page-head-meta">
@@ -1122,7 +1151,7 @@ function renderOverview() {
     <div class="toolbar${state.mobileFiltersOpen ? ' is-filters-open' : ''}">
       <div class="toolbar-primary">
         <div class="search-field">
-          <input type="search" id="filter-q" class="input" placeholder="Bibliothek filtern …" value="${esc(f.q)}" aria-label="Bibliothek durchsuchen" />
+          <input type="search" id="filter-q" class="input" placeholder="In deinen Büchern suchen …" value="${esc(f.q)}" aria-label="In deinen Büchern suchen" />
         </div>
         <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}" title="Filter ein- oder ausblenden">
           Filter${filterCnt ? ` (${filterCnt})` : ''}
@@ -1133,7 +1162,12 @@ function renderOverview() {
           ${ICO.plus}<span class="btn-lbl">Schnell hinzufügen</span>
         </button>
       </div>
-      <div class="toolbar-filters">
+      <div class="sheet-scrim" id="filter-sheet-scrim" aria-hidden="true"${state.mobileFiltersOpen ? '' : ' hidden'}></div>
+      <div class="toolbar-filters" id="filter-sheet"${state.mobileFiltersOpen ? ' role="dialog" aria-modal="false" aria-label="Filter"' : ''}>
+        <div class="sheet-head only-mobile">
+          <h2 class="panel-title">Filter</h2>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-filter-sheet-close" title="Filter schließen">Fertig</button>
+        </div>
         <div class="seg-group" role="group" aria-label="Bestand">
           ${[
             ['mine', 'Meine Bücher'],
@@ -1205,6 +1239,11 @@ function renderOverview() {
           <button type="button" data-view="grid" aria-pressed="${f.view === 'grid'}" title="Als Cover-Raster anzeigen">Raster</button>
           <button type="button" data-view="series" aria-pressed="${f.view === 'series'}" title="Nach Buchserien gruppiert anzeigen">Serien</button>
         </div>
+        <div class="sheet-actions only-mobile">
+          <button type="button" class="btn btn--outline" id="btn-sheet-editions" aria-pressed="${editionsGrouped()}" title="Mehrere Ausgaben eines Werks als eine Karte zeigen">Ausgaben zusammenfassen</button>
+          <button type="button" class="btn btn--outline" id="btn-sheet-bulk" title="Bücher für Sammelaktionen auswählen">Mehrere auswählen</button>
+          <button type="button" class="btn btn--outline" id="btn-sheet-reset" title="Alle Filter zurücksetzen">Zurücksetzen</button>
+        </div>
       </div>
     </div>
 
@@ -1272,15 +1311,7 @@ function renderOverview() {
     $('#empty-search', container)?.addEventListener('click', () => openAddModal('search'));
     $('#empty-tools', container)?.addEventListener('click', () => { location.hash = '#/settings/bibliothek?sec=sec-import'; });
     $('#btn-strip-manage-shelves', container)?.addEventListener('click', () => openShelvesModal());
-    $('#reset-filters', container)?.addEventListener('click', async () => {
-      const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
-      state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', scope: 'mine', owner: 'all', tags: [] };
-      resetGridLimit();
-      if (needsReload) {
-        try { await refreshLibrary(); } catch (err) { toast(err.message, 'error'); }
-      }
-      renderOverview();
-    });
+    $('#reset-filters', container)?.addEventListener('click', () => resetAllFilters());
 
     container.querySelectorAll('[data-quick-shelf]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1568,7 +1599,18 @@ function renderOverview() {
   $('#btn-mobile-filters')?.addEventListener('click', () => {
     state.mobileFiltersOpen = !state.mobileFiltersOpen;
     renderOverview();
+    if (state.mobileFiltersOpen) requestAnimationFrame(() => $('#btn-filter-sheet-close')?.focus());
   });
+  $('#btn-filter-sheet-close')?.addEventListener('click', () => closeFilterSheet());
+  $('#filter-sheet-scrim')?.addEventListener('click', () => closeFilterSheet());
+  $('#btn-sheet-editions')?.addEventListener('click', () => toggleEditionsAction());
+  $('#btn-sheet-bulk')?.addEventListener('click', () => {
+    state.mobileFiltersOpen = false;
+    state.bulkMode = !state.bulkMode;
+    if (!state.bulkMode) state.selectedIds.clear();
+    renderOverview();
+  });
+  $('#btn-sheet-reset')?.addEventListener('click', () => resetAllFilters());
 
   $('#btn-quick-scan')?.addEventListener('click', () => openAddModal('scan'));
   $('#btn-quick-more')?.addEventListener('click', () => openAddModal('upload'));
@@ -3111,6 +3153,8 @@ async function refreshLibrary() {
 }
 
 function updateCircleBadges(count) {
+  state.circleUnread = count;
+  syncMehrBadge(state, count);
   const n = Number(count) || 0;
   ['#circle-badge', '#circle-badge-desk', '#circle-badge-mob'].forEach((sel) => {
     const el = $(sel);
@@ -3120,9 +3164,13 @@ function updateCircleBadges(count) {
   });
 }
 
+// Auf dem Handy liegen Statistik, Zitate, Lesekreis und Einstellungen unter „Mehr“.
+const MOBILE_TAB_OF = { quotes: 'mehr', stats: 'mehr', circle: 'mehr', settings: 'mehr', mehr: 'mehr', textsuche: 'suche', suche: 'suche' };
+
 function updateNavActive(tab) {
   document.querySelectorAll('[data-tab]').forEach((a) => {
-    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
+    const target = a.closest('#mobile-bottom-nav') ? (MOBILE_TAB_OF[tab] ?? tab) : tab;
+    if (a.dataset.tab === target) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
 }
@@ -3205,7 +3253,8 @@ async function renderRoute() {
     state.cleanupView = null;
   }
   const hash = location.hash || '#/';
-  closeDrawer(false);
+  closeMobileFilters();
+  syncMehrBadge(state, state.circleUnread || 0);
   refreshSidebar();
 
   if (hash.startsWith('#/dashboard')) {
@@ -3244,8 +3293,40 @@ async function renderRoute() {
   } else if (hash.startsWith('#/stats')) {
     updateNavActive('stats');
     await renderStatsRoute();
+  } else if (hash.startsWith('#/mehr')) {
+    updateNavActive('mehr');
+    renderMoreView({
+      viewRoot,
+      state,
+      actions: {
+        suggestions: () => openSuggestionsModal(),
+        'public-requests': () => openPublicDropsModal(),
+        shelves: () => openShelvesModal(),
+        tags: () => openTagsModal({
+          state,
+          onFilter: (tagId) => {
+            state.filter.tags = [tagId];
+            resetGridLimit();
+            location.hash = '#/';
+          },
+          onChanged: async () => {
+            await refreshLibrary();
+          },
+        }),
+        surprise: () => openSurpriseModal(),
+      },
+    });
+  } else if (hash.startsWith('#/suche')) {
+    updateNavActive('suche');
+    renderSearchPage({
+      viewRoot,
+      hash,
+      state,
+      go: navigateTo,
+      openAdd: (term) => openAddModal('search', { initialSearch: term }),
+    });
   } else if (hash.startsWith('#/textsuche')) {
-    updateNavActive(null);
+    updateNavActive('textsuche');
     const { renderFulltextSearch } = await import('./fulltext-search.js');
     await renderFulltextSearch({ viewRoot, hash, toast });
   } else if (hash.startsWith('#/quotes')) {
@@ -3287,7 +3368,7 @@ async function renderRoute() {
     location.replace('#/discover');
     return;
   } else if (/^#\/settings(\/|\?|$)/.test(hash)) {
-    updateNavActive('');
+    updateNavActive('settings');
     const { renderSettingsRoute } = await import('./settings-pages.js');
     renderSettingsRoute({ hash, viewRoot, state, deps: settingsDeps });
   } else if (hash.startsWith('#/read/')) {
@@ -3539,6 +3620,11 @@ async function boot() {
   if (bottomNav) {
     bottomNav.hidden = false;
     document.body.classList.add('has-bottom-nav');
+    // Ein Tipp auf das schon aktive Ziel führt nach oben.
+    bottomNav.addEventListener('click', (e) => {
+      const a = e.target instanceof Element ? e.target.closest('a[data-tab]') : null;
+      if (a && a.getAttribute('href') === (location.hash || '#/')) window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   }
 
   $('#btn-open-add').addEventListener('click', () => openAddModal('upload'));
@@ -3548,6 +3634,7 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (!modalBackdrop.hidden) { closeModal(); return; }
+      if (state.mobileFiltersOpen) { closeFilterSheet(); return; }
       if (state.bulkMode) { state.bulkMode = false; state.selectedIds.clear(); renderOverview(); return; }
     }
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
@@ -3573,13 +3660,7 @@ async function boot() {
         if (!location.hash || location.hash === '#/') renderOverview();
         else location.hash = '#/';
       },
-      toggleEditions: () => {
-        setGroupEditionsOn(state.me?.username, !editionsGrouped());
-        resetGridLimit();
-        refreshSidebar();
-        if (!location.hash || location.hash === '#/') renderOverview();
-        else location.hash = '#/';
-      },
+      toggleEditions: () => toggleEditionsAction(),
       setShelf: (shelfId) => {
         state.filter.shelf = shelfId === 'all' || state.shelves.some((s) => s.id === shelfId) ? shelfId : 'all';
         resetGridLimit();
@@ -3619,6 +3700,7 @@ async function boot() {
       document.querySelectorAll('[data-circle-nav]').forEach((el) => { el.hidden = false; });
       updateCircleBadges(me.circle_unread || 0);
     }
+    syncMehrBadge(state, state.circleUnread || 0);
     await route();
     // Einrichtung (T87): nur wenn der Server sie als offen meldet, nie im Reader.
     if (me.onboarding_done === false && !location.hash.startsWith('#/read/')) {

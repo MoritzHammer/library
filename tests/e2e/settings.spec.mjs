@@ -40,6 +40,7 @@ test.describe('Einstellungen: Startseite und Unterseiten (T70, Umbau)', () => {
       await expect(page.locator('.settings-detail h1')).toHaveText('Konto');
       await expect(page.locator('[aria-current="page"]')).toHaveText(/Konto/);
     }
+    if (isMobile(testInfo)) await expect(page.locator('#mobile-bottom-nav a[data-tab="dashboard"]')).toHaveAccessibleName('Übersicht');
   });
 
   test('Admin sieht die Verwaltung als eigene Zeile', async ({ page }) => {

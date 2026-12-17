@@ -236,6 +236,11 @@ export function initGlobalSearch({ root, state, go, ensureVisible }) {
       const modalOpen = !document.getElementById('modal-backdrop')?.hidden;
       if (modalOpen) return;
       e.preventDefault();
+      // Auf dem Handy gibt es keine Seitenleiste: die Suchseite übernimmt.
+      if (window.matchMedia('(max-width: 960px)').matches) {
+        go('#/suche');
+        return;
+      }
       ensureVisible?.();
       input.focus();
       input.select();

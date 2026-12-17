@@ -1,8 +1,8 @@
 // Funktions-Tour (T87). Dynamisch geladen, ohne Bibliothek. Schritte sind Daten: Route, Selektor,
 // Titel und Text. Hervorhebung am echten Element, fehlende oder verborgene Elemente werden
-// übersprungen. Mobil ist die Sprechblase ein Bottom-Sheet, liegt das Ziel im Drawer, wird er geöffnet.
+// übersprungen. Mobil ist die Sprechblase ein Bottom-Sheet. Auf dem Handy gibt es keine Seitenleiste:
+// Schritte mit `desktopOnly` entfallen dort, Schritte mit `mobileOnly` zeigen die Ziele der unteren Leiste und „Mehr“.
 import { api } from './api.js';
-import { openDrawer, closeDrawer } from './sidebar.js';
 
 const MOBILE_MQ = window.matchMedia('(max-width: 960px)');
 const REDUCED_MQ = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -12,18 +12,23 @@ const GAP = 14;
 
 // Datenliste der Tour. `sel` darf mehrere Selektoren mit Komma enthalten (erster sichtbarer gewinnt).
 export const TOUR_STEPS = [
-  { route: '#/', sel: '#gs-root', title: 'Seitenleiste', text: 'Hier liegen Darstellung, Suche, Ansicht, Aktionen und Einstellungen. Die Suche findet Bücher, Regale, Tags und Einstellungen.', mobileText: 'Über „Menü“ erreichst du Darstellung, Suche, Ansicht, Aktionen und Einstellungen.' },
+  { route: '#/', sel: '#gs-root', title: 'Seitenleiste', text: 'Hier liegen Darstellung, Suche, Ansicht, Aktionen und Einstellungen. Die Suche findet Bücher, Regale, Tags und Einstellungen.', desktopOnly: true },
+  { route: '#/', sel: '#mobile-bottom-nav', title: 'Untere Leiste', text: 'Fünf Ziele: Übersicht, Bücher, Suche, Entdecken und Mehr. Unter Mehr liegen Statistik, Zitate, Regale, Tags und Einstellungen.', mobileOnly: true },
+  { route: '#/', sel: '#btn-open-add', title: 'Buch hinzufügen', text: 'Mit „+ Buch“ scannst du eine ISBN, suchst nach Titel oder Autor oder lädst eine Datei hoch.', mobileOnly: true },
   { route: '#/', sel: '.book-card', title: 'Buchkarten', text: 'Ein Klick öffnet das Buch. Mit der rechten Maustaste öffnest du das Schnellmenü.', mobileText: 'Lang auf eine Karte drücken öffnet das Schnellmenü.' },
-  { route: '#/', sel: '.shelf-section', title: 'Regale', text: 'Regale ordnen Bücher nach Themen oder Status. Mit R wechselst du zur Normalansicht.', mobileText: 'Regale ordnen Bücher nach Themen oder Status. Im Menü wechselst du zur Normalansicht.' },
-  { route: '#/', sel: '#btn-manage-tags', title: 'Tags', text: 'Tags sind farbige Schlagwörter. Du vergibst sie pro Buch und filterst danach.' },
+  { route: '#/', sel: '.shelf-section', title: 'Regale', text: 'Regale ordnen Bücher nach Themen oder Status. Mit R wechselst du zur Normalansicht.', mobileText: 'Regale ordnen Bücher nach Themen oder Status. Im Filter-Blatt wechselst du zur Normalansicht.' },
+  { route: '#/', sel: '#btn-manage-tags', title: 'Tags', text: 'Tags sind farbige Schlagwörter. Du vergibst sie pro Buch und filterst danach.', desktopOnly: true },
+  { route: '#/mehr', sel: '#more-tags-row', title: 'Tags', text: 'Tags sind farbige Schlagwörter. Du vergibst sie pro Buch und filterst danach.', mobileOnly: true },
   { route: '#/', sel: '#btn-mobile-filters, #filter-owner', title: 'Filter', text: 'Filter schränken die Liste ein, zum Beispiel nach Besitz, Genre oder Tag.' },
+  { route: '#/suche', sel: '#search-input', title: 'Suche', text: 'Die Suche findet Bücher, Regale, Tags und Einstellungen. Darunter startest du eine Volltextsuche in deinen Büchern.', mobileOnly: true },
   { route: '#/discover', sel: '#booklists-section', title: 'Bestenlisten', text: 'Bestenlisten zeigen bekannte Titel. Bücher, die bei dir schon stehen, erkennst du sofort.' },
   { route: 'book', needsBook: true, sel: '#btn-share-book', title: 'Teilen und QR-Code', text: 'Teilen erzeugt einen Link und einen QR-Code zur Buchseite. Die Freigabe lässt sich widerrufen.' },
   { route: '#/quotes', sel: '#view-root .page-head', title: 'Zitate', text: 'Zitate sammelst du aus deinen Büchern oder importierst sie aus Kindle-Clippings.' },
   { route: '#/stats', sel: '#btn-export-png', title: 'Statistik', text: 'Die Statistik zeigt Lesezeiten und Ziele. Als PNG speicherst oder teilst du sie.' },
   { route: '#/settings/hilfe', sel: '#sec-tastenbefehle', title: 'Tastenbefehle', text: 'Mit ? siehst du alle Kürzel, zum Beispiel G und S für die Statistik.', desktopOnly: true },
   { route: '#/settings/hilfe', sel: '#sec-einrichtung', title: 'Einrichtung und Tour', text: 'Die Einrichtung und diese Tour startest du jederzeit wieder.' },
-  { route: '#/', sel: '#btn-open-public-requests', title: 'Anfragen und Ablage', text: 'Als Admin siehst du hier Buchanfragen und die Ablage für öffentliche Downloads.', adminOnly: true },
+  { route: '#/', sel: '#btn-open-public-requests', title: 'Anfragen und Ablage', text: 'Als Admin siehst du hier Buchanfragen und die Ablage für öffentliche Downloads.', adminOnly: true, desktopOnly: true },
+  { route: '#/mehr', sel: '#more-requests-row', title: 'Anfragen und Ablage', text: 'Als Admin siehst du unter Mehr Buchanfragen und die Ablage für öffentliche Downloads.', adminOnly: true, mobileOnly: true },
 ];
 
 let run = null;
@@ -33,7 +38,7 @@ export async function startTour({ state } = {}) {
   if (run) return;
   const isAdmin = Boolean(state?.me?.is_admin);
   const mobile = MOBILE_MQ.matches;
-  const steps = TOUR_STEPS.filter((s) => (!s.adminOnly || isAdmin) && (!s.desktopOnly || !mobile));
+  const steps = TOUR_STEPS.filter((s) => (!s.adminOnly || isAdmin) && (!s.desktopOnly || !mobile) && (!s.mobileOnly || mobile));
   const root = document.createElement('div');
   root.className = 'tour';
   root.innerHTML = `
@@ -60,7 +65,6 @@ export async function startTour({ state } = {}) {
     current: null,
     startHash: location.hash || '#/',
     lastFocus: document.activeElement,
-    opened: false,
     bookId: null,
     token: 0,
     busy: false,
@@ -138,33 +142,15 @@ function findVisible(sel) {
   return null;
 }
 
-// Wartet kurz auf asynchron gerendertes Ziel. Sidebar-Ziele öffnen auf dem Handy den Drawer.
+// Wartet kurz auf asynchron gerendertes Ziel.
 async function waitFor(sel, limit) {
   const started = Date.now();
   while (Date.now() - started < limit) {
     const el = findVisible(sel);
-    if (el) {
-      if (el.closest('#app-sidebar') && MOBILE_MQ.matches && !document.body.classList.contains('sb-drawer-open')) {
-        openDrawer();
-        run.opened = true;
-        await frame();
-        continue;
-      }
-      if (!el.closest('#app-sidebar') && run?.opened && document.body.classList.contains('sb-drawer-open')) {
-        closeDrawer(false);
-        run.opened = false;
-        await frame();
-        continue;
-      }
-      return el;
-    }
+    if (el) return el;
     await new Promise((r) => setTimeout(r, 60));
   }
   return null;
-}
-
-function frame() {
-  return new Promise((r) => requestAnimationFrame(() => r()));
 }
 
 function renderStep(index, el) {
@@ -258,13 +244,12 @@ function onKey(e) {
 // Räumt alles auf, stellt die Ausgangsroute wieder her und speichert den Abschluss.
 export function endTour() {
   if (!run) return;
-  const { root, startHash, lastFocus, opened, state } = run;
+  const { root, startHash, lastFocus, state } = run;
   run = null;
   window.removeEventListener('keydown', onKey, true);
   window.removeEventListener('resize', reposition);
   window.removeEventListener('scroll', reposition, { capture: true });
   root.remove();
-  if (opened && document.body.classList.contains('sb-drawer-open')) closeDrawer(false);
   document.body.classList.remove('is-guided', 'is-tour');
   setHash(startHash);
   if (state?.me) state.me.tour_done = true;

@@ -8,6 +8,9 @@ import { WIDGETS, DEFAULT_LAYOUT, SIZE_LABELS, normalizeLayout, availableSizes, 
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
+// Handy (<= 960 px): Lese-Panel startet eingeklappt, damit die Widgets ohne Scrollen sichtbar sind.
+const isMobileLayout = () => window.matchMedia('(max-width: 960px)').matches;
+
 export async function renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml = '', wireQuote = null }) {
   viewRoot.innerHTML = `
     <div class="page-head">
@@ -88,15 +91,15 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
         <h1 class="section-title">ÜBERSICHT</h1>
       </div>
       <div class="page-head-meta">
-        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log" aria-controls="dash-log-panel" aria-expanded="${todayDone ? 'false' : 'true'}" title="${todayDone ? 'Weiteres Lesen für heute eintragen' : 'Lesefortschritt für heute eintragen'}">
-          ${todayDone ? '+ Weiteres Lesen loggen' : '+ Heute gelesen'}
+        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log" aria-controls="dash-log-panel" aria-expanded="${todayDone || isMobileLayout() ? 'false' : 'true'}" title="${todayDone ? 'Weiteres Lesen für heute eintragen' : 'Lesefortschritt für heute eintragen'}">
+          <span class="only-desktop">${todayDone ? '+ Weiteres Lesen loggen' : '+ Heute gelesen'}</span><span class="only-mobile">Lesen eintragen</span>
         </button>
-        <button type="button" class="btn btn--outline btn--sm" id="dash-add-book" title="Neues Buch hinzufügen">+ Buch</button>
-        <button type="button" class="btn btn--outline btn--sm" id="dash-customize" aria-pressed="false" title="Widgets anordnen, verkleinern oder ergänzen (Alt + ↑ und Alt + ↓ verschieben das markierte Widget)">Anpassen</button>
+        <button type="button" class="btn btn--outline btn--sm only-desktop" id="dash-add-book" title="Neues Buch hinzufügen">+ Buch</button>
+        <button type="button" class="btn btn--outline btn--sm only-desktop" id="dash-customize" aria-pressed="false" title="Widgets anordnen, verkleinern oder ergänzen (Alt + ↑ und Alt + ↓ verschieben das markierte Widget)">Anpassen</button>
       </div>
     </div>
 
-    <section class="panel dash-log-panel" id="dash-log-panel" ${todayDone ? 'hidden' : ''} aria-label="Lesefortschritt eintragen" style="margin-bottom:24px;">
+    <section class="panel dash-log-panel" id="dash-log-panel" ${todayDone || isMobileLayout() ? 'hidden' : ''} aria-label="Lesefortschritt eintragen" style="margin-bottom:24px;">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Heute gelesen</h2>
@@ -145,6 +148,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
 
     <div class="dash-gallery-host" id="dash-gallery-host" hidden></div>
     <div class="dash-grid" id="dash-grid" aria-label="Widgets der Übersicht"></div>
+    <button type="button" class="dash-customize-foot only-mobile" id="dash-customize-foot" aria-pressed="false">Anpassen</button>
     </div>
   `;
 
@@ -153,6 +157,9 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
   const galleryHost = $('#dash-gallery-host', viewRoot);
   const editBar = $('#dash-edit-bar', viewRoot);
   const customizeBtn = $('#dash-customize', viewRoot);
+  const customizeFoot = $('#dash-customize-foot', viewRoot);
+  // Auf dem Handy liegt „Anpassen“ am Ende der Widgets; der Knopf im Kopf ist dort ausgeblendet.
+  customizeFoot?.addEventListener('click', () => customizeBtn.click());
 
   const save = async () => {
     try {
@@ -259,6 +266,10 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     galleryHost.hidden = !editing;
     customizeBtn.setAttribute('aria-pressed', String(editing));
     customizeBtn.textContent = editing ? 'Fertig' : 'Anpassen';
+    if (customizeFoot) {
+      customizeFoot.textContent = editing ? 'Fertig' : 'Anpassen';
+      customizeFoot.setAttribute('aria-pressed', String(editing));
+    }
     galleryHost.innerHTML = editing ? galleryHtml() : '';
     grid.innerHTML = layout.map((slot, i) => cardHtml(slot, i)).join('');
     grid.querySelectorAll('[data-widget-id]').forEach((card) => {
