@@ -501,7 +501,15 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
 
   function paint() {
     if (disposed || !state.detail) return;
+    // Ein angefangener Kommentar überlebt das Neuladen der Runde (Einladung, Fortschritt, Löschen).
+    const old = $('#read-comment-body', viewRoot);
+    const draft = old?.value ? { text: old.value, pct: $('#read-comment-pct', viewRoot)?.value, focus: document.activeElement === old } : null;
     renderPage(viewRoot, state.detail, ctx);
+    const next = $('#read-comment-body', viewRoot);
+    if (!draft || !next) return;
+    next.value = draft.text;
+    if (draft.pct) $('#read-comment-pct', viewRoot).value = draft.pct;
+    if (draft.focus) next.focus();
   }
 
   // Führt eine Aktion aus. Danach neu laden oder, bei `leave`, zum Lesekreis wechseln.
@@ -606,6 +614,7 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
       try {
         await api.circleReadComment(readId, { body: text, progress_percent: Math.round(pct) });
         toast?.('Kommentar gespeichert.', 'ok');
+        bodyEl.value = '';
         await load();
       } catch (err) {
         $('#read-comment-send', viewRoot).disabled = false;

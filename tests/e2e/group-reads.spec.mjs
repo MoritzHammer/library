@@ -81,6 +81,20 @@ test.describe('Gemeinsam lesen im Lesekreis', () => {
     await expect(page.locator('.read-comment-text', { hasText: 'Gleich losgelegt!' })).toBeVisible();
   });
 
+  test('Angefangener Kommentar bleibt beim Neuladen der Runde erhalten', async ({ page }) => {
+    const fake = await installReadsFake(page, seed());
+    fake.data.rounds[0].members = [{ user: ME, state: 'accepted', progress: 20, book_id: null }];
+    await page.goto('/app#/circle/reads/1');
+    await page.locator('#read-comment-body').fill('Noch nicht fertig');
+    await page.locator('[data-read-invite]').first().click();
+    await expect(page.getByText('Einladung gesendet.')).toBeVisible();
+    await page.waitForTimeout(400);
+    await expect(page.locator('#read-comment-body')).toHaveValue('Noch nicht fertig');
+    await page.getByRole('button', { name: 'Kommentieren' }).click();
+    await expect(page.locator('.read-comment-text', { hasText: 'Noch nicht fertig' })).toBeVisible();
+    await expect(page.locator('#read-comment-body')).toHaveValue('');
+  });
+
   test('Fortschritt von Hand speichern und Runde verlassen', async ({ page }) => {
     const fake = await installReadsFake(page);
     await page.goto('/app#/circle/reads/1');
