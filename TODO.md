@@ -1,6 +1,6 @@
 # Projekt-Aufgaben (TODO)
 
-Stand: 16.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
+Stand: 17.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
 
 Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 
@@ -1143,6 +1143,16 @@ Priorität: P3
 - **Stand 16.12.2026:** Grundfarbe, Formen und Positionen variieren aus dem Buch-Hash.
 - **Bereiche:** `web/js/cover-placeholders.js`.
 - **Abnahme:** In einem Regal mit 10 Büchern ohne Cover sind die Memphis-Platzhalter klar unterscheidbar; Größe pro SVG bleibt unter 2 KB.
+
+## Vorschläge vom 17.12.2026
+
+- [x] Werke in Export und Import (`src/transfer.rs`, Spalte `Work`).
+- [x] Zitate wiederholen (`src/quotes/review.rs`, `web/js/quote-review.js`, Migration `0040`).
+- [x] Lese-Timer (`src/reading_timer.rs`, `web/js/reading-timer.js`, Migration `0039`).
+- [x] Jahresrückblick als Bilderserie (`web/js/year-review.js`).
+- [x] Volltextsuche in EPUBs (`src/fulltext/`, `web/js/fulltext-search.js`, eigene Datei `search.db`).
+- [x] Gemeinsam lesen (`src/circle/group_reads.rs`, `web/js/group-reads.js`, Migration `0041`).
+- [x] Ungenutzten Endpunkt für öffentliche Regale entfernt.
 
 ## Apple-Designprüfung vom 17.12.2026
 
