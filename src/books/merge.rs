@@ -115,6 +115,7 @@ pub async fn merge_books(
         "reading_logs",
         "reading_timers",
         "koreader_sync_history",
+        "group_read_members",
     ] {
         let sql = format!("UPDATE {table} SET book_id = ? WHERE book_id = ?");
         sqlx::query(&sql)

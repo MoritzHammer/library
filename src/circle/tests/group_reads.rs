@@ -611,3 +611,52 @@ async fn suggestions_match_isbn_title_and_work_group() {
     assert!(ids.contains(&by_work.as_str()), "Werkgruppe fehlt");
     assert!(!ids.contains(&unrelated.as_str()), "Fremdtreffer");
 }
+
+#[tokio::test]
+async fn linked_book_progress_follows_reading_and_freezes_at_end() {
+    let (state, alice) = test_state("gr_live").await;
+    let bob: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('bob') RETURNING id")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    make_visible(&state, bob).await;
+    let input = crate::books::BookInput { title: "Dune".into(), page_count: Some(200), ..Default::default() };
+    let mut tx = state.db.begin().await.unwrap();
+    let book = crate::books::insert(&mut tx, &input, bob).await.unwrap();
+    tx.commit().await.unwrap();
+    let page = |n: i64| {
+        let (db, book) = (state.db.clone(), book.clone());
+        async move {
+            sqlx::query(
+                "INSERT INTO reading_states (user_id, book_id, status, current_page, updated_at)
+                 VALUES (?, ?, 'reading', ?, '2026-12-17T00:00:00Z')
+                 ON CONFLICT(user_id, book_id) DO UPDATE SET current_page = excluded.current_page",
+            )
+            .bind(bob)
+            .bind(&book)
+            .bind(n)
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+    };
+    let rid = new_round(&state, alice, "Dune").await;
+    invite(&state, alice, rid, bob).await.unwrap();
+    page(20).await;
+    accept(&state.db, bob, rid, AcceptInput { book_id: Some(book.clone()), progress_percent: None }).await.unwrap();
+    comment(&state, alice, rid, "Geheim", Some(50)).await;
+    let seen = |d: &ReadDetail| d.members.iter().find(|m| m.user_id == bob).unwrap().progress_percent;
+
+    assert_eq!(seen(&get_read(&state.db, rid, alice).await.unwrap()), 10);
+    assert!(get_read(&state.db, rid, bob).await.unwrap().comments[0].body.is_none());
+
+    // Weitergelesen: Balken und Spoilerschutz folgen ohne weiteres Zutun.
+    page(120).await;
+    assert_eq!(seen(&get_read(&state.db, rid, alice).await.unwrap()), 60);
+    assert_eq!(get_read(&state.db, rid, bob).await.unwrap().comments[0].body.as_deref(), Some("Geheim"));
+
+    // Nach dem Ende wird nichts mehr geteilt.
+    end_read(&state.db, alice, rid).await.unwrap();
+    page(180).await;
+    assert_eq!(seen(&get_read(&state.db, rid, alice).await.unwrap()), 60);
+}

@@ -28,10 +28,6 @@ const TITLE_MAX: usize = 300;
 const NOTE_MAX: usize = 2000;
 const COMMENT_MAX: usize = 2000;
 
-/// Effektiver Fortschritt eines Mitglieds: 100, wenn das verknüpfte Buch den Status „gelesen“ hat.
-const EFFECTIVE_PROGRESS_SQL: &str =
-    "CASE WHEN rs.status = 'read' THEN 100 ELSE m.progress_percent END";
-
 // ─── VIEW TYPES ───
 
 #[derive(Debug, Serialize, Clone)]
@@ -286,6 +282,41 @@ async fn derived_progress(db: &SqlitePool, user_id: i64, book_id: &str) -> AppRe
     })
 }
 
+/// Übernimmt den aktuellen Lesestand verknüpfter Bücher in die laufenden Runden des Nutzers.
+/// Läuft vor jeder Ansicht, damit Balken und Spoilerschutz dem echten Fortschritt folgen.
+/// Beendete Runden bleiben auf dem letzten Stand; ohne ableitbaren Stand gilt der bisherige Wert.
+async fn sync_linked_progress(db: &SqlitePool, viewer_id: i64) -> AppResult<()> {
+    let linked: Vec<(i64, i64, String, i64)> = sqlx::query_as(
+        "SELECT m.read_id, m.user_id, m.book_id, m.progress_percent
+         FROM group_read_members m
+         JOIN group_reads r ON r.id = m.read_id
+         WHERE r.status = 'active' AND m.state = 'accepted' AND m.book_id IS NOT NULL
+           AND m.read_id IN (SELECT read_id FROM group_read_members WHERE user_id = ? AND state = 'accepted')",
+    )
+    .bind(viewer_id)
+    .fetch_all(db)
+    .await?;
+    for (read_id, user_id, book_id, stored) in linked {
+        let Some(progress) = derived_progress(db, user_id, &book_id).await? else {
+            continue;
+        };
+        if progress != stored {
+            sqlx::query(
+                "UPDATE group_read_members SET progress_percent = ?, updated_at = ?
+                 WHERE read_id = ? AND user_id = ? AND book_id = ?",
+            )
+            .bind(progress)
+            .bind(now_iso())
+            .bind(read_id)
+            .bind(user_id)
+            .bind(&book_id)
+            .execute(db)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 async fn load_round(db: &SqlitePool, id: i64) -> AppResult<ReadRoundInfo> {
     let row: Option<(i64, String, String, Option<String>, Option<i64>, Option<String>, Option<String>, String, i64, String, Option<String>, String, Option<String>)> =
         sqlx::query_as(
@@ -371,12 +402,11 @@ fn ensure_active(round: &ReadRoundInfo) -> AppResult<()> {
 async fn accepted_members(db: &SqlitePool, read_id: i64, viewer_id: i64) -> AppResult<Vec<ReadMemberView>> {
     let sql = format!(
         r#"
-        SELECT m.user_id, u.username, u.display_name, {EFFECTIVE_PROGRESS_SQL} AS progress,
+        SELECT m.user_id, u.username, u.display_name, m.progress_percent AS progress,
                (r.owner_id = m.user_id) AS is_owner
         FROM group_read_members m
         JOIN group_reads r ON r.id = m.read_id
         JOIN users u ON u.id = m.user_id
-        LEFT JOIN reading_states rs ON rs.user_id = m.user_id AND rs.book_id = m.book_id
         WHERE m.read_id = ? AND m.state = 'accepted'
         ORDER BY is_owner DESC, m.joined_at ASC, m.user_id ASC
         "#
@@ -401,9 +431,8 @@ async fn accepted_members(db: &SqlitePool, read_id: i64, viewer_id: i64) -> AppR
 async fn my_progress(db: &SqlitePool, read_id: i64, viewer_id: i64) -> AppResult<(Option<i64>, Option<String>)> {
     let sql = format!(
         r#"
-        SELECT {EFFECTIVE_PROGRESS_SQL} AS progress, m.book_id
+        SELECT m.progress_percent AS progress, m.book_id
         FROM group_read_members m
-        LEFT JOIN reading_states rs ON rs.user_id = m.user_id AND rs.book_id = m.book_id
         WHERE m.read_id = ? AND m.user_id = ?
         "#
     );
@@ -494,6 +523,7 @@ async fn notify(state: &AppState, user_id: i64, kind: &str, reference_id: i64) -
 // ─── LISTE & DETAIL ───
 
 pub async fn list_reads(db: &SqlitePool, viewer_id: i64) -> AppResult<Vec<ReadListItem>> {
+    sync_linked_progress(db, viewer_id).await?;
     let rounds: Vec<(i64, String, String, i64, String, Option<String>, String, Option<String>, String, Option<i64>)> = sqlx::query_as(
         r#"
         SELECT r.id, r.title, r.authors, r.owner_id, u.username, u.display_name,
@@ -515,11 +545,10 @@ pub async fn list_reads(db: &SqlitePool, viewer_id: i64) -> AppResult<Vec<ReadLi
     let own_rows: Vec<(i64, String, Option<String>, i64, Option<String>, Option<i64>, Option<i64>)> = sqlx::query_as(
         &format!(
             r#"
-            SELECT m.read_id, m.state, m.book_id, {EFFECTIVE_PROGRESS_SQL} AS progress,
+            SELECT m.read_id, m.state, m.book_id, m.progress_percent AS progress,
                    b.title, b.has_cover, b.cover_version
             FROM group_read_members m
-            LEFT JOIN reading_states rs ON rs.user_id = m.user_id AND rs.book_id = m.book_id
-            LEFT JOIN books b ON b.id = m.book_id
+                LEFT JOIN books b ON b.id = m.book_id
             WHERE m.user_id = ?
             "#
         ),
@@ -540,13 +569,12 @@ pub async fn list_reads(db: &SqlitePool, viewer_id: i64) -> AppResult<Vec<ReadLi
     let member_rows: Vec<(i64, i64, String, Option<String>, i64, bool)> = sqlx::query_as(
         &format!(
             r#"
-            SELECT m.read_id, m.user_id, u.username, u.display_name, {EFFECTIVE_PROGRESS_SQL} AS progress,
+            SELECT m.read_id, m.user_id, u.username, u.display_name, m.progress_percent AS progress,
                    (r.owner_id = m.user_id) AS is_owner
             FROM group_read_members m
             JOIN group_reads r ON r.id = m.read_id
             JOIN users u ON u.id = m.user_id
-            LEFT JOIN reading_states rs ON rs.user_id = m.user_id AND rs.book_id = m.book_id
-            WHERE m.state = 'accepted'
+                WHERE m.state = 'accepted'
               AND m.read_id IN (
                   SELECT id FROM group_reads WHERE owner_id = ?
                   UNION
@@ -649,6 +677,7 @@ pub async fn get_read(db: &SqlitePool, read_id: i64, viewer_id: i64) -> AppResul
         });
     }
 
+    sync_linked_progress(db, viewer_id).await?;
     let (progress, book_id) = my_progress(db, read_id, viewer_id).await?;
     let viewer_is_owner = state == "owner";
     let members = accepted_members(db, read_id, viewer_id).await?;
@@ -780,6 +809,7 @@ pub async fn update_read(db: &SqlitePool, owner_id: i64, read_id: i64, input: Up
 pub async fn end_read(db: &SqlitePool, owner_id: i64, read_id: i64) -> AppResult<ReadDetail> {
     let round = require_owner(db, read_id, owner_id).await?;
     ensure_active(&round)?;
+    sync_linked_progress(db, owner_id).await?;
     let now = now_iso();
     sqlx::query("UPDATE group_reads SET status = 'ended', ended_at = ?, updated_at = ? WHERE id = ?")
         .bind(&now)
@@ -997,6 +1027,7 @@ pub async fn add_comment(state: &AppState, viewer_id: i64, read_id: i64, input: 
     if body.chars().count() > COMMENT_MAX {
         return Err(AppError::bad("Der Kommentar ist zu lang (höchstens 2000 Zeichen)."));
     }
+    sync_linked_progress(&state.db, viewer_id).await?;
     let (own_progress, _) = my_progress(&state.db, read_id, viewer_id).await?;
     let progress = match input.progress_percent {
         Some(p) => validate_percent(p)?,

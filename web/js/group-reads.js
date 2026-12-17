@@ -352,9 +352,9 @@ function progressPanelHtml(detail) {
         </div>
         <div class="field">
           <label for="read-progress-pct">Fortschritt in Prozent</label>
-          <input id="read-progress-pct" class="input read-pct-input" type="number" min="0" max="100" inputmode="numeric" value="${my ?? 0}" />
+          <input id="read-progress-pct" class="input read-pct-input" type="number" min="0" max="100" inputmode="numeric" value="${my ?? 0}"${hasBook ? ' disabled' : ''} />
         </div>
-        <p class="meta-label" id="read-progress-hint">${hasBook ? 'Mit Buch: der Prozentwert kommt aus deinem Lesestand.' : 'Ohne Buch: trage den Prozentwert von Hand ein.'}</p>
+        <p class="meta-label" id="read-progress-hint">${hasBook ? 'Der Prozentwert folgt deinem Lesestand in diesem Buch.' : 'Ohne Buch: trage den Prozentwert von Hand ein.'}</p>
         <button type="submit" class="btn btn--outline" id="read-progress-save">Fortschritt speichern</button>
         <p class="form-error" id="read-progress-error" role="alert" hidden></p>
       </form>
@@ -384,8 +384,9 @@ async function fillSuggestions(root, detail) {
     $('#read-progress-hint', root).textContent = 'Kein passendes Buch in deiner Bibliothek gefunden. Trage den Prozentwert von Hand ein.';
   }
   sel.addEventListener('change', () => {
+    $('#read-progress-pct', root).disabled = Boolean(sel.value);
     $('#read-progress-hint', root).textContent = sel.value
-      ? 'Mit Buch: der Prozentwert kommt aus deinem Lesestand.'
+      ? 'Der Prozentwert folgt deinem Lesestand in diesem Buch.'
       : 'Ohne Buch: trage den Prozentwert von Hand ein.';
   });
 }
