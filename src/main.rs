@@ -26,6 +26,7 @@ mod quality;
 mod quotes;
 mod reader;
 mod qr;
+mod reading_timer;
 mod shares;
 mod shelves;
 mod state;
