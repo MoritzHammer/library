@@ -120,7 +120,7 @@ test.describe('Zurück merkt sich die Herkunft (Navigation)', () => {
     await page.goto('/app#/');
     await page.evaluate(() => { location.hash = '#/settings/hilfe'; });
     const back = page.locator('.settings-back');
-    await expect(back).toHaveText(/Zurück zu Einstellungen/);
+    await expect(back).toHaveText(/Einstellungen/);
     await back.click();
     await expect(page).toHaveURL(/#\/settings$/);
   });

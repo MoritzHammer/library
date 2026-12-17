@@ -76,7 +76,7 @@ function emptyState(text) {
 const tallIf = (count) => (ctx) => count(ctx) > 2;
 
 function more(href, label) {
-  return `<a href="${href}" class="dash-more meta-label">${esc(label)} <span aria-hidden="true">→</span></a>`;
+  return `<a href="${href}" class="dash-more meta-label">${esc(label)}</a>`;
 }
 
 function bookList(books, { meta = null } = {}) {
@@ -85,7 +85,7 @@ function bookList(books, { meta = null } = {}) {
       <span class="dash-mini-cover">${coverThumb(b)}</span>
       <span class="dash-mini-info">
         <span class="file-row-name">${esc(b.title)}</span>
-        <span class="meta-label">${esc((b.authors || []).join(', '))}${meta ? ` · ${esc(meta(b))}` : ''}</span>
+        <span class="meta-label">${esc((b.authors || []).join(', '))}${meta ? `, ${esc(meta(b))}` : ''}</span>
       </span>
     </a>`).join('')}</div>`;
 }
@@ -163,7 +163,7 @@ export const WIDGETS = {
             <path class="dash-arc-fill" d="M8 52 A42 42 0 0 1 92 52" pathLength="100" stroke-dasharray="${pct} 100"/>
             <text x="50" y="52" class="dash-fig-num" font-size="34">${a.today_pages}</text>
           </svg>
-          <span class="meta-label">${a.today_pages} Seiten${a.today_minutes > 0 ? ` · ${a.today_minutes} Min.` : (done ? '' : ' · noch offen')}</span>
+          <span class="meta-label">${a.today_pages} Seiten${a.today_minutes > 0 ? `, ${a.today_minutes} Min.` : (done ? '' : ', noch offen')}</span>
         </div>`;
     },
   },
@@ -189,7 +189,7 @@ export const WIDGETS = {
           <a href="#/stats" class="dash-inline-link">Ziel setzen</a>`;
       }
       return `<div class="dash-figure">${ring(g.booksPct, g.booksRead, `von ${g.targetBooks}`)}
-        <span class="meta-label">${g.booksPct}% · ${g.year}</span></div>`;
+        <span class="meta-label">${g.booksPct} % geschafft</span></div>`;
     },
   },
   pages_year: {
@@ -238,13 +238,12 @@ export const WIDGETS = {
               <span class="meta-label">${esc((b.authors || []).join(', '))}</span>
               <div class="dash-reading-actions">
                 <a href="${continueHref}" class="btn btn--primary btn--sm" title="${continueTitle}">Weiterlesen</a>
-                <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="15" title="15 gelesene Seiten für dieses Buch loggen">+15 S.</button>
-                <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" title="Buchdetails öffnen">Details</a>
+                <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="15" title="15 gelesene Seiten für dieses Buch loggen">+15 Seiten</button>
               </div>
             </div>
             ${pct !== null ? `
               <div class="dash-reading-progress">
-                <span class="meta-label">${pct}% · ${b.current_page}/${b.page_count} S.</span>
+                <span class="meta-label">Seite ${b.current_page} von ${b.page_count}</span>
                 <div class="bar-track" role="progressbar" aria-label="Lesefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="bar-fill bar-fill--blue" style="width:${pct}%"></div></div>
               </div>` : '<div class="dash-reading-progress dash-reading-progress--empty"><span class="meta-label">Seiten optional nachtragen</span></div>'}
           </article>`;
@@ -279,7 +278,7 @@ export const WIDGETS = {
           <div class="file-row dash-act-row">
             <div class="file-row-info">
               <span class="file-row-name">${esc(item.book_title || 'Allgemeines Lesen')}</span>
-              <span class="meta-label">${esc(fmtDate(item.log_date))}${item.pages_read ? ` · ${item.pages_read} S.` : ''}${item.minutes_read ? ` · ${item.minutes_read} Min.` : ''}${item.source === 'koreader' ? ' · KOReader' : ''}</span>
+              <span class="meta-label">${esc(fmtDate(item.log_date))}${item.pages_read ? `, ${item.pages_read} Seiten` : ''}${item.minutes_read ? `, ${item.minutes_read} Min.` : ''}${item.source === 'koreader' ? ' · KOReader' : ''}</span>
             </div>
             <button type="button" class="icon-btn" data-del-log="${esc(item.id)}" aria-label="Eintrag löschen" title="Eintrag löschen"><span aria-hidden="true">✕</span></button>
           </div>`).join('')}</div>`;
@@ -381,7 +380,7 @@ export const WIDGETS = {
       if (!chosen) return `${picker}${emptyState(slot.opt ? 'Dieses Regal gibt es nicht mehr.' : 'Wähle oben ein Regal.')}`;
       const books = ctx.books.filter((b) => (b.shelf_ids || []).includes(chosen.id));
       const shown = books.slice(0, lim(ctx, 3));
-      return `${picker}<span class="meta-label">${esc(chosen.name)} · ${books.length === 1 ? '1 Buch' : `${books.length} Bücher`}</span>${shown.length ? bookList(shown) : emptyState('Noch keine Bücher in diesem Regal.')}`;
+      return `${picker}<span class="meta-label">${esc(chosen.name)}: ${books.length === 1 ? '1 Buch' : `${books.length} Bücher`}</span>${shown.length ? bookList(shown) : emptyState('Noch keine Bücher in diesem Regal.')}`;
     },
     wire(body, ctx, slot, helpers) {
       body.querySelector('[data-pick]')?.addEventListener('change', (e) => helpers.setOpt(e.target.value));
@@ -396,7 +395,7 @@ export const WIDGETS = {
       if (!tag) return `${picker}${emptyState(slot.opt ? 'Diesen Tag gibt es nicht mehr.' : 'Wähle oben einen Tag.')}`;
       const books = ctx.books.filter((b) => (b.tags || []).some((t) => t.id === tag.id));
       const shown = books.slice(0, lim(ctx, 3));
-      return `${picker}<span class="meta-label">#${esc(tag.name)} · ${books.length === 1 ? '1 Buch' : `${books.length} Bücher`}</span>${shown.length ? bookList(shown) : emptyState('Noch keine Bücher mit diesem Tag.')}`;
+      return `${picker}<span class="meta-label">#${esc(tag.name)}: ${books.length === 1 ? '1 Buch' : `${books.length} Bücher`}</span>${shown.length ? bookList(shown) : emptyState('Noch keine Bücher mit diesem Tag.')}`;
     },
     wire(body, ctx, slot, helpers) {
       body.querySelector('[data-pick]')?.addEventListener('change', (e) => helpers.setOpt(e.target.value));
@@ -416,7 +415,7 @@ export const WIDGETS = {
       const items = seriesNext(ctx.books);
       if (!items.length) return emptyState('Keine angefangene Serie mit offenem Band.');
       const shown = items.slice(0, lim(ctx, 3));
-      return bookList(shown.map((x) => x.next), { meta: (b) => `${b.series} · Band ${b.series_index ?? ''}` });
+      return bookList(shown.map((x) => x.next), { meta: (b) => `${b.series}, Band ${b.series_index ?? ''}` });
     },
   },
   restzeit: {
@@ -463,7 +462,7 @@ export const WIDGETS = {
       const a = ctx.activity;
       return `<div class="dash-greet-art" aria-hidden="true">${day ? SUN : MOON}</div>
         <span class="dash-w-big dash-w-big--sm">${esc(hello)}${name ? `,<br>${esc(name)}` : ''}</span>
-        <span class="meta-label dash-onfill">${esc(fmtDate(ctx.todayStr))}${a ? ` · heute ${a.today_pages} S.` : ''}</span>`;
+        <span class="meta-label dash-onfill">${esc(fmtDate(ctx.todayStr))}${a ? `, heute ${a.today_pages} Seiten` : ''}</span>`;
     },
   },
 };

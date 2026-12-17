@@ -86,7 +86,7 @@ test.describe('Seite Mehr', () => {
     await expect(rows.filter({ hasText: 'Zitate' })).toHaveAttribute('href', '#/quotes');
     await expect(page.locator('.more-group')).toHaveCount(3);
     await expect(page.locator('.more-account')).toContainText('Tester');
-    await expect(page.locator('.more-account')).toHaveAttribute('href', '#/settings/profile');
+    await expect(page.locator('.more-account')).toHaveAttribute('href', '#/settings/konto');
     await expect(rows.filter({ hasText: 'Zufälliges Buch' })).toBeVisible();
     await expect(rows.filter({ hasText: 'Öffentliche Seite' })).toHaveAttribute('target', '_blank');
     await expect(rows.filter({ hasText: 'Abmelden' })).toBeVisible();

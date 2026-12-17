@@ -130,7 +130,7 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
         </nav>
       </aside>
       <div class="settings-detail">
-        ${page ? `<a href="#/settings" class="btn btn--outline btn--sm settings-back" title="Zurück zur Liste der Einstellungen"><span aria-hidden="true">←</span> Zurück zu Einstellungen</a>` : ''}
+        ${page ? `<a href="#/settings" class="detail-back settings-back" title="Zurück zur Liste der Einstellungen"><span aria-hidden="true">←</span> Einstellungen</a>` : ''}
         ${showList && !desktop ? '' : `<h1 class="section-title settings-page-title">${esc((page || pageByKey('konto')).name)}</h1>`}
         <div class="settings-stack" id="settings-stack"></div>
       </div>
@@ -273,8 +273,8 @@ function renderSetupBlock(host, state) {
       <p class="hint">Zeigt die wichtigsten Schritte: Anzeige, Bücher, Geräte und Freigaben.</p>
       <p class="meta-label" id="onb-state-line">${esc(onboardingStateLabel(st, me.onboarding_at))}</p>
       <label class="checkbox-row settings-offer">
-        <input type="checkbox" id="onb-offer" ${st === 'uebersprungen' ? '' : 'checked'} />
-        <span>Einrichtung beim Start anbieten</span>
+        <input type="checkbox" id="onb-offer" ${st === 'offen' ? 'checked' : ''} />
+        <span>Beim Start anbieten</span>
       </label>
       <div class="settings-setup-actions">
         <button type="button" class="btn btn--outline btn--sm" data-onb-start title="Einrichtung von Anfang an starten">Einrichtung starten</button>

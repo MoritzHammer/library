@@ -38,7 +38,7 @@ test.describe('Einstellungen: Startseite und Unterseiten (T70, Umbau)', () => {
     } else {
       // Desktop: Liste links, Konto rechts.
       await expect(page.locator('.settings-detail h1')).toHaveText('Konto');
-      await expect(page.locator('[aria-current="page"]')).toHaveText(/Konto/);
+      await expect(page.locator('.settings-row[aria-current="page"]')).toHaveText(/Konto/);
     }
     if (isMobile(testInfo)) await expect(page.locator('#mobile-bottom-nav a[data-tab="dashboard"]')).toHaveAccessibleName('Übersicht');
   });
@@ -79,7 +79,7 @@ test.describe('Einstellungen: Startseite und Unterseiten (T70, Umbau)', () => {
   test('Handy: Zurück zu Einstellungen führt zur Liste', async ({ page }, testInfo) => {
     test.skip(!isMobile(testInfo), 'Am Desktop steht die Liste daneben');
     await page.goto('/app#/settings/bibliothek');
-    await expect(page.locator('.settings-back')).toHaveText(/Zurück zu Einstellungen/);
+    await expect(page.locator('.settings-back')).toHaveText(/Einstellungen/);
     await page.locator('.settings-back').click();
     await expect(page).toHaveURL(/#\/settings$/);
     await expect(page.locator('.settings-list')).toBeVisible();

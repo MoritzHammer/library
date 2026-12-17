@@ -485,20 +485,25 @@ export function createAddBookModule({
   function renderMetaSearchTab(panel, opts = {}) {
     panel.innerHTML = `
       <form id="meta-search-form" class="form-grid">
-        <div class="field"><label for="ms-q">Freitext</label><input id="ms-q" class="input" value="${esc(opts.initialIsbn ? '' : (opts.initialSearch || ''))}" placeholder="Titel, Stichwort …" /></div>
-        <div class="field"><label for="ms-title">Titel (intitle)</label><input id="ms-title" class="input" placeholder="Exakter Titel" /></div>
-        <div class="field"><label for="ms-author">Autor (inauthor)</label><input id="ms-author" class="input" placeholder="Nachname" /></div>
+        <div class="field ms-main"><label for="ms-q">Titel, Autor oder Stichwort</label><input id="ms-q" class="input" value="${esc(opts.initialIsbn ? '' : (opts.initialSearch || ''))}" placeholder="z. B. Momo Michael Ende" enterkeyhint="search" /></div>
+        <details class="ms-more ms-main"${opts.initialIsbn ? ' open' : ''}>
+          <summary class="quotes-fold-head">Genauer suchen</summary>
+          <div class="form-grid">
+        <div class="field"><label for="ms-title">Titel</label><input id="ms-title" class="input" placeholder="Genauer Titel" /></div>
+        <div class="field"><label for="ms-author">Autor</label><input id="ms-author" class="input" placeholder="Nachname" /></div>
         <div class="field"><label for="ms-isbn">ISBN</label><input id="ms-isbn" class="input" value="${esc(opts.initialIsbn || '')}" placeholder="978…" /></div>
         <div class="field">
           <label for="ms-lang">Sprache</label>
           <select id="ms-lang" class="select" style="width:100%;">
             <option value="">Alle Sprachen</option>
-            <option value="de">Deutsch (+ DNB)</option>
+            <option value="de">Deutsch</option>
             <option value="en">Englisch</option>
             <option value="fr">Französisch</option>
           </select>
         </div>
-        <div class="field" style="justify-content:flex-end;">
+          </div>
+        </details>
+        <div class="field ms-main">
           <button type="submit" class="btn btn--primary" title="Metadaten bei Google Books, DNB, Hardcover und OpenLibrary suchen">Suchen</button>
         </div>
       </form>
@@ -507,7 +512,7 @@ export function createAddBookModule({
 
     async function runSearch() {
       const box = $('#meta-search-results', panel);
-      box.innerHTML = '<p class="meta-label">Suche bei Google Books, DNB, Hardcover &amp; OpenLibrary …</p>';
+      box.innerHTML = '<p class="meta-label">Suche läuft …</p>';
       try {
         const list = await api.searchMetadata({
           q: $('#ms-q', panel).value,
@@ -528,7 +533,7 @@ export function createAddBookModule({
 
   function renderGutenbergTab(panel) {
     panel.innerHTML = `
-      <p class="meta-label">70.000+ gemeinfreie Klassiker (Project Gutenberg · 1-Klick-EPUB).</p>
+      <p class="meta-label">Gemeinfreie Klassiker von Project Gutenberg.</p>
       <form id="gt-form" class="form-grid">
         <div class="field"><label for="gt-q">Titel oder Autor</label><input id="gt-q" class="input" placeholder="z. B. Kafka, Goethe, Verne …" required /></div>
         <div class="field">
@@ -539,7 +544,9 @@ export function createAddBookModule({
             <option value="">Alle Sprachen</option>
           </select>
         </div>
-        <div class="field" style="justify-content:flex-end;">
+          </div>
+        </details>
+        <div class="field ms-main">
           <button type="submit" class="btn btn--primary" title="Project Gutenberg durchsuchen">Suchen</button>
         </div>
       </form>
@@ -628,7 +635,9 @@ export function createAddBookModule({
             <option value="en">Englisch</option>
           </select>
         </div>
-        <div class="field" style="justify-content:flex-end;">
+          </div>
+        </details>
+        <div class="field ms-main">
           <button type="submit" class="btn btn--primary" title="Auf Anna's Archive suchen">Suchen</button>
         </div>
       </form>
@@ -754,12 +763,12 @@ export function createAddBookModule({
             ['upload', 'Datei hochladen'],
           ]
         : [
-            ['upload', 'Dateien hochladen'],
+            ['upload', 'Datei'],
             ['scan', 'ISBN scannen'],
-            ['search', 'Google / DNB / Hardcover'],
-            ['gutenberg', 'Gutenberg (Gratis-EPUB)'],
+            ['search', 'Suchen'],
+            ['gutenberg', 'Gratis-E-Books'],
             ...(annasEnabled ? [['annas', "Anna's Archive"]] : []),
-            ['manual', 'Manuell anlegen'],
+            ['manual', 'Von Hand'],
           ];
       // Auf dem Handy steht „ISBN scannen“ vorn, danach die Suche nach Titel oder Autor.
       const tabs = mobileTabOrder(baseTabs, opts);

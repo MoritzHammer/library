@@ -182,10 +182,10 @@ function renderBookCard(book) {
   const selected = state.bulkMode && state.selectedIds.has(book.id);
   const showAdded = state.filter.sort === 'added_desc' || state.filter.sort === 'added_asc';
   const footLeft = pct !== null
-    ? `${pct}% · ${book.current_page}/${book.page_count} S.`
+    ? `Seite ${book.current_page} von ${book.page_count}`
     : showAdded && book.added_at
-      ? `${fmtDateDe(book.added_at)}${book.page_count ? ` · ${book.page_count} S.` : ''}`
-      : (book.page_count ? `${book.page_count} S.` : '');
+      ? fmtDateDe(book.added_at)
+      : (book.page_count ? `${book.page_count} Seiten` : '');
 
   return `
     <article class="book-card${selected ? ' is-selected' : ''}" data-card-id="${esc(book.id)}">
@@ -502,7 +502,7 @@ function renderSeriesTrackerHtml(list) {
     <div class="shelf-header" style="margin-bottom:16px;">
       <div class="shelf-header-left">
         <h2 class="shelf-title">Buchserien</h2>
-        <span class="meta-label">${seriesList.length} ${seriesList.length === 1 ? 'Serie' : 'Serien'} · fehlende Bände per API prüfen oder Bücher manuell zuordnen</span>
+        <span class="meta-label">${seriesList.length} ${seriesList.length === 1 ? 'Serie' : 'Serien'}</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button type="button" class="btn btn--primary btn--sm" id="btn-new-series-manual" title="Bücher manuell einer Serie zuordnen">+ Bücher zu Serie zuordnen</button>
@@ -552,7 +552,7 @@ function renderSeriesTrackerHtml(list) {
               <div>
                 <h2 class="shelf-title">${esc(grp.name)}</h2>
                 <span class="meta-label">
-                  ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? ` · Ø ${avg} ★` : ''}${primaryAuthor ? ` · ${esc(primaryAuthor)}` : ''}
+                  ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? `, Ø ${avg} ★` : ''}${primaryAuthor ? `, ${esc(primaryAuthor)}` : ''}
                 </span>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -637,8 +637,8 @@ function buildOverviewContentHtml(list) {
       }
       const ruleHint = sh.filter_rule ? smartRuleSummary(sh.filter_rule) : '';
       const subtitle = sh.filter_rule
-        ? `${items.length} Treffer${ruleHint ? ` · ${ruleHint}` : ''}`
-        : `Angepinntes Regal · ${items.length}`;
+        ? `${items.length} Treffer${ruleHint ? `, ${ruleHint}` : ''}`
+        : `${items.length}`;
       return renderShelf(sh.name, subtitle, items, {
         shelfId: sh.id,
         isPinned: true,
@@ -683,7 +683,7 @@ function buildOverviewContentHtml(list) {
         limit: SHELF_PREVIEW_LIMIT,
         openAll: { type: 'status', value: 'reading' },
       }),
-      renderShelf('Als Nächstes', `Automatisch nach Lesepriorität · ${upNextAll.length}`, upNextAll, {
+      renderShelf('Als Nächstes', `${upNextAll.length}`, upNextAll, {
         limit: SHELF_PREVIEW_LIMIT,
         openAll: { type: 'files', value: 'next' },
       }),
@@ -691,7 +691,7 @@ function buildOverviewContentHtml(list) {
       otherShelvesStrip,
       renderShelf('Zuletzt hinzugefügt', `${recent.length} Bücher`, recent),
       renderShelf('Bestbewertet', '4,0 ★ und höher', topRated),
-      renderShelf('Ungelesen', `Nach Lesepriorität · ${unreadAll.length} auf dem Stapel`, unreadAll, {
+      renderShelf('Ungelesen', `${unreadAll.length}`, unreadAll, {
         limit: SHELF_PREVIEW_LIMIT,
         openAll: { type: 'status', value: 'unread' },
       }),
@@ -721,7 +721,7 @@ function buildOverviewContentHtml(list) {
       <div class="shelf-header-left">
         <h2 class="shelf-title">${activeShelf ? esc(activeShelf.name) : (hasActiveFilter() ? 'Suchergebnis' : 'Alle Bücher')}</h2>
         ${activeShelf?.filter_rule ? '<span class="badge badge--reading">Intelligent</span>' : ''}
-        <span class="meta-label">${list.length} von ${total}${activeRuleHint ? ` · ${esc(activeRuleHint)}` : ''}</span>
+        <span class="meta-label">${list.length} von ${total}${activeRuleHint ? `, ${esc(activeRuleHint)}` : ''}</span>
       </div>
       ${activeShelf ? `
         <button type="button" class="btn btn--outline btn--sm" data-toggle-pin="${esc(activeShelf.id)}" data-pinned="${activeShelf.is_pinned ? '1' : '0'}" aria-pressed="${activeShelf.is_pinned ? 'true' : 'false'}" title="${activeShelf.is_pinned ? 'Regal lösen' : 'Regal anpinnen'}">
@@ -1126,7 +1126,7 @@ function renderOverview() {
             ${overdueLentBooks.map(({ book, daysOut }) => `
               <a href="#/book/${esc(book.id)}" class="due-alert-link">
                 <strong>${esc(book.title)}</strong>
-                <span class="meta-label">an ${esc(book.lent_to)} · seit ${daysOut} T. (${fmtDateDe(book.lent_at)})</span>
+                <span class="meta-label">an ${esc(book.lent_to)}, seit ${daysOut} Tagen</span>
               </a>
             `).join('')}
           </div>
@@ -2550,7 +2550,7 @@ function openShelvesModal(onDone = null) {
             <div class="file-row">
               <div class="file-row-info">
                 <span class="file-row-name">${esc(s.name)}${s.is_default ? ' <span class="badge badge--nofile" style="margin-left:6px;">Standard</span>' : ''}${s.filter_rule ? ' <span class="badge badge--reading" style="margin-left:6px;">Intelligent</span>' : ''}${s.is_pinned ? ' <span class="badge badge--read" style="margin-left:6px;">Angepinnt</span>' : ''}</span>
-                <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}${ruleHint ? ` · ${esc(ruleHint)}` : ''}</span>
+                <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}${ruleHint ? `, ${esc(ruleHint)}` : ''}</span>
               </div>
               <div class="file-row-actions">
                 <button type="button" class="btn btn--outline btn--sm" data-pin-shelf="${esc(s.id)}" data-pinned="${s.is_pinned ? '1' : '0'}" aria-pressed="${s.is_pinned ? 'true' : 'false'}" title="${s.is_pinned ? 'Regal von der Startseite lösen' : 'Regal auf der Startseite anpinnen'}">${s.is_pinned ? 'Lösen' : 'Anpinnen'}</button>
@@ -2759,7 +2759,7 @@ function openSuggestionsModal() {
               return `
                 <div class="panel" style="padding:16px;">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-                    <span class="meta-label">Von ${esc(s.suggester_name)} · ${esc(formatDate(s.created_at))}</span>
+                    <span class="meta-label">Von ${esc(s.suggester_name)}, ${esc(formatDate(s.created_at))}</span>
                     <div style="display:flex;gap:6px;align-items:center;">
                       <span class="badge" data-sug-score="${esc(s.id)}" hidden></span>
                       ${badge}
@@ -2767,7 +2767,7 @@ function openSuggestionsModal() {
                   </div>
                   <div class="result-title" style="font-size:1.0625rem;">${esc(s.title)}</div>
                   <div class="result-meta" style="margin-bottom:8px;">
-                    ${esc(s.author || 'Unbekannter Autor')}${s.page_count ? ` · ${s.page_count} S.` : ''}${s.isbn13 ? ` · ISBN ${esc(s.isbn13)}` : ''}
+                    ${esc(s.author || 'Unbekannter Autor')}${s.page_count ? `, ${s.page_count} Seiten` : ''}${s.isbn13 ? `, ISBN ${esc(s.isbn13)}` : ''}
                   </div>
                   ${s.message ? `<p class="body-copy" style="margin-bottom:12px;">„${esc(s.message)}“</p>` : ''}
                   <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -2889,7 +2889,7 @@ function openAuthorModal(authorName) {
                   <div class="file-row">
                     <div class="file-row-info">
                       <span class="file-row-name">${esc(b.title)}</span>
-                      <span class="meta-label">${esc(statusLabel(b.status))}${b.rating ? ` · ${fmtStars(b.rating)}` : ''}</span>
+                      <span class="meta-label">${esc(statusLabel(b.status))}${b.rating ? `, ${fmtStars(b.rating)}` : ''}</span>
                     </div>
                     <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
                   </div>
@@ -3272,12 +3272,7 @@ async function renderRoute() {
       quoteHtml: quoteSpotlightHtml(),
       wireQuote: wireQuoteSpotlight,
     });
-    // Mitten in der Einrichtung verlassen: ruhiger Hinweis statt des vollen Assistenten (T87).
-    if (state.me?.onboarding_done === false) {
-      import('./onboarding.js')
-        .then((m) => m.mountResumeHint(viewRoot, { state, deps: settingsDeps, startTour: startTourFromApp }))
-        .catch(() => {});
-    }
+    showOnboardingResumeHint();
   } else if (hash.startsWith('#/booklist/')) {
     updateNavActive('discover');
     const { renderBooklistEntryPage } = await import('./booklists.js');
@@ -3396,7 +3391,16 @@ async function renderRoute() {
   } else {
     updateNavActive('overview');
     renderOverview();
+    showOnboardingResumeHint();
   }
+}
+
+// Mitten in der Einrichtung verlassen: ruhiger Hinweis statt des vollen Assistenten (T87).
+function showOnboardingResumeHint() {
+  if (state.me?.onboarding_done !== false) return;
+  import('./onboarding.js')
+    .then((m) => m.mountResumeHint(viewRoot, { state, deps: settingsDeps, startTour: startTourFromApp }))
+    .catch(() => {});
 }
 
 let sessionAuthHandlerWired = false;

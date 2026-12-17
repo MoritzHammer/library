@@ -245,11 +245,11 @@ test.describe('Einrichtung beim ersten Login (T87, Umbau)', () => {
 });
 
 test.describe('Einrichtung in den Einstellungen (Hilfe)', () => {
-  test('erledigt zeigt das Datum; Schalter gilt nicht mehr für den Start', async ({ page }) => {
+  test('erledigt zeigt das Datum, der Schalter ist aus', async ({ page }) => {
     await newUser(page, { done: true });
     await page.goto('/app#/settings/hilfe');
     await expect(page.locator('#onb-state-line')).toHaveText('Erledigt am 17/12/2026');
-    await expect(page.locator('#onb-offer')).toBeChecked();
+    await expect(page.locator('#onb-offer')).not.toBeChecked();
   });
 
   test('Schalter aus und an: Zustand und Anbieten werden gespeichert', async ({ page }) => {

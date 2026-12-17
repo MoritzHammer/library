@@ -87,7 +87,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     <div class="dash-root">
     <div class="page-head">
       <div class="page-head-titles">
-        <span class="meta-label">${esc(fmtDate(ctxBase.todayStr))}${me?.display_name ? ` · ${esc(me.display_name)}` : ''}</span>
+        <span class="meta-label">${esc(fmtDate(ctxBase.todayStr))}</span>
         <h1 class="section-title">ÜBERSICHT</h1>
       </div>
       <div class="page-head-meta">
@@ -103,7 +103,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Heute gelesen</h2>
-          <span class="meta-label">Digital &amp; analog · auch rückwirkend</span>
+          <span class="meta-label">Auch für vergangene Tage</span>
         </div>
         <button type="button" class="icon-btn" id="dash-close-log" aria-label="Panel schließen" title="Panel schließen"><span aria-hidden="true">✕</span></button>
       </div>

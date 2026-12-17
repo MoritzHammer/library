@@ -97,9 +97,9 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
 
   const showAdded = mode === 'library' && (sortKey === 'added_desc' || sortKey === 'added_asc') && book.added_at;
   const footLeft = mode === 'reading' && book.current_page && book.page_count
-    ? `${book.progress_pct}% · ${book.current_page}/${book.page_count} S.`
+    ? `Seite ${book.current_page} von ${book.page_count}`
     : showAdded
-      ? `${fmtDateDe(book.added_at)}${book.page_count ? ` · ${book.page_count} S.` : ''}`
+      ? fmtDateDe(book.added_at)
       : book.page_count
         ? `${book.page_count} S.`
         : '';

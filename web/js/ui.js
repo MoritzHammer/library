@@ -422,9 +422,9 @@ export function renderMetaResultCard(c, idx, actionLabel, showOwned = true, show
     c.source,
     (c.authors || []).join(', '),
     c.published_date,
-    c.page_count ? `${c.page_count} S.` : null,
+    c.page_count ? `${c.page_count} Seiten` : null,
     c.isbn13,
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 
   return `
     <div class="result-card">

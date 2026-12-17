@@ -60,7 +60,7 @@ export function renderMoreView({ viewRoot, state, actions = {} }) {
   viewRoot.innerHTML = `
     <div class="more-page">
       <h1 class="section-title">MEHR</h1>
-      ${hasAccount && name ? `<a class="more-account" href="#/settings/profile" title="Kontoeinstellungen öffnen"><span class="more-account-name">${esc(name)}</span><span class="meta-label">Konto</span></a>` : ''}
+      ${hasAccount && name ? `<a class="more-account" href="#/settings/konto" title="Kontoeinstellungen öffnen"><span class="more-account-name">${esc(name)}</span><span class="meta-label">Konto</span></a>` : ''}
 
       <section class="more-group" aria-label="Lesen und Auswerten">
         ${row({ icon: 'stats', label: 'Statistik', href: '#/stats' })}
@@ -81,7 +81,7 @@ export function renderMoreView({ viewRoot, state, actions = {} }) {
           <span class="more-name">Darstellung</span>
           ${modeSegmentHtml('more-mode-switch')}
         </div>
-        ${row({ icon: 'sliders', label: 'Einstellungen', href: '#/settings/general' })}
+        ${row({ icon: 'sliders', label: 'Einstellungen', href: '#/settings' })}
         ${row({ icon: 'globe', label: 'Öffentliche Seite', href: pubHref, ext: true })}
         ${hasAccount ? row({ icon: 'logout', label: 'Abmelden', action: 'logout', danger: true }) : ''}
       </section>

@@ -2327,8 +2327,9 @@ body.is-night .btn-badge {
   font-size: 0.8125rem;
   line-height: 1.18;
   -webkit-line-clamp: 5;
-  overflow-wrap: anywhere;
 }
+/* Autor steht direkt daneben. */
+.dash-reading-thumb .cover-fallback-author { display: none; }
 .dash-reading-info {
   min-width: 0;
   display: flex;
@@ -5573,3 +5574,18 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
   .bl-entry { grid-template-columns: 1fr; }
   .bl-entry-cover { max-width: calc(220px * var(--cover-scale)); }
 }
+
+/* Leiste unten: Namen wachsen nur bis 13px mit, sonst würden fünf Ziele abgeschnitten. */
+@media (max-width: 960px) {
+  #mobile-bottom-nav .mbn-item { font-size: min(0.6875rem, 13px); }
+  /* Fußzeile ohne Nutzen in der App, die Version steht unter Hilfe. */
+  body.has-bottom-nav .site-footer { visibility: hidden; border: 0; }
+  /* Aktuell am Lesen: Zeilen mit Haarlinie statt Karten in einer Karte. */
+  .dash-reading-card { padding: 12px 0 0; background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+  .dash-reading-card:first-child { border-top: 0; padding-top: 0; }
+  .dash-reading-progress { margin-inline: 0; }
+  .dash-reading-progress > .meta-label { padding-inline: 0; }
+}
+.ms-main { grid-column: 1 / -1; }
+.ms-more > .form-grid { padding-top: 8px; }
+.more-mode .mode-switch button { min-width: 44px; }

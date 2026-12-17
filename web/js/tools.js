@@ -120,7 +120,7 @@ export function createSettingsSections(deps) {
             </label>
           </div>
           <div class="form-actions" style="justify-content:flex-start;">
-            <button type="submit" class="btn btn--primary btn--sm" title="Profileinstellungen speichern">Speichern</button>
+            <button type="submit" class="btn btn--primary btn--sm" title="Profil speichern">Speichern</button>
           </div>
         </form>
         ${moreHtml('<button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res" title="Alle anonymen Wunschlisten-Reservierungen zurücksetzen">Reservierungen leeren</button>')}
@@ -168,7 +168,7 @@ export function createSettingsSections(deps) {
         }
         setUserMenuLabel(updated.display_name || state.me?.username || '');
         refreshOverviewIfVisible();
-        toast('Öffentliche Profileinstellungen gespeichert.', 'ok');
+        toast('Profil gespeichert.', 'ok');
       } catch (err) {
         toast(err.message, 'error');
       } finally {
@@ -292,14 +292,14 @@ export function createSettingsSections(deps) {
         const ago = fmtIsoAgo(s.last_opds_at);
         opdsEl.className = `conn-pill ${s.opds_connected ? 'conn-pill--ok' : ''}`;
         opdsEl.innerHTML = s.opds_connected
-          ? `<span class="conn-dot"></span>Verbunden · ${esc(s.last_opds_client || 'OPDS')}${ago ? ` (${esc(ago)})` : ''}`
+          ? `<span class="conn-dot"></span>Verbunden: ${esc(s.last_opds_client || 'OPDS')}${ago ? ` (${esc(ago)})` : ''}`
           : '<span class="conn-dot"></span>Noch nicht verbunden';
       }
       if (koEl) {
         const ago = fmtIsoAgo(s.last_kosync_at);
         koEl.className = `conn-pill ${s.kosync_connected ? 'conn-pill--ok' : ''}`;
         koEl.innerHTML = s.kosync_connected
-          ? `<span class="conn-dot"></span>Verbunden · ${esc(s.last_kosync_device || 'KOReader')}${ago ? ` (${esc(ago)})` : ''}`
+          ? `<span class="conn-dot"></span>Verbunden: ${esc(s.last_kosync_device || 'KOReader')}${ago ? ` (${esc(ago)})` : ''}`
           : '<span class="conn-dot"></span>Noch nicht verbunden';
       }
       if (devWrap) {
