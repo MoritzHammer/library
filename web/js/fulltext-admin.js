@@ -18,7 +18,7 @@ export function renderFulltextAdminBlock(host, { toast = () => {} } = {}) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-fulltext">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:15px;">Textsuche in Büchern</h2>
+        <h2 class="shelf-title" style="font-size:0.9375rem;">Textsuche in Büchern</h2>
       </div>
       <p class="meta-label" style="margin:0 0 10px;">Macht den Text deiner E-Books durchsuchbar. Der Index liegt getrennt in search.db und lässt sich jederzeit neu aufbauen.</p>
       <div class="tools-check-row">

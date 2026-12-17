@@ -62,7 +62,7 @@ function render(host, status) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-widgets" aria-label="Widgets einbinden">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:15px;">Widgets einbinden</h2>
+        <h2 class="shelf-title" style="font-size:0.9375rem;">Widgets einbinden</h2>
       </div>
       <p class="meta-label" style="margin:0 0 10px;">Zeige Lesewerte auf anderen Seiten, etwa einer Homepage. Der Schlüssel kann nur lesen und ist nicht dein Sync-Token.</p>
       ${statusHtml(status)}

@@ -33,7 +33,7 @@ function renderRecCard(b, coverUrlFn) {
         <a class="dash-reading-title" href="#/book/${esc(b.id)}">${esc(b.title)}</a>
         <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannt')}${b.page_count ? ` · ${b.page_count} S.` : ''}</span>
         <div class="continent-chips" style="margin-top:6px;">
-          ${(b.reasons || []).slice(0, 3).map((r) => `<span class="continent-chip" style="font-size:11px;padding:2px 7px;">${esc(r)}</span>`).join('')}
+          ${(b.reasons || []).slice(0, 3).map((r) => `<span class="continent-chip" style="font-size:0.6875rem;padding:2px 7px;">${esc(r)}</span>`).join('')}
         </div>
       </div>
     </article>

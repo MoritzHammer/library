@@ -53,7 +53,7 @@ export function createSettingsSections(deps) {
     const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
     const circleBody = (state.me?.auth_mode && state.me.auth_mode !== 'none') ? `
       <div id="sec-kreis" class="settings-subblock">
-        <h4 class="shelf-title" style="font-size:15px;margin-bottom:8px;">Internes Sharing (Lesekreis)</h4>
+        <h4 class="shelf-title" style="font-size:0.9375rem;margin-bottom:8px;">Internes Sharing (Lesekreis)</h4>
         <form id="circle-settings-form" style="display:flex;flex-direction:column;gap:10px;">
           <div class="field">
             <label for="circle-catalog-mode">Katalog-Freigabe</label>
@@ -251,7 +251,7 @@ export function createSettingsSections(deps) {
       body: `
         <div class="tools-subcard">
           <div class="panel-head" style="margin-bottom:10px;">
-            <h4 class="shelf-title" style="font-size:15px;">OPDS 1.2 Katalog</h4>
+            <h4 class="shelf-title" style="font-size:0.9375rem;">OPDS 1.2 Katalog</h4>
             <div style="display:flex;gap:6px;align-items:center;">
               <span class="conn-pill" id="tools-opds-status"><span class="conn-dot" aria-hidden="true"></span>Prüfe …</span>
               <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-status" aria-label="Verbindungsstatus aktualisieren" title="Verbindungsstatus aktualisieren"><span aria-hidden="true">↻</span></button>
@@ -269,7 +269,7 @@ export function createSettingsSections(deps) {
 
         <div class="tools-subcard">
           <div class="panel-head" style="margin-bottom:10px;">
-            <h4 class="shelf-title" style="font-size:15px;">KOReader Sync (KOSync)</h4>
+            <h4 class="shelf-title" style="font-size:0.9375rem;">KOReader Sync (KOSync)</h4>
             <span class="conn-pill" id="tools-ko-status"><span class="conn-dot" aria-hidden="true"></span>Prüfe …</span>
           </div>
           <div class="file-row" style="margin-bottom:8px;">
@@ -285,7 +285,7 @@ export function createSettingsSections(deps) {
           <div class="continent-chips" id="tools-ko-devices" style="margin-top:10px;" hidden></div>
           <div class="ko-plugin-box" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
             <div class="panel-head" style="margin-bottom:6px;">
-              <strong style="font-size:13px;">KOReader Markierungen automatisch syncen</strong>
+              <strong style="font-size:0.8125rem;">KOReader Markierungen automatisch syncen</strong>
               <a href="${esc(api.koreaderPluginZipUrl())}" download="library-highlights.koplugin.zip" class="btn btn--primary btn--sm" title="KOReader-Plugin als ZIP herunterladen">Plugin (.zip)</a>
             </div>
             <p class="meta-label" style="margin:0;line-height:1.45;">
@@ -417,7 +417,7 @@ export function createSettingsSections(deps) {
       body: `
         <div class="tools-subcard">
           <div class="panel-head" style="margin-bottom:8px;">
-            <h4 class="shelf-title" style="font-size:15px;">Duplikate erkennen</h4>
+            <h4 class="shelf-title" style="font-size:0.9375rem;">Duplikate erkennen</h4>
           </div>
           <p class="meta-label" style="margin:0 0 10px;">Lockerer Titel-Vergleich mit „Kein Duplikat“ &amp; Zusammenführen.</p>
           <button type="button" class="btn btn--primary btn--sm" id="btn-tools-duplicates" title="Mögliche doppelte Bücher suchen und zusammenführen">Duplikate erkennen</button>
@@ -425,7 +425,7 @@ export function createSettingsSections(deps) {
 
         <div class="tools-subcard">
           <div class="panel-head" style="margin-bottom:8px;">
-            <h4 class="shelf-title" style="font-size:15px;">Metadaten-Qualität</h4>
+            <h4 class="shelf-title" style="font-size:0.9375rem;">Metadaten-Qualität</h4>
             <span class="meta-label" id="tools-quality-count">Prüfe …</span>
           </div>
           <p class="meta-label" style="margin:0 0 10px;">Platzhalter, Autoren-Varianten, Seitenzahlen &amp; Reihenkonflikte prüfen.</p>
@@ -434,7 +434,7 @@ export function createSettingsSections(deps) {
 
         <div class="tools-subcard">
           <div class="panel-head" style="margin-bottom:8px;">
-            <h4 class="shelf-title" style="font-size:15px;">Cover nachladen</h4>
+            <h4 class="shelf-title" style="font-size:0.9375rem;">Cover nachladen</h4>
             <span class="meta-label">${missingCovers} offen</span>
           </div>
           <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers" title="Fehlende oder defekte Buchcover prüfen und nachladen">Prüfen &amp; nachladen</button>
@@ -443,7 +443,7 @@ export function createSettingsSections(deps) {
 
         <div class="tools-subcard">
           <div class="panel-head" style="margin-bottom:8px;">
-            <h4 class="shelf-title" style="font-size:15px;">BookDrop / Inbox</h4>
+            <h4 class="shelf-title" style="font-size:0.9375rem;">BookDrop / Inbox</h4>
             <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto' : 'Manuell'}</span>
           </div>
           ${state.me?.is_admin ? `
@@ -557,7 +557,7 @@ export function createSettingsSections(deps) {
       body: `
         <div class="tools-subcard">
           <div class="panel-head" style="margin-bottom:10px;">
-            <h4 class="shelf-title" style="font-size:15px;">CSV-Import</h4>
+            <h4 class="shelf-title" style="font-size:0.9375rem;">CSV-Import</h4>
             <span class="meta-label">BookBuddy+ / Goodreads</span>
           </div>
           <form id="gr-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
@@ -584,7 +584,7 @@ export function createSettingsSections(deps) {
 
         <div class="tools-subcard">
           <div class="panel-head" style="margin-bottom:10px;">
-            <h4 class="shelf-title" style="font-size:15px;">Export</h4>
+            <h4 class="shelf-title" style="font-size:0.9375rem;">Export</h4>
           </div>
           <p class="meta-label" style="margin:0 0 10px;">Vollständiger Datenexport deiner Bibliothek.</p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">

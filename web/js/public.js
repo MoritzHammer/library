@@ -1347,7 +1347,7 @@ export async function bootPublicView({ viewRoot, toast }) {
         }
         box.innerHTML = `<div class="result-list">${items.map((it, idx) => `
           <div class="result-card">
-            <div class="result-thumb" style="display:flex;align-items:center;justify-content:center;font-family:var(--font-serif);font-size:22px;color:var(--muted);" aria-hidden="true">${esc((it.title || '?').slice(0, 1).toUpperCase())}</div>
+            <div class="result-thumb" style="display:flex;align-items:center;justify-content:center;font-family:var(--font-serif);font-size:1.375rem;color:var(--muted);" aria-hidden="true">${esc((it.title || '?').slice(0, 1).toUpperCase())}</div>
             <div class="result-info">
               <div class="result-title">${esc(it.title)}</div>
               <div class="result-meta">${esc((it.authors || []).join(', ') || 'Unbekannter Autor')}${it.page_count ? ` · ${it.page_count} S.` : ''}</div>

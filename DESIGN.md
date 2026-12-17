@@ -57,3 +57,17 @@ Two marks live in `web/js/brand.js`. Both use the same brand colors: yellow `#FB
 - **Backgrounds:** use the paper or surface tokens, or a plain Bauhaus color field where the contrast of the spine stays at least 3:1. Do not place the mark on top of book covers or on the animated background patterns.
 - **Source:** the grid logo is `brandMarkGridSvg()` in `web/js/brand.js`. The PNG export draws the same nine fields in `web/js/stats-export.js` (`drawGridMark`). Keep both in sync when the mark changes. Template: `design/icons/logo-static.svg`.
 
+
+## 7. Handy zuerst: Regeln gegen Fülle und Vorlagen-Look (17.12.2026)
+
+Maßstab ist 390 x 844. Desktop folgt daraus, nicht umgekehrt.
+
+- **Ein Bildschirm, eine Aufgabe.** Das Wichtigste steht ohne Scrollen oben. Höchstens ein gefüllter Hauptknopf pro Ansicht, seltene Aktionen hinter „Mehr“ oder in „Verwaltung“.
+- **Navigation:** fünf feste Ziele in der unteren Leiste (Übersicht, Bücher, Suche, Entdecken, Mehr). Keine zweite Navigation daneben. Name in Leiste, Seitentitel und Suche ist immer derselbe.
+- **Großbuchstaben** nur für `.section-title`, `.shelf-title`, `.modal-title` und das Logo (`Big Shoulders Display`). Knöpfe, Etiketten, Hinweise, Tabs: normale Schreibweise ohne Sperrung.
+- **Keine Dachzeile** über einer Überschrift, wenn sie nur wiederholt, wo man ist. Keine Ketten mit Mittelpunkten („A · B · C“): die eine wichtige Angabe zeigen oder als Zeilen setzen.
+- **Pfeile** nur für Bewegung (zurück, vor, Regal schieben) und `↗` für externe Seiten, nie als Schmuck am Knopftext.
+- **Karten sparsam:** Zusammengehöriges trennt Abstand oder eine Haarlinie. Keine Karte in einer Karte.
+- **Sätze** stehen in `.hint` oder `.body-copy`, kurze Angaben in `.meta-label`, Überschriften im Panel in `.panel-title`.
+- **Knopftexte** nennen, was passiert („Als gelesen markieren“), und behalten ihren Namen in der Bestätigung. Symbole ohne Text nur für Schließen, Zurück, Suche und Mehr.
+- **Schriftgrößen** immer in `rem`, mindestens `0.6875rem`. Höhen von Elementen mit Text als `min-height`. Alles muss mit doppelter Schriftgröße bedienbar bleiben.

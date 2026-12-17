@@ -102,7 +102,7 @@ function renderDarstellung(host) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-darstellung">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:15px;">Darstellung</h2>
+        <h2 class="shelf-title" style="font-size:0.9375rem;">Darstellung</h2>
       </div>
       <p class="meta-label" style="margin:0 0 10px;">Tag, Nacht oder Bunt. Die Auswahl gilt sofort auf allen Seiten.</p>
       ${modeSegmentHtml('settings-mode')}
@@ -124,7 +124,7 @@ function renderEpubBlock(host, state) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-epub">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:15px;">E-Book-Dateien</h2>
+        <h2 class="shelf-title" style="font-size:0.9375rem;">E-Book-Dateien</h2>
       </div>
       <p class="meta-label" style="margin:0 0 10px;">Gilt für deine eigenen Bücher. Das Original bleibt immer als Sicherung erhalten.</p>
       <div class="tools-check-row">
@@ -160,7 +160,7 @@ function renderSetupBlock(host) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-einrichtung">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:15px;">Einrichtung &amp; Tour</h2>
+        <h2 class="shelf-title" style="font-size:0.9375rem;">Einrichtung &amp; Tour</h2>
       </div>
       <p class="meta-label" style="margin:0 0 10px;">Assistent für Anzeige, Bücher, Geräte und Freigaben oder eine kurze Tour durch die Funktionen.</p>
       <div class="settings-setup-actions">

@@ -123,7 +123,7 @@ export function renderBackgroundBlock(host) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-hintergrund">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:15px;">Hintergrund</h2>
+        <h2 class="shelf-title" style="font-size:0.9375rem;">Hintergrund</h2>
       </div>
       <p class="meta-label" style="margin:0 0 10px;">Ein Hintergrund hinter den Seiten. Die Auswahl gilt sofort.</p>
       ${BG_GROUPS.map(([label, items]) => `
@@ -196,7 +196,7 @@ export function renderPageWidthBlock(host) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-seitenbreite">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:15px;">Seitenbreite</h2>
+        <h2 class="shelf-title" style="font-size:0.9375rem;">Seitenbreite</h2>
       </div>
       <p class="meta-label" style="margin:0 0 10px;">Leerraum links und rechts neben dem Inhalt. Die Auswahl gilt sofort.</p>
       <div class="seg-group settings-width-group" role="group" aria-label="Seitenbreite">
@@ -230,7 +230,7 @@ export function renderSidebarBlock(host) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-seitenleiste">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:15px;">Seitenleiste</h2>
+        <h2 class="shelf-title" style="font-size:0.9375rem;">Seitenleiste</h2>
       </div>
       <p class="meta-label" style="margin:0 0 10px;">Suche, Ansicht und Aktionen. Auf dem Handy öffnet sie sich als Menü von der Seite.</p>
       <label class="checkbox-row">

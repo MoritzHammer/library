@@ -1059,14 +1059,14 @@ function renderOverview() {
 
     ${(state.me?.pending_suggestions || 0) > 0 ? `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--red);padding:12px 14px;">
-        <strong style="font-size:14px;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
+        <strong style="font-size:0.875rem;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
         <button type="button" class="btn btn--primary btn--sm" id="btn-banner-suggestions" title="Offene Buchvorschläge ansehen">Ansehen</button>
       </div>
     ` : ''}
 
     ${(state.me?.is_admin && (state.me?.open_public_requests || 0) > 0) ? `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--blue, #1E4D8C);padding:12px 14px;">
-        <strong style="font-size:14px;">${state.me.open_public_requests} ${state.me.open_public_requests === 1 ? 'offene Buchanfrage zum Herunterladen' : 'offene Buchanfragen zum Herunterladen'}</strong>
+        <strong style="font-size:0.875rem;">${state.me.open_public_requests} ${state.me.open_public_requests === 1 ? 'offene Buchanfrage zum Herunterladen' : 'offene Buchanfragen zum Herunterladen'}</strong>
         <button type="button" class="btn btn--primary btn--sm" id="btn-banner-public-requests" title="Offene Buchanfragen ansehen und ablegen">Ansehen &amp; ablegen</button>
       </div>
     ` : ''}
@@ -1754,7 +1754,7 @@ function renderSeriesDiscoverContent(container, res, fallbackSeriesName, onUpdat
   container.innerHTML = `
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
       <div>
-        <strong style="font-size:15px;">${seriesName ? `Serie: ${esc(seriesName)}` : 'Serien-Ergebnis'}</strong>
+        <strong style="font-size:0.9375rem;">${seriesName ? `Serie: ${esc(seriesName)}` : 'Serien-Ergebnis'}</strong>
         <span class="meta-label" style="margin-left:8px;">Quelle: ${esc(res.source || 'API')} · ${vols.length} ${vols.length === 1 ? 'Band' : 'Bände'} gefunden</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -2432,7 +2432,7 @@ function openShelvesModal(onDone = null) {
         <section class="panel" aria-label="Intelligentes Regal (aus Filterregel)" style="margin:14px 0 18px;padding:14px;">
           <div class="panel-head" style="margin-bottom:10px;">
             <div>
-              <h3 class="shelf-title" style="font-size:15px;">Intelligentes Regal (aus Filterregel)</h3>
+              <h3 class="shelf-title" style="font-size:0.9375rem;">Intelligentes Regal (aus Filterregel)</h3>
               <span class="meta-label">Aktualisiert sich automatisch bei Änderungen an deinen Büchern</span>
             </div>
             <button type="button" class="btn btn--outline btn--sm" id="btn-smart-from-current" title="Aktive Filter aus der Übersicht übernehmen">Aktuelle Filter als intelligentes Regal übernehmen</button>
@@ -2723,7 +2723,7 @@ function openSuggestionsModal() {
                       ${badge}
                     </div>
                   </div>
-                  <div class="result-title" style="font-size:17px;">${esc(s.title)}</div>
+                  <div class="result-title" style="font-size:1.0625rem;">${esc(s.title)}</div>
                   <div class="result-meta" style="margin-bottom:8px;">
                     ${esc(s.author || 'Unbekannter Autor')}${s.page_count ? ` · ${s.page_count} S.` : ''}${s.isbn13 ? ` · ISBN ${esc(s.isbn13)}` : ''}
                   </div>
@@ -2831,7 +2831,7 @@ function openAuthorModal(authorName) {
             <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;">
               ${info.image_url ? `<img src="${api.proxyCoverUrl(info.image_url)}" alt="${esc(info.name)}" width="120" height="160" style="width:120px;height:160px;object-fit:cover;border:1px solid var(--line-strong);border-radius:var(--radius-sm);" />` : ''}
               <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:8px;">
-                <h3 class="serif-heading" style="font-size:30px;">${esc(info.name)}</h3>
+                <h3 class="serif-heading" style="font-size:1.875rem;">${esc(info.name)}</h3>
                 ${info.description ? `<p class="meta-label">${esc(info.description)}</p>` : ''}
                 <p class="body-copy">${esc(info.bio || 'Kein Wikipedia-Eintrag gefunden.')}</p>
                 ${info.wikipedia_url ? `<a href="${esc(info.wikipedia_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Wikipedia (${esc((info.wikipedia_lang || 'de').toUpperCase())}) <span aria-hidden="true">↗</span></a>` : ''}
