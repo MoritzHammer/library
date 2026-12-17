@@ -48,6 +48,7 @@ const SHELL_URLS = [
   '/js/vendor/ean13-decoder.js',
   '/js/zip.js',
   '/js/booklists.js',
+  '/js/link-collection.js',
   '/js/cover-badges.js',
   '/js/cover-boot.js',
   '/js/ui-boot.js',

@@ -291,6 +291,13 @@ export function renderDiscoverView(
     }, closed)}
 
     ${sectionHtml({
+      id: 'links',
+      title: 'Linksammlung',
+      meta: 'Seiten mit Buchempfehlungen',
+      body: '<div id="links-host"></div>',
+    }, closed)}
+
+    ${sectionHtml({
       id: 'universum',
       title: 'Buchuniversum',
       label: 'Buchuniversum-Karte',

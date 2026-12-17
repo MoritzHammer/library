@@ -3215,6 +3215,12 @@ async function renderDiscoverRoute() {
         toast(`„${item.title}“ auf die Wunschliste gesetzt.`, 'ok');
       },
     });
+    const linksHost = viewRoot.querySelector('#links-host');
+    if (linksHost) {
+      import('./link-collection.js')
+        .then(({ mountLinkCollection }) => mountLinkCollection(linksHost))
+        .catch(() => { linksHost.innerHTML = '<p class="meta-label">Linksammlung konnte nicht geladen werden.</p>'; });
+    }
     // Bestenlisten laden erst nach dem Rendern des Entdecken-Bereichs (eigenes Modul, dynamisch).
     const booklistsHost = viewRoot.querySelector('#booklists-host');
     if (booklistsHost) {

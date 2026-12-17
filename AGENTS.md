@@ -81,6 +81,7 @@ web/
     ├── cover-*.js          # Cover-Einstellungen, Format-Badges, Platzhalter-Stile
     ├── booklists.js        # Bestenlisten in Entdecken und Regale der öffentlichen Startseite
     ├── discover.js         # Empfehlungen, Überraschungsbuch, einklappbare Bereiche & interaktives SVG-Buchuniversum
+    ├── link-collection.js  # Linksammlung in Entdecken (Quellen der Bestenlisten und Empfehlungsseiten)
     ├── stats.js            # Heatmap, Jahresrückblick, Multi-Ziele, Kontinente & Reading DNA
     ├── public.js           # Öffentliche Ansicht, Buchanfragen, PIN-Ablage, ZIP-Download, Reservierungen & Vorschläge
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import

@@ -63,3 +63,18 @@ test('Überraschungsbuch: Quelle nicht erreichbar zeigt den Grund', async ({ pag
   await expect(page.locator('#surprise-body')).toContainText('Five Books ist gerade nicht erreichbar.');
   await expect(page.locator('#btn-surprise-draw')).toBeEnabled();
 });
+
+test('Linksammlung: Quellen der Bestenlisten offen, weitere Gruppen aufklappbar, Links extern', async ({ page }) => {
+  await page.goto('/app#/discover');
+  const own = page.locator('[data-link-group="bestenlisten"]');
+  await expect(own).toHaveAttribute('open', '');
+  await expect(own.locator('a').first()).toBeVisible();
+  const group = page.locator('[data-link-group="kuratiert"]');
+  await expect(group.locator('a').first()).toBeHidden();
+  await group.locator('summary').click();
+  const link = group.getByRole('link', { name: /Five Books/ });
+  await expect(link).toHaveAttribute('href', 'https://fivebooks.com/');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  const urls = await page.locator('[data-link-group]:not([data-link-group="bestenlisten"]) a').evaluateAll((as) => as.map((a) => a.href));
+  expect(new Set(urls).size).toBe(urls.length);
+});
