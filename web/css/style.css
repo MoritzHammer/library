@@ -784,6 +784,28 @@ body.is-night .badge--wish { background: #DC7AB4; color: #101113; }
 .book-more-facts summary, .tag-new-details summary, .quote-add-summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
 .manage-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .manage-more[open] > summary { margin-bottom: 0.5rem; }
+.book-fold > summary,
+.book-fold-head { list-style: none; cursor: pointer; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-weight: 700; }
+.book-fold > summary::-webkit-details-marker, .book-fold-head::-webkit-details-marker { display: none; }
+.book-fold > summary::after, .book-fold-head::after { content: ""; width: 0.5rem; height: 0.5rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); flex-shrink: 0; margin-right: 0.35rem; transition: transform 0.15s ease; }
+.book-fold[open] > summary::after, .book-fold[open] > .book-fold-head::after, details[open].book-fold > .book-fold-head::after { transform: rotate(-135deg); }
+.book-part .book-fold { padding-top: 0; }
+.book-part .book-fold > summary { margin: 0; }
+.book-part .book-fold[open] > summary { margin-bottom: 0.5rem; }
+.check-text { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+.check-title { font-weight: 600; }
+.check-text .hint { font-size: 0.8125rem; }
+.file-block { padding: 0.5rem 0; border-top: 1px solid var(--line, rgba(0,0,0,.12)); }
+.file-block:first-child { border-top: 0; padding-top: 0; }
+.file-row-info { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+.file-row-name { font-weight: 600; overflow-wrap: anywhere; }
+.file-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+.manage-row--danger .manage-row-label { color: var(--danger, #b3261e); }
+a.manage-row, a.manage-row:hover { text-decoration: none; }
+@media (max-width: 680px) {
+  .status-seg { display: grid; grid-template-columns: 1fr 1fr; }
+  .status-seg > * { min-height: 44px; }
+}
 .manage-sub + .manage-sub { margin-top: 1rem; }
 .sync-head-actions { display: flex; gap: 0.5rem; align-items: center; }
 .manage-list { display: flex; flex-direction: column; }

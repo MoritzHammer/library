@@ -151,7 +151,7 @@ export function bindSyncPanels(ctx) {
                   <strong class="file-row-name">${esc(entry.device)}</strong>
                   <span class="badge ${entry.confirmed ? 'badge--read' : 'badge--abandoned'}">${entry.confirmed ? 'Bestätigt' : 'Unbestätigt'}</span>
                 </div>
-                <span class="meta-label">${esc(syncSourceLabel(entry.source))} · ${esc(whenText)}</span>
+                <span class="meta-label">${esc(syncSourceLabel(entry.source))}, ${esc(whenText)}</span>
                 <span class="meta-label">Schätzung: ${esc(estBits)}</span>
               </div>
               <div class="file-row-actions">

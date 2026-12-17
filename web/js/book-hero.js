@@ -31,10 +31,10 @@ export function renderHeroHtml(book, back) {
       </div>
     </header>
 
-    <div class="book-head-actions" id="detail-hero-actions">
+    <div class="book-head-actions rt-book-start" id="detail-hero-actions">
       <a class="btn btn--primary" id="btn-hero-read" href="${epub ? `#/read/${esc(book.id)}/${esc(epub.id)}` : '#/'}" title="EPUB im integrierten Browser-Reader öffnen" hidden>Lesen</a>
       <button type="button" class="btn btn--primary" id="btn-hero-reread" title="Neuen Lesedurchgang für dieses Buch starten" hidden>Nochmal lesen</button>
-      <button type="button" class="btn btn--outline" id="btn-timer-start" title="Lesezeit mit Timer erfassen" hidden>Lesen starten</button>
+      <button type="button" class="btn btn--outline" id="btn-timer-start" title="Lesezeit mit Timer erfassen" hidden>Timer starten</button>
       <button type="button" class="btn btn--outline" id="btn-hero-curpage" title="Aktuelle Seite im Teil Lesen eintragen" hidden>Seite eintragen</button>
     </div>`;
 }
@@ -93,9 +93,6 @@ export function refreshHero(ctx) {
   curBtn.hidden = !showCur;
   timer.hidden = false;
   timer.className = `btn ${timerPrimary ? 'btn--primary' : 'btn--outline'}`;
-  if (isRead && !hasEpub) timer.className = 'btn btn--outline';
-  const actions = root.querySelector('#detail-hero-actions');
-  if (actions) actions.dataset.count = String([showRead, showReread, true, showCur].filter(Boolean).length);
 }
 
 export function bindHero(ctx) {
@@ -109,6 +106,6 @@ export function bindHero(ctx) {
     ctx.setPart('lesen');
     $('#input-curpage', root)?.focus();
   });
-  mountTimerButton($('#btn-timer-start', root), { bookId: ctx.book.id });
+  mountTimerButton($('#btn-timer-start', root), { bookId: ctx.book.id, startLabel: 'Timer starten' });
   refreshHero(ctx);
 }

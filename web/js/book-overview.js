@@ -3,7 +3,6 @@
 
 import { api } from './api.js';
 import { readingTimeSummary } from './reading-time.js';
-import { mountEditionsPanel } from './works.js';
 import { safeTagColor, tagChipHtml, tagPaletteHtml, TAG_PALETTE } from './tags.js';
 import { $, esc, fmtDateDe, toast } from './ui.js';
 import { syncBookInState } from './book-state.js';
@@ -33,7 +32,7 @@ function factsRows(book) {
   if (book.language) rows.push(['Sprache', String(book.language).toUpperCase()]);
   if (book.publisher) rows.push(['Verlag', book.publisher]);
   if (book.published_date) rows.push(['Erschienen', book.published_date]);
-  if (book.reading_time) rows.push(['Lesezeit', readingTimeSummary(book.reading_time)]);
+  if (book.reading_time) rows.push(['Lesezeit', readingTimeSummary(book.reading_time).replace(/ · /g, ', ')]);
   return rows;
 }
 
@@ -60,7 +59,7 @@ export function renderOverviewHtml(book, ctx) {
     const text = long ? `${book.description.slice(0, DESC_SHORT).replace(/\s+\S*$/, '')} …` : book.description;
     blocks.push(`
       <section class="panel book-block" aria-label="Beschreibung">
-        <div class="panel-head"><h2 class="shelf-title">Beschreibung</h2></div>
+        <h2 class="panel-title">Beschreibung</h2>
         <p class="body-copy book-desc" id="detail-desc" data-full="${esc(book.description)}" data-short="${esc(text)}">${esc(text)}</p>
         ${long ? '<button type="button" class="btn btn--outline btn--sm" id="btn-desc-more" aria-expanded="false" title="Ganze Beschreibung anzeigen">Mehr lesen</button>' : ''}
       </section>`);
@@ -77,7 +76,7 @@ export function renderOverviewHtml(book, ctx) {
           ${rows.map(([k, v]) => `<div class="book-fact"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
         </dl>
         ${extra.length ? `
-          <details class="book-more-facts">
+          <details class="book-more-facts book-fold">
             <summary>Weitere Angaben</summary>
             <dl class="book-facts">
               ${extra.map(([k, v]) => `<div class="book-fact"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
@@ -90,22 +89,18 @@ export function renderOverviewHtml(book, ctx) {
     blocks.push(`
       <section class="panel book-block" aria-label="Weitere Bände dieser Reihe">
         <div class="panel-head">
-          <h2 class="shelf-title">Reihe: ${esc(book.series)}</h2>
+          <h2 class="panel-title">Reihe: ${esc(book.series)}</h2>
           <span class="meta-label">${book.series_books.length} weitere</span>
         </div>
         <div class="shelf-row">${book.series_books.map(ctx.renderBookCard).join('')}</div>
       </section>`);
   }
 
-  if (book.is_mine !== false) {
-    blocks.push('<section class="panel book-block" id="detail-editions-panel" aria-label="Weitere Ausgaben"></section>');
-  }
-
   const shelves = (ctx.state.shelves || []).filter((sh) => !sh.filter_rule);
   blocks.push(`
     <section class="panel book-block" aria-label="Eigene Regale">
       <div class="panel-head">
-        <h2 class="shelf-title">Regale</h2>
+        <h2 class="panel-title">Regale</h2>
         <button type="button" class="btn btn--outline btn--sm" id="btn-new-shelf-inline" title="Neues Regal anlegen">Neues Regal</button>
       </div>
       ${shelves.length ? `
@@ -119,16 +114,15 @@ export function renderOverviewHtml(book, ctx) {
       ` : '<p class="meta-label">Noch keine eigenen Regale angelegt.</p>'}
     </section>`);
 
-  const tagNow = (state) => (state.tags || []);
   blocks.push(`
     <section class="panel book-block" aria-label="Tags" id="book-tag-card">
       <div class="panel-head">
-        <h2 class="shelf-title">Tags</h2>
+        <h2 class="panel-title">Tags</h2>
         <span class="meta-label">Nur für dich sichtbar</span>
       </div>
       <div class="genre-list" id="book-genre-list" ${(book.genres?.length || d.tags.size) ? '' : 'hidden'}>
         ${(book.genres || []).map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('')}
-        ${tagNow(ctx.state).filter((t) => d.tags.has(t.id)).map((t) => tagChipHtml(t, { tag: 'button', extra: `data-tag-filter="${esc(t.id)}" title="Alle Bücher mit „${esc(t.name)}“ anzeigen"` })).join('')}
+        ${(ctx.state.tags || []).filter((t) => d.tags.has(t.id)).map((t) => tagChipHtml(t, { tag: 'button', extra: `data-tag-filter="${esc(t.id)}" title="Alle Bücher mit „${esc(t.name)}“ anzeigen"` })).join('')}
       </div>
       ${(ctx.state.tags || []).length ? `
         <div class="shelf-chip-group" id="book-tag-toggles">
@@ -139,7 +133,7 @@ export function renderOverviewHtml(book, ctx) {
           `).join('')}
         </div>
       ` : '<p class="meta-label">Noch keine Tags angelegt.</p>'}
-      <details class="tag-new-details">
+      <details class="tag-new-details book-fold">
         <summary>Neuen Tag anlegen</summary>
         <form id="book-tag-form" class="tag-inline-form">
           <div class="field">
@@ -156,9 +150,9 @@ export function renderOverviewHtml(book, ctx) {
     </section>`);
 
   blocks.push(`
-    <section class="panel book-block" id="detail-enrichment-panel" aria-label="Book-Score, Auszeichnungen und Wikidata" hidden>
+    <section class="panel book-block" id="detail-enrichment-panel" aria-label="Score und Auszeichnungen" hidden>
       <div class="panel-head">
-        <h2 class="shelf-title">Score &amp; Auszeichnungen</h2>
+        <h2 class="panel-title">Score &amp; Auszeichnungen</h2>
         <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-enrichment" title="Score und Wikidata neu abfragen">Neu abfragen</button>
       </div>
       <div id="detail-enrichment-body"></div>
@@ -224,7 +218,6 @@ export function bindOverview(ctx) {
   const root = ctx.viewRoot;
   const isMounted = ctx.isMounted;
   let enrichLoaded = false;
-  let editionsLoaded = false;
 
   $('#btn-desc-more', root)?.addEventListener('click', (e) => {
     const btn = e.currentTarget;
@@ -367,17 +360,15 @@ export function bindOverview(ctx) {
       const en = await api.bookEnrichment(book.id, refresh);
       if (!isMounted() || !document.body.contains(enrichBody)) return;
       const parts = enrichmentParts(en, book);
+      // Ohne Ergebnis bleibt der Bereich weg.
       if (!parts.length) {
-        enrichBody.innerHTML = '<p class="meta-label">Noch kein externer Score oder Wikidata-Eintrag gefunden.</p>';
-      } else {
-        enrichBody.innerHTML = parts.join('');
+        if (panel) panel.hidden = true;
+        return;
       }
+      enrichBody.innerHTML = parts.join('');
       if (panel) panel.hidden = false;
     } catch {
-      if (isMounted() && document.body.contains(enrichBody)) {
-        enrichBody.innerHTML = '<p class="meta-label">Externe Daten derzeit nicht erreichbar. Prüfe die Verbindung und versuche es über „Neu abfragen“ erneut.</p>';
-        if (panel) panel.hidden = false;
-      }
+      if (panel && isMounted()) panel.hidden = true;
     }
   }
   $('#btn-refresh-enrichment', root)?.addEventListener('click', () => loadEnrichment(true));
@@ -387,14 +378,6 @@ export function bindOverview(ctx) {
       if (!enrichLoaded) {
         enrichLoaded = true;
         loadEnrichment(false);
-      }
-      const editionsRoot = $('#detail-editions-panel', root);
-      if (editionsRoot && !editionsLoaded) {
-        editionsLoaded = true;
-        mountEditionsPanel(editionsRoot, book.id, {
-          isMounted,
-          onChange: () => ctx.refreshLibrary(),
-        }).catch(() => { editionsRoot.hidden = true; });
       }
     },
   };

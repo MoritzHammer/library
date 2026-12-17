@@ -2,14 +2,15 @@
 // Lesedurchgänge und Notizen. Änderungen werden automatisch gespeichert (mit Rückgängig).
 
 import { api } from './api.js';
-import { mountTimerButton } from './reading-timer.js';
-import { daysUntilDue, esc, $, fmtDateDe, fmtSize, fmtStars, nextStarRating, priorityConfig, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
+import { daysUntilDue, esc, $, fmtDateDe, fmtStars, nextStarRating, priorityConfig, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
 import { syncBookInState } from './book-state.js';
 
 export function renderReadingHtml(book, ctx) {
   const d = ctx.d;
   const wl = ctx.wlId && d.shelves.has(ctx.wlId);
   const prio = priorityConfig(d.status, d.ownership, Boolean(wl));
+  const history = renderRatingHistoryHtml(book.rating_history);
+  const hasHistory = Array.isArray(book.rating_history) && book.rating_history.length > 0;
   return `
     <section class="panel book-block" aria-label="Lesestand und Bewertung">
       <div class="panel-head">
@@ -20,7 +21,7 @@ export function renderReadingHtml(book, ctx) {
         <div class="reading-grid">
           <fieldset class="field-group">
             <legend class="field-legend">Status</legend>
-            <div class="seg-group" id="status-seg" role="group" aria-label="Lesestatus">
+            <div class="seg-group status-seg" id="status-seg" role="group" aria-label="Lesestatus">
               <button type="button" data-st="unread" aria-pressed="${d.status === 'unread'}" title="Status auf Ungelesen setzen">Ungelesen</button>
               <button type="button" data-st="reading" aria-pressed="${d.status === 'reading'}" title="Status auf Wird gelesen setzen">Wird gelesen</button>
               <button type="button" data-st="read" aria-pressed="${d.status === 'read'}" title="Status auf Gelesen setzen">Gelesen</button>
@@ -67,26 +68,18 @@ export function renderReadingHtml(book, ctx) {
             </select>
           </div>
         </div>
-
       </form>
       <div class="alert-box" id="detail-undo-alert" role="alert" hidden style="margin-top:12px;"></div>
     </section>
 
-    <section class="panel book-block" aria-label="Lese-Timer">
-      <div class="panel-head"><h2 class="shelf-title">Lese-Timer</h2></div>
-      <div class="form-actions rt-book-start">
-        <button type="button" class="btn btn--outline btn--sm" id="btn-timer-start-lesen" title="Lesezeit mit Timer erfassen">Lesen starten</button>
-      </div>
-    </section>
-
     <section class="panel book-block" id="detail-plan-panel" aria-label="Leseplan" ${d.status === 'unread' || d.status === 'reading' ? '' : 'hidden'}>
       <div class="panel-head">
-        <h2 class="shelf-title">Leseplan</h2>
+        <h2 class="panel-title">Leseplan</h2>
         <span id="detail-plan-badge"></span>
       </div>
       <div class="reading-grid" style="align-items:end;margin-bottom:10px;">
         <div class="field">
-          <label for="input-plan-target">Zieldatum (optional)</label>
+          <label for="input-plan-target">Zieldatum</label>
           <input type="date" id="input-plan-target" class="input" value="${esc(d.planTargetDate)}" />
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -94,16 +87,13 @@ export function renderReadingHtml(book, ctx) {
           <button type="button" class="btn btn--outline btn--sm" id="btn-plan-remove" title="Leseplan für dieses Buch entfernen" ${d.planTargetDate ? '' : 'hidden'}>Plan entfernen</button>
         </div>
       </div>
-      <p class="meta-label" id="detail-plan-summary" style="text-transform:none;letter-spacing:0;"></p>
+      <p class="hint" id="detail-plan-summary" ${d.planTargetDate ? '' : 'hidden'}></p>
     </section>
 
-    <section class="panel book-block" aria-label="Lesedurchgänge und Re-Reads">
+    <section class="panel book-block" aria-label="Lesedurchgänge">
       <div class="panel-head">
-        <h2 class="shelf-title">Lesedurchgänge (Re-Reads)</h2>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn--outline btn--sm" id="btn-start-reread" title="Neuen Lesedurchgang für dieses Buch starten" ${d.status === 'read' ? '' : 'hidden'}>Erneut lesen (Re-Read)</button>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-toggle-add-session" title="Abgeschlossenen Lesedurchgang manuell eintragen">+ Durchgang</button>
-        </div>
+        <h2 class="panel-title">Lesedurchgänge</h2>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-start-reread" title="Neuen Lesedurchgang für dieses Buch starten" ${d.status === 'read' ? '' : 'hidden'}>Erneut lesen</button>
       </div>
       <form id="session-add-form" hidden class="session-add-form">
         <div class="form-grid" style="margin-bottom:10px;">
@@ -132,10 +122,12 @@ export function renderReadingHtml(book, ctx) {
         </div>
       </form>
       <div id="sessions-list-box">${sessionsHtml(book.sessions)}</div>
+      <div class="manage-list">
+        <button type="button" class="manage-row" id="btn-toggle-add-session" title="Abgeschlossenen Lesedurchgang manuell eintragen"><span class="manage-row-label">Durchgang eintragen</span></button>
+      </div>
     </section>
 
     <section class="panel book-block" aria-label="Notizen">
-      <div class="panel-head"><h2 class="shelf-title">Notizen</h2></div>
       <div class="field">
         <label for="input-notes">Persönliche Notizen</label>
         <textarea id="input-notes" class="textarea" placeholder="Eindrücke, Zitate oder Gedanken zum Buch …">${esc(book.notes || '')}</textarea>
@@ -145,9 +137,9 @@ export function renderReadingHtml(book, ctx) {
       </div>
     </section>
 
-    <section class="panel book-block" aria-label="Bewertungsverlauf">
-      <div class="panel-head"><h2 class="shelf-title">Bewertungsverlauf</h2></div>
-      <div id="rating-history-box">${renderRatingHistoryHtml(book.rating_history)}</div>
+    <section class="panel book-block" id="rating-history-section" aria-label="Bewertungsverlauf" ${hasHistory ? '' : 'hidden'}>
+      <div class="panel-head"><h2 class="panel-title">Bewertungsverlauf</h2></div>
+      <div id="rating-history-box">${history}</div>
     </section>`;
 }
 
@@ -170,7 +162,7 @@ function sessionsHtml(sessions) {
         </li>
       `).join('')}
     </ol>
-  ` : '<p class="body-copy">Noch keine abgeschlossenen Lesedurchgänge verzeichnet. Sobald du ein Buch abschließt oder „Erneut lesen“ startest, wird der Verlauf hier festgehalten.</p>';
+  ` : '';
 }
 
 /** Bindet das Teil „Lesen“. Setzt die gemeinsamen Hilfen auf `ctx`, die andere Teile nutzen. */
@@ -197,8 +189,6 @@ export function bindReading(ctx) {
   };
   ctx.getCurPage = getCurPage;
   ctx.setLastSavedOwnership = (own) => { lastSavedState.ownership = own; };
-
-  mountTimerButton(q('#btn-timer-start-lesen'), { bookId: book.id });
 
   function clearUndoAlert() {
     const el = q('#detail-undo-alert');
@@ -320,11 +310,9 @@ export function bindReading(ctx) {
       planRemoveBtn.hidden = !hasPlan;
     }
 
+    if (planSummaryEl) planSummaryEl.hidden = !hasPlan;
     if (!hasPlan) {
       if (planBadgeEl) planBadgeEl.innerHTML = '';
-      if (planSummaryEl) {
-        planSummaryEl.textContent = 'Kein Leseplan hinterlegt. Wähle ein Zieldatum, um einen groben Tagesbedarf zu sehen.';
-      }
       return;
     }
 
@@ -582,6 +570,8 @@ export function bindReading(ctx) {
           syncDetailPriorityUi();
           const histBox = q('#rating-history-box');
           if (histBox) histBox.innerHTML = renderRatingHistoryHtml(freshDetail.rating_history);
+          const histSec = q('#rating-history-section');
+          if (histSec) histSec.hidden = !(freshDetail.rating_history || []).length;
           renderSessionsBox(freshDetail.sessions);
         } catch { /* ignore detail refresh error */ }
       }

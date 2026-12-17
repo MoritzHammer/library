@@ -136,3 +136,39 @@ test.describe('Buchseite: Kopf und Teile', () => {
     await expect(link).toHaveAttribute('href', `#/read/${BASE.id}/f1`);
   });
 });
+
+test.describe('Buchseite: volles Buch ohne Fehler', () => {
+  test('Buch mit Reihe, Beschreibung, Bewertung, Durchgängen, Empfehlung und Dateien rendert alle Teile', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await openBook(page, {
+      series: 'Der Zauberberg Reihe',
+      series_index: 1,
+      series_books: [
+        { id: 'b2', title: 'Zweites Buch', series_index: 2, status: 'unread' },
+        { id: 'b3', title: 'Drittes Buch', series_index: 3, status: 'read' },
+      ],
+      description: 'Eine lange Beschreibung. '.repeat(30),
+      rating: 4,
+      rating_history: [{ rating: 3, changed_at: '2026-01-02T10:00:00Z' }, { rating: 4, changed_at: '2026-02-02T10:00:00Z' }],
+      sessions: [
+        { id: 's1', date: '2026-02-01', start_time: '20:00', end_time: '20:30', duration_minutes: 30, device: 'Kobo', start_pct: 10, end_pct: 12, pages_delta: 6 },
+      ],
+      suggested_by: [{ suggester_name: 'Anna', created_at: '2026-01-05T10:00:00Z' }],
+      files: [{ id: 'f1', format: 'epub', original_name: 'buch.epub', file_size: 2048, has_original: false }],
+    });
+    await expect(page.locator('.book-page .book-tabs [role="tab"]')).toHaveCount(4);
+    for (const part of ['ueberblick', 'lesen', 'zitate', 'verwaltung']) {
+      await page.locator(`#book-tab-${part}`).click();
+      await expect(page.locator(`#book-part-${part}`)).toBeVisible();
+    }
+    await page.locator('#book-tab-verwaltung').click();
+    await expect(page.locator('#detail-files-list')).toContainText('EPUB');
+    await expect(page.locator('#detail-files-list')).toContainText('Entfernen');
+    await page.locator('#book-tab-ueberblick').click();
+    await expect(page.locator('.book-series, p.book-series')).toContainText('Der Zauberberg Reihe');
+    expect(errors).toEqual([]);
+    const bodyText = await page.locator('.book-page').innerText();
+    expect(bodyText).not.toContain('fehlgeschlagen');
+  });
+});

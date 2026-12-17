@@ -261,7 +261,7 @@ function onStripClick(e) {
  * Macht einen Knopf zum Lese-Timer: „Lesen starten“, oder „Lesezeit beenden“, wenn der Timer
  * für genau dieses Buch läuft. Läuft ein Timer für ein anderes Buch, ist er deaktiviert.
  */
-export function mountTimerButton(btn, { bookId }) {
+export function mountTimerButton(btn, { bookId, startLabel = 'Lesen starten' } = {}) {
   if (!btn) return;
   const hint = document.createElement('span');
   hint.className = 'meta-label rt-hint';
@@ -273,7 +273,7 @@ export function mountTimerButton(btn, { bookId }) {
     const t = state.timer;
     const same = Boolean(t && t.book_id === bookId);
     const other = Boolean(t && !same);
-    btn.textContent = same ? 'Lesezeit beenden' : 'Lesen starten';
+    btn.textContent = same ? 'Lesezeit beenden' : startLabel;
     btn.dataset.mode = same ? 'stop' : 'start';
     btn.disabled = other || offline();
     if (other) {

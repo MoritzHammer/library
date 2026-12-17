@@ -9,7 +9,7 @@ export function renderQuotesHtml(book, ctx) {
     <section class="panel book-block" aria-label="Zitate und Lieblingszitate">
       <div class="panel-head">
         <h2 class="shelf-title">Zitate</h2>
-        <span class="meta-label">${quotes.length} gespeichert · <a href="#/quotes" class="dash-inline-link">Alle Zitate</a></span>
+        <span class="meta-label">${quotes.length} gespeichert</span> <a href="#/quotes" class="dash-inline-link">Alle Zitate</a>
       </div>
       ${quotes.length ? `
         <div class="detail-quotes-list">
@@ -24,7 +24,7 @@ export function renderQuotesHtml(book, ctx) {
               <blockquote class="quote-blockquote">„${esc(q.quote_text)}“</blockquote>
               ${q.note ? `<p class="quote-note">${esc(q.note)}</p>` : ''}
               <div class="quote-card-foot">
-                <span class="meta-label">${[q.page_ref, q.source === 'koreader' ? 'KOReader' : (q.source === 'kindle' ? 'Kindle' : ''), fmtDateDe(q.created_at)].filter(Boolean).join(' · ')}</span>
+                <span class="meta-label">${[q.page_ref, q.source === 'koreader' ? 'KOReader' : (q.source === 'kindle' ? 'Kindle' : ''), fmtDateDe(q.created_at)].filter(Boolean).join(', ')}</span>
                 <div class="quote-card-actions">
                   <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-detail-fav-quote="${esc(q.id)}" data-cur-fav="${q.is_favorite ? '1' : '0'}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
                     <span aria-hidden="true">${q.is_favorite ? '★' : '☆'}</span> ${q.is_favorite ? 'Lieblingszitat' : 'Favorit'}
@@ -38,8 +38,8 @@ export function renderQuotesHtml(book, ctx) {
       ` : '<p class="body-copy">Noch keine Zitate für dieses Buch gespeichert.</p>'}
     </section>
 
-    <details class="panel book-block quote-add" id="detail-quote-add">
-      <summary class="shelf-title quote-add-summary">Zitat hinzufügen</summary>
+    <details class="panel book-block quote-add book-fold" id="detail-quote-add">
+      <summary class="book-fold-head quote-add-summary">Zitat hinzufügen</summary>
       <form id="detail-quote-form" class="quote-add-form">
         <div class="field">
           <label for="dq-text">Neues Zitat aus diesem Buch</label>
