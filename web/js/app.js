@@ -3769,7 +3769,13 @@ async function boot() {
       updateCircleBadges(me.circle_unread || 0);
     }
     syncMehrBadge(state, state.circleUnread || 0);
-    await route();
+    try {
+      await route();
+    } catch (err) {
+      // route() hat den Grund schon auf der Seite gezeigt. Nur Serverfehler (z. B. 401) behandelt der Start selbst.
+      if (err instanceof ApiError) throw err;
+      console.error(err);
+    }
     // Einrichtung (T87): nur wenn der Server sie als offen meldet, nie im Reader.
     if (me.onboarding_done === false && !location.hash.startsWith('#/read/')) {
       import('./onboarding.js')

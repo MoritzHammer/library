@@ -25,6 +25,9 @@ test('Bereiche lassen sich einklappen und bleiben nach Neuladen zu', async ({ pa
   await expect(shelf).not.toHaveAttribute('open', '');
   await expect(page.locator('#universe-canvas-host')).toBeHidden();
 
+  // Das toggle-Ereignis kommt erst nach dem Klick: vor dem Neuladen auf das Speichern warten.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('bib_discover_closed') || '[]').sort()))
+    .toEqual(['regal', 'universum']);
   await page.reload();
   await expect(page.locator('[data-disc-section="ueberraschung"]')).toHaveAttribute('open', '');
   await expect(shelf).not.toHaveAttribute('open', '');
