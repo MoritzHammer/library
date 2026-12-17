@@ -55,6 +55,7 @@ const SHELL_URLS = [
   '/js/user-menu.js',
   '/js/widgets.js',
   '/js/widget-embed.js',
+  '/js/reading-timer.js',
   '/manifest.webmanifest',
   '/favicon.svg',
   '/icons/icon-192.png',
@@ -137,6 +138,7 @@ self.addEventListener('fetch', (event) => {
       || url.pathname === '/api/admin/drops'
       || url.pathname.startsWith('/api/admin/drops/')
       || url.pathname.startsWith('/api/me/widget')
+      || url.pathname.startsWith('/api/me/timer')
       || url.pathname === '/api/public/drops'
       || url.pathname.startsWith('/api/public/drops/');
     const cacheable = !excluded && [

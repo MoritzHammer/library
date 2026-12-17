@@ -2,6 +2,7 @@ import { api, ApiError } from './api.js';
 import { renderDashboardView } from './dashboard.js';
 import { renderDiscoverView } from './discover.js';
 import { createFeatureModals } from './modals.js';
+import { initReadingTimer } from './reading-timer.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
 import { renderCircleView } from './circle.js';
@@ -3542,6 +3543,7 @@ async function boot() {
   try {
     const [me] = await Promise.all([api.me(), refreshLibrary()]);
     state.me = me;
+    initReadingTimer();
     initSidebar({
       state,
       go: navigateTo,

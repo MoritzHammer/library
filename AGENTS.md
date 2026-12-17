@@ -48,6 +48,7 @@ src/
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
 ├── tags.rs                 # Tags: farbige Schlagwörter pro Nutzer, Zuordnung zu Büchern
 ├── widgets.rs              # Übersicht-Layout pro Nutzer (`/api/me/widgets`), Widget-Schlüssel, `/api/widget` (JSON) und `/widget/{art}` (iframe-HTML)
+├── reading_timer.rs        # Lese-Timer: ein laufender Timer je Nutzer (`/api/me/timer`), Stoppen schreibt einen Leselog (Migration 0039)
 ├── works.rs                # Werke (T16): Ausgaben desselben Werks verbinden, Vorschläge, Zählung für Bestenlisten (Migration 0038)
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
 ├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs), EPUB-Schreibkern (epub_write.rs) & Reparatur (epub_repair.rs)
@@ -91,6 +92,7 @@ web/
     ├── shortcuts.js        # Globale Tastenbefehle (g + Buchstabe, ?) und Tastenübersicht
     ├── stats-export.js     # PNG-Export der Statistik
     ├── reading-time.js     # Lesezeit pro Buch: Formatierung der Server-Werte (T86)
+    ├── reading-timer.js    # Lese-Timer: Leiste, Stoppdialog, Start-Knopf (Buchseite, Reader) und Widget-Inhalt
     ├── works.js            # Weitere Ausgaben (Detailseite), Vorschläge und Zusammenfassen in der Bücherübersicht (T16)
     ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)

@@ -12,6 +12,7 @@ import {
 } from './progress-sync.js';
 import { fmtSize } from './ui.js';
 import { mountTextView, openHighlightList } from './reader-text.js';
+import { mountTimerButton } from './reading-timer.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -239,6 +240,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
           </div>
           <div class="reader-bar-right">
             <span class="meta-label reader-sync" id="reader-sync" role="status" aria-live="polite"></span>
+            <button type="button" class="btn btn--outline btn--sm" id="reader-timer-btn" title="Lesezeit mit Timer erfassen">Lesen starten</button>
             <button type="button" class="btn btn--outline btn--sm" id="reader-text-toggle" aria-pressed="${textMode ? 'true' : 'false'}" title="Textansicht zum Markieren öffnen (Taste M)">${textMode ? 'Fertig' : 'Markieren'}</button>
             <button type="button" class="icon-btn" id="reader-hl-list" aria-label="Markierungen" title="Markierungen und Notizen anzeigen"><span aria-hidden="true">☰</span></button>
             <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern" title="Schriftgröße verkleinern"><span aria-hidden="true">A−</span></button>
@@ -270,6 +272,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     const textHost = container.querySelector('#reader-text-host');
     const textToggle = container.querySelector('#reader-text-toggle');
     const hlListBtn = container.querySelector('#reader-hl-list');
+    mountTimerButton(container.querySelector('#reader-timer-btn'), { bookId });
     textHost.style.setProperty('--reader-fs', `${fontSize}px`);
     textView = mountTextView(textHost, {
       bookId,

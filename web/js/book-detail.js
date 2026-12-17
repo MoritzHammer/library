@@ -2,6 +2,7 @@
 
 import { api } from './api.js';
 import { readingTimeSummary } from './reading-time.js';
+import { mountTimerButton } from './reading-timer.js';
 import { navBack } from './nav-memory.js';
 import { mountEditionsPanel } from './works.js';
 import { safeTagColor, tagChipHtml, tagPaletteHtml, TAG_PALETTE } from './tags.js';
@@ -637,6 +638,10 @@ export function createBookDetailModule({
                 </div>
               </div>
 
+              <div class="form-actions rt-book-start">
+                <button type="button" class="btn btn--outline btn--sm" id="btn-timer-start" title="Lesezeit mit Timer erfassen">Lesen starten</button>
+              </div>
+
               <div class="reading-grid" style="align-items:end;">
                 <div class="field" id="detail-wl-rank-wrap" ${priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).hideField ? 'hidden' : ''}>
                   <label for="input-wishlist-rank" id="detail-wl-rank-label">${esc(priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).label)}</label>
@@ -1033,6 +1038,7 @@ export function createBookDetailModule({
     const sessionsBox = $('#sessions-list-box');
     const undoAlertEl = $('#detail-undo-alert');
     const readingFormEl = $('#reading-form');
+    mountTimerButton($('#btn-timer-start'), { bookId: book.id });
     const nowDate = new Date();
     const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
 
