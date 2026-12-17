@@ -81,6 +81,7 @@ async fn test_state() -> (AppState, i64, i64) {
         cover_semaphore: Arc::new(tokio::sync::Semaphore::new(2)),
         circle_tx: tokio::sync::broadcast::channel(16).0,
         circle_sse_counts: Arc::default(),
+        fulltext: crate::fulltext::FullText::new(&std::env::temp_dir()),
     };
     (state, u1, u2)
 }
