@@ -29,6 +29,8 @@ const SHELL_URLS = [
   '/js/tierlist.js',
   '/js/tools.js',
   '/js/quotes.js',
+  '/js/quote-review.js',
+  '/js/year-review.js',
   '/js/reader.js',
   '/js/reader-text.js',
   '/js/scanner.js',

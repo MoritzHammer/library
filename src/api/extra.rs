@@ -615,6 +615,39 @@ pub async fn list_quotes(
     Ok(Json(items))
 }
 
+/// `GET /api/quotes/review`: fällige eigene Zitate für heute (Tageslimit, siehe `quotes::review`).
+pub async fn quote_review_queue(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+) -> AppResult<Json<crate::quotes::ReviewQueue>> {
+    let queue = crate::quotes::review_queue(&state.db, user.id, &crate::util::today()).await?;
+    Ok(Json(queue))
+}
+
+#[derive(Deserialize)]
+pub struct QuoteReviewBody {
+    pub result: String,
+}
+
+/// `POST /api/quotes/{id}/review` mit `{"result":"again"|"known"}`.
+pub async fn record_quote_review(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(quote_id): Path<String>,
+    Json(body): Json<QuoteReviewBody>,
+) -> AppResult<Json<crate::quotes::ReviewRecorded>> {
+    let result = crate::quotes::ReviewResult::parse(&body.result)?;
+    let recorded = crate::quotes::record_review(
+        &state.db,
+        user.id,
+        &quote_id,
+        result,
+        &crate::util::today(),
+    )
+    .await?;
+    Ok(Json(recorded))
+}
+
 pub async fn list_quote_categories(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,

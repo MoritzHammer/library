@@ -152,6 +152,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/quotes", get(extra::list_quotes))
         .route("/quotes/categories", get(extra::list_quote_categories))
+        .route("/quotes/review", get(extra::quote_review_queue))
+        .route("/quotes/{id}/review", post(extra::record_quote_review))
         .route("/quotes/{id}", patch(extra::update_quote).delete(extra::delete_quote))
         .route(
             "/quotes/import-clippings",

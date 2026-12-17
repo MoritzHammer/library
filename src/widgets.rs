@@ -39,7 +39,7 @@ use crate::{
 pub const WIDGET_IDS: &[&str] = &[
     "streak", "today", "goal", "next_count", "next_list", "reading", "quote", "activity", "connections",
     "heatmap", "per_month", "week", "covers", "random", "shelf", "tag", "pages_year", "loaned", "greeting",
-    "series", "restzeit", "year_ago", "timer",
+    "series", "restzeit", "year_ago", "timer", "quote_review",
 ];
 /// Widgets mit einer Auswahl (Regal oder Tag); nur dort ist `opt` erlaubt.
 const PARAM_WIDGETS: &[&str] = &["shelf", "tag"];

@@ -4,31 +4,31 @@
 
 import { goalProgress } from './goals.js';
 
-const W = 1080;
-const H = 1350;
-const M = 80;
-const CW = W - 2 * M;
+export const W = 1080;
+export const H = 1350;
+export const M = 80;
+export const CW = W - 2 * M;
 
-const DISPLAY = '"Big Shoulders Display", "Arial Narrow", sans-serif';
-const SERIF = '"Instrument Serif", Georgia, serif';
-const SANS = '"Instrument Sans", system-ui, sans-serif';
+export const DISPLAY = '"Big Shoulders Display", "Arial Narrow", sans-serif';
+export const SERIF = '"Instrument Serif", Georgia, serif';
+export const SANS = '"Instrument Sans", system-ui, sans-serif';
 
-const YELLOW = '#FBBF00';
-const BLUE = '#0A58EA';
-const RED = '#E6231C';
-const ON_TILE = '#FFFFFF';
-const ON_YELLOW = '#111111';
+export const YELLOW = '#FBBF00';
+export const BLUE = '#0A58EA';
+export const RED = '#E6231C';
+export const ON_TILE = '#FFFFFF';
+export const ON_YELLOW = '#111111';
 
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-const nf0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
-const nf1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const nf0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+export const nf1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nf2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function cssVar(name, fallback) {
   return getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
 }
 
-function readTheme() {
+export function readTheme() {
   const night = document.body.classList.contains('is-night');
   return {
     night,
@@ -39,7 +39,7 @@ function readTheme() {
   };
 }
 
-async function loadFonts() {
+export async function loadFonts() {
   if (!document.fonts?.load) return;
   await Promise.allSettled([
     document.fonts.load('900 120px "Big Shoulders Display"'),
@@ -155,18 +155,18 @@ function heatmapCells(numericYear, dailyMap) {
 
 // ─── Zeichenhelfer ───
 
-function setFont(ctx, weight, px, family) {
+export function setFont(ctx, weight, px, family) {
   ctx.font = `${weight} ${px}px ${family}`;
 }
 
-function ellipsize(ctx, s, maxW) {
+export function ellipsize(ctx, s, maxW) {
   if (ctx.measureText(s).width <= maxW) return s;
   let out = s;
   while (out.length > 1 && ctx.measureText(`${out}…`).width > maxW) out = out.slice(0, -1);
   return `${out.trimEnd()}…`;
 }
 
-function fitPx(ctx, s, weight, family, maxW, max, min) {
+export function fitPx(ctx, s, weight, family, maxW, max, min) {
   for (let px = max; px > min; px -= 2) {
     setFont(ctx, weight, px, family);
     if (ctx.measureText(s).width <= maxW) return px;
@@ -174,7 +174,7 @@ function fitPx(ctx, s, weight, family, maxW, max, min) {
   return min;
 }
 
-function text(ctx, str, x, y, o) {
+export function text(ctx, str, x, y, o) {
   const { weight = 400, px = 24, family = SANS, color, align = 'left', maxW = null, spacing = 0, upper = false } = o;
   let s = upper ? str.toUpperCase() : str;
   ctx.letterSpacing = `${spacing}px`;
@@ -188,7 +188,7 @@ function text(ctx, str, x, y, o) {
 }
 
 /** Kleines B-Zeichen (brand.js, brandMarkSvg) für Fußzeile; gezeichnet per Path2D. */
-function drawBMark(ctx, x, y, size, ink) {
+export function drawBMark(ctx, x, y, size, ink) {
   const s = size / 408;
   ctx.save();
   ctx.translate(x - 52 * s, y - 52 * s);
@@ -205,7 +205,7 @@ function drawBMark(ctx, x, y, size, ink) {
 }
 
 /** Großes 3x3-Logo (brand.js, brandMarkGridSvg), alle 9 Felder mit Deckkraft und Ringen. */
-function drawGridMark(ctx, x, y, size, ink) {
+export function drawGridMark(ctx, x, y, size, ink) {
   const s = size / 428;
   ctx.save();
   ctx.translate(x - 42 * s, y - 42 * s);
@@ -244,12 +244,12 @@ function drawGridMark(ctx, x, y, size, ink) {
   ctx.restore();
 }
 
-function rule(ctx, y, ink) {
+export function rule(ctx, y, ink) {
   ctx.fillStyle = ink;
   ctx.fillRect(M, y, CW, 3);
 }
 
-function mixAlpha(hex, a) {
+export function mixAlpha(hex, a) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
@@ -414,13 +414,13 @@ export function drawStatsCanvas(model) {
   return canvas;
 }
 
-function canvasToBlob(canvas) {
+export function canvasToBlob(canvas) {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('PNG konnte nicht erstellt werden'))), 'image/png');
   });
 }
 
-function downloadBlob(blob, name) {
+export function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

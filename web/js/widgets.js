@@ -8,6 +8,7 @@ import { api } from './api.js';
 import { formatDate } from './dates.js';
 import { readingTimeShort } from './reading-time.js';
 import { mountTimerWidget } from './reading-timer.js';
+import { mountQuoteReview, quoteReviewHostHtml } from './quote-review.js';
 
 export const SIZE_LABELS = { s: 'Klein', m: 'Mittel', l: 'Breit' };
 
@@ -258,6 +259,15 @@ export const WIDGETS = {
     },
     wire(body, ctx) {
       if (ctx.wireQuote) ctx.wireQuote(body.querySelector('[data-quote-host]'));
+    },
+  },
+  quote_review: {
+    title: 'Zitate wiederholen', sizes: ['m', 'l'], def: 'm',
+    render() {
+      return quoteReviewHostHtml();
+    },
+    wire(body) {
+      mountQuoteReview(body.querySelector('[data-quote-review]'));
     },
   },
   activity: {
