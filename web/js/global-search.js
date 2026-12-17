@@ -99,7 +99,11 @@ export function searchGroups(query, state) {
       { title: 'Tags', items: ix.tags.filter((it) => it.hay.includes(needle)).slice(0, LIMIT) },
     ].filter((g) => g.items.length);
   }
+  const fulltext = q.length >= 3
+    ? [{ title: 'Volltext', items: [{ label: `In Büchern suchen: ${query.trim()}`, sub: 'Textsuche', hay: q, hash: `#/textsuche?q=${encodeURIComponent(query.trim())}` }] }]
+    : [];
   return [
+    ...fulltext,
     { title: 'Bücher', items: pick(ix.books) },
     { title: 'Regale', items: pick(ix.shelves) },
     { title: 'Tags', items: pick(ix.tags) },

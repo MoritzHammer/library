@@ -50,6 +50,7 @@ src/
 ├── widgets.rs              # Übersicht-Layout pro Nutzer (`/api/me/widgets`), Widget-Schlüssel, `/api/widget` (JSON) und `/widget/{art}` (iframe-HTML)
 ├── works.rs                # Werke (T16): Ausgaben desselben Werks verbinden, Vorschläge, Zählung für Bestenlisten (Migration 0038)
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
+├── fulltext/               # Volltextsuche in EPUBs: eigene search.db (store), Abgleich & Indexierung (index), Suche mit Sichtbarkeit (search), Ausschnitte (snippet), FTS-Abfrage (query), Handler (api), Tests
 ├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs), EPUB-Schreibkern (epub_write.rs) & Reparatur (epub_repair.rs)
 ├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Live-Mirrors & Member-API)
 └── api/                    # HTTP-Handler (mod.rs, books.rs, extra.rs, search.rs)
@@ -81,6 +82,8 @@ web/
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import
     ├── reader.js           # Browser-EPUB-Reader
     ├── reader-text.js      # Textansicht zum Markieren (T82): Absätze per DOM, Auswahl-Leiste, Markierungsliste
+    ├── fulltext-search.js  # Ergebnisseite der Volltextsuche (#/textsuche?q=) mit Ausschnitten und Hervorhebung
+    ├── fulltext-admin.js   # Admin-Block "Textsuche in Büchern" (Schalter, Status, Index neu aufbauen)
     ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte
     ├── goals.js            # Jahresziel-Fortschritt (Dashboard + Statistik)
     ├── dates.js            # Einheitliches Datumsformat TT/MM/JJJJ

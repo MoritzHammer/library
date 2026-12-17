@@ -42,6 +42,18 @@ async function request(url, opts = {}) {
 
 export const api = {
   me: () => request('/api/me'),
+  // Volltextsuche in den eigenen EPUBs (Treffer nur für sichtbare Bücher).
+  fulltextSearch: (q, { offset = 0, limit = 10 } = {}) => {
+    const p = new URLSearchParams({ q, offset: String(offset), limit: String(limit) });
+    return request(`/api/search/fulltext?${p.toString()}`);
+  },
+  fulltextStatus: () => request('/api/search/fulltext/status'),
+  fulltextSetEnabled: (enabled) => request('/api/search/fulltext/enabled', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: Boolean(enabled) }),
+  }),
+  fulltextRebuild: () => request('/api/search/fulltext/rebuild', { method: 'POST' }),
   // scope: 'mine' (Standard) | 'shared' (freigegebene Bücher anderer) | 'all'; owner: Nutzer-ID des Besitzers.
   listBooks: ({ scope = 'mine', owner = null } = {}) => {
     const p = new URLSearchParams();

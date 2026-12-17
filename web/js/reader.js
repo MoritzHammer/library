@@ -109,13 +109,15 @@ function buildChapterSrcdoc(html, fontSize, night) {
 </html>`;
 }
 
-export async function mountReader(container, { bookId, fileId, onProgressSaved, openChapter = null, openHighlight = null }) {
+export async function mountReader(container, { bookId, fileId, onProgressSaved, openChapter = null, openHighlight = null, openFind = null }) {
   let disposed = false;
   let activeCleanup = null;
   let retryAbort = null;
   // Textansicht zum Markieren (T82): Sandbox bleibt; Text kommt als Absätze vom Server.
-  let textMode = Boolean(openHighlight);
+  let textMode = Boolean(openHighlight || openFind);
   let pendingFocusId = openHighlight || null;
+  // Treffer aus der Volltextsuche: Zeichenbereich im Kapitel (nur beim ersten Laden).
+  let pendingFind = openFind;
   let textView = null;
 
   document.body.classList.add('is-reader-mode');
@@ -377,8 +379,10 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       loadedChapterIdx = idx;
       const focusId = pendingFocusId;
       pendingFocusId = null;
-      textView.render(data, { focusId });
-      if (!focusId) window.scrollTo({ top: keepY ?? 0, behavior: 'auto' });
+      const find = pendingFind;
+      pendingFind = null;
+      textView.render(data, { focusId, find });
+      if (!focusId && !find) window.scrollTo({ top: keepY ?? 0, behavior: 'auto' });
       chapterReady = true;
       if (save) {
         if (!queueProgress({ bookId, fileId, chapter: idx, totalChapters: toc.total_chapters })) {
