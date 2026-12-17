@@ -104,7 +104,8 @@ async function findStep(from, dir, token) {
       if (!run.bookId) run.bookId = await firstOwnBookId();
       if (token !== run.token) return;
       if (!run.bookId) { i += dir; continue; }
-      setHash(`#/book/${encodeURIComponent(run.bookId)}`);
+      // Der Teilen-Knopf liegt im Teil „Verwaltung“ der Buchseite.
+      setHash(`#/book/${encodeURIComponent(run.bookId)}?teil=verwaltung`);
     } else {
       setHash(step.route);
     }

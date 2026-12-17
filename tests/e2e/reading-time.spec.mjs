@@ -92,7 +92,7 @@ test('Detailseite zeigt Lesezeit mit Fertig-Datum und Schätzungshinweis', async
     },
   }));
   await page.goto('/app#/book/t2');
-  const cell = page.locator('.meta-cell', { hasText: 'Lesezeit' });
+  const cell = page.locator('.book-fact', { hasText: 'Lesezeit' });
   await expect(cell).toContainText('ca. 40 Min.');
   await expect(cell).toContainText('geschätzt');
 });

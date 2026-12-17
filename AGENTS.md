@@ -101,6 +101,15 @@ web/
     ├── works.js            # Weitere Ausgaben (Detailseite), Vorschläge und Zusammenfassen in der Bücherübersicht (T16)
     ├── group-reads.js      # Gemeinsam lesen im Lesekreis: Runden, Fortschritt, Kommentare mit Spoilerschutz (Liste, Detail, Dialoge)
     ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
+    ├── book-detail.js      # Buchseite: lädt das Buch, setzt Kopf, Umschalter (?teil=) und die vier Teile zusammen
+    ├── book-state.js       # Buchseite: Teile, Adresse, Formatnamen und Zustand im Bücher-Cache
+    ├── book-hero.js        # Buchseite: Kopf mit Cover, Titel, Lesestand und Hauptaktion
+    ├── book-overview.js    # Buchseite, Teil Überblick: Beschreibung, Fakten, Reihe, Ausgaben, Regale, Tags, Score
+    ├── book-reading.js     # Buchseite, Teil Lesen: Status, Seite, Bewertung, Timer, Leseplan, Durchgänge, Notizen
+    ├── book-quotes.js      # Buchseite, Teil Zitate: Liste und Formular zum Hinzufügen
+    ├── book-manage.js      # Buchseite, Teil Verwaltung: Besitzart, Teilen, Dateien, Cover, Serie, Löschen
+    ├── book-sync.js        # Buchseite: Sync-Diagnose und KOReader-Geräte (lädt beim Öffnen)
+    ├── book-modals.js      # Buchseite: Teilen/QR, Cover ändern, Metadaten bearbeiten und abgleichen
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 
 migrations/                 # Sequenzielle SQLite-Migrationen (nur ergänzen, nie ändern)

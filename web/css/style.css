@@ -742,17 +742,88 @@ body.is-night .badge--wish { background: #DC7AB4; color: #101113; }
 }
 @media (hover: hover) { .detail-back:hover { color: var(--ink); } }
 
-.detail-layout {
-  display: grid;
-  grid-template-columns: minmax(calc(240px * var(--cover-scale)), calc(310px * var(--cover-scale))) 1fr;
-  grid-template-areas: "aside main";
-  gap: clamp(24px, 4vw, 56px);
-  align-items: start;
+/* Buchseite (T89): Kopf, Umschalter, Teile. Handy zuerst; ab 961 px zweispaltig (siehe unten). */
+.book-page { min-width: 0; }
+.book-page > .detail-back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 6px; }
+.book-head { display: grid; grid-template-columns: min(6.5rem, 30vw) minmax(0, 1fr); gap: 0.875rem; align-items: start; }
+.book-head-cover .book-cover-frame { max-width: 100%; }
+.book-head-info { min-width: 0; }
+.book-page .detail-title { font-size: 1.5rem; line-height: 1.12; margin-bottom: 0.375rem; overflow-wrap: anywhere; }
+.book-page .detail-subtitle { font-size: 0.9375rem; margin-bottom: 0.25rem; }
+.book-page .detail-authors { font-size: 0.9375rem; }
+.book-series { margin: 0.25rem 0 0; }
+.book-progress { margin: 0.75rem 0 0.375rem; font-size: 0.875rem; font-weight: 700; color: var(--ink); }
+.book-progress-bar { height: 0.5rem; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper-2); overflow: hidden; }
+.book-progress-bar > span { display: block; height: 100%; width: 0; background: var(--ink); }
+.book-head-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.875rem; }
+.book-head-actions > .btn { flex: 1 1 9rem; min-height: 44px; }
+.book-head-actions > .btn[hidden] { display: none; }
+.book-head-actions .rt-hint { flex-basis: 100%; }
+.book-tabs-wrap { position: sticky; top: var(--site-header-h, 56px); z-index: 20; background: var(--paper); margin-top: 1rem; }
+.book-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); border-bottom: 1px solid var(--line-strong); overflow-x: auto; scrollbar-width: none; }
+.book-tabs::-webkit-scrollbar { display: none; }
+.book-tab {
+  min-height: 44px; padding: 0.5rem 0.125rem 0.625rem; margin-bottom: -1px; white-space: nowrap;
+  font: inherit; font-size: 0.8125rem; font-weight: 700; color: var(--ink-2); line-height: 1.2;
+  background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer;
 }
-.detail-aside { grid-area: aside; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.detail-main { grid-area: main; min-width: 0; }
-.detail-cover-wrap .book-cover-frame { max-width: calc(310px * var(--cover-scale)); }
-.detail-cover-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.book-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.book-part { padding-top: 0.25rem; min-width: 0; }
+.book-part .panel.book-block { margin-top: 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 1rem 0; max-width: none; }
+.book-part > .book-block:first-child { border-top: 0; padding-top: 0.75rem; }
+.book-part .book-block .panel-head { margin-bottom: 0.625rem; padding-bottom: 0.5rem; }
+.book-sub { margin-top: 0.75rem; }
+.book-sub[hidden] { display: none; }
+.book-inline-action { display: flex; align-items: flex-end; }
+.book-desc { white-space: pre-line; margin: 0 0 0.5rem; }
+.book-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.5rem 1rem; margin: 0; }
+.book-fact { display: contents; }
+.book-facts dt { color: var(--ink-2); font-size: 0.8125rem; font-weight: 700; }
+.book-facts dd { margin: 0; overflow-wrap: anywhere; }
+.book-more-facts { margin-top: 0.75rem; }
+.book-more-facts summary, .tag-new-details summary, .quote-add-summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.manage-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.manage-more[open] > summary { margin-bottom: 0.5rem; }
+.manage-sub + .manage-sub { margin-top: 1rem; }
+.sync-head-actions { display: flex; gap: 0.5rem; align-items: center; }
+.manage-list { display: flex; flex-direction: column; }
+.manage-row {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem;
+  width: 100%; min-height: 44px; padding: 0.625rem 0; text-align: left;
+  font: inherit; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer;
+}
+.manage-row:last-child { border-bottom: 0; }
+.manage-row-label { font-weight: 700; overflow-wrap: anywhere; }
+.manage-row-hint { font-size: 0.8125rem; color: var(--ink-2); }
+.manage-row:disabled { color: var(--muted); cursor: default; }
+.manage-danger { margin-top: 1.5rem; padding-top: 1rem; border-top: 2px solid var(--line-strong); }
+.manage-danger > .btn { width: 100%; min-height: 44px; }
+.session-add-form { margin-bottom: 0.875rem; padding: 0.75rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.quote-add { padding-bottom: 0.5rem; }
+.quote-add-form { display: flex; flex-direction: column; gap: 0.625rem; margin-top: 0.75rem; }
+.quote-card-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.detail-quotes-list { margin-bottom: 0.5rem; }
+.genre-list[hidden] { display: none; }
+.tag-new-details { margin-top: 0.75rem; }
+.tag-new-details .tag-inline-form { margin-top: 0.625rem; }
+@media (min-width: 961px) {
+  /* Links das Cover (sticky), rechts Titel, Hauptaktion und Teile. Die Hauptaktion steht
+     unter dem Lesestand, damit neben dem Cover keine Lücke entsteht. */
+  .book-page { display: grid; grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr); grid-template-areas: "back back" "cover info" "cover actions" "cover tabs" "cover parts"; column-gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
+  .book-page > .detail-back { grid-area: back; }
+  .book-head { display: contents; }
+  .book-head-cover { grid-area: cover; position: sticky; top: calc(var(--site-header-h, 68px) + 1rem); align-self: start; }
+  .book-head-cover .book-cover-frame { max-width: calc(300px * var(--cover-scale)); }
+  .book-head-info { grid-area: info; }
+  .book-page .detail-title { font-size: clamp(2rem, 4vw, 3.125rem); }
+  .book-head-actions { grid-area: actions; margin-top: 1rem; }
+  .book-head-actions > .btn { flex: 0 0 auto; }
+  .book-tabs-wrap { grid-area: tabs; margin-top: 1.25rem; top: var(--site-header-h, 68px); }
+  .book-part { grid-area: parts; }
+  .book-tab { font-size: 0.9375rem; }
+  .book-tabs { grid-auto-columns: max-content; justify-content: start; gap: 1.5rem; overflow-x: visible; }
+  .book-tab { padding-inline: 0; }
+}
 
 .panel {
   background: var(--surface);
@@ -772,8 +843,6 @@ body.is-night .badge--wish { background: #DC7AB4; color: #101113; }
 .panel-head:has(> .icon-btn:last-child) > :first-child { min-width: 0; }
 .panel-head > .icon-btn:last-child { flex-shrink: 0; }
 
-.detail-main-head { padding-bottom: 20px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
-.detail-main-head > .meta-label { margin-bottom: 6px; }
 
 /* Tastenbefehle: Übersicht (?) und Anzeige in der Generellen Einstellung */
 .shortcut-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -1834,11 +1903,6 @@ body.is-night .quote-rating-picker button[aria-pressed="true"] {
   .nav-tabs, .nav-actions .mode-switch, #btn-open-add, #btn-public-login, .user-pill { display: none; }
   .menu-btn { display: inline-flex; }
   .nav-inner { min-height: 56px; }
-  .detail-layout {
-    grid-template-columns: minmax(210px, 250px) minmax(0, 1fr);
-    gap: 24px;
-  }
-  .detail-cover-wrap .book-cover-frame { max-width: calc(250px * var(--cover-scale)); }
   .result-card { grid-template-columns: 52px 1fr; }
   .result-card > .result-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 
@@ -2015,15 +2079,6 @@ body.is-night .btn-badge {
   }
 }
 
-@media (max-width: 720px) {
-  .detail-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "aside" "main";
-  }
-  .detail-cover-wrap .book-cover-frame { max-width: calc(230px * var(--cover-scale)); margin-inline: auto; }
-  .detail-cover-actions { justify-content: center; }
-}
-
 @media (max-width: 680px) {
   .btn-icon-mob {
     position: relative;
@@ -2097,11 +2152,6 @@ body.is-night .btn-badge {
     display: flex;
     flex-shrink: 0;
     gap: 8px;
-  }
-  .detail-cover-actions {
-    display: flex;
-    gap: 8px;
-    justify-content: center;
   }
   .file-row-actions {
     gap: 8px;

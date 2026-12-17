@@ -79,7 +79,7 @@ export function createAddBookModule({
               <div class="file-row">
                 <div class="file-row-info">
                   <span class="file-row-name">${esc(b.title)}</span>
-                  <span class="meta-label">${esc(r.filename)} · ${esc(r.outcome.format)} · ${r.outcome.attached_to_existing ? 'an bestehendes Buch angehängt' : 'neu angelegt'}</span>
+                  <span class="meta-label">${esc(r.filename)} · ${esc(String(r.outcome.format || '').toUpperCase())} · ${r.outcome.attached_to_existing ? 'an bestehendes Buch angehängt' : 'neu angelegt'}</span>
                 </div>
                 <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
               </div>`;

@@ -116,7 +116,7 @@ test.describe('Gemeinsam lesen im Lesekreis', () => {
 
   test('Buchseite: Einstieg nur bei anderen Nutzern im Kreis', async ({ page }) => {
     await installReadsFake(page);
-    await page.goto('/app#/book/b1');
+    await page.goto('/app#/book/b1?teil=verwaltung');
     const entry = page.getByRole('button', { name: 'Gemeinsam lesen …' });
     await expect(entry).toBeVisible();
     await entry.click();
