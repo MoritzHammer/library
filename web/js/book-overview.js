@@ -29,7 +29,7 @@ async function loadBookListsInto(root, bookId) {
 // Vor dem Start zählt nur die Gesamtdauer, danach auch der Rest.
 function lesezeit(book) {
   const parts = readingTimeSummary(book.reading_time).split(' · ');
-  return (book.status === 'reading' ? parts : parts.slice(0, 1)).join(', ');
+  return (book.status === 'reading' ? parts : parts.filter((x, i) => i === 0 || x === 'geschätzt')).join(', ');
 }
 
 function factsRows(book) {
