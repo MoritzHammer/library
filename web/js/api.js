@@ -578,6 +578,12 @@ export const api = {
     body: JSON.stringify(payload),
   }),
   deleteQuote: (quoteId) => request(`/api/quotes/${encodeURIComponent(quoteId)}`, { method: 'DELETE' }),
+  quoteReviewQueue: () => request('/api/quotes/review'),
+  recordQuoteReview: (quoteId, result) => request(`/api/quotes/${encodeURIComponent(quoteId)}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ result }),
+  }),
   importClippings: (file, createMissing = false) => {
     const fd = new FormData();
     fd.append('file', file, file.name);

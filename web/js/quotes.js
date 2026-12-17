@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { formatDate } from './dates.js';
 import { $, esc, openModal, closeModal } from './ui.js';
+import { openQuoteReviewDialog } from './quote-review.js';
 
 const DEFAULT_CATEGORIES = [
   'Weisheit',
@@ -256,6 +257,9 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
         <h1 class="section-title">Zitate &amp; Lieblingszitate</h1>
       </div>
       <div class="page-head-meta">
+        <button type="button" class="btn btn--outline btn--sm" id="btn-quote-review" title="Zitate aus deiner Liste wiederholen (höchstens 5 am Tag)">
+          Zitate wiederholen
+        </button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-import-koreader" title="KOReader Markierungen (.json oder .sdr .lua) importieren">
           KOReader (.json/.lua)
         </button>
@@ -424,6 +428,10 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
       </div>
     `}
   `;
+
+  $('#btn-quote-review', viewRoot)?.addEventListener('click', () => {
+    openQuoteReviewDialog({ toast });
+  });
 
   $('#btn-import-clippings', viewRoot)?.addEventListener('click', () => {
     $('#clippings-file-input', viewRoot)?.click();

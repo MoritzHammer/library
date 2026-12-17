@@ -38,7 +38,7 @@ src/
 ├── activity.rs             # Leselogs, vergangenheitskompatible Heatmap & Streaks
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
 ├── discover.rs             # Deterministische Empfehlungen (ohne ML) & Buchuniversum-Graph
-├── quotes/                 # Kindle My Clippings.txt Parser & Zitate (model, list, reader_highlights, clippings, koreader_highlights, koreader_lua, tests)
+├── quotes/                 # Kindle My Clippings.txt Parser & Zitate (model, list, reader_highlights, clippings, koreader_highlights, koreader_lua, review, tests)
 ├── public/                 # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge (catalog, detail, meta, cover, search, suggestions, settings, wishlist, ratelimit, tests/)
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
 ├── booklists.rs            # Bestenlisten (src/booklists/*.json), Abgleich mit der Bibliothek, Regale der öffentlichen Startseite
@@ -79,6 +79,7 @@ web/
     ├── stats.js            # Heatmap, Jahresrückblick, Multi-Ziele, Kontinente & Reading DNA
     ├── public.js           # Öffentliche Ansicht, Buchanfragen, PIN-Ablage, ZIP-Download, Reservierungen & Vorschläge
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import
+    ├── quote-review.js     # Zitate wiederholen: Widget und Dialog (Spaced Repetition, Tageslimit 5)
     ├── reader.js           # Browser-EPUB-Reader
     ├── reader-text.js      # Textansicht zum Markieren (T82): Absätze per DOM, Auswahl-Leiste, Markierungsliste
     ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte

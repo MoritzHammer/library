@@ -286,6 +286,10 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
     if (p === '/api/me') return json(route, fx.me);
     if (p === '/api/shelves') return json(route, []);
     if (p === '/api/quotes') return json(route, []);
+    if (p === '/api/quotes/review') return json(route, { items: [], done_today: 0, due_total: 0, daily_limit: 5 });
+    if (/^\/api\/quotes\/[^/]+\/review$/.test(p) && route.request().method() === 'POST') {
+      return json(route, { stage: 1, due_on: '2026-12-20' });
+    }
     if (p === '/api/stats') return json(route, fx.statsFor(url.searchParams.get('year')));
     if (p === '/api/activity') return json(route, fx.activityFor());
     m = p.match(/^\/api\/books\/([^/]+)$/);

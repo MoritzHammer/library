@@ -2470,6 +2470,18 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 
 /* Lieblingszitat: übergroßes Anführungszeichen */
 .dash-quote-host { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; padding-top: 18px; }
+.qr { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.qr-card { display: flex; flex-direction: column; gap: 12px; }
+.qr-meta { margin: 0; }
+.qr-text { margin: 0; font-family: var(--font-serif); font-size: clamp(20px, 2.4vw, 26px); line-height: 1.3; color: var(--ink); }
+.qr-text:focus { outline: 2px solid var(--red); outline-offset: 4px; }
+.qr-note { margin: 0; color: var(--ink-2); font-size: 14px; }
+.qr-source { margin: 0; }
+.qr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.qr-actions .btn { min-height: 44px; min-width: 44px; }
+.qr-done { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+.qr-done-title { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 28px; text-transform: uppercase; color: var(--ink); }
+.qr-error { margin: 0; color: var(--ink-2); }
 .dash-quote-mark { position: absolute; right: 2px; bottom: -4px; font-family: Georgia, "Times New Roman", serif; font-size: 130px; line-height: 1; color: #C42222; opacity: 0.9; pointer-events: none; }
 .dash-quote-host .quote-spotlight { background: transparent; border: 0; padding: 0; position: relative; }
 
