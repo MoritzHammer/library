@@ -35,7 +35,7 @@ Echtes Programm mit Demodaten (41 Bücher), Chromium: Handy 390 x 844 in Tag, Na
 | 4 | Untere Leiste: Schrift 9,5 px, dazu „Tipps“ und „Stats“ für „Entdecken“ und „Statistik“. | Mindestens 11 pt, einheitliche Namen | T92 |
 | 5 | Übersicht und Zitate beginnen mit einem Formular. Die Inhalte stehen darunter. | Inhalt vor Eingabe | T93 |
 | 6 | Ganze Erklärsätze in Großbuchstaben. | Lesbarkeit | T94 |
-| 7 | 21 Rückfragen und Eingaben über Browser-Fenster (`confirm`, `prompt`). | Klare Dialoge mit benannter Aktion | T95 |
+| 7 | 32 Rückfragen und Eingaben über Browser-Fenster (`confirm`, `prompt`). | Klare Dialoge mit benannter Aktion | T95 |
 | 8 | Kalender auf dem Handy: 365 Tippziele mit 12 x 12 px. | Mindestens 28 pt, üblich 44 pt | T96 |
 | 9 | Farbfelder der Tags (36 px), Link „Mehr“ (20 px hoch), Regler (16 px hoch). | Tippflächen | T96 |
 | 10 | Platzhalter-Cover trennen Namen mitten im Wort („THOMA S MANN“). | Lesbarer Text | T90 |

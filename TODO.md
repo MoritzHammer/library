@@ -1214,9 +1214,9 @@ Priorität: P2. Aufwand: klein bis mittel.
 
 Priorität: P2. Aufwand: mittel.
 
-- [ ] Alle 21 Aufrufe von `confirm` und `prompt` durch einen gemeinsamen Dialog ersetzen. Die Knöpfe nennen die Aktion („Zitat löschen“, „Abbrechen“), Löschen ist rot und nicht vorausgewählt.
+- [ ] Alle 32 Aufrufe von `confirm` und `prompt` durch einen gemeinsamen Dialog ersetzen. Die Knöpfe nennen die Aktion („Zitat löschen“, „Abbrechen“), Löschen ist rot und nicht vorausgewählt.
 - [ ] Wo es „Rückgängig“ schon gibt, die Rückfrage weglassen.
-- **Bereiche:** `web/js/modals.js`, `book-detail.js`, `app.js`, `public.js`, `tools.js`, `quotes.js`, `circle.js`, `booklists.js`.
+- **Bereiche:** `web/js/modals.js`, `book-detail.js`, `app.js`, `public.js`, `tools.js`, `quotes.js`, `circle.js`, `group-reads.js`, `booklists.js`.
 - **Abnahme:** Kein `confirm(`, `alert(` oder `prompt(` mehr in `web/js`. Esc bricht ab, der Fokus kehrt zurück. Endgültiges Löschen von Dateien fragt weiterhin nach.
 
 ### T96: Letzte zu kleine Tippflächen vergrößern
