@@ -90,7 +90,8 @@ web/
     ├── tags.js             # Tag-Verwaltung und Tag-Filter
     ├── nav-memory.js       # Merkt Zurück-Ziele der Einstellungs- und Detailseiten
     ├── shortcuts.js        # Globale Tastenbefehle (g + Buchstabe, ?) und Tastenübersicht
-    ├── stats-export.js     # PNG-Export der Statistik
+    ├── stats-export.js     # PNG-Export der Statistik (exportiert auch die Zeichenhelfer)
+    ├── year-review.js      # Jahresrückblick als Bilderserie (1080 x 1350, dynamisch geladen)
     ├── reading-time.js     # Lesezeit pro Buch: Formatierung der Server-Werte (T86)
     ├── works.js            # Weitere Ausgaben (Detailseite), Vorschläge und Zusammenfassen in der Bücherübersicht (T16)
     ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel

@@ -2482,6 +2482,19 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 .qr-done { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
 .qr-done-title { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 28px; text-transform: uppercase; color: var(--ink); }
 .qr-error { margin: 0; color: var(--ink-2); }
+.yr { display: flex; flex-direction: column; gap: 14px; }
+.yr-viewer { border: 2px solid var(--ink); background: var(--surface); }
+.yr-viewer:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+.yr-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.yr-track::-webkit-scrollbar { display: none; }
+.yr-slide { flex: 0 0 100%; margin: 0; scroll-snap-align: center; display: flex; justify-content: center; align-items: center; }
+.yr-slide img { display: block; width: 100%; height: auto; max-height: 62vh; object-fit: contain; }
+.yr-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.yr-nav .btn, .yr-actions .btn { min-width: 44px; min-height: 44px; }
+.yr-step { font-size: 20px; }
+.yr-pos { font-variant-numeric: tabular-nums; }
+.yr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.yr-status { margin: 0; min-height: 1.2em; }
 .dash-quote-mark { position: absolute; right: 2px; bottom: -4px; font-family: Georgia, "Times New Roman", serif; font-size: 130px; line-height: 1; color: #C42222; opacity: 0.9; pointer-events: none; }
 .dash-quote-host .quote-spotlight { background: transparent; border: 0; padding: 0; position: relative; }
 

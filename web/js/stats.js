@@ -676,6 +676,7 @@ export function renderStatsView(
           <button type="button" data-mode="spread" aria-pressed="${mode === 'spread'}" title="Seiten anteilig auf die Lesetage verteilen">Anteilig / Tag</button>
         </div>
         <button type="button" class="btn btn--outline btn--sm" id="btn-export-png" title="Lesestatistik als PNG-Bild speichern oder teilen">Als PNG</button>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-year-review" title="Jahresrückblick als Bilderserie zum Durchblättern">Jahresrückblick</button>
       </div>
     </div>
 
@@ -876,6 +877,10 @@ export function renderStatsView(
     } finally {
       btn.disabled = false;
     }
+  });
+  container.querySelector('#btn-year-review')?.addEventListener('click', async () => {
+    const { openYearReview } = await import('./year-review.js');
+    openYearReview({ data, activity, year, displayName: me?.display_name || me?.username || '' });
   });
   container.querySelector('#btn-tierlist')?.addEventListener('click', () => {
     openModal(`Tierliste ${goalYear}`, (body) => { mountTierlist(body, books || [], goalYear); }, { full: true });
