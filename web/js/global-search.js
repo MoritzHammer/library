@@ -99,12 +99,16 @@ export function searchGroups(query, state) {
       { title: 'Tags', items: ix.tags.filter((it) => it.hay.includes(needle)).slice(0, LIMIT) },
     ].filter((g) => g.items.length);
   }
+  const fulltext = q.length >= 3
+    ? [{ title: 'Volltext', items: [{ label: `In Büchern suchen: ${query.trim()}`, sub: 'Textsuche', hay: q, hash: `#/textsuche?q=${encodeURIComponent(query.trim())}` }] }]
+    : [];
   return [
     { title: 'Bücher', items: pick(ix.books) },
     { title: 'Regale', items: pick(ix.shelves) },
     { title: 'Tags', items: pick(ix.tags) },
     { title: 'Seiten', items: pick(ix.pages) },
     { title: 'Einstellungen', items: pick(ix.settings) },
+    ...fulltext,
   ].filter((g) => g.items.length);
 }
 
@@ -153,8 +157,11 @@ export function initGlobalSearch({ root, state, go, ensureVisible }) {
       return;
     }
     let n = 0;
+    // "Keine Treffer" gilt für den lokalen Bestand; der Volltext-Eintrag steht trotzdem darunter.
+    const localHits = groups.some((g) => g.title !== 'Volltext');
+    const noLocal = localHits ? '' : '<p class="gs-empty meta-label" role="presentation">Keine Treffer</p>';
     panel.innerHTML = groups.length
-      ? groups.map((g) => `
+      ? noLocal + groups.map((g) => `
           <div class="gs-group" role="presentation">
             <span class="gs-group-title meta-label">${esc(g.title)}</span>
             ${g.items.map((it) => {

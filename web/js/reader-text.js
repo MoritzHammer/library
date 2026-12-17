@@ -347,7 +347,7 @@ export function mountTextView(host, { bookId, fileId, onChanged = () => {} }) {
     }
   }
 
-  function renderChapter(data, focusId) {
+  function renderChapter(data, focusId, find = null) {
     chapterIdx = data.index;
     marks = Array.isArray(data.marks) ? data.marks : [];
     txt.textContent = '';
@@ -366,6 +366,21 @@ export function mountTextView(host, { bookId, fileId, onChanged = () => {} }) {
       txt.append(empty);
     }
     if (focusId) focus(focusId);
+    else if (find) focusFind(find);
+  }
+
+  // Sprungmarke für einen Treffer der Volltextsuche: passender Absatz wird sichtbar hervorgehoben.
+  function focusFind({ start }) {
+    const paras = [...txt.querySelectorAll('[data-start]')];
+    const hit = paras.find((el) => {
+      const s = Number(el.dataset.start);
+      return start >= s && start < s + Number(el.dataset.len || 0);
+    }) || paras.find((el) => Number(el.dataset.start) >= start);
+    if (!hit) return false;
+    hit.scrollIntoView({ block: 'center', behavior: 'auto' });
+    hit.classList.add('ft-found');
+    setTimeout(() => hit.classList.remove('ft-found'), 2000);
+    return true;
   }
 
   function focus(id) {
@@ -389,9 +404,9 @@ export function mountTextView(host, { bookId, fileId, onChanged = () => {} }) {
   });
 
   return {
-    render(data, { focusId = null } = {}) {
+    render(data, { focusId = null, find = null } = {}) {
       closeBar();
-      renderChapter(data, focusId);
+      renderChapter(data, focusId, find);
     },
     focus,
     close() {

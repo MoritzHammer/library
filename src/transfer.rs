@@ -1269,6 +1269,7 @@ Dune,Frank Herbert,,en,\r\n";
             cover_semaphore: Arc::new(Semaphore::new(2)),
             circle_tx: tokio::sync::broadcast::channel(16).0,
             circle_sse_counts: Arc::default(),
+            fulltext: crate::fulltext::FullText::new(&std::env::temp_dir()),
         };
 
         let bb_csv = "\u{feff}Title,Subtitle,Series,Volume,Author,Publisher,Date Published,Genre,Summary,Number of Pages,Language,ISBN,Rating,Status,Date Started,Date Finished,Current Page,Tags,Category,Notes,Favorites,Wish List,Up Next,Physical Location\r\n\
@@ -1359,6 +1360,7 @@ Dune,,Dune Chronicles,1,Frank Herbert,Chilton,1965,Science-Fiction,Arrakis.,688,
             cover_semaphore: Arc::new(Semaphore::new(2)),
             circle_tx: tokio::sync::broadcast::channel(16).0,
             circle_sse_counts: Arc::default(),
+            fulltext: crate::fulltext::FullText::new(&std::env::temp_dir()),
         };
 
         let bb_csv = "\u{feff}Title,Author,Status,Tags,Wish List\r\n\

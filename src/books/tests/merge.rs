@@ -192,6 +192,7 @@ async fn loose_duplicates_dismiss_and_merge() {
         cover_semaphore: Arc::new(Semaphore::new(2)),
         circle_tx: tokio::sync::broadcast::channel(16).0,
         circle_sse_counts: Arc::default(),
+        fulltext: crate::fulltext::FullText::new(&std::env::temp_dir()),
     };
 
     let mut tx = db.begin().await.unwrap();

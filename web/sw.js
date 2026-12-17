@@ -34,6 +34,8 @@ const SHELL_URLS = [
   '/js/year-review.js',
   '/js/reader.js',
   '/js/reader-text.js',
+  '/js/fulltext-search.js',
+  '/js/fulltext-admin.js',
   '/js/scanner.js',
   '/js/vendor/ean13-decoder.js',
   '/js/zip.js',

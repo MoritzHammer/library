@@ -69,6 +69,10 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
       stack.insertAdjacentHTML('beforeend', '<h2 class="shelf-title settings-group-title">ADMINISTRATION</h2>');
       S.renderAdminDropsBlock(host());
       S.renderAdminJobsBlock(host());
+      const ftHost = host();
+      import('./fulltext-admin.js')
+        .then(({ renderFulltextAdminBlock }) => renderFulltextAdminBlock(ftHost, { toast }))
+        .catch(() => { ftHost.hidden = true; });
       if (state.me?.features?.annas_search || state.me?.features?.annas_legacy_config) {
         S.renderAdminAnnasBlock(host());
       }

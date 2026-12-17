@@ -920,6 +920,28 @@ pub fn chapter_text(path: &Path, chapter_idx: usize) -> anyhow::Result<Vec<char>
     Ok(analyze_chapter(&content.html).chars)
 }
 
+/// Liest alle Kapitel eines EPUBs in einem Durchgang (Volltextindex). `f` erhält Index, Titel und
+/// normalisierten Text wie `chapter_text`; `false` bricht ab. Kapitel ohne lesbare Datei werden übersprungen.
+pub fn for_each_chapter_text(path: &Path, mut f: impl FnMut(usize, &str, &[char]) -> bool) -> anyhow::Result<()> {
+    let file = File::open(path)?;
+    let mut zip = ZipArchive::new(file)?;
+    let (_, spine) = parse_spine(&mut zip)?;
+    for (idx, entry) in spine.iter().enumerate() {
+        let Ok(bytes) = read_entry(&mut zip, &entry.resolved) else {
+            continue;
+        };
+        let raw = String::from_utf8_lossy(&bytes);
+        let title = infer_chapter_title(&raw, idx);
+        let chapter_dir = entry.resolved.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+        let html = sanitize_chapter_html(&raw, chapter_dir, "");
+        let text = analyze_chapter(&html);
+        if !f(idx, &title, &text.chars) {
+            break;
+        }
+    }
+    Ok(())
+}
+
 const ASSET_FORBIDDEN_MSG: &str = "Dateityp im EPUB-Asset nicht erlaubt.";
 
 #[derive(Clone, Copy)]

@@ -5001,6 +5001,26 @@ body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); 
 .gs-item-label { font-size: 14px; font-weight: 700; line-height: 1.3; }
 .gs-item-sub { font-size: 11px; }
 .gs-empty { padding: 10px 8px; }
+.ft-form { margin: 0 0 12px; }
+.ft-form-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.ft-form-row .input { flex: 1 1 220px; min-width: 0; min-height: 44px; }
+.ft-status { margin: 8px 0; }
+.ft-status.is-error { color: var(--red); font-weight: 700; }
+.ft-results { display: grid; gap: 14px; }
+.ft-book { padding: 14px; }
+.ft-book-head { display: flex; gap: 12px; align-items: flex-start; }
+.ft-cover { width: 48px; height: 72px; object-fit: cover; flex: 0 0 auto; border: 2px solid var(--ink); }
+.ft-cover--empty { display: block; background: var(--paper-2, transparent); }
+.ft-title { margin: 0; font-size: 17px; }
+.ft-title a { color: inherit; }
+.ft-authors, .ft-count { margin: 2px 0 0; }
+.ft-stellen { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.ft-stelle { display: block; padding: 8px 10px; min-height: 44px; border: 2px solid var(--ink); color: inherit; text-decoration: none; }
+.ft-stelle:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.ft-chapter { display: block; margin-bottom: 4px; }
+.ft-snippet { display: block; line-height: 1.5; }
+.ft-snippet mark { background: var(--yellow); color: #111111; padding: 0 0.08em; }
+.reader-text .ft-found { outline: 3px solid var(--ink); outline-offset: 4px; }
 
 /* Desktop: einblendbare Spalte. Die Spalte ist fixed, reicht von unter dem Header bis zum unteren
    Fensterrand und bewegt sich beim Scrollen nicht. Der Platz wird per Padding am Seiteninhalt frei gehalten.

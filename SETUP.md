@@ -158,12 +158,13 @@ Alle Daten liegen im Volume `library_data` unter `/data`:
 docker run --rm -v library_library_data:/data:ro -v /backup:/backup alpine \
   tar czf "/backup/library-full-$(date +%F).tar.gz" -C /data \
   --exclude=./library.sqlite --exclude=./library.sqlite-wal --exclude=./library.sqlite-shm \
+  --exclude=./search.db --exclude=./search.db-wal --exclude=./search.db-shm \
   --exclude=./tmp --exclude=./inbox --exclude=./quarantine .
 ```
 
 Bücher, die zwischen Snapshot und Archiv hinzukommen, sind im Archiv, aber nicht in der Datenbank; der nächtliche Integritätscheck verschiebt sie nach dem Restore in die Quarantäne. Deshalb Snapshot und Archiv unmittelbar nacheinander erstellen.
 
-**Weg B, kontrollierter Stopp:** `docker compose stop library`, danach das komplette Volume archivieren (`tar czf ... -C /data .`), anschließend `docker compose start library`. Beim Stoppen schreibt SQLite die WAL-Datei zurück; die Kopie ist konsistent.
+**Weg B, kontrollierter Stopp:** `docker compose stop library`, danach das komplette Volume archivieren (`tar czf ... -C /data .`), anschließend `docker compose start library`. Beim Stoppen schreibt SQLite die WAL-Datei zurück; die Kopie ist konsistent. Die Datei `search.db` (Volltextindex) ist nicht nötig: Sie wird nach einem Restore automatisch neu aufgebaut, wenn die Textsuche eingeschaltet ist.
 
 **Externe Kopie und Aufbewahrung:** Die Snapshots unter `/data/backups/` liegen im selben Volume und ersetzen kein Backup. Archive regelmäßig auf ein anderes Gerät kopieren, zum Beispiel 7 tägliche und 4 wöchentliche Stände, davon mindestens einer außer Haus. Die App selbst bewahrt nur `backup_keep_days` Datenbank-Snapshots auf.
 
