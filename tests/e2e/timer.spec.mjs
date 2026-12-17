@@ -17,7 +17,7 @@ const stopRequest = (page) => page.waitForRequest((r) => r.url().endsWith('/api/
 test('Start auf der Buchseite zeigt die Leiste, Stoppen speichert Minuten und Seite', async ({ page }) => {
   await page.goto(`/app#/book/${BOOK}`);
   const startBtn = page.locator('#btn-timer-start');
-  await expect(startBtn).toHaveText('Lesen starten');
+  await expect(startBtn).toHaveText('Timer starten');
   await startBtn.click();
 
   const strip = page.locator('#reading-timer-strip');

@@ -51,7 +51,7 @@ export function workBadgeHtml(book, enabled) {
 }
 
 function formatsLabel(formats) {
-  return formats && formats.length ? formats.join(' / ') : 'Ohne Datei';
+  return formats && formats.length ? formats.map((f) => String(f).toUpperCase()).join(' / ') : 'Ohne Datei';
 }
 
 function editionCardHtml(ed, actionsHtml) {

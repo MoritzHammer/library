@@ -24,7 +24,7 @@ async function openDetail(page, book) {
   await mockApi(page, { unknown: [] });
   await page.route('**/api/books', (route) => route.fulfill({ json: [book] }));
   await page.route(`**/api/books/${book.id}`, (route) => route.fulfill({ json: book }));
-  await page.goto(`/app#/book/${book.id}`);
+  await page.goto(`/app#/book/${book.id}?teil=verwaltung`);
   await expect(page.locator('#detail-files-list')).toBeVisible();
 }
 
