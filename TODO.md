@@ -136,7 +136,7 @@ Priorität: P2
 
 - [x] Datenmodell und Migration für gemeinsames Werk, getrennte Sprach-/Format-Ausgaben und vorhandene Exemplare/Dateien entwerfen und umsetzen.
 - [x] Vorhandene Bücher kontrolliert zuordnen; manuelle Korrektur von Zuordnungen ermöglichen.
-- **Stand 16.12.2026:** Umgesetzt (`src/works.rs`, Migration `0038`). Ausgaben bleiben eigene Bücher und werden nur als Werk verbunden; Schalter „Ausgaben zusammenfassen“ (Standard aus). Der Datenexport enthält die Zuordnung noch nicht.
+- **Stand 16.12.2026:** Umgesetzt (`src/works.rs`, Migration `0038`). Ausgaben bleiben eigene Bücher und werden nur als Werk verbunden; Schalter „Ausgaben zusammenfassen“ (Standard aus). Der CSV-/JSON-Export enthält die Zuordnung (Spalte `Work`), der Import stellt sie wieder her.
 - **Abnahme:** Deutsche und englische Ausgabe bleiben erhalten, sind aber als dasselbe Werk erkennbar. Dateien, ISBNs, Lesedurchgänge, Notizen und Nutzerzuordnungen gehen nicht verloren. Zählregeln für Statistiken/Ziele explizit festlegen und testen.
 - **Abhängigkeit:** T05 und T06 vor Datenmigration abschließen; anschließend T09 um ausgabenübergreifende Reihenfortsetzung ergänzen.
 
@@ -977,7 +977,7 @@ Im „Kreis“ eigene Posts sichtbar machen und eine Löschfunktion ergänzen, d
 Priorität: P1
 Auf der öffentlichen Seite (ohne ausgewählten Benutzer) direkt unter „Bücherei auswählen“ zwei Regale bzw. Listen aus Top-100-Büchern mit sichtbaren Buchcovern integrieren, damit die Optik der Bücher direkt ins Auge fällt. Die Auswahl/Cover sollen sich idealerweise täglich oder zeitgesteuert wechseln können. Der Button für die eigene Verwaltung rutscht dabei nach unten.
 - [x] Umgesetzt.
-- **Stand 16.12.2026:** Nach Test wieder entfernt: Die Regale auf der öffentlichen Startseite ergaben keinen Sinn. „Zur eigenen Verwaltung“ steht wieder oben. Der Hintergrund-Job für Listen-Cover (Migration 0029) bleibt, er liefert Cover für die Detailseite der Bestenlisten. Der ungenutzte Endpunkt `GET /api/public/featured-shelves` kann entfernt werden.
+- **Stand 16.12.2026:** Nach Test wieder entfernt: Die Regale auf der öffentlichen Startseite ergaben keinen Sinn. „Zur eigenen Verwaltung“ steht wieder oben. Der Hintergrund-Job für Listen-Cover (Migration 0029) bleibt, er liefert Cover für die Detailseite der Bestenlisten. Der ungenutzte Endpunkt `GET /api/public/featured-shelves` wurde am 17.12.2026 entfernt.
 
 ### T68: Nutzer-Abwahl und Icon-Darstellung auf der öffentlichen Seite überarbeiten
 Priorität: P1
@@ -1053,7 +1053,7 @@ Priorität: P2
 
 - [x] Mock-API (`tests/e2e/mock-api.mjs`) um `/api/booklists*`, `/api/public/featured-shelves` und `/api/books/{id}/share` erweitern.
 - [x] Specs: Liste wählen, Import/Wunschliste, Regale auf der öffentlichen Startseite (2:3-Cover), Teilen-/QR-Dialog inkl. Widerrufen.
-- **Stand 16.12.2026:** Mock und Specs vorhanden (`booklist-flow`, `booklist-share`), zusätzlich `npm run test:real` gegen das echte Binary. Die öffentlichen Regale wurden mit T67 bewusst entfernt und werden nicht getestet; der ungenutzte Endpunkt `/api/public/featured-shelves` kann noch entfernt werden.
+- **Stand 16.12.2026:** Mock und Specs vorhanden (`booklist-flow`, `booklist-share`), zusätzlich `npm run test:real` gegen das echte Binary. Die öffentlichen Regale wurden mit T67 bewusst entfernt und werden nicht getestet; der Endpunkt ist inzwischen entfernt.
 
 ### T79: Typografischer Platzhalter auf schmalen Karten
 Priorität: P3

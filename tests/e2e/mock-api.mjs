@@ -191,7 +191,6 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
       if (!l) return json(route, { message: 'nicht gefunden' }, 404);
       return json(route, { ...blSummary(l), entries: l.entries.map((_, i) => blEntry(l, i)) });
     }
-    if (p === '/api/public/featured-shelves') return json(route, { date: '2026-12-16', shelves: [] });
     // Entdecken (Empfehlungen, Buchuniversum): leere Antworten, damit die Bestenlisten-Schritte sofort erscheinen.
     if (p.startsWith('/api/discover/')) {
       return json(route, { mood: 'all', favorite_authors: [], top_genres: [], from_library: [], co_readers: [] });

@@ -33,6 +33,8 @@ pub struct ExportRow {
     pub genres: Option<String>,
     pub shelves: Option<String>,
     pub tags: Option<String>,
+    /// Gemeinsame Kennung aller Ausgaben desselben Werks (leer ohne Zuordnung).
+    pub work_id: Option<String>,
     pub formats: Option<String>,
     pub status: String,
     pub rating: Option<i64>,
@@ -58,12 +60,14 @@ async fn load_export_rows(db: &SqlitePool, user_id: i64) -> AppResult<Vec<Export
                   WHERE sb.book_id = b.id AND s.user_id = ?) AS shelves,
                 (SELECT group_concat(t.name, '; ') FROM book_tags bt JOIN tags t ON t.id = bt.tag_id
                   WHERE bt.book_id = b.id AND t.user_id = ?) AS tags,
+                (SELECT wb.work_id FROM work_books wb WHERE wb.book_id = b.id AND wb.user_id = ?) AS work_id,
                 (SELECT group_concat(f.format, ', ') FROM book_files f WHERE f.book_id = b.id) AS formats
          FROM books b
          LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
          WHERE b.added_by = ?
          ORDER BY b.title COLLATE NOCASE",
     )
+    .bind(user_id)
     .bind(user_id)
     .bind(user_id)
     .bind(user_id)
@@ -84,7 +88,7 @@ fn csv_cell(v: &str) -> String {
 pub async fn export_csv(db: &SqlitePool, user_id: i64) -> AppResult<String> {
     let rows = load_export_rows(db, user_id).await?;
     // UTF-8 BOM so Excel opens German umlauts cleanly.
-    let mut out = String::from("\u{feff}Title,Subtitle,Authors,ISBN13,ISBN10,Publisher,Published,Language,Pages,Series,SeriesIndex,Genres,Shelves,Formats,Status,Stars,CurrentPage,StartedAt,FinishedAt,DateAdded,Notes\r\n");
+    let mut out = String::from("\u{feff}Title,Subtitle,Authors,ISBN13,ISBN10,Publisher,Published,Language,Pages,Series,SeriesIndex,Genres,Shelves,Formats,Status,Stars,CurrentPage,StartedAt,FinishedAt,DateAdded,Notes,Work\r\n");
     for r in rows {
         let authors = books::parse_authors(&r.authors).join("; ");
         let stars = r.rating.map(|v| format!("{:.1}", v as f64 / 2.0)).unwrap_or_default();
@@ -110,6 +114,7 @@ pub async fn export_csv(db: &SqlitePool, user_id: i64) -> AppResult<String> {
             csv_cell(r.finished_at.as_deref().unwrap_or("")),
             csv_cell(&r.added_at),
             csv_cell(r.notes.as_deref().unwrap_or("")),
+            csv_cell(r.work_id.as_deref().unwrap_or("")),
         ]
         .join(",");
         out.push_str(&line);
@@ -644,6 +649,9 @@ pub async fn import_csv_with_options(
     };
     let mut cover_jobs: Vec<(String, Vec<String>, String, Option<String>, Option<String>)> = Vec::new();
 
+    // Ausgaben desselben Werks aus dem eigenen Export (Spalte „Work“): Kennung -> Bücher.
+    let mut work_groups: HashMap<String, Vec<String>> = HashMap::new();
+
     for (line_idx, row) in rows.iter().skip(1).enumerate() {
         let csv_line = line_idx + 2;
         let title = get_any(row, &["title", "titel", "original title", "originaltitel"]);
@@ -764,7 +772,18 @@ pub async fn import_csv_with_options(
         };
 
         // Find existing book by ISBN-13 or flexible title + author match.
-        let existing_id = books::find_duplicate(db, user_id, &title, &input.authors, isbn13.as_deref()).await?;
+        let mut existing_id = books::find_duplicate(db, user_id, &title, &input.authors, isbn13.as_deref()).await?;
+        let work = get_any(row, &["work"]);
+        // Ausgaben eines Werks tragen oft denselben Titel. Mit abweichender ISBN sind es zwei Bücher.
+        if let (false, Some(id), Some(isbn)) = (work.is_empty(), &existing_id, &isbn13) {
+            let other: Option<String> = sqlx::query_scalar("SELECT isbn13 FROM books WHERE id = ?")
+                .bind(id)
+                .fetch_one(db)
+                .await?;
+            if other.is_some_and(|o| &o != isbn) {
+                existing_id = None;
+            }
+        }
 
         let is_duplicate = existing_id.is_some();
         let book_id = if let Some(id) = existing_id {
@@ -818,6 +837,13 @@ pub async fn import_csv_with_options(
                 }
             }
         };
+
+        if !work.is_empty() {
+            let group = work_groups.entry(work).or_default();
+            if !group.contains(&book_id) {
+                group.push(book_id.clone());
+            }
+        }
 
         // Reading state, rating, dates, current page & notes.
         let started_at = parse_flexible_date(&get_any(
@@ -1085,6 +1111,14 @@ pub async fn import_csv_with_options(
         });
     }
 
+    for (_, ids) in work_groups {
+        for other in ids.iter().skip(1) {
+            if let Err(err) = crate::works::link(db, user_id, &ids[0], other).await {
+                tracing::warn!(user_id, error = %err.user_message(), "edition link from import failed");
+            }
+        }
+    }
+
     report.errors.truncate(20);
     Ok(report)
 }
@@ -1144,6 +1178,41 @@ mod tests {
             .map(|(k, v)| (k.to_string(), v))
             .collect();
         assert_eq!(detect_csv_format(&gr), "goodreads");
+    }
+
+    #[tokio::test]
+    async fn own_export_restores_edition_groups_on_import() {
+        let (state, _) = crate::test_support::test_state("works-export").await;
+        let mut users = Vec::new();
+        for name in ["quelle", "ziel"] {
+            let id: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES (?) RETURNING id")
+                .bind(name)
+                .fetch_one(&state.db)
+                .await
+                .unwrap();
+            users.push(id);
+        }
+        let csv = "Title,Authors,ISBN13,Language,Work\r\n\
+Der Prozess,Franz Kafka,9783596512881,de,w1\r\n\
+The Trial,Franz Kafka,9780805209990,en,w1\r\n\
+1984,George Orwell,9783548234106,de,w2\r\n\
+1984,George Orwell,9780451524935,en,w2\r\n\
+Dune,Frank Herbert,,en,\r\n";
+        import_csv(&state, users[0], csv).await.unwrap();
+        let groups = "SELECT COUNT(DISTINCT work_id), COUNT(*) FROM work_books WHERE user_id = ?";
+        let first: (i64, i64) = sqlx::query_as(groups).bind(users[0]).fetch_one(&state.db).await.unwrap();
+        assert_eq!(first, (2, 4));
+
+        // Der eigene Export stellt die Gruppe in einer anderen Bibliothek wieder her, auch wiederholt.
+        let exported = export_csv(&state.db, users[0]).await.unwrap();
+        for _ in 0..2 {
+            import_csv(&state, users[1], &exported).await.unwrap();
+        }
+        let second: (i64, i64) = sqlx::query_as(groups).bind(users[1]).fetch_one(&state.db).await.unwrap();
+        assert_eq!(second, (2, 4));
+        let json = export_json(&state.db, users[0]).await.unwrap();
+        assert_eq!(json.iter().filter(|r| r.work_id.is_some()).count(), 4);
+        assert_eq!(books::list_own(&state.db, users[1]).await.unwrap().len(), 5);
     }
 
     #[tokio::test]
