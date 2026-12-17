@@ -5,16 +5,7 @@ import { api } from './api.js';
 import { formatDate } from './dates.js';
 import { $, esc, openModal, closeModal } from './ui.js';
 import { openQuoteReviewDialog } from './quote-review.js';
-
-const DEFAULT_CATEGORIES = [
-  'Weisheit',
-  'Stil',
-  'Charakter',
-  'Weltbau',
-  'Humor',
-  'Merksatz',
-  'Kritik',
-];
+import { mountCategoryPicker, openCategoryManager, quoteCats, quoteShareButtonHtml, shareQuote } from './quote-tools.js';
 
 function fmtDate(iso) {
   return formatDate(iso, '');
@@ -43,26 +34,11 @@ const quotesState = {
   loaded: false,
 };
 
-function mergeCategories(items, apiCats = []) {
-  const map = new Map();
-  for (const c of apiCats) {
-    const t = String(c || '').trim();
-    if (t) map.set(t.toLowerCase(), t);
-  }
-  for (const it of items) {
-    const t = String(it.category || '').trim();
-    if (t && !map.has(t.toLowerCase())) map.set(t.toLowerCase(), t);
-  }
-  return [...map.values()].sort((a, b) => a.localeCompare(b, 'de'));
-}
+const ownCategoryNames = () => quotesState.categories.map((c) => c.name);
 
-function suggestionCategories() {
-  const map = new Map();
-  for (const c of [...quotesState.categories, ...DEFAULT_CATEGORIES]) {
-    const t = String(c || '').trim();
-    if (t && !map.has(t.toLowerCase())) map.set(t.toLowerCase(), t);
-  }
-  return [...map.values()];
+/** Nach neuen Zitaten oder Importen: die Liste kann gewachsen sein. */
+async function reloadCategories() {
+  quotesState.categories = await api.listQuoteCategories().catch(() => quotesState.categories);
 }
 
 export async function renderQuotesView({ viewRoot, books, me, toast, onQuotesChanged }) {
@@ -81,7 +57,7 @@ export async function renderQuotesView({ viewRoot, books, me, toast, onQuotesCha
       api.listQuoteCategories().catch(() => []),
     ]);
     quotesState.items = items;
-    quotesState.categories = mergeCategories(items, cats);
+    quotesState.categories = cats;
     quotesState.loaded = true;
   } catch (err) {
     viewRoot.innerHTML = `
@@ -106,7 +82,6 @@ function renderRatingOptions(selected = null) {
 }
 
 function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
-  const sugg = suggestionCategories();
   let selectedRating = quote.rating ?? null;
 
   openModal('Zitat bearbeiten', (body) => {
@@ -121,13 +96,10 @@ function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
             <label for="qe-page">Seite / Kapitel</label>
             <input type="text" id="qe-page" class="input" value="${esc(quote.page_ref || '')}" maxlength="64" placeholder="z. B. S. 142" />
           </div>
-          <div class="field">
-            <label for="qe-category">Kategorie</label>
-            <input type="text" id="qe-category" class="input" list="qe-cat-list" value="${esc(quote.category || '')}" maxlength="48" placeholder="z. B. Weisheit, Stil …" />
-            <datalist id="qe-cat-list">
-              ${sugg.map((c) => `<option value="${esc(c)}"></option>`).join('')}
-            </datalist>
-          </div>
+        </div>
+        <div class="field">
+          <label for="qe-category">Kategorien</label>
+          <div id="qe-categories"></div>
         </div>
         <div class="field">
           <label for="qe-note">Notiz / Kontext</label>
@@ -162,6 +134,10 @@ function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
       </form>
     `;
 
+    const picker = mountCategoryPicker($('#qe-categories', body), {
+      inputId: 'qe-category', all: ownCategoryNames(), selected: quoteCats(quote),
+    });
+
     body.querySelectorAll('[data-qe-rate]').forEach((btn) => {
       btn.addEventListener('click', () => {
         selectedRating = parseRatingVal(btn.dataset.qeRate);
@@ -183,11 +159,12 @@ function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
           quote_text: text,
           page_ref: $('#qe-page', body).value.trim(),
           note: $('#qe-note', body).value.trim(),
-          category: $('#qe-category', body).value.trim(),
+          categories: picker.get(),
           rating: selectedRating,
           is_favorite: $('#qe-fav', body).checked,
           ...(circleEnabled ? { is_shared: Boolean($('#qe-shared', body)?.checked) } : {}),
         });
+        await reloadCategories();
         closeModal();
         toast('Zitat aktualisiert.', 'ok');
         onSaved(updated);
@@ -201,23 +178,24 @@ function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
 function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
   const circleEnabled = Boolean(me && me.auth_mode !== 'none');
   const favCount = quotesState.items.filter((i) => i.is_favorite).length;
-  const uncatCount = quotesState.items.filter((i) => !i.category || !i.category.trim()).length;
-  quotesState.categories = mergeCategories(quotesState.items, quotesState.categories);
-  const sugg = suggestionCategories();
+  const uncatCount = quotesState.items.filter((i) => !quoteCats(i).length).length;
+  const usedKeys = new Set(quotesState.items.flatMap((i) => quoteCats(i).map((c) => c.toLowerCase())));
+  const usedCats = ownCategoryNames().filter((c) => usedKeys.has(c.toLowerCase()));
+  if (quotesState.category && quotesState.category !== '__none__' && !usedKeys.has(quotesState.category.toLowerCase())) quotesState.category = '';
   const qNorm = quotesState.q.trim().toLowerCase();
 
   const visible = quotesState.items.filter((item) => {
     if (quotesState.favoritesOnly && !item.is_favorite) return false;
     if (quotesState.category === '__none__') {
-      if (item.category && item.category.trim()) return false;
+      if (quoteCats(item).length) return false;
     } else if (quotesState.category) {
-      if ((item.category || '').trim().toLowerCase() !== quotesState.category.toLowerCase()) return false;
+      if (!quoteCats(item).some((c) => c.toLowerCase() === quotesState.category.toLowerCase())) return false;
     }
     if (quotesState.minRating > 0) {
       if (item.rating == null || item.rating < quotesState.minRating) return false;
     }
     if (qNorm) {
-      const hay = `${item.quote_text} ${item.book_title} ${(item.book_authors || []).join(' ')} ${item.note || ''} ${item.category || ''}`.toLowerCase();
+      const hay = `${item.quote_text} ${item.book_title} ${(item.book_authors || []).join(' ')} ${item.note || ''} ${quoteCats(item).join(' ')}`.toLowerCase();
       if (!hay.includes(qNorm)) return false;
     }
     return true;
@@ -232,8 +210,8 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
       return String(b.created_at || '').localeCompare(String(a.created_at || ''));
     }
     if (quotesState.sort === 'category') {
-      const ca = (a.category || '').trim();
-      const cb = (b.category || '').trim();
+      const ca = quoteCats(a).join(', ');
+      const cb = quoteCats(b).join(', ');
       if (Boolean(ca) !== Boolean(cb)) return ca ? -1 : 1;
       const cmp = ca.localeCompare(cb, 'de');
       if (cmp !== 0) return cmp;
@@ -282,14 +260,11 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
             <label for="qa-text">Zitat *</label>
             <textarea id="qa-text" class="textarea" style="min-height:86px;" required placeholder="Dein Zitat oder deine Lieblingsstelle …"></textarea>
           </div>
+          <div class="field">
+            <label for="qa-category">Kategorien (optional)</label>
+            <div id="qa-categories"></div>
+          </div>
           <div class="form-grid">
-            <div class="field">
-              <label for="qa-category">Kategorie (optional)</label>
-              <input type="text" id="qa-category" class="input" list="quote-category-suggestions" maxlength="48" placeholder="z. B. Weisheit, Stil, Merksatz …" />
-              <datalist id="quote-category-suggestions">
-                ${sugg.map((c) => `<option value="${esc(c)}"></option>`).join('')}
-              </datalist>
-            </div>
             <div class="field">
               <label for="qa-rating">Bewertung (1 bis 10)</label>
               <select id="qa-rating" class="select" style="width:100%;">
@@ -351,12 +326,13 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
     <div class="quotes-filter-row" style="margin-bottom:18px;">
       <div class="quote-cat-bar" role="group" aria-label="Nach Kategorie filtern">
         <button type="button" class="quote-cat-chip${quotesState.category === '' ? ' is-active' : ''}" data-qcat="" aria-pressed="${quotesState.category === '' ? 'true' : 'false'}" title="Filter nach Kategorie zurücksetzen">Alle Kategorien</button>
-        ${quotesState.categories.map((cat) => `
+        ${usedCats.map((cat) => `
           <button type="button" class="quote-cat-chip${quotesState.category.toLowerCase() === cat.toLowerCase() ? ' is-active' : ''}" data-qcat="${esc(cat)}" aria-pressed="${quotesState.category.toLowerCase() === cat.toLowerCase() ? 'true' : 'false'}" title="Nach Kategorie „${esc(cat)}“ filtern">${esc(cat)}</button>
         `).join('')}
         ${uncatCount > 0 ? `
           <button type="button" class="quote-cat-chip${quotesState.category === '__none__' ? ' is-active' : ''}" data-qcat="__none__" aria-pressed="${quotesState.category === '__none__' ? 'true' : 'false'}" title="Zitate ohne Kategorie anzeigen">Ohne Kategorie (${uncatCount})</button>
         ` : ''}
+        <button type="button" class="btn btn--outline btn--sm" id="btn-manage-cats" title="Eigene Kategorien anlegen, umbenennen und löschen">Kategorien bearbeiten</button>
       </div>
       <div class="quotes-filter-controls">
         <div class="seg-group" role="group" aria-label="Mindestbewertung">
@@ -391,7 +367,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
               </a>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 ${q.rating != null ? `<span class="quote-rating-badge" title="Bewertung ${q.rating} von 10">${q.rating}/10</span>` : ''}
-                ${q.category ? `<button type="button" class="quote-cat-chip" data-qcat="${esc(q.category)}" title="Nach Kategorie ${esc(q.category)} filtern">${esc(q.category)}</button>` : ''}
+                ${quoteCats(q).map((c) => `<button type="button" class="quote-cat-chip" data-qcat="${esc(c)}" title="Nach Kategorie ${esc(c)} filtern">${esc(c)}</button>`).join('')}
                 ${circleEnabled ? `
                   <button type="button" class="btn btn--outline btn--sm" data-share-quote="${esc(q.id)}" aria-pressed="${q.is_shared ? 'true' : 'false'}" title="${q.is_shared ? 'Im Lesekreis geteilt (klicken zum Zurückziehen)' : 'Im Lesekreis teilen'}">
                     ${q.is_shared ? 'Im Lesekreis geteilt' : 'Im Lesekreis teilen'}
@@ -410,6 +386,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
               </span>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${q.file_id && q.chapter_idx != null ? `<a class="btn btn--outline btn--sm" href="#/read/${esc(q.book_id)}/${esc(q.file_id)}?ch=${esc(q.chapter_idx)}&hl=${esc(q.id)}" title="Im Buch an dieser Stelle öffnen">Im Buch öffnen</a>` : ''}
+                ${quoteShareButtonHtml(q)}
                 <button type="button" class="btn btn--outline btn--sm" data-edit-quote="${esc(q.id)}" title="Zitat bearbeiten">Bearbeiten</button>
                 <button type="button" class="btn btn--danger btn--sm" data-del-quote="${esc(q.id)}" title="Zitat dauerhaft löschen">Löschen</button>
               </div>
@@ -441,6 +418,33 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
     $('#koreader-file-input', viewRoot)?.click();
   });
 
+  const addCats = $('#qa-categories', viewRoot);
+  const addPicker = addCats ? mountCategoryPicker(addCats, { inputId: 'qa-category', all: ownCategoryNames() }) : null;
+
+  $('#btn-manage-cats', viewRoot)?.addEventListener('click', () => {
+    openCategoryManager({
+      categories: quotesState.categories,
+      onChanged: async (cats) => {
+        quotesState.categories = cats;
+        quotesState.items = await api.listQuotes();
+        onQuotesChanged?.(quotesState.items);
+        paint({ viewRoot, books, me, toast, onQuotesChanged });
+      },
+    });
+  });
+
+  viewRoot.querySelectorAll('[data-public-quote]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cur = quotesState.items.find((x) => x.id === btn.dataset.publicQuote);
+      if (!cur) return;
+      shareQuote(cur, (isPublic) => {
+        quotesState.items = quotesState.items.map((x) => (x.id === cur.id ? { ...x, is_public: isPublic } : x));
+        onQuotesChanged?.(quotesState.items);
+        paint({ viewRoot, books, me, toast, onQuotesChanged });
+      });
+    });
+  });
+
   $('#quote-add-form', viewRoot)?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const bookId = $('#qa-book', viewRoot).value;
@@ -451,12 +455,13 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
         quote_text: text,
         page_ref: $('#qa-page', viewRoot).value.trim() || null,
         note: $('#qa-note', viewRoot).value.trim() || null,
-        category: $('#qa-category', viewRoot).value.trim() || null,
+        categories: addPicker.get(),
         rating: parseRatingVal($('#qa-rating', viewRoot).value),
         is_favorite: $('#qa-fav', viewRoot).checked,
         is_shared: Boolean($('#qa-shared', viewRoot)?.checked),
       });
       quotesState.items.unshift(created);
+      await reloadCategories();
       onQuotesChanged?.(quotesState.items);
       toast('Zitat gespeichert.', 'ok');
       paint({ viewRoot, books, me, toast, onQuotesChanged });
@@ -493,6 +498,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
     toast('Importiere KOReader-Markierungen …');
     try {
       const rep = await api.importKoreaderHighlights(file, Boolean($('#clippings-create-missing', viewRoot)?.checked));
+      await reloadCategories();
       let msg = `${rep.imported} Markierungen importiert (${rep.skipped_duplicates} Duplikate übersprungen).`;
       if (rep.created_books) msg += ` ${rep.created_books} neue Bücher angelegt.`;
       if (rep.unmatched_books?.length) {

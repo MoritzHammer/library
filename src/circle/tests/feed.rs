@@ -39,7 +39,7 @@ async fn feed_follow_and_retroactive_revocation() {
             note: None,
             is_favorite: true,
             is_shared: true,
-            category: None,
+            categories: vec![],
             rating: None,
         },
     )

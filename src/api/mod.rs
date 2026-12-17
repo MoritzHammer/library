@@ -162,7 +162,9 @@ pub fn router(state: AppState) -> Router<AppState> {
                 .layer(DefaultBodyLimit::max(crate::covers::MAX_COVER_BYTES + 1024 * 1024)),
         )
         .route("/quotes", get(extra::list_quotes))
-        .route("/quotes/categories", get(extra::list_quote_categories))
+        .route("/quotes/categories", get(extra::list_quote_categories).post(extra::add_quote_categories))
+        .route("/quotes/categories/{id}", patch(extra::rename_quote_category).delete(extra::delete_quote_category))
+        .route("/quotes/{id}/share", post(crate::shares::create_quote_share).delete(crate::shares::revoke_quote_share))
         .route("/quotes/review", get(extra::quote_review_queue))
         .route("/quotes/{id}/review", post(extra::record_quote_review))
         .route("/quotes/{id}", patch(extra::update_quote).delete(extra::delete_quote))

@@ -1794,6 +1794,10 @@ body.is-night .badge--lent { color: #101113; }
   align-items: center;
   gap: 6px;
 }
+.quote-cat-new { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.quote-cat-new .input { flex: 1; min-width: 0; }
+.quote-cat-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.quote-cat-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; }
 .quotes-filter-controls {
   display: flex;
   flex-wrap: wrap;
@@ -2513,7 +2517,9 @@ details[open] > .disc-sum::after { content: "–"; }
 .dash-w--m { grid-column: span 6; }
 .dash-w--l { grid-column: span 12; }
 .dash-w--tall { grid-row: span 2; height: calc(var(--dash-unit) * 2 + var(--dash-gap)); }
-.dash-w--reading, .dash-w--quote { height: auto; min-height: var(--dash-unit); } /* volle Höhe statt abgeschnitten */
+/* Kacheln mit Text wachsen mit ihrem Inhalt, statt ihn abzuschneiden. Lange Titel kürzt die Regel unten. */
+.dash-w--reading, .dash-w--quote, .dash-w--quote_review, .dash-w--next_list, .dash-w--activity, .dash-w--shelf, .dash-w--tag,
+.dash-w--loaned, .dash-w--series, .dash-w--restzeit, .dash-w--year_ago, .dash-w--connections, .dash-w--timer, .dash-w--random { height: auto; min-height: var(--dash-unit); }
 @media (max-width: 1099px) {
   .dash-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .dash-w--m { grid-column: span 3; }
@@ -2621,11 +2627,15 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 .dash-bar-col.is-today .dash-bar { background: #C42222; opacity: 1; }
 
 /* Zuletzt gelesen: randlose Cover-Wand, Spaltenzahl folgt der Covergröße */
+.dash-w--covers { height: auto; min-height: var(--dash-unit); contain: size; } /* füllt die Zeilen, bestimmt sie nicht */
+.dash-w--quote_review .qr-text { max-height: 12em; overflow-y: auto; overflow-wrap: anywhere; }
 .dash-w--covers .dash-w-body { margin: 0 -14px -14px; }
 .dash-cover-wall { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(var(--wall-cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); overflow: hidden; }
 .dash-cover-wall-item { display: block; min-height: 0; overflow: hidden; }
 .dash-cover-wall-item > * { display: block; width: 100%; height: 100%; }
 .dash-cover-wall-item img { object-fit: cover; }
+.dash-cover-wall .cover-fallback { padding: 10px 6px 8px 8px; min-height: 0; aspect-ratio: auto; justify-content: flex-start; }
+.dash-cover-wall .cover-fallback-author { display: none; }
 
 /* Zufallsbuch: großer Würfel */
 .dash-random { flex: 1 1 auto; display: flex; align-items: center; gap: 16px; min-width: 0; }
@@ -2664,7 +2674,12 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 .yr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .yr-status { margin: 0; min-height: 1.2em; }
 .dash-quote-mark { position: absolute; right: 2px; bottom: -4px; font-family: Georgia, "Times New Roman", serif; font-size: 8.125rem; line-height: 1; color: #C42222; opacity: 0.9; pointer-events: none; }
-.dash-quote-host .quote-spotlight { background: transparent; border: 0; padding: 0; position: relative; }
+.dash-quote-host .quote-spotlight { background: transparent; border: 0; padding: 0; margin: 0; position: relative; }
+.dash-quote-host .quote-spotlight-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; margin: 0; }
+.dash-quote-host .quote-spotlight-text.is-long { font-size: clamp(1.125rem, 1.8vw, 1.375rem); -webkit-line-clamp: 6; }
+.dash-quote-host .quote-spotlight-text.is-open { display: block; }
+.dash-quote-host .quote-spotlight-meta a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; min-height: 0; padding: 0; margin: 0; overflow: hidden; overflow-wrap: anywhere; }
+.dash-quote-more { align-self: flex-start; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.875rem; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
 
 /* Begrüßung: Sonne oder Mond */
 .dash-greet-art { position: absolute; top: 16px; right: 20px; bottom: 16px; aspect-ratio: 1; color: #F2B705; }
@@ -2684,6 +2699,7 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 .dash-mini-cover .cover-fallback > * { display: none; } /* zu klein für Text */
 .dash-mini-info { display: flex; flex-direction: column; min-width: 0; }
 .dash-mini-info .file-row-name { overflow-wrap: anywhere; }
+.dash-mini-info .file-row-name, .dash-act-row .file-row-name, .dash-time-row .file-row-name, .dash-mini-info .meta-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .dash-act-row { padding: 4px 0; border: 0; border-bottom: 1px solid var(--line); background: none; }
 .dash-w--activity .result-list { gap: 0; }
 .dash-act-row:last-child { border-bottom: 0; }
@@ -2716,6 +2732,8 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 .dash-reading-title { font-size: 0.9375rem; }
 
 @media (max-width: 699px) {
+  .dash-dots { gap: 4px; }
+  .dash-dot { width: 12px; }
   .dash-dice { width: 54px; height: 54px; }
   .dash-random { gap: 10px; }
   .dash-random-title { font-size: 0.875rem; }
@@ -2724,7 +2742,6 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
   .dash-bars { gap: 3px; }
   .dash-bars .meta-label { font-size: 0.6875rem; letter-spacing: 0; }
   .dash-mini-cover { width: calc(36px * var(--cover-scale, 1)); }
-  .dash-cover-wall .cover-fallback-author { display: none; }
   .dash-cover-wall .cover-fallback-title { font-size: 0.8125rem; }
 }
 

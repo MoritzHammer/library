@@ -3,6 +3,7 @@
 
 import { api } from './api.js';
 import { syncBookInState } from './book-state.js';
+import { openShareDialog, shareLink } from './share-dialog.js';
 import {
   $,
   closeModal,
@@ -19,21 +20,7 @@ import {
 export async function shareBook(book) {
   try {
     const res = await api.createBookShare(book.id);
-    const url = new URL(res.path, location.origin).href;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: book.title, url });
-        return;
-      } catch (err) {
-        if (err?.name === 'AbortError') return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      toast('Link kopiert', 'ok');
-    } catch {
-      window.prompt('Link zum Kopieren:', url);
-    }
+    await shareLink(res.path, book.title);
   } catch (err) {
     toast(err.message || 'Teilen ist fehlgeschlagen.', 'error');
   }
@@ -43,27 +30,12 @@ export async function shareBook(book) {
 export async function showShareQr(book) {
   try {
     const res = await api.createBookShare(book.id);
-    const url = new URL(res.path, location.origin).href;
-    openModal('QR-Code zum Teilen', (body) => {
-      body.innerHTML = `
-        <div class="share-qr-modal">
-          <img class="share-qr-img" src="/s/${encodeURIComponent(res.token)}/qr.svg" width="320" height="320" alt="QR-Code zur Buchseite von ${esc(book.title)}" decoding="async" />
-          <p class="meta-label share-qr-url">${esc(url)}</p>
-          <div class="form-actions">
-            <a class="btn btn--outline btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Seite öffnen <span aria-hidden="true">↗</span></a>
-            <button type="button" class="btn btn--danger btn--sm" id="btn-share-revoke" title="Link und QR-Code ungültig machen">Freigabe widerrufen</button>
-          </div>
-        </div>`;
-      body.querySelector('#btn-share-revoke')?.addEventListener('click', async () => {
-        if (!confirm('Freigabe widerrufen? Der Link und der QR-Code funktionieren danach nicht mehr.')) return;
-        try {
-          await api.revokeBookShare(book.id);
-          closeModal();
-          toast('Freigabe widerrufen.', 'ok');
-        } catch (err) {
-          toast(err.message, 'error');
-        }
-      });
+    openShareDialog({
+      heading: 'QR-Code zum Teilen',
+      path: res.path,
+      title: book.title,
+      alt: `QR-Code zur Buchseite von ${book.title}`,
+      revoke: () => api.revokeBookShare(book.id),
     });
   } catch (err) {
     toast(err.message, 'error');

@@ -11,7 +11,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 // Handy (<= 960 px): Lese-Panel startet eingeklappt, damit die Widgets ohne Scrollen sichtbar sind.
 const isMobileLayout = () => window.matchMedia('(max-width: 960px)').matches;
 
-export async function renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml = '', wireQuote = null }) {
+export async function renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml = '', quoteLong = false, wireQuote = null }) {
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
@@ -59,6 +59,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     tags: ok(tagsRes),
     coverSize: document.documentElement.dataset.coverSize || 'mittel',
     quoteHtml,
+    quoteLong,
     wireQuote,
     reading,
     epubFileIds,
@@ -311,7 +312,7 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     const idx = card ? Number(card.dataset.idx) : -1;
 
     if (t.closest('[data-widget-retry]')) {
-      await renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml, wireQuote });
+      await renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml, quoteLong, wireQuote });
       return;
     }
     const add = t.closest('[data-add]');

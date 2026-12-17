@@ -26,8 +26,6 @@ pub struct ReaderHighlightInput {
     pub color: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
-    #[serde(default)]
-    pub category: Option<String>,
     /// Auswahl als Bereich im normalisierten Kapiteltext (Zeichen). Hat Vorrang vor `text`.
     #[serde(default)]
     pub range_start: Option<i64>,
@@ -143,21 +141,19 @@ pub async fn create_reader_highlight(
 
     let color = validate_color(input.color.clone())?.unwrap_or_else(|| "yellow".to_string());
     let note = clean(input.note).map(|s| s.chars().take(1500).collect::<String>());
-    let category = normalize_category(input.category);
     let id = new_id();
     let now = now_iso();
     let text_stored: String = text.chars().take(4000).collect();
     sqlx::query(
-        "INSERT INTO book_quotes (id, user_id, book_id, quote_text, page_ref, note, is_favorite, is_shared, category, rating, source, created_at,
+        "INSERT INTO book_quotes (id, user_id, book_id, quote_text, page_ref, note, is_favorite, is_shared, rating, source, created_at,
                                   file_id, chapter_idx, char_offset, anchor_before, anchor_after, color)
-         VALUES (?, ?, ?, ?, NULL, ?, 0, 0, ?, NULL, 'reader', ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, NULL, ?, 0, 0, NULL, 'reader', ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(user_id)
     .bind(book_id)
     .bind(&text_stored)
     .bind(&note)
-    .bind(&category)
     .bind(&now)
     .bind(&input.file_id)
     .bind(input.chapter_idx)

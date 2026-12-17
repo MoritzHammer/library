@@ -47,7 +47,7 @@ async fn can_view_circle_cover_respects_private_catalog_boundaries() {
             note: None,
             is_favorite: false,
             is_shared: true,
-            category: None,
+            categories: vec![],
             rating: None,
         },
     )

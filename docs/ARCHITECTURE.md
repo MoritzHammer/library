@@ -21,7 +21,7 @@ Dieses Dokument beschreibt den **Ist-Zustand**. Offene Aufgaben stehen ausschlie
 | Tracking & Auswertung | `activity.rs`, `stats.rs`, `discover.rs` | Leselogs, Heatmap und Streaks, Ziele (`goal_progress` als einzige Quelle für Jahresziele), Reading DNA, Empfehlungen mit Reihenfolge der Bände, Buchuniversum |
 | Inhalte & Öffentlich | `quotes/`, `public/`, `circle/` | Zitate und Kindle-Clippings, öffentliches Profil, Vorschläge, Wunschlisten-Reservierung |
 | Bestenlisten | `booklists.rs`, `booklists/*.json` | Eingebettete Top-100-Listen, Abgleich mit der Bibliothek (ISBN, sonst Titel und Nachname), Startseiten-Regale und Listencover |
-| Teilen | `shares.rs`, `qr.rs` | Öffentliche Buchseite `/s/{token}` mit Download und QR-Code; eigener QR-Encoder ohne Abhängigkeit |
+| Teilen | `shares.rs`, `qr.rs` | Öffentliche Buchseite `/s/{token}` mit Download und QR-Code; Zitate unter `/s/q/{token}`; eigener QR-Encoder ohne Abhängigkeit |
 | Externe Provider | `providers/*` | Metadaten, Cover, Reihen, Community-Score, Wikidata |
 | REST-Handler | `api/{mod,books,extra,search,stats}.rs` | Dünne Adapter zwischen Axum und den Fachmodulen |
 | Sichtbarkeit & Protokoll | `visibility.rs`, `audit.rs` | Strikte Nutzer-Isolation (Besitzer, Freigabe, Filter) und Protokoll von Löschungen und Zusammenführungen |

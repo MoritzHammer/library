@@ -582,6 +582,19 @@ export const api = {
     return request(`/api/quotes${qs ? `?${qs}` : ''}`);
   },
   listQuoteCategories: () => request('/api/quotes/categories'),
+  addQuoteCategories: (names) => request('/api/quotes/categories', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ names }),
+  }),
+  renameQuoteCategory: (id, name) => request(`/api/quotes/categories/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  }),
+  deleteQuoteCategory: (id) => request(`/api/quotes/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  createQuoteShare: (quoteId) => request(`/api/quotes/${encodeURIComponent(quoteId)}/share`, { method: 'POST' }),
+  revokeQuoteShare: (quoteId) => request(`/api/quotes/${encodeURIComponent(quoteId)}/share`, { method: 'DELETE' }),
   createQuote: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/quotes`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

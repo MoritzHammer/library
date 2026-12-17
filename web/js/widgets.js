@@ -251,7 +251,7 @@ export const WIDGETS = {
     },
   },
   quote: {
-    title: 'Lieblingszitat', sizes: ['m', 'l'], def: 'm',
+    title: 'Lieblingszitat', sizes: ['m', 'l'], def: 'm', tall: (ctx) => Boolean(ctx.quoteLong),
     render(ctx) {
       if (!ctx.quoteHtml) return emptyState('Noch keine Zitate gespeichert.');
       return `<div class="dash-quote-host" id="dash-quote-host" data-quote-host><span class="dash-quote-mark" aria-hidden="true">„</span>${ctx.quoteHtml}</div>`;
