@@ -1412,6 +1412,20 @@ body.is-night .bulk-bar .btn--outline { border-color: rgba(16, 17, 19, 0.45); }
   border-bottom: 1px solid var(--line);
   border-left: 4px solid var(--red);
   padding-block: 8px;
+  position: sticky;
+  top: calc(69px + env(safe-area-inset-top));
+  z-index: 40;
+}
+@media (max-width: 960px) {
+  .reading-timer-strip { top: calc(57px + env(safe-area-inset-top)); padding-block: 6px; }
+  .reading-timer-strip .reading-timer-inner { flex-wrap: nowrap; gap: 10px; }
+  .reading-timer-strip .rt-info { flex: 1 1 0; }
+  .reading-timer-strip .rt-actions { flex: 0 0 auto; flex-wrap: nowrap; }
+}
+@media (max-width: 480px) {
+  .reading-timer-strip .rt-label { display: none; }
+  .reading-timer-strip .rt-clock { font-size: 22px; min-width: 4ch; }
+  .reading-timer-strip .rt-actions .btn { padding-inline: 10px; }
 }
 .reading-timer-inner {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
@@ -2514,7 +2528,7 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 .qr-done-title { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 28px; text-transform: uppercase; color: var(--ink); }
 .qr-error { margin: 0; color: var(--ink-2); }
 .yr { display: flex; flex-direction: column; gap: 14px; }
-.yr-viewer { border: 2px solid var(--ink); background: var(--surface); }
+.yr-viewer { border: 1px solid var(--line); background: var(--surface); }
 .yr-viewer:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
 .yr-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .yr-track::-webkit-scrollbar { display: none; }
@@ -5009,18 +5023,19 @@ body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); 
 .ft-results { display: grid; gap: 14px; }
 .ft-book { padding: 14px; }
 .ft-book-head { display: flex; gap: 12px; align-items: flex-start; }
-.ft-cover { width: 48px; height: 72px; object-fit: cover; flex: 0 0 auto; border: 2px solid var(--ink); }
-.ft-cover--empty { display: block; background: var(--paper-2, transparent); }
+.ft-cover { width: 48px; height: 72px; object-fit: cover; flex: 0 0 auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.ft-cover--empty { display: block; background: var(--paper); border-left: 4px solid var(--red); }
 .ft-title { margin: 0; font-size: 17px; }
 .ft-title a { color: inherit; }
 .ft-authors, .ft-count { margin: 2px 0 0; }
 .ft-stellen { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
-.ft-stelle { display: block; padding: 8px 10px; min-height: 44px; border: 2px solid var(--ink); color: inherit; text-decoration: none; }
+.ft-stelle { display: block; padding: 8px 10px; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); color: inherit; text-decoration: none; }
+@media (hover: hover) { .ft-stelle:hover { border-color: var(--ink); } }
 .ft-stelle:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .ft-chapter { display: block; margin-bottom: 4px; }
 .ft-snippet { display: block; line-height: 1.5; }
 .ft-snippet mark { background: var(--yellow); color: #111111; padding: 0 0.08em; }
-.reader-text .ft-found { outline: 3px solid var(--ink); outline-offset: 4px; }
+.reader-text .ft-found { background: var(--yellow); color: #111111; box-shadow: 0 0 0 6px var(--yellow); border-radius: var(--radius-sm); }
 
 /* Desktop: einblendbare Spalte. Die Spalte ist fixed, reicht von unter dem Header bis zum unteren
    Fensterrand und bewegt sich beim Scrollen nicht. Der Platz wird per Padding am Seiteninhalt frei gehalten.

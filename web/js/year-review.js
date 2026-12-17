@@ -141,7 +141,7 @@ function drawTitle(ctx, m, model) {
   ctx.fillStyle = RED;
   ctx.fillRect(0, 790, W, 390);
   const count = nf0.format(model.books);
-  const countPx = fitPx(ctx, count, 900, DISPLAY, CW, 300, 180);
+  const countPx = fitPx(ctx, count, 900, DISPLAY, CW, 250, 160);
   text(ctx, count, M - 4, 1040, { weight: 900, px: countPx, family: DISPLAY, color: ON_TILE });
   text(ctx, plural(model.books, 'gelesenes Buch', 'gelesene Bücher'), M, 1122, { weight: 600, px: 44, color: ON_TILE, upper: true, spacing: 3 });
 }
@@ -159,8 +159,8 @@ function drawNumbers(ctx, m, model, slide) {
     ctx.fillStyle = item.bg;
     ctx.fillRect(M, y, CW, bh);
     const numText = nf0.format(item.value);
-    const px = fitPx(ctx, numText, 900, DISPLAY, CW - 64, Math.min(300, bh * 0.72), 100);
-    text(ctx, numText, M + 32, y + bh * 0.62, { weight: 900, px, family: DISPLAY, color: item.fg });
+    const px = fitPx(ctx, numText, 900, DISPLAY, CW - 64, Math.min(300, bh * 0.6), 100);
+    text(ctx, numText, M + 32, y + bh * 0.61, { weight: 900, px, family: DISPLAY, color: item.fg });
     text(ctx, item.label, M + 32, y + bh - 36, { weight: 600, px: 34, color: item.fg, upper: true, spacing: 2, maxW: CW - 64 });
   });
 }

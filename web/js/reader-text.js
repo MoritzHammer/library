@@ -379,7 +379,7 @@ export function mountTextView(host, { bookId, fileId, onChanged = () => {} }) {
     if (!hit) return false;
     hit.scrollIntoView({ block: 'center', behavior: 'auto' });
     hit.classList.add('ft-found');
-    setTimeout(() => hit.classList.remove('ft-found'), 2000);
+    setTimeout(() => hit.classList.remove('ft-found'), 6000);
     return true;
   }
 
