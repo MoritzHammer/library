@@ -101,11 +101,15 @@ pub async fn set_progress(
         .await?;
     }
     if let Some(skipped) = input.skipped {
-        sqlx::query("UPDATE users SET onboarding_skipped = ? WHERE id = ?")
-            .bind(skipped)
-            .bind(user_id)
-            .execute(db)
-            .await?;
+        // Wieder anbieten gilt auch nach einem Abschluss, sonst bliebe der Schalter in der Hilfe wirkungslos.
+        sqlx::query(
+            "UPDATE users SET onboarding_skipped = ?1, \
+             onboarding_done_at = CASE WHEN ?1 THEN onboarding_done_at END WHERE id = ?2",
+        )
+        .bind(skipped)
+        .bind(user_id)
+        .execute(db)
+        .await?;
     }
     if let Some(done) = input.tour_done {
         sqlx::query(
@@ -184,6 +188,20 @@ mod tests {
         let reset = progress(db, anna).await;
         assert_eq!(reset.state, "offen");
         assert_eq!(reset.done_at, None);
+    }
+
+    #[tokio::test]
+    async fn offering_again_reopens_a_finished_setup() {
+        let (state, _) = test_state("onb_again").await;
+        let user = add_user(&state.db, "fertig").await;
+        let set = |done: Option<bool>, skipped: Option<bool>| OnboardingInput { onboarding_done: done, tour_done: None, skipped };
+        set_progress(&state.db, user, &set(Some(true), None)).await.unwrap();
+        set_progress(&state.db, user, &set(None, Some(true))).await.unwrap();
+        assert_eq!(progress(&state.db, user).await.state, "erledigt");
+        set_progress(&state.db, user, &set(None, Some(false))).await.unwrap();
+        assert_eq!(progress(&state.db, user).await.state, "offen");
+        set_progress(&state.db, user, &set(None, Some(true))).await.unwrap();
+        assert_eq!(progress(&state.db, user).await.state, "uebersprungen");
     }
 
     #[tokio::test]
