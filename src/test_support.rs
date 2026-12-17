@@ -63,6 +63,7 @@ pub async fn test_state(tag: &str) -> (AppState, i64) {
         cover_semaphore: Arc::new(Semaphore::new(0)),
         circle_tx: tokio::sync::broadcast::channel(64).0,
         circle_sse_counts: Arc::default(),
+        fulltext: crate::fulltext::FullText::new(&std::env::temp_dir()),
     };
     for d in [
         state.config.books_dir(),

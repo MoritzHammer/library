@@ -30,6 +30,8 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
     bl: { imported: {}, wish: {} },
     created: {},
     shares: {},
+    // Lese-Timer: ein laufender Timer oder null; `timerStops` sammelt die Stopp-Anfragen.
+    timer: null, timerStops: [],
   };
   const blSummary = (l) => ({
     id: l.id, title: l.title, source_label: l.source_label, source_url: l.source_url, language: l.language,
@@ -191,7 +193,6 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
       if (!l) return json(route, { message: 'nicht gefunden' }, 404);
       return json(route, { ...blSummary(l), entries: l.entries.map((_, i) => blEntry(l, i)) });
     }
-    if (p === '/api/public/featured-shelves') return json(route, { date: '2026-12-16', shelves: [] });
     // Entdecken (Empfehlungen, Buchuniversum): leere Antworten, damit die Bestenlisten-Schritte sofort erscheinen.
     if (p.startsWith('/api/discover/')) {
       return json(route, { mood: 'all', favorite_authors: [], top_genres: [], from_library: [], co_readers: [] });
@@ -283,9 +284,64 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
       }
       return json(route, store.widgetKey ? { active: true, created_at: '2026-12-01T10:00:00Z', last_used_at: null } : { active: false });
     }
+    if (p.startsWith('/api/me/timer')) {
+      const method = route.request().method();
+      const body = method === 'POST' ? (route.request().postDataJSON() || {}) : {};
+      const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const view = () => (store.timer ? { ...store.timer, server_now: nowIso() } : null);
+      if (p === '/api/me/timer' && method === 'GET') return json(route, { timer: view() });
+      if (p === '/api/me/timer' && method === 'DELETE') {
+        store.timer = null;
+        return route.fulfill({ status: 204, body: '' });
+      }
+      if (p === '/api/me/timer' && method === 'POST') {
+        const b = fx.appBooks.find((x) => x.id === body.book_id);
+        if (!b) return json(route, { message: 'nicht gefunden' }, 404);
+        if (store.timer && store.timer.book_id !== b.id) {
+          return json(route, {
+            error: 'conflict',
+            message: `Für „${store.timer.book_title}“ läuft schon ein Lese-Timer. Stoppe oder verwirf ihn zuerst.`,
+            existing_id: store.timer.book_id,
+          }, 409);
+        }
+        if (!store.timer) {
+          // Der Timer läuft seit zehn Minuten (feste Vorgabe für die Tests).
+          store.timer = {
+            book_id: b.id, book_title: b.title,
+            started_at: new Date(Date.now() - 600_000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+            paused: false, paused_at: null, paused_secs: 0, long_running: false,
+            start_page: b.current_page ?? null, current_page: b.current_page ?? null,
+            page_count: b.page_count, log_date: nowIso().slice(0, 10),
+          };
+        }
+        return json(route, { timer: view() });
+      }
+      if (p === '/api/me/timer/pause' && store.timer && !store.timer.paused) {
+        store.timer = { ...store.timer, paused: true, paused_at: nowIso() };
+        return json(route, { timer: view() });
+      }
+      if (p === '/api/me/timer/resume' && store.timer?.paused) {
+        store.timer = { ...store.timer, paused: false, paused_at: null, paused_secs: store.timer.paused_secs + 1 };
+        return json(route, { timer: view() });
+      }
+      if (p === '/api/me/timer/stop') {
+        if (!store.timer) return json(route, { message: 'Es läuft gerade kein Lese-Timer.' }, 400);
+        const t = store.timer;
+        store.timerStops.push(body);
+        store.timer = null;
+        const pages = body.until_page != null ? Math.max(0, body.until_page - (t.current_page ?? 0)) : 0;
+        const message = pages > 0 ? `Gespeichert: ${body.minutes} Min., ${pages} Seiten.` : `Gespeichert: ${body.minutes} Min.`;
+        return json(route, { book_id: t.book_id, book_title: t.book_title, minutes_read: body.minutes, pages_read: pages, message });
+      }
+      return json(route, { message: 'nicht gefunden' }, 404);
+    }
     if (p === '/api/me') return json(route, fx.me);
     if (p === '/api/shelves') return json(route, []);
     if (p === '/api/quotes') return json(route, []);
+    if (p === '/api/quotes/review') return json(route, { items: [], done_today: 0, due_total: 0, daily_limit: 5 });
+    if (/^\/api\/quotes\/[^/]+\/review$/.test(p) && route.request().method() === 'POST') {
+      return json(route, { stage: 1, due_on: '2026-12-20' });
+    }
     if (p === '/api/stats') return json(route, fx.statsFor(url.searchParams.get('year')));
     if (p === '/api/activity') return json(route, fx.activityFor());
     m = p.match(/^\/api\/books\/([^/]+)$/);

@@ -2,9 +2,11 @@ import { api, ApiError } from './api.js';
 import { renderDashboardView } from './dashboard.js';
 import { renderDiscoverView } from './discover.js';
 import { createFeatureModals } from './modals.js';
+import { initReadingTimer } from './reading-timer.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
 import { renderCircleView } from './circle.js';
+import { renderReadDetail } from './group-reads.js';
 import { mountReader } from './reader.js';
 import { renderStatsView } from './stats.js';
 import { syncFavicon } from './brand.js';
@@ -3236,6 +3238,10 @@ async function renderRoute() {
   } else if (hash.startsWith('#/stats')) {
     updateNavActive('stats');
     await renderStatsRoute();
+  } else if (hash.startsWith('#/textsuche')) {
+    updateNavActive(null);
+    const { renderFulltextSearch } = await import('./fulltext-search.js');
+    await renderFulltextSearch({ viewRoot, hash, toast });
   } else if (hash.startsWith('#/quotes')) {
     updateNavActive('quotes');
     await renderQuotesView({
@@ -3245,6 +3251,13 @@ async function renderRoute() {
       toast,
       onQuotesChanged: (items) => { state.quotes = items; },
     });
+  } else if (hash.startsWith('#/circle/reads/') && /^#\/circle\/reads\/\d+$/.test(hash)) {
+    if (!state.me || state.me.auth_mode === 'none') {
+      location.replace('#/');
+      return;
+    }
+    updateNavActive('circle');
+    state.cleanupView = await renderReadDetail(viewRoot, hash.slice('#/circle/reads/'.length), { toast });
   } else if (hash.startsWith('#/circle')) {
     if (!state.me || state.me.auth_mode === 'none') {
       location.replace('#/');
@@ -3278,11 +3291,13 @@ async function renderRoute() {
     const query = new URLSearchParams(queryPart);
     const openChapter = query.has('ch') ? Number(query.get('ch')) : null;
     const openHighlight = query.get('hl');
+    const findMatch = /^(\d+)-(\d+)$/.exec(query.get('find') || '');
     state.cleanupView = await mountReader(viewRoot, {
       bookId,
       fileId,
       openChapter: Number.isInteger(openChapter) ? openChapter : null,
       openHighlight,
+      openFind: findMatch ? { start: Number(findMatch[1]), end: Number(findMatch[2]) } : null,
       onProgressSaved: () => {
         api.getBook(bookId).then((b) => upsertBookInState(b)).catch(() => {});
       },
@@ -3542,6 +3557,7 @@ async function boot() {
   try {
     const [me] = await Promise.all([api.me(), refreshLibrary()]);
     state.me = me;
+    initReadingTimer();
     initSidebar({
       state,
       go: navigateTo,

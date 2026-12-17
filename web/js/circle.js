@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { formatDate } from './dates.js';
 import { $, esc, ICO, statusLabel } from './ui.js';
+import { bindReadsList, readsListHtml } from './group-reads.js';
 
 function fmtStars(rating) {
   if (!rating) return '';
@@ -64,7 +65,8 @@ function ownEventActionText(ev) {
 }
 
 const circleState = {
-  tab: 'feed', // 'feed' | 'members' | 'requests'
+  tab: 'feed', // 'feed' | 'members' | 'reads' | 'requests'
+  reads: null,
   selectedMemberId: null,
   memberSearch: '',
   members: [],
@@ -165,7 +167,8 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
             onUnreadChange(data.unread_count);
           }
           circleState.requests = await api.circleRequests();
-          if (circleState.tab === 'requests') paint();
+          if (circleState.tab === 'reads') circleState.reads = await api.circleReads().catch(() => circleState.reads);
+          if (circleState.tab === 'requests' || circleState.tab === 'reads') paint();
           else updateSubtabBadges();
         } catch { /* ignore */ }
       });
@@ -554,6 +557,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
           <div class="seg-group" role="tablist" aria-label="Lesekreis-Ansichten">
             <button type="button" role="tab" data-circle-tab="feed" aria-selected="${circleState.tab === 'feed'}" aria-pressed="${circleState.tab === 'feed'}" title="Aktivitäten der gefolgten Nutzer anzeigen">Feed</button>
             <button type="button" role="tab" data-circle-tab="members" aria-selected="${circleState.tab === 'members'}" aria-pressed="${circleState.tab === 'members'}" title="Mitglieder und freigegebene Kataloge ansehen">Lesekreis (${circleState.members.length})</button>
+            <button type="button" role="tab" data-circle-tab="reads" aria-selected="${circleState.tab === 'reads'}" aria-pressed="${circleState.tab === 'reads'}" title="Gemeinsame Leserunden mit Buch, Fortschritt und Kommentaren">Gemeinsam lesen</button>
             <button type="button" role="tab" data-circle-tab="requests" aria-selected="${circleState.tab === 'requests'}" aria-pressed="${circleState.tab === 'requests'}" title="Eingehende und ausgehende Leih- und Kopieranfragen">
               Anfragen <span class="nav-badge" id="circle-subtab-req-badge" ${pendingIn > 0 ? '' : 'hidden'}>${pendingIn > 0 ? pendingIn : ''}</span>
             </button>
@@ -572,6 +576,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       <div id="circle-body">
         ${circleState.tab === 'feed' ? renderFeedHtml() : ''}
         ${circleState.tab === 'members' ? renderMembersHtml() : ''}
+        ${circleState.tab === 'reads' ? (circleState.reads ? readsListHtml(circleState.reads) : '<div class="state-box"><p class="meta-label">Lade gemeinsame Runden …</p></div>') : ''}
         ${circleState.tab === 'requests' ? renderRequestsHtml() : ''}
       </div>
     `;
@@ -596,6 +601,8 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         if (nextTab === 'members') {
           circleState.selectedMemberId = null;
           circleState.members = await api.circleMembers().catch(() => circleState.members);
+        } else if (nextTab === 'reads') {
+          circleState.reads = await api.circleReads().catch(() => circleState.reads || []);
         } else if (nextTab === 'requests') {
           await api.circleMarkNotificationsRead().catch(() => {});
           circleState.requests = await api.circleRequests().catch(() => circleState.requests);
@@ -610,6 +617,13 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         paint();
       });
     });
+
+    if (circleState.tab === 'reads') {
+      bindReadsList(viewRoot, {
+        toast,
+        onCreated: (created) => { location.hash = `#/circle/reads/${created.round.id}`; },
+      });
+    }
 
     $('#circle-goto-members', viewRoot)?.addEventListener('click', () => {
       circleState.tab = 'members';

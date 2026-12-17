@@ -8,6 +8,7 @@ mod audit_tests;
 mod visibility_tests;
 mod books;
 mod circle;
+mod circle_reads;
 mod extra;
 mod search;
 mod stats;
@@ -44,6 +45,15 @@ pub fn router(state: AppState) -> Router<AppState> {
                 .post(crate::widgets::create_widget_key)
                 .delete(crate::widgets::revoke_widget_key),
         )
+        .route(
+            "/me/timer",
+            get(crate::reading_timer::get_timer)
+                .post(crate::reading_timer::start_timer)
+                .delete(crate::reading_timer::discard_timer),
+        )
+        .route("/me/timer/pause", post(crate::reading_timer::pause_timer))
+        .route("/me/timer/resume", post(crate::reading_timer::resume_timer))
+        .route("/me/timer/stop", post(crate::reading_timer::stop_timer))
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
         .route("/tierlist", get(crate::tierlist::get_tierlist).put(crate::tierlist::put_tierlist))
@@ -105,6 +115,17 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/circle/feed", get(circle::list_feed))
         .route("/circle/feed/{id}", axum::routing::delete(circle::delete_feed_event))
         .route("/circle/stream", get(circle::stream))
+        .route("/circle/reads", get(circle_reads::list_reads).post(circle_reads::create_read))
+        .route("/circle/reads/{id}", get(circle_reads::get_read).put(circle_reads::update_read).delete(circle_reads::delete_read))
+        .route("/circle/reads/{id}/end", post(circle_reads::end_read))
+        .route("/circle/reads/{id}/invite", post(circle_reads::invite))
+        .route("/circle/reads/{id}/accept", post(circle_reads::accept))
+        .route("/circle/reads/{id}/membership", axum::routing::delete(circle_reads::leave))
+        .route("/circle/reads/{id}/progress", axum::routing::put(circle_reads::set_progress))
+        .route("/circle/reads/{id}/suggestions", get(circle_reads::suggest_books))
+        .route("/circle/reads/{id}/comments", post(circle_reads::add_comment))
+        .route("/circle/reads/{id}/comments/{cid}", axum::routing::delete(circle_reads::delete_comment))
+        .route("/circle/reads/{id}/comments/{cid}/reveal", post(circle_reads::reveal_comment))
         .route("/books/{id}/enrichment", get(search::book_enrichment))
         .route("/books/{id}/sync-history", get(extra::book_sync_history))
         .route("/books/{id}/sync-diagnosis", get(books::sync_diagnosis))
@@ -143,6 +164,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/quotes", get(extra::list_quotes))
         .route("/quotes/categories", get(extra::list_quote_categories))
+        .route("/quotes/review", get(extra::quote_review_queue))
+        .route("/quotes/{id}/review", post(extra::record_quote_review))
         .route("/quotes/{id}", patch(extra::update_quote).delete(extra::delete_quote))
         .route(
             "/quotes/import-clippings",
@@ -186,6 +209,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/search/metadata", get(search::metadata))
         .route("/search/isbn/{isbn}", get(search::isbn))
         .route("/search/covers", get(search::covers))
+        .route("/search/fulltext", get(crate::fulltext::api::search))
+        .route("/search/fulltext/status", get(crate::fulltext::api::get_status))
+        .route("/search/fulltext/enabled", put(crate::fulltext::api::put_enabled))
+        .route("/search/fulltext/rebuild", post(crate::fulltext::api::post_rebuild))
         .route("/covers/proxy", get(search::cover_proxy))
         .route("/covers/backfill", post(books::backfill_covers))
         .route("/search/annas", get(search::annas))
@@ -216,7 +243,6 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/public/drops/zip", get(crate::public_drops::download_public_drops_zip))
         .route("/public/drops/{id}/download", get(crate::public_drops::download_public_drop))
         .route("/public/requests", post(crate::public_drops::submit_public_requests))
-        .route("/public/featured-shelves", get(crate::booklists::featured_shelves))
         .route("/public/booklist-covers/{list_id}/{rank}", get(crate::booklists::get_booklist_cover));
 
     Router::new()

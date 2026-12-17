@@ -7,6 +7,8 @@ import { coverFallbackHtml } from './ui.js';
 import { api } from './api.js';
 import { formatDate } from './dates.js';
 import { readingTimeShort } from './reading-time.js';
+import { mountTimerWidget } from './reading-timer.js';
+import { mountQuoteReview, quoteReviewHostHtml } from './quote-review.js';
 
 export const SIZE_LABELS = { s: 'Klein', m: 'Mittel', l: 'Breit' };
 
@@ -259,6 +261,15 @@ export const WIDGETS = {
       if (ctx.wireQuote) ctx.wireQuote(body.querySelector('[data-quote-host]'));
     },
   },
+  quote_review: {
+    title: 'Zitate wiederholen', sizes: ['m', 'l'], def: 'm',
+    render() {
+      return quoteReviewHostHtml();
+    },
+    wire(body) {
+      mountQuoteReview(body.querySelector('[data-quote-review]'));
+    },
+  },
   activity: {
     title: 'Letzte Aktivität', sizes: ['m', 'l'], def: 'm', tall: tallIf((c) => c.activity?.recent?.length || 0),
     render(ctx) {
@@ -430,6 +441,16 @@ export const WIDGETS = {
       if (!items.length) return emptyState('Vor einem Jahr stand hier nichts an.');
       const shown = items.slice(0, lim(ctx, 3));
       return bookList(shown.map((x) => x.b), { meta: (b) => shown.find((x) => x.b === b)?.kind || '' });
+    },
+  },
+  timer: {
+    title: 'Lese-Timer', sizes: ['s', 'm'], def: 's',
+    render() {
+      return '<div class="rt-widget-host" data-timer-host></div>';
+    },
+    wire(body, ctx) {
+      const suggestion = (ctx.reading || [])[0] || (ctx.books || []).find((b) => b.status === 'read') || null;
+      mountTimerWidget(body.querySelector('[data-timer-host]'), { suggestion });
     },
   },
   greeting: {

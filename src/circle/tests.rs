@@ -1,5 +1,6 @@
 mod catalog;
 mod feed;
+mod group_reads;
 mod requests;
 
 use sqlx::SqlitePool;

@@ -16,7 +16,6 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 
 use crate::{
@@ -44,7 +43,6 @@ const SOURCES: &[&str] = &[
 const ALIASES: &str = include_str!("booklists/aliases.json");
 
 /// Einträge pro Regal auf der öffentlichen Startseite.
-pub const FEATURED_SHELF_SIZE: usize = 14;
 /// Höchstens so viele Cover-Auflösungen pro Durchlauf (Start und täglich).
 const COVER_PASS_LIMIT: usize = 120;
 /// Nach so vielen Fehlschlägen wird ein Cover nicht mehr versucht.
@@ -657,119 +655,6 @@ pub async fn get_booklist_entry(
 
 // ─── STARTSEITE: REGALE OHNE NUTZER (T67) ───
 
-#[derive(Serialize)]
-pub struct FeaturedBook {
-    pub rank: Option<u32>,
-    pub title: String,
-    pub author: String,
-    pub year: Option<i32>,
-    pub cover_url: Option<String>,
-}
-
-#[derive(Serialize)]
-pub struct FeaturedShelf {
-    pub list_id: String,
-    pub title: String,
-    pub source_label: String,
-    pub source_url: String,
-    pub books: Vec<FeaturedBook>,
-}
-
-fn u64_of(seed: &str) -> u64 {
-    let digest = Sha256::digest(seed.as_bytes());
-    u64::from_be_bytes(<[u8; 8]>::try_from(&digest[..8]).unwrap_or([0; 8]))
-}
-
-/// Wählt die Regale für ein Datum (deterministisch). Mit einer befüllten Liste teilen sich
-/// beide Regale deren Einträge ohne Überschneidung; mit mehreren Listen kommen zwei verschiedene Listen.
-pub fn featured_for_date(
-    lists: &[BookList],
-    covers: &HashSet<(String, u32)>,
-    date: &str,
-    size: usize,
-) -> Vec<FeaturedShelf> {
-    let candidates: Vec<usize> = lists
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| !l.pending && !l.entries.is_empty())
-        .map(|(i, _)| i)
-        .collect();
-    if candidates.is_empty() || size == 0 {
-        return Vec::new();
-    }
-    let seed = u64_of(&format!("seed|{date}"));
-    let n = candidates.len() as u64;
-    // Paare aus (Liste, Scheibe): Scheibe 0 und 1 bedeuten die ersten zwei Abschnitte der Ordnung.
-    let slots: Vec<(usize, usize)> = if n == 1 {
-        vec![(candidates[0], 0), (candidates[0], 1)]
-    } else {
-        let first = (seed % n) as usize;
-        let offset = 1 + ((seed / n) % (n - 1)) as usize;
-        let second = (first + offset) % candidates.len();
-        vec![(candidates[first], 0), (candidates[second], 0)]
-    };
-
-    slots
-        .into_iter()
-        .filter_map(|(li, slot)| {
-            let list = &lists[li];
-            let mut order: Vec<usize> = (0..list.entries.len()).collect();
-            order.sort_by_cached_key(|&i| u64_of(&format!("{date}|{}|{}", list.id, list.entries[i].rank)));
-            let books: Vec<FeaturedBook> = order
-                .into_iter()
-                .skip(slot * size)
-                .take(size)
-                .map(|i| {
-                    let e = &list.entries[i];
-                    let has_cover = covers.contains(&(list.id.clone(), e.rank));
-                    FeaturedBook {
-                        rank: list.ranked.then_some(e.rank),
-                        title: e.title.clone(),
-                        author: e.author.clone(),
-                        year: e.year,
-                        cover_url: has_cover.then(|| format!("/api/public/booklist-covers/{}/{}", list.id, e.rank)),
-                    }
-                })
-                .collect();
-            (!books.is_empty()).then(|| FeaturedShelf {
-                list_id: list.id.clone(),
-                title: list.title.clone(),
-                source_label: list.source_label.clone(),
-                source_url: list.source_url.clone(),
-                books,
-            })
-        })
-        .collect()
-}
-
-fn seconds_until_midnight() -> i64 {
-    let now = chrono::Local::now().naive_local();
-    let next = (now.date() + chrono::Days::new(1))
-        .and_hms_opt(0, 0, 0)
-        .unwrap_or(now);
-    (next - now).num_seconds().max(60)
-}
-
-/// Öffentlich, ohne Nutzerdaten: nur generische Listeneinträge und Cover-Pfade.
-pub async fn featured_shelves(State(state): State<AppState>) -> AppResult<Response> {
-    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let rows: Vec<(String, i64)> =
-        sqlx::query_as("SELECT list_id, rank FROM booklist_covers WHERE status = 'ok'")
-            .fetch_all(&state.db)
-            .await?;
-    let covers: HashSet<(String, u32)> = rows
-        .into_iter()
-        .map(|(list, rank)| (list, rank as u32))
-        .collect();
-    let shelves = featured_for_date(lists(), &covers, &date, FEATURED_SHELF_SIZE);
-    let body = serde_json::json!({ "date": date, "shelves": shelves });
-    Ok((
-        [(header::CACHE_CONTROL, format!("public, max-age={}", seconds_until_midnight()))],
-        Json(body),
-    )
-        .into_response())
-}
-
 /// Öffentliches Listencover (Thumbnail) nur für als „ok“ gespeicherte Einträge.
 pub async fn get_booklist_cover(
     State(state): State<AppState>,
@@ -1148,52 +1033,6 @@ mod tests {
         let m = match_books(&index, &books);
         assert!(m.owned.is_empty());
         assert!(hits_for(&index, &books[0]).is_empty());
-    }
-
-    #[test]
-    fn featured_single_list_gives_two_disjoint_shelves() {
-        let lists = synthetic(&[LIST_A]);
-        let covers = HashSet::new();
-        let shelves = featured_for_date(&lists, &covers, "2026-12-16", 2);
-        assert_eq!(shelves.len(), 2);
-        let first: Vec<&str> = shelves[0].books.iter().map(|b| b.title.as_str()).collect();
-        let second: Vec<&str> = shelves[1].books.iter().map(|b| b.title.as_str()).collect();
-        assert_eq!(first.len(), 2);
-        assert_eq!(second.len(), 1, "nur drei Einträge: zweites Regal bekommt den Rest");
-        assert!(first.iter().all(|t| !second.contains(t)));
-    }
-
-    #[test]
-    fn featured_is_deterministic_and_uses_pending_free_lists() {
-        let mut pending = synthetic(&[LIST_A, LIST_B]);
-        pending[1].pending = true;
-        let covers = HashSet::new();
-        let a = featured_for_date(&pending, &covers, "2026-12-16", 14);
-        let b = featured_for_date(&pending, &covers, "2026-12-16", 14);
-        // Nur eine befüllte Liste mit drei Einträgen: das zweite Regal bliebe leer und entfällt.
-        assert_eq!(a.len(), 1);
-        assert_eq!(a[0].list_id, "test-a");
-        assert_eq!(a[0].books.len(), 3);
-        assert_eq!(a[0].books[0].title, b[0].books[0].title);
-        // Mit zwei befüllten Listen kommen zwei verschiedene Listen.
-        let both = synthetic(&[LIST_A, LIST_B]);
-        let shelves = featured_for_date(&both, &covers, "2026-12-16", 14);
-        assert_eq!(shelves.len(), 2);
-        assert_ne!(shelves[0].list_id, shelves[1].list_id);
-    }
-
-    #[test]
-    fn featured_cover_url_only_for_resolved_covers() {
-        let lists = synthetic(&[LIST_A]);
-        let covers: HashSet<(String, u32)> = [("test-a".to_string(), 1)].into_iter().collect();
-        let shelves = featured_for_date(&lists, &covers, "2026-12-16", 14);
-        let with_cover: Vec<&FeaturedBook> = shelves
-            .iter()
-            .flat_map(|s| s.books.iter())
-            .filter(|b| b.cover_url.is_some())
-            .collect();
-        assert_eq!(with_cover.len(), 1);
-        assert_eq!(with_cover[0].cover_url.as_deref(), Some("/api/public/booklist-covers/test-a/1"));
     }
 
     #[test]

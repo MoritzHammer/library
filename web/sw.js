@@ -1,6 +1,6 @@
 // Service Worker for Offline-PWA support (App Shell + Covers + Read-Only API Cache).
-const SHELL_CACHE = 'bibliothek-shell-v67';
-const DATA_CACHE = 'bibliothek-data-v63';
+const SHELL_CACHE = 'bibliothek-shell-v68';
+const DATA_CACHE = 'bibliothek-data-v64';
 const COVER_CACHE = 'bibliothek-covers-v59';
 
 const SHELL_URLS = [
@@ -16,6 +16,7 @@ const SHELL_URLS = [
   '/js/add-book.js',
   '/js/book-detail.js',
   '/js/circle.js',
+  '/js/group-reads.js',
   '/js/dashboard.js',
   '/js/dates.js',
   '/js/discover.js',
@@ -29,8 +30,12 @@ const SHELL_URLS = [
   '/js/tierlist.js',
   '/js/tools.js',
   '/js/quotes.js',
+  '/js/quote-review.js',
+  '/js/year-review.js',
   '/js/reader.js',
   '/js/reader-text.js',
+  '/js/fulltext-search.js',
+  '/js/fulltext-admin.js',
   '/js/scanner.js',
   '/js/vendor/ean13-decoder.js',
   '/js/zip.js',
@@ -55,6 +60,7 @@ const SHELL_URLS = [
   '/js/user-menu.js',
   '/js/widgets.js',
   '/js/widget-embed.js',
+  '/js/reading-timer.js',
   '/manifest.webmanifest',
   '/favicon.svg',
   '/icons/icon-192.png',
@@ -137,6 +143,7 @@ self.addEventListener('fetch', (event) => {
       || url.pathname === '/api/admin/drops'
       || url.pathname.startsWith('/api/admin/drops/')
       || url.pathname.startsWith('/api/me/widget')
+      || url.pathname.startsWith('/api/me/timer')
       || url.pathname === '/api/public/drops'
       || url.pathname.startsWith('/api/public/drops/');
     const cacheable = !excluded && [

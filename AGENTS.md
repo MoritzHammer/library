@@ -38,18 +38,20 @@ src/
 ├── activity.rs             # Leselogs, vergangenheitskompatible Heatmap & Streaks
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
 ├── discover.rs             # Deterministische Empfehlungen (ohne ML) & Buchuniversum-Graph
-├── quotes/                 # Kindle My Clippings.txt Parser & Zitate (model, list, reader_highlights, clippings, koreader_highlights, koreader_lua, tests)
+├── quotes/                 # Kindle My Clippings.txt Parser & Zitate (model, list, reader_highlights, clippings, koreader_highlights, koreader_lua, review, tests)
 ├── public/                 # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge (catalog, detail, meta, cover, search, suggestions, settings, wishlist, ratelimit, tests/)
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
 ├── booklists.rs            # Bestenlisten (src/booklists/*.json), Abgleich mit der Bibliothek, Regale der öffentlichen Startseite
 ├── shares.rs               # One-Click-Share: Teilen-Links /s/{token} mit Download und QR-Code
 ├── qr.rs                   # Eigener QR-Encoder (Byte-Modus, ECC M, Versionen 1-10) als SVG
-├── circle/                 # Kreis: internes Teilen, Folgen, Anfragen, Feed (settings, members, catalog, clone, requests, feed, tests/)
+├── circle/                 # Kreis: internes Teilen, Folgen, Anfragen, Feed, Gemeinsam lesen (settings, members, catalog, clone, requests, feed, group_reads, tests/)
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
 ├── tags.rs                 # Tags: farbige Schlagwörter pro Nutzer, Zuordnung zu Büchern
 ├── widgets.rs              # Übersicht-Layout pro Nutzer (`/api/me/widgets`), Widget-Schlüssel, `/api/widget` (JSON) und `/widget/{art}` (iframe-HTML)
+├── reading_timer.rs        # Lese-Timer: ein laufender Timer je Nutzer (`/api/me/timer`), Stoppen schreibt einen Leselog (Migration 0039)
 ├── works.rs                # Werke (T16): Ausgaben desselben Werks verbinden, Vorschläge, Zählung für Bestenlisten (Migration 0038)
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
+├── fulltext/               # Volltextsuche in EPUBs: eigene search.db (store), Abgleich & Indexierung (index), Suche mit Sichtbarkeit (search), Ausschnitte (snippet), FTS-Abfrage (query), Handler (api), Tests
 ├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs), EPUB-Schreibkern (epub_write.rs) & Reparatur (epub_repair.rs)
 ├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Live-Mirrors & Member-API)
 └── api/                    # HTTP-Handler (mod.rs, books.rs, extra.rs, search.rs)
@@ -79,8 +81,11 @@ web/
     ├── stats.js            # Heatmap, Jahresrückblick, Multi-Ziele, Kontinente & Reading DNA
     ├── public.js           # Öffentliche Ansicht, Buchanfragen, PIN-Ablage, ZIP-Download, Reservierungen & Vorschläge
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import
+    ├── quote-review.js     # Zitate wiederholen: Widget und Dialog (Spaced Repetition, Tageslimit 5)
     ├── reader.js           # Browser-EPUB-Reader
     ├── reader-text.js      # Textansicht zum Markieren (T82): Absätze per DOM, Auswahl-Leiste, Markierungsliste
+    ├── fulltext-search.js  # Ergebnisseite der Volltextsuche (#/textsuche?q=) mit Ausschnitten und Hervorhebung
+    ├── fulltext-admin.js   # Admin-Block "Textsuche in Büchern" (Schalter, Status, Index neu aufbauen)
     ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte
     ├── goals.js            # Jahresziel-Fortschritt (Dashboard + Statistik)
     ├── dates.js            # Einheitliches Datumsformat TT/MM/JJJJ
@@ -89,9 +94,12 @@ web/
     ├── tags.js             # Tag-Verwaltung und Tag-Filter
     ├── nav-memory.js       # Merkt Zurück-Ziele der Einstellungs- und Detailseiten
     ├── shortcuts.js        # Globale Tastenbefehle (g + Buchstabe, ?) und Tastenübersicht
-    ├── stats-export.js     # PNG-Export der Statistik
+    ├── stats-export.js     # PNG-Export der Statistik (exportiert auch die Zeichenhelfer)
+    ├── year-review.js      # Jahresrückblick als Bilderserie (1080 x 1350, dynamisch geladen)
     ├── reading-time.js     # Lesezeit pro Buch: Formatierung der Server-Werte (T86)
+    ├── reading-timer.js    # Lese-Timer: Leiste, Stoppdialog, Start-Knopf (Buchseite, Reader) und Widget-Inhalt
     ├── works.js            # Weitere Ausgaben (Detailseite), Vorschläge und Zusammenfassen in der Bücherübersicht (T16)
+    ├── group-reads.js      # Gemeinsam lesen im Lesekreis: Runden, Fortschritt, Kommentare mit Spoilerschutz (Liste, Detail, Dialoge)
     ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 

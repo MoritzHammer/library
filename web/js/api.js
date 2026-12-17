@@ -42,6 +42,18 @@ async function request(url, opts = {}) {
 
 export const api = {
   me: () => request('/api/me'),
+  // Volltextsuche in den eigenen EPUBs (Treffer nur für sichtbare Bücher).
+  fulltextSearch: (q, { offset = 0, limit = 10 } = {}) => {
+    const p = new URLSearchParams({ q, offset: String(offset), limit: String(limit) });
+    return request(`/api/search/fulltext?${p.toString()}`);
+  },
+  fulltextStatus: () => request('/api/search/fulltext/status'),
+  fulltextSetEnabled: (enabled) => request('/api/search/fulltext/enabled', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: Boolean(enabled) }),
+  }),
+  fulltextRebuild: () => request('/api/search/fulltext/rebuild', { method: 'POST' }),
   // scope: 'mine' (Standard) | 'shared' (freigegebene Bücher anderer) | 'all'; owner: Nutzer-ID des Besitzers.
   listBooks: ({ scope = 'mine', owner = null } = {}) => {
     const p = new URLSearchParams();
@@ -66,6 +78,20 @@ export const api = {
   getWidgetKey: () => request('/api/me/widget-key'),
   createWidgetKey: () => request('/api/me/widget-key', { method: 'POST' }),
   revokeWidgetKey: () => request('/api/me/widget-key', { method: 'DELETE' }),
+  getTimer: () => request('/api/me/timer'),
+  startTimer: (bookId) => request('/api/me/timer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_id: bookId }),
+  }),
+  // action: 'pause' | 'resume'
+  timerAction: (action) => request(`/api/me/timer/${action}`, { method: 'POST' }),
+  stopTimer: (payload) => request('/api/me/timer/stop', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {}),
+  }),
+  discardTimer: () => request('/api/me/timer', { method: 'DELETE' }),
   getBook: (id) => request(`/api/books/${encodeURIComponent(id)}`),
   createBook: (payload) => request('/api/books', {
     method: 'POST',
@@ -578,6 +604,12 @@ export const api = {
     body: JSON.stringify(payload),
   }),
   deleteQuote: (quoteId) => request(`/api/quotes/${encodeURIComponent(quoteId)}`, { method: 'DELETE' }),
+  quoteReviewQueue: () => request('/api/quotes/review'),
+  recordQuoteReview: (quoteId, result) => request(`/api/quotes/${encodeURIComponent(quoteId)}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ result }),
+  }),
   importClippings: (file, createMissing = false) => {
     const fd = new FormData();
     fd.append('file', file, file.name);
@@ -710,4 +742,19 @@ export const api = {
   circleMarkNotificationsRead: () => request('/api/circle/notifications/read', { method: 'POST' }),
   circleFeed: (cursor = null) => request(`/api/circle/feed${cursor != null ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
   circleDeleteFeedEvent: (id) => request(`/api/circle/feed/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  // Gemeinsam lesen (Lesekreis-Runden)
+  circleReads: () => request('/api/circle/reads'),
+  circleRead: (id) => request(`/api/circle/reads/${encodeURIComponent(id)}`),
+  circleReadCreate: (payload) => request('/api/circle/reads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+  circleReadUpdate: (id, payload) => request(`/api/circle/reads/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+  circleReadEnd: (id) => request(`/api/circle/reads/${encodeURIComponent(id)}/end`, { method: 'POST' }),
+  circleReadDelete: (id) => request(`/api/circle/reads/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  circleReadInvite: (id, userId) => request(`/api/circle/reads/${encodeURIComponent(id)}/invite`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: userId }) }),
+  circleReadAccept: (id, payload = {}) => request(`/api/circle/reads/${encodeURIComponent(id)}/accept`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+  circleReadLeave: (id) => request(`/api/circle/reads/${encodeURIComponent(id)}/membership`, { method: 'DELETE' }),
+  circleReadProgress: (id, payload) => request(`/api/circle/reads/${encodeURIComponent(id)}/progress`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+  circleReadSuggestions: (id) => request(`/api/circle/reads/${encodeURIComponent(id)}/suggestions`),
+  circleReadComment: (id, payload) => request(`/api/circle/reads/${encodeURIComponent(id)}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+  circleReadCommentDelete: (id, cid) => request(`/api/circle/reads/${encodeURIComponent(id)}/comments/${encodeURIComponent(cid)}`, { method: 'DELETE' }),
+  circleReadReveal: (id, cid) => request(`/api/circle/reads/${encodeURIComponent(id)}/comments/${encodeURIComponent(cid)}/reveal`, { method: 'POST' }),
 };

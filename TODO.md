@@ -1,6 +1,6 @@
 # Projekt-Aufgaben (TODO)
 
-Stand: 16.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
+Stand: 17.12.2026. Grundlage: [Findings aus Produkt-, Code- und Browserreview](FINDINGS.md).
 
 Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 
@@ -136,7 +136,7 @@ Priorität: P2
 
 - [x] Datenmodell und Migration für gemeinsames Werk, getrennte Sprach-/Format-Ausgaben und vorhandene Exemplare/Dateien entwerfen und umsetzen.
 - [x] Vorhandene Bücher kontrolliert zuordnen; manuelle Korrektur von Zuordnungen ermöglichen.
-- **Stand 16.12.2026:** Umgesetzt (`src/works.rs`, Migration `0038`). Ausgaben bleiben eigene Bücher und werden nur als Werk verbunden; Schalter „Ausgaben zusammenfassen“ (Standard aus). Der Datenexport enthält die Zuordnung noch nicht.
+- **Stand 16.12.2026:** Umgesetzt (`src/works.rs`, Migration `0038`). Ausgaben bleiben eigene Bücher und werden nur als Werk verbunden; Schalter „Ausgaben zusammenfassen“ (Standard aus). Der CSV-/JSON-Export enthält die Zuordnung (Spalte `Work`), der Import stellt sie wieder her.
 - **Abnahme:** Deutsche und englische Ausgabe bleiben erhalten, sind aber als dasselbe Werk erkennbar. Dateien, ISBNs, Lesedurchgänge, Notizen und Nutzerzuordnungen gehen nicht verloren. Zählregeln für Statistiken/Ziele explizit festlegen und testen.
 - **Abhängigkeit:** T05 und T06 vor Datenmigration abschließen; anschließend T09 um ausgabenübergreifende Reihenfortsetzung ergänzen.
 
@@ -977,7 +977,7 @@ Im „Kreis“ eigene Posts sichtbar machen und eine Löschfunktion ergänzen, d
 Priorität: P1
 Auf der öffentlichen Seite (ohne ausgewählten Benutzer) direkt unter „Bücherei auswählen“ zwei Regale bzw. Listen aus Top-100-Büchern mit sichtbaren Buchcovern integrieren, damit die Optik der Bücher direkt ins Auge fällt. Die Auswahl/Cover sollen sich idealerweise täglich oder zeitgesteuert wechseln können. Der Button für die eigene Verwaltung rutscht dabei nach unten.
 - [x] Umgesetzt.
-- **Stand 16.12.2026:** Nach Test wieder entfernt: Die Regale auf der öffentlichen Startseite ergaben keinen Sinn. „Zur eigenen Verwaltung“ steht wieder oben. Der Hintergrund-Job für Listen-Cover (Migration 0029) bleibt, er liefert Cover für die Detailseite der Bestenlisten. Der ungenutzte Endpunkt `GET /api/public/featured-shelves` kann entfernt werden.
+- **Stand 16.12.2026:** Nach Test wieder entfernt: Die Regale auf der öffentlichen Startseite ergaben keinen Sinn. „Zur eigenen Verwaltung“ steht wieder oben. Der Hintergrund-Job für Listen-Cover (Migration 0029) bleibt, er liefert Cover für die Detailseite der Bestenlisten. Der ungenutzte Endpunkt `GET /api/public/featured-shelves` wurde am 17.12.2026 entfernt.
 
 ### T68: Nutzer-Abwahl und Icon-Darstellung auf der öffentlichen Seite überarbeiten
 Priorität: P1
@@ -1053,7 +1053,7 @@ Priorität: P2
 
 - [x] Mock-API (`tests/e2e/mock-api.mjs`) um `/api/booklists*`, `/api/public/featured-shelves` und `/api/books/{id}/share` erweitern.
 - [x] Specs: Liste wählen, Import/Wunschliste, Regale auf der öffentlichen Startseite (2:3-Cover), Teilen-/QR-Dialog inkl. Widerrufen.
-- **Stand 16.12.2026:** Mock und Specs vorhanden (`booklist-flow`, `booklist-share`), zusätzlich `npm run test:real` gegen das echte Binary. Die öffentlichen Regale wurden mit T67 bewusst entfernt und werden nicht getestet; der ungenutzte Endpunkt `/api/public/featured-shelves` kann noch entfernt werden.
+- **Stand 16.12.2026:** Mock und Specs vorhanden (`booklist-flow`, `booklist-share`), zusätzlich `npm run test:real` gegen das echte Binary. Die öffentlichen Regale wurden mit T67 bewusst entfernt und werden nicht getestet; der Endpunkt ist inzwischen entfernt.
 
 ### T79: Typografischer Platzhalter auf schmalen Karten
 Priorität: P3
@@ -1143,4 +1143,106 @@ Priorität: P3
 - **Stand 16.12.2026:** Grundfarbe, Formen und Positionen variieren aus dem Buch-Hash.
 - **Bereiche:** `web/js/cover-placeholders.js`.
 - **Abnahme:** In einem Regal mit 10 Büchern ohne Cover sind die Memphis-Platzhalter klar unterscheidbar; Größe pro SVG bleibt unter 2 KB.
+
+## Vorschläge vom 17.12.2026
+
+- [x] Werke in Export und Import (`src/transfer.rs`, Spalte `Work`).
+- [x] Zitate wiederholen (`src/quotes/review.rs`, `web/js/quote-review.js`, Migration `0040`).
+- [x] Lese-Timer (`src/reading_timer.rs`, `web/js/reading-timer.js`, Migration `0039`).
+- [x] Jahresrückblick als Bilderserie (`web/js/year-review.js`).
+- [x] Volltextsuche in EPUBs (`src/fulltext/`, `web/js/fulltext-search.js`, eigene Datei `search.db`).
+- [x] Gemeinsam lesen (`src/circle/group_reads.rs`, `web/js/group-reads.js`, Migration `0041`).
+- [x] Ungenutzten Endpunkt für öffentliche Regale entfernt.
+
+## Apple-Designprüfung vom 17.12.2026
+
+Grundlage: [docs/APPLE_DESIGN_REVIEW.md](docs/APPLE_DESIGN_REVIEW.md). Reihenfolge nach Nutzen. Alle Änderungen in Tag, Nacht und Bunt auf 390 px und 1280 px prüfen.
+
+### T89: Buchseite auf dem Handy mit dem Buch beginnen
+
+Priorität: P1. Aufwand: klein bis mittel.
+
+- [ ] Unter 720 px diese Reihenfolge zeigen: Cover, Titel und Autor, „Lesen“ bzw. „Weiterlesen“, Lesestatus und Fortschritt, dann Dateien, Regale, Tags, Zitate, Verwaltung.
+- **Ursache:** `.detail-layout` ordnet unter 720 px `"aside" "main"`; Dateien, Regale und Tags liegen komplett im `aside`.
+- **Bereiche:** `web/js/book-detail.js`, `web/css/style.css` (Media Query 720 px).
+- **Abnahme:** Titel, Autor und die Hauptaktion sind bei 390 x 844 ohne Scrollen sichtbar. Die Reihenfolge im DOM entspricht der sichtbaren (Tastatur, Screenreader). Desktop bleibt unverändert.
+
+### T90: Überlappende und zerteilte Texte beheben
+
+Priorität: P1. Aufwand: klein.
+
+- [ ] Nutzerkarte der öffentlichen Seite: Name und Zahlen unter 480 px untereinander.
+- [ ] Platzhalter-Cover: Wörter in kleinen Covern nicht mitten im Wort trennen (`.cover-fallback-author`, `overflow-wrap: anywhere`); unter ca. 90 px Breite den Autor weglassen.
+- **Bereiche:** `web/js/public.js`, `web/css/style.css`.
+- **Abnahme:** Keine Überlappung mit langem Nutzernamen und aktiven Vorschlägen. „Thomas Mann“ und „Michael Ende“ werden nie zerteilt.
+
+### T91: Bücher-Seite auf dem Handy verständlich machen
+
+Priorität: P1. Aufwand: klein.
+
+- [ ] Die beiden Felder klar trennen: „Neues Buch suchen“ und „In deiner Bibliothek suchen“.
+- [ ] Symbolknöpfe beschriften (Scannen, Von Hand, Auswählen). Das zweite „+“ (Schnell hinzufügen) bekommt Text oder entfällt auf dem Handy.
+- **Bereiche:** `web/js/app.js`, `web/css/style.css`.
+- **Abnahme:** Bei 390 px ist jede Aktion ohne Tooltip verständlich; kein Symbol kommt mit zwei Bedeutungen vor.
+
+### T92: Untere Leiste lesbar und einheitlich benennen
+
+Priorität: P1. Aufwand: klein.
+
+- [ ] Beschriftung mindestens 11 px, ohne Großbuchstaben; „Entdecken“ statt „Tipps“, „Statistik“ statt „Stats“.
+- **Bereiche:** `web/index.html`, `web/css/style.css` (`.mbn-item`).
+- **Abnahme:** Auch mit sichtbarem Lesekreis (sechs Einträge) bei 360 px ohne Abschneiden oder Überlappen. Leiste, Seitentitel und Menü nutzen dieselben Namen.
+
+### T93: Inhalte vor Formulare stellen
+
+Priorität: P2. Aufwand: klein.
+
+- [ ] Übersicht: „Heute gelesen“ eingeklappt starten, der Knopf bleibt an erster Stelle.
+- [ ] Zitate: Liste und Suche zuerst; Formular hinter „+ Zitat“, Importe (KOReader, Kindle) hinter „Importieren“.
+- **Bereiche:** `web/js/dashboard.js`, `web/js/quotes.js`.
+- **Abnahme:** Auf dem Handy sind ohne Scrollen Widgets bzw. das erste Zitat sichtbar. Beide Formulare öffnen mit einem Tipp und setzen den Fokus ins erste Feld.
+
+### T94: Erklärtexte in normaler Schreibweise
+
+Priorität: P2. Aufwand: klein bis mittel.
+
+- [ ] Großbuchstaben (`.meta-label`) nur noch für kurze Beschriftungen bis etwa drei Wörter. Sätze bekommen eine eigene Klasse für Hinweistexte.
+- **Bereiche:** `web/css/style.css`, Einstellungen, Buchseite, Statistik.
+- **Abnahme:** Kein vollständiger Satz erscheint in Großbuchstaben. Regel in `DESIGN.md` ergänzt.
+
+### T95: Eigene Dialoge statt Browser-Fenster
+
+Priorität: P2. Aufwand: mittel.
+
+- [ ] Alle 32 Aufrufe von `confirm` und `prompt` durch einen gemeinsamen Dialog ersetzen. Die Knöpfe nennen die Aktion („Zitat löschen“, „Abbrechen“), Löschen ist rot und nicht vorausgewählt.
+- [ ] Wo es „Rückgängig“ schon gibt, die Rückfrage weglassen.
+- **Bereiche:** `web/js/modals.js`, `book-detail.js`, `app.js`, `public.js`, `tools.js`, `quotes.js`, `circle.js`, `group-reads.js`, `booklists.js`.
+- **Abnahme:** Kein `confirm(`, `alert(` oder `prompt(` mehr in `web/js`. Esc bricht ab, der Fokus kehrt zurück. Endgültiges Löschen von Dateien fragt weiterhin nach.
+
+### T96: Letzte zu kleine Tippflächen vergrößern
+
+Priorität: P2. Aufwand: mittel.
+
+- [ ] Lesekalender auf dem Handy: Monatsansicht mit Tagen ab 40 px; die Jahresansicht ist dort nur Anzeige.
+- [ ] Kalender als ein Tab-Stopp mit Pfeiltasten statt 365 einzelner.
+- [ ] Farbfelder der Tags, „Mehr“-Links der Widgets, Links in den Einstellungen und Regler auf mindestens 44 px Tippfläche bringen.
+- **Bereiche:** `web/js/stats.js`, `web/css/style.css`, `web/js/widgets.js`.
+- **Abnahme:** Bei 390 px ist kein Bedienelement kleiner als 44 x 44 px, Links im Fließtext ausgenommen.
+
+### T97: Ausrichtung und mehr Kontrast
+
+Priorität: P3. Aufwand: klein.
+
+- [ ] `orientation` im Manifest auf `any`. Im Querformat die untere Leiste niedriger machen, damit sie keine Inhalte verdeckt.
+- [ ] `prefers-contrast: more`: kräftigere Linien und Hinweistexte, deckende statt durchscheinender Flächen.
+- **Bereiche:** `web/manifest.webmanifest`, `web/css/style.css`.
+- **Abnahme:** Bücher, Buchseite und Reader sind bei 844 x 390 bedienbar; mit mehr Kontrast erreichen Linien von Bedienelementen 3:1.
+
+### T98: iOS-Hülle mit dynamischer Schrift
+
+Priorität: P3. Aufwand: klein. Erst mit T76 (Workflow deaktiviert) prüfbar.
+
+- [ ] Feste Größen (`.system(size: 40)`, `28`) durch Textstile ersetzen, Einrichtung scrollbar machen, Beispieladresse nicht abschneiden.
+- **Bereiche:** `ios/Bibliothek/RootView.swift`.
+- **Abnahme:** Einrichtung und Offline-Ansicht sind mit der größten Systemschrift vollständig bedienbar.
 

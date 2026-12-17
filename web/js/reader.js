@@ -12,6 +12,7 @@ import {
 } from './progress-sync.js';
 import { fmtSize } from './ui.js';
 import { mountTextView, openHighlightList } from './reader-text.js';
+import { mountTimerButton } from './reading-timer.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -109,13 +110,15 @@ function buildChapterSrcdoc(html, fontSize, night) {
 </html>`;
 }
 
-export async function mountReader(container, { bookId, fileId, onProgressSaved, openChapter = null, openHighlight = null }) {
+export async function mountReader(container, { bookId, fileId, onProgressSaved, openChapter = null, openHighlight = null, openFind = null }) {
   let disposed = false;
   let activeCleanup = null;
   let retryAbort = null;
   // Textansicht zum Markieren (T82): Sandbox bleibt; Text kommt als Absätze vom Server.
-  let textMode = Boolean(openHighlight);
+  let textMode = Boolean(openHighlight || openFind);
   let pendingFocusId = openHighlight || null;
+  // Treffer aus der Volltextsuche: Zeichenbereich im Kapitel (nur beim ersten Laden).
+  let pendingFind = openFind;
   let textView = null;
 
   document.body.classList.add('is-reader-mode');
@@ -239,6 +242,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
           </div>
           <div class="reader-bar-right">
             <span class="meta-label reader-sync" id="reader-sync" role="status" aria-live="polite"></span>
+            <button type="button" class="btn btn--outline btn--sm" id="reader-timer-btn" title="Lesezeit mit Timer erfassen">Lesen starten</button>
             <button type="button" class="btn btn--outline btn--sm" id="reader-text-toggle" aria-pressed="${textMode ? 'true' : 'false'}" title="Textansicht zum Markieren öffnen (Taste M)">${textMode ? 'Fertig' : 'Markieren'}</button>
             <button type="button" class="icon-btn" id="reader-hl-list" aria-label="Markierungen" title="Markierungen und Notizen anzeigen"><span aria-hidden="true">☰</span></button>
             <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern" title="Schriftgröße verkleinern"><span aria-hidden="true">A−</span></button>
@@ -270,6 +274,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     const textHost = container.querySelector('#reader-text-host');
     const textToggle = container.querySelector('#reader-text-toggle');
     const hlListBtn = container.querySelector('#reader-hl-list');
+    mountTimerButton(container.querySelector('#reader-timer-btn'), { bookId });
     textHost.style.setProperty('--reader-fs', `${fontSize}px`);
     textView = mountTextView(textHost, {
       bookId,
@@ -377,8 +382,10 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       loadedChapterIdx = idx;
       const focusId = pendingFocusId;
       pendingFocusId = null;
-      textView.render(data, { focusId });
-      if (!focusId) window.scrollTo({ top: keepY ?? 0, behavior: 'auto' });
+      const find = pendingFind;
+      pendingFind = null;
+      textView.render(data, { focusId, find });
+      if (!focusId && !find) window.scrollTo({ top: keepY ?? 0, behavior: 'auto' });
       chapterReady = true;
       if (save) {
         if (!queueProgress({ bookId, fileId, chapter: idx, totalChapters: toc.total_chapters })) {

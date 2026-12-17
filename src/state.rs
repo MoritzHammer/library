@@ -24,6 +24,8 @@ pub struct AppState {
     pub circle_tx: tokio::sync::broadcast::Sender<crate::circle::CircleBroadcastEvent>,
     /// user_id -> active SSE stream count (bounded per user)
     pub circle_sse_counts: Arc<std::sync::Mutex<HashMap<i64, usize>>>,
+    /// Volltextindex der EPUB-Texte (eigene Datei `search.db`).
+    pub fulltext: crate::fulltext::FullText,
 }
 
 impl AppState {
@@ -88,6 +90,8 @@ impl AppState {
             let _ = shelves::ensure_default_wishlist(&db, *uid).await;
             let _ = crate::activity::ensure_user_sync_token(&db, *uid).await;
         }
+        let fulltext = crate::fulltext::FullText::new(&config.data_dir);
+        crate::fulltext::init(&db, &fulltext).await;
         let _ = crate::books::sync_kindle_digital_ownership(&db).await;
         let _ = shelves::prune_owned_from_wishlists(&db).await;
         let book_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM books").fetch_one(&db).await.unwrap_or(0);
@@ -148,6 +152,7 @@ impl AppState {
             cover_semaphore: Arc::new(Semaphore::new(3)),
             circle_tx,
             circle_sse_counts: Arc::default(),
+            fulltext,
         })
     }
 

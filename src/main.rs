@@ -5,6 +5,7 @@ mod audit;
 mod auth;
 mod backup_verify;
 mod file_writeback;
+mod fulltext;
 mod booklists;
 mod books;
 mod circle;
@@ -26,6 +27,7 @@ mod quality;
 mod quotes;
 mod reader;
 mod qr;
+mod reading_timer;
 mod shares;
 mod shelves;
 mod state;
@@ -101,6 +103,7 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState::init(cfg).await?;
     file_writeback::reconcile_pending(&state).await;
     jobs::spawn_scheduler(state.clone());
+    fulltext::spawn_worker(state.clone());
 
     // Optional BookDrop / Bindery watch-folder background task.
     if ingest_interval > 0 {
