@@ -187,6 +187,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/discover/recommendations", get(extra::discover_recommendations))
         .route("/discover/external", get(extra::discover_external))
         .route("/discover/universe", get(extra::discover_universe))
+        .route("/discover/surprise", get(extra::discover_surprise))
         .route("/export/csv", get(extra::export_csv))
         .route("/export/bookbuddy.csv", get(extra::export_bookbuddy_csv))
         .route("/export/json", get(extra::export_json))

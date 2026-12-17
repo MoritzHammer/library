@@ -38,6 +38,7 @@ src/
 ├── activity.rs             # Leselogs, vergangenheitskompatible Heatmap & Streaks
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
 ├── discover.rs             # Deterministische Empfehlungen (ohne ML) & Buchuniversum-Graph
+├── surprise.rs             # Überraschungsbuch: zieht ein Buch aus NPR, Five Books oder Buchpreisen (Wikidata), nur auf Knopfdruck
 ├── quotes/                 # Kindle My Clippings.txt Parser & Zitate (model, list, reader_highlights, clippings, koreader_highlights, koreader_lua, review, tests)
 ├── public/                 # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge (catalog, detail, meta, cover, search, suggestions, settings, wishlist, ratelimit, tests/)
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
@@ -79,7 +80,8 @@ web/
     ├── bg-patterns.js      # Hintergrund-Muster als SVG für die volle Fenstergröße (deterministisch aus Startwert, Größe und Farben)
     ├── cover-*.js          # Cover-Einstellungen, Format-Badges, Platzhalter-Stile
     ├── booklists.js        # Bestenlisten in Entdecken und Regale der öffentlichen Startseite
-    ├── discover.js         # Empfehlungen & interaktives SVG-Buchuniversum
+    ├── discover.js         # Empfehlungen, Überraschungsbuch, einklappbare Bereiche & interaktives SVG-Buchuniversum
+    ├── link-collection.js  # Linksammlung in Entdecken (Quellen der Bestenlisten und Empfehlungsseiten)
     ├── stats.js            # Heatmap, Jahresrückblick, Multi-Ziele, Kontinente & Reading DNA
     ├── public.js           # Öffentliche Ansicht, Buchanfragen, PIN-Ablage, ZIP-Download, Reservierungen & Vorschläge
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import

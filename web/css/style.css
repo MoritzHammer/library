@@ -2349,6 +2349,34 @@ body.is-night .btn-badge {
   .pub-user-card:active { transform: none !important; }
 }
 
+/* Entdecken: einklappbare Bereiche und Überraschungsbuch */
+.disc-panel { padding-block: 8px; }
+.disc-sum {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 48px; cursor: pointer; list-style: none;
+}
+.disc-sum::-webkit-details-marker { display: none; }
+.disc-sum::after { content: "+"; flex-shrink: 0; font-size: 1.5rem; line-height: 1; color: var(--muted); }
+details[open] > .disc-sum::after { content: "–"; }
+.disc-sum:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.disc-sum-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.disc-body { border-top: 1px solid var(--line); margin-top: 8px; padding-block: 14px 12px; min-width: 0; }
+.disc-surprise-bar, .disc-filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 14px; }
+.disc-surprise-bar:has(+ :empty) { margin-bottom: 0; }
+.disc-surprise-card { max-width: 560px; padding-bottom: 12px; }
+.disc-surprise-title { font-size: 1.0625rem; line-height: 1.3; overflow-wrap: anywhere; }
+.disc-load { margin-top: 12px; }
+.disc-links {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0 20px;
+  list-style: none; margin: 0; padding: 0;
+}
+.disc-link {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding-block: 8px;
+  color: var(--ink); text-decoration: none; overflow-wrap: anywhere;
+}
+.disc-link:hover strong { text-decoration: underline; }
+#links-host > .settings-more:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+
 /* ─── DASHBOARD ("HEUTE") ─── */
 .dash-reading-grid {
   display: grid;

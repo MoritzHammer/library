@@ -194,6 +194,13 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
       return json(route, { ...blSummary(l), entries: l.entries.map((_, i) => blEntry(l, i)) });
     }
     // Entdecken (Empfehlungen, Buchuniversum): leere Antworten, damit die Bestenlisten-Schritte sofort erscheinen.
+    if (p === '/api/discover/surprise') {
+      return json(route, {
+        title: 'Walden', authors: ['Henry David Thoreau'], published_year: 1854, cover_url: null, isbn13: null,
+        reason: 'Aus „The best books on The Art of Living“', source: 'fivebooks', source_label: 'Five Books',
+        source_url: 'https://fivebooks.com/best-books/art-living-roman-krznaric/',
+      });
+    }
     if (p.startsWith('/api/discover/')) {
       return json(route, { mood: 'all', favorite_authors: [], top_genres: [], from_library: [], co_readers: [] });
     }

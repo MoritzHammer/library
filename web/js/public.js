@@ -711,10 +711,10 @@ export async function bootPublicView({ viewRoot, toast }) {
         ` : ''}
 
         ${dropsEnabled ? `
-          <section class="panel" id="pub-drops-section" aria-label="Bereitgestellte E-Books">
+          <section class="panel" id="pub-drops-section" aria-label="Gemeinfreie Bücher">
             <div class="panel-head">
               <div>
-                <h2 class="shelf-title">Bereitgestellte Bücher</h2>
+                <h2 class="shelf-title">Gemeinfreie Bücher</h2>
                 <span class="meta-label">
                   ${dropsLocked
                     ? 'PIN-geschützte Ablage &amp; Buchanfragen'
@@ -722,7 +722,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                 </span>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm" title="Alle bereitgestellten E-Books als ZIP herunterladen">Alle als ZIP herunterladen</a>` : ''}
+                ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm" title="Alle gemeinfreien Bücher als ZIP herunterladen">Alle als ZIP herunterladen</a>` : ''}
               </div>
             </div>
             ${dropsLocked ? `

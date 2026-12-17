@@ -22,6 +22,66 @@ const CLUSTER_COLORS = [
   '#0891B2', '#DB2777', '#EA580C', '#0369A1', '#0D9488',
 ];
 
+const SOURCES = [
+  { id: 'zufall', label: 'Zufall', title: 'Quelle zufällig wählen' },
+  { id: 'npr', label: 'NPR', title: 'Aus „Books We Love“ von NPR, ab 2013' },
+  { id: 'fivebooks', label: 'Five Books', title: 'Aus einem zufälligen Interview von Five Books' },
+  { id: 'preise', label: 'Buchpreise', title: 'Preisträger von Buchpreis, Booker, Pulitzer, Goncourt, Hugo und weiteren' },
+];
+
+// Eingeklappte Bereiche bleiben pro Gerät gemerkt.
+const CLOSED_KEY = 'bib_discover_closed';
+
+function readClosed() {
+  try {
+    const ids = JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]');
+    return new Set(Array.isArray(ids) ? ids : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveClosed(closed) {
+  try {
+    localStorage.setItem(CLOSED_KEY, JSON.stringify([...closed]));
+  } catch { /* Speicher nicht verfügbar: Zustand gilt nur für diese Ansicht. */ }
+}
+
+function sectionHtml({ id, title, meta = '', label = title, body }, closed) {
+  return `
+    <section class="panel disc-panel" aria-label="${esc(label)}"${id === 'bestenlisten' ? ' id="booklists-section"' : ''}>
+      <details data-disc-section="${id}"${closed.has(id) ? '' : ' open'}>
+        <summary class="disc-sum">
+          <span class="disc-sum-text">
+            <h2 class="shelf-title">${esc(title)}</h2>
+            ${meta ? `<span class="meta-label">${esc(meta)}</span>` : ''}
+          </span>
+        </summary>
+        <div class="disc-body">${body}</div>
+      </details>
+    </section>`;
+}
+
+function renderSurpriseCard(b, coverProxyFn) {
+  const author = (b.authors || [])[0] || '';
+  const thumb = b.cover_url
+    ? `<img src="${esc(coverProxyFn(b.cover_url))}" alt="Cover von ${esc(b.title)}" width="120" height="180" />`
+    : coverFallbackHtml({ id: b.title, title: b.title, author, accent: accentFor(b.title) });
+  return `
+    <article class="dash-reading-card disc-surprise-card">
+      <div class="dash-reading-thumb">${thumb}</div>
+      <div class="dash-reading-info">
+        <strong class="disc-surprise-title">${esc(b.title)}</strong>
+        <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannt')}${b.published_year ? `, ${esc(b.published_year)}` : ''}</span>
+        <span class="meta-label" style="margin-top:4px;">${esc(b.reason)}</span>
+        <div class="dash-reading-actions">
+          <button type="button" class="btn btn--outline btn--sm" data-surprise-wish title="Dieses Buch auf deine Wunschliste setzen">+ Wunschliste</button>
+          <a class="btn btn--outline btn--sm" href="${esc(b.source_url)}" target="_blank" rel="noopener noreferrer" title="Empfehlung bei der Quelle öffnen">${b.source === 'preise' ? 'Wikidata' : esc(b.source_label)} <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </article>`;
+}
+
 function renderRecCard(b, coverUrlFn) {
   const thumb = b.has_cover
     ? `<img src="${coverUrlFn(b, true)}" alt="Cover von ${esc(b.title)}" loading="lazy" width="120" height="180" />`
@@ -147,10 +207,11 @@ function renderUniverseSvg(universe, filterGenre, filterStatus) {
 
 export function renderDiscoverView(
   container,
-  { recs, universe, mood, coverUrlFn, onMoodChange, onLoadExternal, onAddWishlist },
+  { recs, universe, mood, coverUrlFn, coverProxyFn, onMoodChange, onLoadExternal, onDrawSurprise, onAddWishlist },
 ) {
   let activeGenre = 'all';
   let activeStatus = 'all';
+  const closed = readClosed();
 
   container.innerHTML = `
     <div class="page-head">
@@ -173,68 +234,80 @@ export function renderDiscoverView(
       </div>
     ` : ''}
 
-    <section class="panel" style="margin-bottom:20px;" aria-label="Empfehlungen aus deinem Regal">
-      <div class="panel-head">
-        <div>
-          <h2 class="shelf-title">Aus deinem Regal</h2>
-          <span class="meta-label">${recs.from_library.length} Treffer</span>
+    ${sectionHtml({
+      id: 'ueberraschung',
+      title: 'Überraschungsbuch',
+      meta: 'Ein Buch, das noch nicht in deiner Bibliothek ist',
+      body: `
+        <div class="disc-surprise-bar">
+          <div class="seg-group" role="group" aria-label="Quelle wählen">
+            ${SOURCES.map((q, i) => `<button type="button" data-surprise-source="${q.id}" aria-pressed="${i === 0}" title="${esc(q.title)}">${esc(q.label)}</button>`).join('')}
+          </div>
+          <button type="button" class="btn btn--primary btn--sm" id="btn-surprise-draw" title="Ein zufälliges Buch aus der gewählten Quelle ziehen">Buch ziehen</button>
         </div>
-      </div>
-      ${recs.from_library.length ? `
+        <div id="surprise-body" role="status" aria-live="polite"></div>`,
+    }, closed)}
+
+    ${sectionHtml({
+      id: 'regal',
+      title: 'Aus deinem Regal',
+      label: 'Empfehlungen aus deinem Regal',
+      meta: `${recs.from_library.length} Treffer`,
+      body: recs.from_library.length ? `
         <div class="dash-reading-grid">
           ${recs.from_library.map((b) => renderRecCard(b, coverUrlFn)).join('')}
         </div>
-      ` : '<p class="meta-label">Noch keine passenden ungelesenen Bücher gefunden. Füge weitere ungelesene Bücher oder Genres hinzu oder wähle eine andere Stimmung.</p>'}
-    </section>
+      ` : '<p class="meta-label">Noch keine passenden ungelesenen Bücher gefunden. Füge weitere ungelesene Bücher oder Genres hinzu oder wähle eine andere Stimmung.</p>',
+    }, closed)}
 
-    ${recs.co_readers?.length ? `
-      <section class="panel" style="margin-bottom:20px;" aria-label="Leser lasen auch">
-        <div class="panel-head">
-          <h2 class="shelf-title">Leser von „${esc(recs.co_readers[0].seed_title)}“ lasen auch</h2>
-          <span class="meta-label">Lokal</span>
-        </div>
+    ${recs.co_readers?.length ? sectionHtml({
+      id: 'mitleser',
+      title: `Leser von „${recs.co_readers[0].seed_title}“ lasen auch`,
+      label: 'Leser lasen auch',
+      meta: 'Lokal',
+      body: `
         <div class="dash-reading-grid">
           ${recs.co_readers.map((c) => renderRecCard(c.book, coverUrlFn)).join('')}
-        </div>
-      </section>
-    ` : ''}
+        </div>`,
+    }, closed) : ''}
 
-    <section class="panel" style="margin-bottom:20px;" aria-label="Bestenlisten" id="booklists-section">
-      <div class="panel-head">
-        <div>
-          <h2 class="shelf-title">Bestenlisten</h2>
-          <span class="meta-label">Bücher importieren oder auf die Wunschliste setzen</span>
-        </div>
-      </div>
-      <div id="booklists-host"></div>
-    </section>
+    ${sectionHtml({
+      id: 'bestenlisten',
+      title: 'Bestenlisten',
+      meta: 'Bücher importieren oder auf die Wunschliste setzen',
+      body: '<div id="booklists-host"></div>',
+    }, closed)}
 
-    <section class="panel" style="margin-bottom:20px;" aria-label="Neue Entdeckungen per OpenLibrary">
-      <div class="panel-head">
-        <div>
-          <h2 class="shelf-title">OpenLibrary-Empfehlungen</h2>
-          <span class="meta-label">Ähnliche Autoren &amp; Genres</span>
+    ${sectionHtml({
+      id: 'openlibrary',
+      title: 'OpenLibrary-Empfehlungen',
+      label: 'Neue Entdeckungen per OpenLibrary',
+      meta: 'Ähnliche Autoren und Genres',
+      body: `
+        <div id="discover-external-body">
+          <p class="meta-label">Empfehlungen bei Bedarf laden.</p>
         </div>
-        <button type="button" class="btn btn--primary btn--sm" id="btn-load-external" title="Passende Buchempfehlungen über OpenLibrary laden">Empfehlungen laden</button>
-      </div>
-      <div id="discover-external-body">
-        <p class="meta-label">Empfehlungen bei Bedarf laden.</p>
-      </div>
-    </section>
+        <button type="button" class="btn btn--primary btn--sm disc-load" id="btn-load-external" title="Passende Buchempfehlungen über OpenLibrary laden">Empfehlungen laden</button>`,
+    }, closed)}
 
-    <section class="panel" aria-label="Buchuniversum-Karte">
-      <div class="panel-head">
-        <div>
-          <h2 class="shelf-title">Buchuniversum</h2>
-          <span class="meta-label">${universe?.nodes?.length || 0} Bücher in ${universe?.clusters?.length || 0} Genres</span>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <label for="uni-genre-filter" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Genre im Buchuniversum</label>
+    ${sectionHtml({
+      id: 'links',
+      title: 'Linksammlung',
+      meta: 'Seiten mit Buchempfehlungen',
+      body: '<div id="links-host"></div>',
+    }, closed)}
+
+    ${sectionHtml({
+      id: 'universum',
+      title: 'Buchuniversum',
+      label: 'Buchuniversum-Karte',
+      meta: `${universe?.nodes?.length || 0} Bücher in ${universe?.clusters?.length || 0} Genres`,
+      body: `
+        <div class="disc-filters">
           <select id="uni-genre-filter" class="select" aria-label="Genre im Buchuniversum">
             <option value="all">Alle Genres</option>
             ${(universe?.clusters || []).map((c) => `<option value="${esc(c.genre)}">${esc(c.genre)} (${c.count})</option>`).join('')}
           </select>
-          <label for="uni-status-filter" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Status im Buchuniversum</label>
           <select id="uni-status-filter" class="select" aria-label="Status im Buchuniversum">
             <option value="all">Alle Status</option>
             <option value="read">Gelesen</option>
@@ -242,13 +315,55 @@ export function renderDiscoverView(
             <option value="unread">Ungelesen</option>
           </select>
         </div>
-      </div>
-      <div id="universe-canvas-host">${renderUniverseSvg(universe, activeGenre, activeStatus)}</div>
-    </section>
+        <div id="universe-canvas-host">${renderUniverseSvg(universe, activeGenre, activeStatus)}</div>`,
+    }, closed)}
   `;
 
   container.querySelectorAll('[data-mood]').forEach((btn) => {
     btn.addEventListener('click', () => onMoodChange(btn.dataset.mood));
+  });
+
+  container.querySelectorAll('[data-disc-section]').forEach((el) => {
+    el.addEventListener('toggle', () => {
+      if (el.open) closed.delete(el.dataset.discSection);
+      else closed.add(el.dataset.discSection);
+      saveClosed(closed);
+    });
+  });
+
+  let surpriseSource = SOURCES[0].id;
+  const sourceBtns = container.querySelectorAll('[data-surprise-source]');
+  sourceBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      surpriseSource = btn.dataset.surpriseSource;
+      sourceBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    });
+  });
+  const drawBtn = container.querySelector('#btn-surprise-draw');
+  drawBtn?.addEventListener('click', async () => {
+    const host = container.querySelector('#surprise-body');
+    drawBtn.disabled = true;
+    host.innerHTML = '<p class="meta-label">Ziehe ein Buch …</p>';
+    try {
+      const book = await onDrawSurprise(surpriseSource);
+      host.innerHTML = renderSurpriseCard(book, coverProxyFn);
+      drawBtn.textContent = 'Noch eins ziehen';
+      const wish = host.querySelector('[data-surprise-wish]');
+      wish.addEventListener('click', async () => {
+        wish.disabled = true;
+        try {
+          await onAddWishlist(book);
+          wish.textContent = 'Auf Wunschliste';
+        } catch (err) {
+          wish.disabled = false;
+          wish.insertAdjacentHTML('afterend', `<span class="meta-label" role="alert">${esc(err.message)}</span>`);
+        }
+      });
+    } catch (err) {
+      host.innerHTML = `<div class="alert-box"><span>${esc(err.message)}</span></div>`;
+    } finally {
+      drawBtn.disabled = false;
+    }
   });
 
   function bindUniverseHover() {
@@ -296,7 +411,7 @@ export function renderDiscoverView(
           ${items.map((it, idx) => `
             <article class="dash-reading-card">
               <div class="dash-reading-thumb">
-                ${it.cover_url ? `<img src="${esc(it.cover_url)}" alt="Cover von ${esc(it.title)}" loading="lazy" width="120" height="180" />` : coverFallbackHtml({ id: it.id || it.title, title: it.title, author: (it.authors || [])[0] || it.author || '', accent: accentFor(it.id || it.title) })}
+                ${it.cover_url ? `<img src="${esc(coverProxyFn(it.cover_url))}" alt="Cover von ${esc(it.title)}" loading="lazy" width="120" height="180" />` : coverFallbackHtml({ id: it.id || it.title, title: it.title, author: (it.authors || [])[0] || it.author || '', accent: accentFor(it.id || it.title) })}
               </div>
               <div class="dash-reading-info">
                 <span class="dash-reading-title">${esc(it.title)}</span>
