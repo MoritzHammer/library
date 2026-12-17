@@ -52,6 +52,8 @@ const SHELL_URLS = [
   '/js/shortcuts.js',
   '/js/settings-pages.js',
   '/js/sidebar.js',
+  '/js/more.js',
+  '/js/search-page.js',
   '/js/tags.js',
   '/js/tour.js',
   '/js/ui-prefs.js',

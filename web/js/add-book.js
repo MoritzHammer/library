@@ -729,6 +729,12 @@ export function createAddBookModule({
     });
   }
 
+  function mobileTabOrder(list, opts) {
+    if (opts.targetBookId || !window.matchMedia('(max-width: 960px)').matches) return list;
+    const rank = ['scan', 'search', 'upload', 'gutenberg', 'annas', 'manual'];
+    return [...list].sort((x, y) => rank.indexOf(x[0]) - rank.indexOf(y[0]));
+  }
+
   function openAddModal(initialTab = 'upload', opts = {}) {
     // Auf dem Handy startet der Dialog mit der Suche, der Datei-Upload bleibt als Tab erreichbar.
     if (initialTab === 'upload' && !opts.targetBookId && window.matchMedia('(max-width: 960px)').matches) initialTab = 'search';
@@ -742,7 +748,7 @@ export function createAddBookModule({
         annas: "E-Books auf Anna's Archive suchen",
         manual: 'Buch manuell mit eigenen Angaben anlegen',
       };
-      const tabs = opts.targetBookId
+      const baseTabs = opts.targetBookId
         ? [
             ...(annasEnabled ? [['annas', "Anna's Archive"]] : []),
             ['upload', 'Datei hochladen'],
@@ -755,6 +761,8 @@ export function createAddBookModule({
             ...(annasEnabled ? [['annas', "Anna's Archive"]] : []),
             ['manual', 'Manuell anlegen'],
           ];
+      // Auf dem Handy steht „ISBN scannen“ vorn, danach die Suche nach Titel oder Autor.
+      const tabs = mobileTabOrder(baseTabs, opts);
       const startTab = tabs.some(([id]) => id === initialTab) ? initialTab : tabs[0][0];
 
       body.innerHTML = `

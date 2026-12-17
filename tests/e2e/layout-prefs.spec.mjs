@@ -29,9 +29,13 @@ test.describe('Seitenleiste: Aufbau', () => {
     await expect(page.locator('.sb-actions #btn-open-account')).toHaveAttribute('href', '#/settings/profile');
   });
 
-  test('Abmelden ist in der Seitenleiste erreichbar', async ({ page }, testInfo) => {
+  test('Abmelden ist erreichbar (Seitenleiste, auf dem Handy unter Mehr)', async ({ page }, testInfo) => {
     await page.goto('/app#/');
-    if (isMobile(testInfo)) await page.locator('#menu-btn').click();
+    if (isMobile(testInfo)) {
+      await page.locator('#mobile-bottom-nav a[data-tab="mehr"]').click();
+      await expect(page.locator('[data-more-action="logout"]')).toBeVisible();
+      return;
+    }
     await expect(page.locator('#btn-sb-logout')).toBeVisible();
   });
 
@@ -44,9 +48,13 @@ test.describe('Seitenleiste: Aufbau', () => {
 
   test('Abmelden leitet zum Login-Dienst weiter', async ({ page }, testInfo) => {
     await page.goto('/app#/');
-    if (isMobile(testInfo)) await page.locator('#menu-btn').click();
     const req = page.waitForRequest((r) => r.url().includes('/logout'));
-    await page.locator('#btn-sb-logout').click();
+    if (isMobile(testInfo)) {
+      await page.locator('#mobile-bottom-nav a[data-tab="mehr"]').click();
+      await page.locator('[data-more-action="logout"]').click();
+    } else {
+      await page.locator('#btn-sb-logout').click();
+    }
     expect((await req).url()).toContain('/authelia/logout?rd=');
   });
 });

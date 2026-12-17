@@ -50,7 +50,7 @@ export const SHORTCUTS = [
   { keys: 'g s', desc: 'Statistik', sel: '[data-tab="stats"]', run: () => go('#/stats') },
   { keys: '/', desc: 'Suche', sel: '#gs-input', run: null },
   { keys: 'n', desc: 'Buch hinzufügen', sel: '#btn-open-add', run: () => hooks.addBook() },
-  { keys: 'm', desc: 'Menü ein- oder ausblenden', sel: '#btn-sidebar-toggle, #menu-btn', run: () => clickVisible(['#btn-sidebar-toggle', '#menu-btn']) },
+  { keys: 'm', desc: 'Menü ein- oder ausblenden', sel: '#btn-sidebar-toggle', run: () => clickVisible(['#btn-sidebar-toggle']) },
   { keys: 'r', desc: 'Regale oder Normalansicht', sel: '[data-sb-view]', run: toggleView },
   { keys: 't', desc: 'Tag oder Nacht', sel: '[data-mode-btn="night"]', run: toggleMode },
   { keys: 'z', desc: 'Zufallsbuch', sel: '#btn-surprise', run: () => hooks.surprise() },

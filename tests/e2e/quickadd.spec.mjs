@@ -34,25 +34,20 @@ test('Desktop: standardmäßig ausgeblendet, Einblenden bleibt nach Neuladen erh
   await expect(page.locator('#btn-open-add')).toBeVisible();
 });
 
-test('Handy: standardmäßig eingeblendet, Ausblenden bleibt nach Neuladen erhalten', async ({ page }) => {
-  test.skip(!isPhone(page), 'Handy-Standard');
+test('Handy: Schnell hinzufügen entfällt, „+ Buch“ bleibt in der Kopfzeile', async ({ page }) => {
+  test.skip(!isPhone(page), 'Handy');
   await page.goto('/app#/');
-  const bar = page.locator('#quick-add-bar');
-  const toggle = page.locator('#btn-quick-add-toggle');
-  await expect(bar).toBeVisible();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-
-  await toggle.click();
-  await expect(bar).toBeHidden();
-  await page.reload();
   await expect(page.locator('#view-root')).toContainText('Privatbuch 1');
   await expect(page.locator('#quick-add-bar')).toBeHidden();
-  // Auf dem Handy gibt es keinen Upload-Knopf im Header und in der Schnellleiste mehr.
-  await expect(page.locator('#btn-open-add')).toBeHidden();
-  await expect(page.locator('#menu-btn')).toBeVisible();
+  await expect(page.locator('#btn-quick-add-toggle')).toBeHidden();
+  await expect(page.locator('#btn-open-add')).toBeVisible();
+  await expect(page.locator('#btn-open-add')).toContainText('Buch');
+  await expect(page.locator('#menu-btn')).toBeHidden();
+  await expect(page.locator('#filter-q')).toHaveAttribute('placeholder', 'In deinen Büchern suchen …');
 });
 
 test('Eingabe bleibt beim Einklappen erhalten, Tastatur bedienbar', async ({ page }) => {
+  test.skip(isPhone(page), 'Desktop-Schalter');
   await page.goto('/app#/');
   const bar = page.locator('#quick-add-bar');
   const toggle = page.locator('#btn-quick-add-toggle');
@@ -71,6 +66,7 @@ test('Eingabe bleibt beim Einklappen erhalten, Tastatur bedienbar', async ({ pag
 });
 
 test('Einstellung gilt pro Nutzer', async ({ page }) => {
+  test.skip(isPhone(page), 'Desktop-Schalter');
   await page.goto('/app#/');
   const bar = page.locator('#quick-add-bar');
   const toggle = page.locator('#btn-quick-add-toggle');

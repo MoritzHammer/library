@@ -30,7 +30,7 @@ test.describe('Einstellungsseiten (T70, T62, T63)', () => {
     if (!isMobile(testInfo)) {
       await expect(page.locator('.nav-tab[data-tab="dashboard"]')).toHaveText('Übersicht');
     }
-    await expect(page.locator('#mobile-bottom-nav a[data-tab="dashboard"]')).toHaveAttribute('aria-label', 'Übersicht');
+    if (isMobile(testInfo)) await expect(page.locator('#mobile-bottom-nav a[data-tab="dashboard"]')).toHaveAccessibleName('Übersicht');
   });
 
   test('Nicht-Admin sieht keine Admin-Abschnitte und keine Anfragen-Schaltfläche', async ({ page }) => {
@@ -57,7 +57,8 @@ test.describe('Einstellungsseiten (T70, T62, T63)', () => {
     await expect(page.locator('h1.section-title')).toHaveText('PROFILEINSTELLUNGEN');
     await expect(page.locator('#sec-profil')).toBeVisible();
     await expect(page.locator('#sec-sync')).toBeVisible();
-    await expect(page.locator('[aria-current="page"]')).toHaveCount(0);
+    // Oben kein Tab aktiv; auf dem Handy ist „Mehr“ aktiv, weil Einstellungen dort liegen.
+    await expect(page.locator('.nav-tab[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator('#sec-darstellung [data-mode-btn]')).toHaveCount(3);
     await page.locator('.settings-back').first().click();
     await expect(page).toHaveURL(/#\/$/);

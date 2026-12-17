@@ -4960,10 +4960,6 @@ html[data-page-width="voll"] { --wrap-max: none; }
 /* Nur in der angemeldeten App. Desktop: Spalte links oder rechts, Inhalt rückt per Grid zur Seite.
    Mobil (<= 960 px): Off-Canvas-Drawer über #menu-btn mit Fokusfalle, Esc und Abdunklung. */
 .app-body { flex: 1 0 auto; display: block; }
-.app-scrim:not([hidden]) {
-  position: fixed; inset: 0; z-index: 140; background: rgba(17, 17, 17, 0.42);
-}
-body.is-night .app-scrim:not([hidden]) { background: rgba(0, 0, 0, 0.6); }
 body:not(.has-app-sidebar) .app-sidebar,
 body.is-reader-mode .app-sidebar { display: none !important; }
 body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); }
@@ -4988,8 +4984,6 @@ body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); 
   display: flex; align-items: center; min-height: 44px; padding: 0 8px; border-radius: var(--radius-sm);
   font-size: 0.875rem; font-weight: 700; letter-spacing: 0.03em;
 }
-.sb-mobile-only { display: none; }
-.sb-mobile-head { align-items: center; justify-content: space-between; }
 
 /* Globale Suche */
 .gs-wrap { position: relative; }
@@ -5059,32 +5053,117 @@ body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); 
   #btn-sidebar-toggle { display: inline-flex; }
 }
 
-/* Mobil und PWA: Drawer statt Spalte. Upload-Knöpfe im Header und in der Schnellleiste entfallen,
-   Buch hinzufügen bleibt über Suche, ISBN-Scan und den Desktop. */
+/* Handy (<= 960 px): keine Seitenleiste mehr. Ihre Inhalte liegen auf „Suche“, „Mehr“ und im Filter-Blatt. */
 @media (max-width: 960px) {
   #btn-sidebar-toggle { display: none !important; }
-  #btn-open-add, #btn-direct-upload { display: none !important; }
-  body.has-app-sidebar .app-sidebar {
-    position: fixed; top: 0; bottom: 0; left: 0; z-index: 150;
-    width: min(320px, 86vw); max-height: none; overflow-y: auto; overscroll-behavior: contain;
-    padding-top: env(safe-area-inset-top);
-    border-right: 1px solid var(--line-strong); border-radius: 0; margin: 0;
-    transform: translateX(-100%); visibility: hidden;
-  }
-  html[data-sidebar-side="right"] body.has-app-sidebar .app-sidebar {
-    left: auto; right: 0; order: 0; border-right: 0; border-left: 1px solid var(--line-strong); margin: 0;
-    transform: translateX(100%);
-  }
-  body.has-app-sidebar.sb-drawer-open .app-sidebar,
-  html[data-sidebar-side="right"] body.has-app-sidebar.sb-drawer-open .app-sidebar { transform: none; visibility: visible; }
-  @media (prefers-reduced-motion: no-preference) {
-    body.has-app-sidebar .app-sidebar { transition: transform 0.2s var(--ease-out), visibility 0.2s; }
-  }
-  .sb-mobile-only { display: block; }
-  .sb-mobile-head { display: flex; }
-  .sb-actions.sb-mobile-only { display: flex; }
-  .app-sidebar-inner { padding-bottom: calc(24px + env(safe-area-inset-bottom)); min-height: 100%; }
+  #btn-direct-upload { display: none !important; }
+  body.has-app-sidebar .app-sidebar { display: none !important; }
 }
+
+/* ─── HANDY: NAVIGATION NEU ORDNEN (fünf Ziele, Mehr, Suche, Filter-Blatt, Kopfzeile) ─── */
+.only-mobile { display: none !important; }
+@media (max-width: 960px) {
+  .only-mobile { display: revert !important; }
+  .only-desktop { display: none !important; }
+  body.has-bottom-nav .menu-btn,
+  body.has-bottom-nav .nav-tabs,
+  body.has-bottom-nav #btn-sidebar-toggle { display: none !important; }
+  body.has-bottom-nav #btn-open-add { display: inline-flex !important; min-height: 44px; }
+  body.has-bottom-nav #btn-open-add .btn-lbl { display: inline !important; }
+  body.has-bottom-nav .nav-actions { margin-left: auto; }
+}
+@media (max-width: 960px) and (max-height: 479px) {
+  /* Querformat: niedrigere Leiste, Symbole entfallen, Beschriftung bleibt. */
+  #mobile-bottom-nav .mbn-item { min-height: 44px; flex-direction: row; padding: 4px 6px; gap: 0; }
+  #mobile-bottom-nav .mbn-item svg { display: none; }
+  body.has-bottom-nav .site-footer { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 960px) {
+  /* Bücher-Seite: Titelsuche, Schnell-Knöpfe und Scan entfallen, „+ Buch“ steht in der Kopfzeile. */
+  body.has-bottom-nav .quick-add-bar,
+  body.has-bottom-nav .quick-add-toggle,
+  body.has-bottom-nav #btn-toggle-bulk { display: none !important; }
+  body.has-bottom-nav .shelf-nav [data-scroll] { display: none !important; }
+  /* Filter-Blatt von unten */
+  .sheet-scrim { display: none; }
+  body.has-bottom-nav .sheet-scrim:not([hidden]) {
+    display: block; position: fixed; inset: 0; z-index: 124; background: rgba(17, 17, 17, 0.42);
+  }
+  body.is-night.has-bottom-nav .sheet-scrim:not([hidden]) { background: rgba(0, 0, 0, 0.6); }
+  body.has-bottom-nav .toolbar-filters {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 125; width: auto; box-sizing: border-box;
+    max-height: 82vh; max-height: 82dvh; overflow-y: auto; overscroll-behavior: contain;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+    background: var(--paper); border: 1px solid var(--line-strong); border-bottom: 0;
+    border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.12);
+  }
+  body.has-bottom-nav .toolbar.is-filters-open .toolbar-filters { display: flex; }
+  body.has-bottom-nav .toolbar-filters .sheet-head { display: flex !important; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+  body.has-bottom-nav .toolbar-filters .sheet-actions { display: flex !important; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; padding-top: 12px; border-top: 1px solid var(--line); }
+  body.has-bottom-nav .toolbar-filters .sheet-actions .btn { width: 100%; max-width: 100%; min-width: 0; justify-content: center; white-space: normal; }
+  body.has-bottom-nav .toolbar-filters { align-items: stretch; flex-wrap: nowrap; }
+  body.has-bottom-nav .toolbar-filters > * { min-width: 0; max-width: 100%; margin-left: 0; margin-right: 0; }
+  body.has-bottom-nav .toolbar-filters .sheet-actions .btn,
+  body.has-bottom-nav .toolbar-filters .select,
+  body.has-bottom-nav .toolbar-filters .seg-group button { min-height: 44px; }
+  body.has-bottom-nav .toolbar-filters .seg-group { flex-wrap: wrap; }
+  /* Übersicht: ein Hauptknopf, „Anpassen“ am Ende der Widgets. */
+  .dash-customize-foot {
+    display: block; margin: 12px auto 4px; min-height: 44px; padding: 0 12px;
+    background: none; border: 0; color: var(--ink-2); font: inherit; font-size: 0.875rem;
+    text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+  }
+}
+
+/* Seite „Mehr“: ruhige Zeilen in drei Gruppen, ohne Karten. */
+.more-page { display: flex; flex-direction: column; gap: 22px; padding-bottom: 16px; }
+.more-account {
+  display: flex; flex-direction: column; gap: 2px; justify-content: center; min-height: 44px;
+  color: var(--ink); text-decoration: none;
+}
+.more-account-name { font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; }
+.more-group { display: flex; flex-direction: column; border-top: 1px solid var(--line-strong); }
+.more-row, .more-mode {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 2px;
+  background: none; border: 0; border-bottom: 1px solid var(--line);
+  color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer;
+}
+.more-row:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+.more-ico { display: inline-flex; flex: 0 0 auto; width: 24px; justify-content: center; color: var(--ink-2); }
+.more-name { flex: 1 1 auto; min-width: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.more-count { flex: 0 0 auto; font-size: 0.875rem; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.more-row.is-danger, .more-row.is-danger .more-ico { color: var(--red); }
+.more-mode { cursor: default; }
+.more-mode-switch { margin-left: auto; }
+.more-mode-switch button { min-height: 44px; }
+
+/* Seite „Suche“: großes Feld, gruppierte Treffer, Aktionen darunter. */
+.search-page { display: flex; flex-direction: column; gap: 18px; padding-bottom: 16px; }
+.search-input { width: 100%; min-height: 52px; font-size: 1.0625rem; }
+.search-group { display: flex; flex-direction: column; gap: 4px; }
+.search-group-title { margin: 0; }
+.search-list { list-style: none; margin: 0; padding: 0; }
+.search-hit {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 44px;
+  padding: 8px 2px; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none;
+}
+.search-hit:focus-visible, .search-action:focus-visible, .search-chip:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.search-hit-label { font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+.search-actions { display: flex; flex-direction: column; gap: 8px; }
+.search-action {
+  display: flex; align-items: center; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+  background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer;
+}
+.search-browse { display: flex; flex-direction: column; gap: 20px; }
+.search-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.search-chip {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 6px 12px;
+  border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface);
+  color: var(--ink); font: inherit; font-weight: 700; cursor: pointer;
+}
+.search-chip-count { margin-left: 6px; font-size: 0.8125rem; color: var(--ink-2); font-weight: 400; }
+
 @supports (backdrop-filter: blur(1px)) {
   @media (max-width: 960px), (display-mode: standalone) {
     body.has-app-sidebar .app-sidebar {
