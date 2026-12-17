@@ -82,7 +82,6 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/jobs", get(crate::jobs::api_list_jobs).post(crate::jobs::api_enqueue_job))
         .route("/jobs/settings", put(crate::jobs::api_update_settings))
-        .route("/jobs/enqueue-missing-physical", post(crate::jobs::api_enqueue_missing_physical))
         .route("/jobs/run", post(crate::jobs::api_run_jobs_now))
         .route("/jobs/finished", delete(crate::jobs::api_clear_finished_jobs))
         .route("/jobs/{id}", delete(crate::jobs::api_delete_job))
@@ -215,9 +214,6 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/search/fulltext/rebuild", post(crate::fulltext::api::post_rebuild))
         .route("/covers/proxy", get(search::cover_proxy))
         .route("/covers/backfill", post(books::backfill_covers))
-        .route("/search/annas", get(search::annas))
-        .route("/search/annas/status", get(search::annas_status))
-        .route("/search/annas/import", post(search::annas_import))
         .route("/search/gutenberg", get(search::gutenberg))
         .route("/search/gutenberg/import", post(search::gutenberg_import))
         .route("/series/discover", get(search::series_discover))
@@ -442,9 +438,6 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "logout_url": state.config.logout_url,
         "features": {
             "circle": circle_enabled,
-            "annas_search": state.config.annas_enabled,
-            "annas_download": state.config.annas_enabled && state.config.annas_secret_key.is_some(),
-            "annas_legacy_config": state.config.annas_legacy_config(),
             "google_api_key": state.config.google_api_key.is_some(),
             "hardcover": state.config.hardcover_api_key.is_some(),
             "opds_token": sync_token.is_some() || state.config.opds_token.is_some(),

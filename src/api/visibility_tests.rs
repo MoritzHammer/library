@@ -395,10 +395,9 @@ async fn enqueue_job_rejects_inaccessible_foreign_book() {
     let res = crate::jobs::enqueue_job_db(
         &d.state.db,
         d.ben.id,
-        false,
         true,
         crate::jobs::EnqueueJobBody {
-            kind: "annas_to_library".into(),
+            kind: "epub_to_mobi_drop".into(),
             book_id: Some(anna_book),
             request_id: None,
             query_title: None,

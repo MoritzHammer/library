@@ -1,4 +1,4 @@
-//! Nightly job queue, EPUB->MOBI conversion for public drops, Anna's Archive batch fetches,
+//! Nightly job queue, EPUB->MOBI conversion for public drops,
 //! daily SQLite `VACUUM INTO` backups, and public drop-box TTL pruning.
 
 mod backups;

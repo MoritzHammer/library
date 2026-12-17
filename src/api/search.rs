@@ -14,7 +14,7 @@ use crate::{
     error::{AppError, AppResult},
     ingest::{self, IngestOutcome},
     net,
-    providers::{self, annas, CoverCandidate, MetadataCandidate, MetadataQuery},
+    providers::{self, CoverCandidate, MetadataCandidate, MetadataQuery},
     state::AppState,
     util::{clean, new_id},
 };
@@ -71,49 +71,6 @@ pub async fn cover_proxy(State(state): State<AppState>, Query(q): Query<ProxyQue
     Ok(resp)
 }
 
-#[derive(Deserialize)]
-pub struct AnnasQuery {
-    q: String,
-    ext: Option<String>,
-    lang: Option<String>,
-}
-
-pub async fn annas(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    Query(q): Query<AnnasQuery>,
-) -> AppResult<Json<annas::AnnasSearchResponse>> {
-    annas::require_enabled(&state)?;
-    Ok(Json(annas::search(&state, user.id, &q.q, q.ext.as_deref(), q.lang.as_deref()).await?))
-}
-
-#[derive(Deserialize, Default)]
-pub struct AnnasStatusQuery {
-    #[serde(default)]
-    pub refresh: Option<bool>,
-}
-
-pub async fn annas_status(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    Query(q): Query<AnnasStatusQuery>,
-) -> AppResult<Json<annas::AnnasStatusInfo>> {
-    // Mirror-, Quota- und Schlüsselstatus ist Verwaltungsinfo und nur für den Admin.
-    if !state.config.is_admin(&user.username) {
-        return Err(AppError::Forbidden(
-            "Anna's-Archive-Status ist nur für den Administrator sichtbar.".into(),
-        ));
-    }
-    Ok(Json(annas::status_info(&state, q.refresh.unwrap_or(false)).await?))
-}
-
-#[derive(Deserialize)]
-pub struct AnnasImportBody {
-    pub md5: String,
-    pub book_id: Option<String>,
-    pub filename: Option<String>,
-}
-
 struct TempFileGuard {
     path: Option<std::path::PathBuf>,
 }
@@ -134,78 +91,6 @@ impl Drop for TempFileGuard {
             let _ = std::fs::remove_file(path);
         }
     }
-}
-
-pub async fn annas_import(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-    Json(body): Json<AnnasImportBody>,
-) -> AppResult<Json<IngestOutcome>> {
-    annas::require_enabled(&state)?;
-    let dl_url = annas::resolve_fast_download(&state, &body.md5).await?;
-    let checked = net::guard_public_url(&state, dl_url.as_str()).await?;
-
-    let mut resp = state.http.get(checked.clone()).send().await?.error_for_status()?;
-    if resp.content_length().is_some_and(|l| l as usize > state.config.max_upload_bytes) {
-        return Err(AppError::bad("Die Datei überschreitet das Upload-Limit."));
-    }
-
-    let inferred_name = body
-        .filename
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            resp.headers()
-                .get(header::CONTENT_DISPOSITION)
-                .and_then(|v| v.to_str().ok())
-                .and_then(filename_from_disposition)
-        })
-        .or_else(|| {
-            checked
-                .path_segments()
-                .and_then(|mut s| s.next_back())
-                .filter(|s| !s.is_empty())
-                .map(|s| s.to_string())
-        })
-        .unwrap_or_else(|| format!("{}.epub", body.md5));
-
-    let tmp_path = state.config.tmp_dir().join(format!("aa_{}", new_id()));
-    let mut guard = TempFileGuard::new(tmp_path.clone());
-    let mut file = tokio::fs::File::create(&tmp_path).await?;
-    let mut written: usize = 0;
-    while let Some(chunk) = resp.chunk().await? {
-        written += chunk.len();
-        if written > state.config.max_upload_bytes {
-            drop(file);
-            return Err(AppError::bad("Die Datei überschreitet das Upload-Limit."));
-        }
-        file.write_all(&chunk).await?;
-    }
-    file.flush().await?;
-    drop(file);
-
-    let outcome = ingest::ingest_temp_file(
-        &state,
-        user.id,
-        guard.disarm(),
-        &inferred_name,
-        body.book_id.as_deref(),
-        Some(&body.md5),
-    )
-    .await?;
-    Ok(Json(outcome))
-}
-
-fn filename_from_disposition(header_val: &str) -> Option<String> {
-    for part in header_val.split(';') {
-        let p = part.trim();
-        if let Some(rest) = p.strip_prefix("filename=") {
-            let trimmed = rest.trim_matches('"').trim();
-            if !trimmed.is_empty() {
-                return Some(trimmed.to_string());
-            }
-        }
-    }
-    None
 }
 
 // ─── GUTENDEX (PROJECT GUTENBERG PUBLIC-DOMAIN EPUBS) ───
@@ -269,7 +154,7 @@ pub async fn gutenberg_import(
         .map(|t| format!("{t}.epub"))
         .unwrap_or_else(|| "gutenberg.epub".into());
 
-    let outcome = ingest::ingest_temp_file(&state, user.id, guard.disarm(), &filename, None, None).await?;
+    let outcome = ingest::ingest_temp_file(&state, user.id, guard.disarm(), &filename, None).await?;
     Ok(Json(outcome))
 }
 

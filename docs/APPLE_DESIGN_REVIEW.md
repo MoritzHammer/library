@@ -5,7 +5,7 @@ Stand: 17.12.2026, Version nach 0.3.27. Maßstab: Human Interface Guidelines (HI
 ## Ergebnis
 
 - **Als Web-App fürs eigene Netz:** solide Basis, aber nicht bestanden. Das liegt an Hierarchie und Fülle auf dem Handy, nicht am Bauhaus-Stil. Eine eigene Gestaltung ist kein Mangel.
-- **Im App Store:** würde mit hoher Wahrscheinlichkeit abgelehnt. Die iOS-App ist eine Hülle um die Webseite (Regel 4.2), und die App bindet mit Anna's Archive einen Dienst ein, für den es keine Erlaubnis der Rechteinhaber gibt (5.2). Für die private Nutzung spielt das keine Rolle.
+- **Im App Store:** würde mit hoher Wahrscheinlichkeit abgelehnt. Die iOS-App ist eine Hülle um die Webseite (Regel 4.2). Für die private Nutzung spielt das keine Rolle.
 
 ## Nachtrag zum Umbau in v0.3.29
 

@@ -87,7 +87,7 @@ test('Detailseite zeigt Lesezeit mit Fertig-Datum und Schätzungshinweis', async
   await page.route('**/api/books/t2', (route) => route.fulfill({
     json: {
       ...BOOKS[1], files: [], series_books: [], rating_history: [], sessions: [], quotes: [],
-      suggested_by: [], description: null, publisher: null, isbn10: null, annas_md5: null,
+      suggested_by: [], description: null, publisher: null, isbn10: null,
       notes: null, updated_at: '2026-01-01T10:00:00Z', internal_visibility: 'private',
     },
   }));

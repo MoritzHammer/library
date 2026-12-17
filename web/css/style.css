@@ -3495,8 +3495,7 @@ a.continent-chip {
 }
 
 /* ─── NIGHTLY JOBS, CONVERTER & BACKUPS ─── */
-.jobs-panel-stack,
-.annas-status-grid {
+.jobs-panel-stack {
   display: flex;
   flex-direction: column;
   gap: 12px;

@@ -2920,7 +2920,6 @@ const {
   openPublicDropsModal,
   renderPublicDropsManager,
   renderJobsBackupPanel,
-  renderAnnasStatusPanel,
   openDuplicatesModal,
   openQualityInboxModal,
   openImportManualModal,
@@ -2949,7 +2948,6 @@ let openAddModal = () => {};
   state,
   refreshLibrary,
   renderOverview,
-  renderBookDetail: (id) => renderBookDetail(id),
   openQuickRateModal,
   openImportManualModal,
 }));
@@ -2980,7 +2978,6 @@ const settingsDeps = {
   renderOverview,
   renderPublicDropsManager,
   renderJobsBackupPanel,
-  renderAnnasStatusPanel,
   openDuplicatesModal,
   openQualityInboxModal,
   openImportManualModal,

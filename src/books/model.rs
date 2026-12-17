@@ -117,7 +117,6 @@ pub struct BookDetail {
     pub description: Option<String>,
     pub publisher: Option<String>,
     pub isbn10: Option<String>,
-    pub annas_md5: Option<String>,
     pub notes: Option<String>,
     pub updated_at: String,
     pub files: Vec<BookFile>,

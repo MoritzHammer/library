@@ -150,10 +150,6 @@ export function renderManageHtml(book, ctx) {
       <div class="manage-list book-sub">
         <button type="button" class="manage-row" id="btn-attach-file"><span class="manage-row-label">Datei hochladen</span><span class="manage-row-hint">EPUB, MOBI oder AZW3</span></button>
         <input type="file" id="attach-file-input" multiple hidden />
-        ${ctx.state.me?.features?.annas_search ? `
-          <button type="button" class="manage-row" id="btn-find-annas"><span class="manage-row-label">Auf Anna's Archive suchen</span></button>
-          ${!book.files.length ? `<button type="button" class="manage-row" id="btn-queue-annas-book"><span class="manage-row-label">Für die Nacht vormerken (Anna's Archive)</span></button>` : ''}
-        ` : ''}
         ${(ctx.state.me?.is_admin && book.files.some((f) => f.format === 'epub' || f.format === 'mobi'))
           ? `<button type="button" class="manage-row" id="btn-queue-drop-book"><span class="manage-row-label">Als .mobi in die öffentliche Ablage</span><span class="manage-row-hint">Wird über Nacht konvertiert</span></button>`
           : ''}
@@ -523,28 +519,6 @@ export function bindManage(ctx) {
   q('#btn-book-discover-series')?.addEventListener('click', () => ctx.openBookSeriesDiscoverModal(book));
   q('#btn-book-assign-series')?.addEventListener('click', () => ctx.openSeriesAssignModal(book.series || ''));
   q('#btn-enrich-meta')?.addEventListener('click', () => openEnrichModal(book, ctx));
-
-  q('#btn-find-annas')?.addEventListener('click', () => ctx.openAddModal('annas', {
-    targetBookId: book.id,
-    initialQuery: [book.title, (book.authors || [])[0]].filter(Boolean).join(' '),
-  }));
-
-  q('#btn-queue-annas-book')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      await api.enqueueJob({
-        kind: 'annas_to_library',
-        book_id: book.id,
-        preferred_format: 'epub',
-      });
-      toast('Buch für die Nacht-Queue (Anna\'s Archive) eingereiht.', 'ok');
-      btn.querySelector('.manage-row-label').textContent = 'In Nacht-Queue';
-    } catch (err) {
-      toast(err.message, 'error');
-      btn.disabled = false;
-    }
-  });
 
   q('#btn-queue-drop-book')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;

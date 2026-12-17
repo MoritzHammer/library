@@ -945,7 +945,6 @@ pub async fn admin_drop_from_library(
             &state.db,
             user.id,
             true,
-            state.config.annas_enabled,
             crate::jobs::EnqueueJobBody {
                 kind: "epub_to_mobi_drop".into(),
                 book_id: Some(body.book_id),
@@ -1169,9 +1168,6 @@ mod tests {
             admin_user: "moritz".into(),
             trusted_proxies: Vec::new(),
             google_api_key: None,
-            annas_enabled: false,
-            annas_base_url: None,
-            annas_secret_key: None,
             max_upload_bytes: 1024 * 1024,
             page_chars: 1800,
             allow_private_urls: false,

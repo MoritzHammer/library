@@ -35,7 +35,6 @@ export function createSettingsSections(deps) {
     renderOverview,
     renderPublicDropsManager,
     renderJobsBackupPanel,
-    renderAnnasStatusPanel,
     openDuplicatesModal,
     openQualityInboxModal,
     openImportManualModal,
@@ -675,25 +674,6 @@ export function createSettingsSections(deps) {
     });
   }
 
-  function renderAdminAnnasBlock(host) {
-    host.innerHTML = sectionHtml({
-      id: 'sec-admin-annas',
-      title: "Anna's Archive",
-      collapsible: true,
-      meta: !state.me?.features?.annas_search ? 'Deaktiviert (Hinweis)' : (state.me?.features?.annas_download ? 'Member-Key aktiv' : 'Live-Mirrors'),
-      body: '<div id="admin-annas-body"></div>',
-    });
-    const root = host;
-    const body = $('#admin-annas-body', root);
-    let loaded = false;
-    $('#sec-admin-annas', root)?.addEventListener('toggle', (e) => {
-      if (e.currentTarget.open && !loaded && body) {
-        loaded = true;
-        renderAnnasStatusPanel(body);
-      }
-    });
-  }
-
   return {
     renderProfileBlock,
     renderSyncBlock,
@@ -701,6 +681,5 @@ export function createSettingsSections(deps) {
     renderTransferBlock,
     renderAdminDropsBlock,
     renderAdminJobsBlock,
-    renderAdminAnnasBlock,
   };
 }

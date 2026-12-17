@@ -42,9 +42,6 @@ ADMIN_USER=moritz
 TRUSTED_PROXIES=127.0.0.1/32
 OPDS_TOKEN=<erzeuge-mit-openssl-rand-hex-24>
 KOREADER_SYNC_KEY=
-ANNAS_ENABLED=false
-ANNAS_BASE_URL=
-ANNAS_SECRET_KEY=
 PUBLIC_DROPS_PIN=
 PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=false
 GOOGLE_BOOKS_API_KEY=
@@ -202,8 +199,7 @@ Den Restore-Test mindestens vierteljährlich und vor größeren Updates durchfü
   - Schreibgeschütztes Root-Dateisystem (`read_only: true`) mit begrenztem `tmpfs` unter `/tmp` (`/tmp:rw,noexec,nosuid,nodev,size=128m`) und schreibbarem Daten-Volume `library_data:/data`.
   - Ressourcenlimits via `mem_limit: ${LIBRARY_MEM_LIMIT:-512m}` (mit `MALLOC_ARENA_MAX=2`) und `pids_limit: 128`.
 - **Öffentliche Ablage & Anfragen (`/api/public/drops*`, `/api/public/requests`):** Sind in einer frischen Installation standardmäßig deaktiviert. Für externe Downloads und Anfragen empfiehlt sich eine PIN (`PUBLIC_DROPS_PIN`). Ein ungeschützter Zugriff ohne PIN startet nur nach ausdrücklicher Freigabe (`PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true`). Der angemeldete Admin kann Dateien weiterhin unter `/api/admin/drops/*` verwalten und als ZIP testen.
-- **Externe Integration (Anna's Archive):** Suche, Direktimport und zugehörige Nacht-Jobs sind standardmäßig deaktiviert und führen keine externen Abrufe aus. Sie werden erst mit `ANNAS_ENABLED=true` freigeschaltet. Für Mitgliedsfunktionen (`ANNAS_SECRET_KEY`) muss zusätzlich `ANNAS_BASE_URL` explizit als `https://`-URL konfiguriert sein; der Schlüssel wird niemals an automatisch ermittelte Mirrors oder über Weiterleitungen gesendet. Die rechtliche Zulässigkeit der genutzten Inhalte und bereitgestellten Dateien liegt beim Betreiber.
-- **Update von einer älteren Version:** Bestehende Installationen, bei denen bereits `ANNAS_SECRET_KEY` / `ANNAS_BASE_URL` gesetzt oder Dateien in der öffentlichen Ablage hinterlegt sind, erhalten beim Start einen Warnhinweis im Log und einen Hinweis in den Tools, bis `ANNAS_ENABLED=true` bzw. `PUBLIC_DROPS_PIN` (oder `PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true`) gesetzt wird.
+- **Update von einer älteren Version:** Bestehende Installationen, bei denen bereits Dateien in der öffentlichen Ablage hinterlegt sind, erhalten beim Start einen Warnhinweis im Log und einen Hinweis in den Tools, bis `PUBLIC_DROPS_PIN` (oder `PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true`) gesetzt wird.
 - Öffentliche Endpunkte (`/api/public/suggestions`, `/api/public/requests`, `/api/public/search`, `/api/public/drops/zip`) sind per IP-Rate-Limit und Honeypot-Feld geschützt; private Bücher (`is_private = 1`), Notizen, Dateipfade und E-Mail-Adressen werden öffentlich niemals ausgeliefert.
 
 ---

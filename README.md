@@ -70,7 +70,7 @@ Bottom-Navigation, Seitenleiste als Menü-Drawer, 44px-Tap-Ziele und Liquid-Glas
 
 ### Navigation & Darstellung
 - **Seitenleiste** (ein-/ausblendbar, links oder rechts): globale Suche über Bücher, Regale, Seiten und Einstellungen (`/`, Strg/Cmd+K), Regale oder normale Ansicht mit Regalauswahl, Aktionen und Konto mit Tag/Nacht/Bunt. Mobil wird sie zum Menü-Drawer.
-- **Einstellungen als eigene Seiten:** Profileinstellungen und Generelle Einstellungen; Admin-Bereiche (Ablage, Nacht-Jobs, Anna's Archive) sehen nur Admins.
+- **Einstellungen als eigene Seiten:** Profileinstellungen und Generelle Einstellungen; Admin-Bereiche (Ablage, Nacht-Jobs) sehen nur Admins.
 - **Cover & Formate:** Farbcodierte Format-Badges (EPUB, PDF, CBZ, MOBI, Audio) in sieben Stilen, Karten-Overlays und Platzhalter-Cover in zehn Stilen (Bauhaus, Konstruktivistisch, Memphis, Leinen, Poster, Aurora, Vista, Marmoriert, Taschenbuch, Typografisch). Echte Cover werden nie überschrieben.
 - **Bauhaus-/Swiss-Grid-Design** mit Tag-, Nacht- und Bunt-Modus, einstellbarem Hintergrund-Farbverlauf und lokal gehosteten Schriften.
 
@@ -134,9 +134,6 @@ Die Oberfläche ist anschließend unter `http://<host>:8085` erreichbar.
 | `HARDCOVER_API_KEY` | *(leer)* | Optionaler Hardcover.app API Token |
 | `PUBLIC_DROPS_PIN` | *(leer)* | PIN-Schutz für öffentliche Ablage & Anfragen auf `/` (ohne PIN oder Freigabe deaktiviert) |
 | `PUBLIC_DROPS_ALLOW_UNAUTHENTICATED` | `false` | Nur auf `true` setzen, wenn öffentliche Ablage ohne PIN ausdrücklich gewünscht ist |
-| `ANNAS_ENABLED` | `false` | Optional: aktiviert externe Suche/Import/Nachtjobs über Anna's Archive (standardmäßig aus) |
-| `ANNAS_BASE_URL` | *(leer)* | Optionaler Mirror (nur wirksam bei `ANNAS_ENABLED=true`) |
-| `ANNAS_SECRET_KEY` | *(leer)* | Optionaler Member Key (nur wirksam bei `ANNAS_ENABLED=true`) |
 | `OPDS_TOKEN` | *(leer)* | Optionaler globaler Fallback-Token für `/opds` (persönliche Tokens automatisch pro User) |
 | `KOREADER_SYNC_KEY` | *(leer)* | Optionaler globaler Fallback-Key für `/koreader` |
 | `INGEST_INTERVAL_SECS` | `0` (`30` in Compose) | BookDrop-Scan-Intervall für `/data/inbox` in Sekunden |

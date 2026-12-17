@@ -949,7 +949,7 @@ mod tests {
         ]);
         std::fs::write(&tmp, &broken).unwrap();
         let original_sha = sha256_bytes_file(&tmp).unwrap().0;
-        let out = crate::ingest::ingest_temp_file(&state, uid, tmp.clone(), "import.epub", None, None).await.unwrap();
+        let out = crate::ingest::ingest_temp_file(&state, uid, tmp.clone(), "import.epub", None).await.unwrap();
         let stored: (String, Option<String>, Option<String>) = sqlx::query_as(
             "SELECT sha256, original_path, original_sha256 FROM book_files WHERE id = ?",
         )

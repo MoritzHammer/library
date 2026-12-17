@@ -97,22 +97,6 @@ impl AppState {
         let book_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM books").fetch_one(&db).await.unwrap_or(0);
         tracing::info!(users = user_ids.len(), books = book_count, "library state initialized");
 
-        if !config.annas_enabled {
-            let queued_annas_jobs: i64 = sqlx::query_scalar(
-                "SELECT COUNT(*) FROM nightly_jobs WHERE kind LIKE 'annas_%' AND status IN ('queued', 'running')",
-            )
-            .fetch_one(&db)
-            .await
-            .unwrap_or(0);
-            if config.annas_legacy_config() || queued_annas_jobs > 0 {
-                tracing::warn!(
-                    legacy_config = config.annas_legacy_config(),
-                    queued_annas_jobs,
-                    "Anna's Archive ist standardmaessig deaktiviert. Bestehende Konfiguration oder wartende Jobs bleiben inaktiv, bis ANNAS_ENABLED=true gesetzt wird."
-                );
-            }
-        }
-
         if !config.public_drops_public_enabled() {
             let existing_drop_files: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM public_drop_files")
                 .fetch_one(&db)

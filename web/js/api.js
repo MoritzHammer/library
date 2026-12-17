@@ -444,18 +444,6 @@ export const api = {
     }
     return request(`/api/search/covers?${p.toString()}`);
   },
-  searchAnnas: (params) => {
-    const p = new URLSearchParams();
-    for (const [k, v] of Object.entries(params)) {
-      if (v && String(v).trim()) p.set(k, String(v).trim());
-    }
-    return request(`/api/search/annas?${p.toString()}`);
-  },
-  importAnnas: (payload) => request('/api/search/annas/import', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }),
   searchGutenberg: (params) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) {
@@ -623,7 +611,6 @@ export const api = {
     return request('/api/quotes/import-koreader', { method: 'POST', body: fd });
   },
   koreaderPluginZipUrl: () => '/api/koreader/plugin.zip',
-  annasStatus: (refresh = false) => request(`/api/search/annas/status${refresh ? '?refresh=true' : ''}`),
   listJobs: () => request('/api/jobs'),
   saveJobSettings: (payload) => request('/api/jobs/settings', {
     method: 'PUT',
@@ -635,7 +622,6 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
-  enqueueMissingPhysical: () => request('/api/jobs/enqueue-missing-physical', { method: 'POST' }),
   runJobsNow: () => request('/api/jobs/run', { method: 'POST' }),
   deleteJob: (id) => request(`/api/jobs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   clearFinishedJobs: () => request('/api/jobs/finished', { method: 'DELETE' }),

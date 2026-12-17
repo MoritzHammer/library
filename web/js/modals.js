@@ -278,7 +278,6 @@ export function createFeatureModals({
         : libraryFileBooks;
 
       const accessMode = data.public_access_mode || (data.pin_enabled ? 'pin' : (data.allow_anonymous ? 'open' : 'disabled'));
-      const annasEnabled = Boolean(state.me?.features?.annas_search);
       const statusBits = [];
       if (accessMode === 'pin') statusBits.push('Öffentlich mit PIN');
       else if (accessMode === 'open') statusBits.push('Öffentlich ohne PIN (freigegeben)');
@@ -375,7 +374,6 @@ export function createFeatureModals({
                             <button type="button" class="btn btn--outline btn--sm" data-req-lib-now="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Sofort aus Bibliothek nach .mobi kopieren/konvertieren">Sofort (.mobi)</button>
                             <button type="button" class="btn btn--outline btn--sm" data-req-lib-queue="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Über Nacht nach .mobi konvertieren">Nacht-Queue</button>
                           ` : ''}
-                          ${annasEnabled ? `<button type="button" class="btn btn--outline btn--sm" data-req-annas-queue="${esc(r.id)}" data-req-title="${esc(r.title)}" data-req-author="${esc(r.author || '')}" title="Über Nacht via Anna's Archive laden und als .mobi ablegen">Anna's Queue</button>` : ''}
                           <button type="button" class="btn btn--outline btn--sm" data-req-done="${esc(r.id)}" title="Anfrage als erledigt markieren">Erledigt</button>
                         ` : `
                           <button type="button" class="btn btn--outline btn--sm" data-req-reopen="${esc(r.id)}" title="Anfrage wieder öffnen">Wieder öffnen</button>
@@ -534,26 +532,6 @@ export function createFeatureModals({
           sendFromLibrary(btn.dataset.bookId, btn.dataset.reqLibQueue, 'queue', btn);
         });
       });
-      container.querySelectorAll('[data-req-annas-queue]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
-          try {
-            await api.enqueueJob({
-              kind: 'annas_to_drop',
-              request_id: btn.dataset.reqAnnasQueue,
-              query_title: btn.dataset.reqTitle || null,
-              query_author: btn.dataset.reqAuthor || null,
-              preferred_format: 'mobi',
-            });
-            toast('Anfrage in die Anna\'s Archive Nacht-Queue (.mobi) eingereiht.', 'ok');
-            btn.textContent = 'In Queue eingereiht';
-          } catch (err) {
-            toast(err.message, 'error');
-            btn.disabled = false;
-          }
-        });
-      });
-
       container.querySelectorAll('[data-req-done]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           btn.disabled = true;
@@ -1329,8 +1307,6 @@ export function createFeatureModals({
   function renderJobsBackupPanel(container) {
     const KIND_LABELS = {
       epub_to_mobi_drop: 'EPUB -> .mobi (Ablage)',
-      annas_to_drop: 'Anna\'s -> .mobi (Ablage)',
-      annas_to_library: 'Anna\'s -> Bibliothek',
     };
     const STATUS_LABELS = {
       queued: 'Wartet',
@@ -1360,10 +1336,7 @@ export function createFeatureModals({
       const backups = data.backups || [];
       const queuedCount = jobs.filter((j) => j.status === 'queued' || j.status === 'running').length;
       const finishedCount = jobs.filter((j) => j.status === 'done' || j.status === 'failed').length;
-      const missingPhys = Number(data.missing_physical_count || 0);
       const isAdmin = Boolean(data.is_admin);
-      const annasEnabled = Boolean(data.annas_enabled);
-      const annasLegacy = Boolean(data.annas_legacy_config);
       const isOff = String(s.nightly_job_time || '').toLowerCase() === 'off';
 
       container.innerHTML = `
@@ -1400,11 +1373,6 @@ export function createFeatureModals({
           ` : ''}
 
           <div class="jobs-action-bar">
-            ${annasEnabled ? `
-              <button type="button" class="btn btn--outline btn--sm" id="btn-enqueue-missing-phys" title="Physische Bücher ohne Datei für die Nacht-Queue vormerken" ${missingPhys === 0 ? 'disabled' : ''}>
-                Physische Bücher ohne Datei einreihen (${missingPhys})
-              </button>
-            ` : ''}
             ${isAdmin ? `
               <button type="button" class="btn btn--primary btn--sm" id="btn-jobs-run-now" title="Wartende Nacht-Jobs jetzt sofort ausführen" ${data.running || queuedCount === 0 ? 'disabled' : ''}>
                 ${data.running ? 'Läuft …' : `Queue jetzt ausführen (${queuedCount})`}
@@ -1413,15 +1381,6 @@ export function createFeatureModals({
             ${finishedCount > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-jobs-clear-done" title="Abgeschlossene und fehlgeschlagene Jobs aus der Liste entfernen">Erledigte leeren (${finishedCount})</button>` : ''}
             <button type="button" class="btn btn--outline btn--sm" id="btn-jobs-refresh" aria-label="Status aktualisieren" title="Status aktualisieren"><span aria-hidden="true">↻</span></button>
           </div>
-
-          ${annasLegacy ? `
-            <div class="alert-box" role="status">
-              <strong>Anna's Archive ist standardmäßig deaktiviert</strong>
-              <span><code>ANNAS_SECRET_KEY</code> oder <code>ANNAS_BASE_URL</code> ist gesetzt, aber ohne <code>ANNAS_ENABLED=true</code> bleiben Suche und Nacht-Jobs inaktiv. Lokale EPUB-&gt;MOBI-Konvertierungen und Backups laufen unabhängig davon.</span>
-            </div>
-          ` : (annasEnabled && !data.annas_key_configured) ? `
-            <p class="meta-label">Hinweis: Für automatische Anna's-Archive-Downloads muss <code>ANNAS_SECRET_KEY</code> gesetzt sein. Lokale EPUB-&gt;MOBI-Konvertierungen funktionieren immer.</p>
-          ` : ''}
 
           <div class="pub-drop-subblock">
             <div class="panel-head" style="margin-bottom:8px;">
@@ -1510,19 +1469,6 @@ export function createFeatureModals({
         }
       });
 
-      $('#btn-enqueue-missing-phys', container)?.addEventListener('click', async (e) => {
-        const btn = e.currentTarget;
-        btn.disabled = true;
-        try {
-          const res = await api.enqueueMissingPhysical();
-          toast(`${res?.added || 0} physische Bücher in die Nacht-Queue eingereiht.`, 'ok');
-          await loadAndRender();
-        } catch (err) {
-          toast(err.message, 'error');
-          btn.disabled = false;
-        }
-      });
-
       $('#btn-jobs-run-now', container)?.addEventListener('click', async (e) => {
         const btn = e.currentTarget;
         btn.disabled = true;
@@ -1580,86 +1526,11 @@ export function createFeatureModals({
     loadAndRender();
   }
 
-  function renderAnnasStatusPanel(container) {
-    async function load(forceRefresh = false) {
-      container.innerHTML = '<p class="meta-label">Prüfe Anna\'s Archive Mirrors &amp; API-Status …</p>';
-      let info;
-      try {
-        info = await api.annasStatus(forceRefresh);
-      } catch (err) {
-        container.innerHTML = `
-          <div class="alert-box" role="alert">
-            <strong>Anna's-Archive-Status konnte nicht geladen werden</strong>
-            <span>${esc(err.message)}</span>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-annas-retry" style="align-self:flex-start;" title="Status erneut abrufen">Erneut versuchen</button>
-          </div>`;
-        $('#btn-annas-retry', container)?.addEventListener('click', () => load(forceRefresh));
-        return;
-      }
-
-      if (!info.enabled) {
-        container.innerHTML = `
-          <div class="alert-box" role="status">
-            <strong>Anna's Archive ist standardmäßig deaktiviert</strong>
-            <span>${info.legacy_config
-              ? 'Es sind bereits <code>ANNAS_SECRET_KEY</code> oder <code>ANNAS_BASE_URL</code> gesetzt. Zum Aktivieren zusätzlich <code>ANNAS_ENABLED=true</code> in der Container-Konfiguration setzen.'
-              : 'Zum Aktivieren <code>ANNAS_ENABLED=true</code> in der Container-Konfiguration setzen.'}</span>
-          </div>
-        `;
-        return;
-      }
-
-      const mirrors = info.mirrors || [];
-      const quota = info.quota;
-      const quotaText = quota && quota.downloads_left != null
-        ? `${quota.downloads_left}${quota.downloads_per_day ? ` / ${quota.downloads_per_day}` : ''} Fast-Downloads heute übrig`
-        : (info.fast_download_enabled ? 'Wird beim nächsten Fast-Download angezeigt' : 'ANNAS_SECRET_KEY nicht gesetzt');
-
-      container.innerHTML = `
-        <div class="annas-status-grid">
-          <div class="file-row">
-            <span class="meta-label">Member-API</span>
-            <span class="conn-pill ${info.fast_download_enabled ? 'conn-pill--ok' : ''}">
-              <span class="conn-dot" aria-hidden="true"></span>${info.fast_download_enabled ? 'Aktiv (ANNAS_SECRET_KEY gesetzt)' : 'Nicht konfiguriert'}
-            </span>
-          </div>
-          <div class="file-row">
-            <span class="meta-label">Aktiver Mirror</span>
-            <code class="file-row-name">${esc(info.active_mirror || '–')}</code>
-            <span class="meta-label">${esc(info.mirror_source || '')}</span>
-          </div>
-          <div class="file-row">
-            <span class="meta-label">Tageskontingent</span>
-            <span class="file-row-name">${esc(quotaText)}</span>
-          </div>
-          ${mirrors.length ? `
-            <div class="continent-chips" style="margin-top:4px;">
-              ${mirrors.map((m, idx) => `
-                <a href="${esc(m)}" target="_blank" rel="noopener noreferrer" class="continent-chip">
-                  <strong>${esc(m.replace(/^https?:\/\//, ''))}</strong>
-                  ${idx === 0 ? '<span class="meta-label">aktiv</span>' : ''}
-                </a>
-              `).join('')}
-            </div>
-          ` : ''}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-            <button type="button" class="btn btn--outline btn--sm" id="btn-annas-refresh-mirrors" title="Mirror-Liste von Wikipedia neu abrufen">Mirrors neu von Wikipedia prüfen</button>
-          </div>
-        </div>
-      `;
-
-      $('#btn-annas-refresh-mirrors', container)?.addEventListener('click', () => load(true));
-    }
-
-    load(false);
-  }
-
   return {
     openSurpriseModal,
     openPublicDropsModal,
     renderPublicDropsManager,
     renderJobsBackupPanel,
-    renderAnnasStatusPanel,
     openDuplicatesModal,
     openQualityInboxModal,
     openImportManualModal,

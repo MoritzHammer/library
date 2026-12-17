@@ -25,9 +25,6 @@ pub struct Config {
     pub admin_user: String,
     pub trusted_proxies: Vec<IpNet>,
     pub google_api_key: Option<String>,
-    pub annas_enabled: bool,
-    pub annas_base_url: Option<String>,
-    pub annas_secret_key: Option<String>,
     pub max_upload_bytes: usize,
     pub page_chars: usize,
     pub allow_private_urls: bool,
@@ -92,11 +89,6 @@ impl Config {
         let page_chars: usize = var("PAGE_CHARS").map(|v| v.parse()).transpose()?.unwrap_or(1800).max(200);
         let ingest_interval_secs: u64 = var("INGEST_INTERVAL_SECS").map(|v| v.parse()).transpose()?.unwrap_or(0);
 
-        let annas_base_url = var("ANNAS_BASE_URL").map(|u| {
-            let u = if u.starts_with("http://") || u.starts_with("https://") { u } else { format!("https://{u}") };
-            u.trim_end_matches('/').to_string()
-        });
-
         let cfg = Self {
             bind_addr: var("BIND_ADDR").unwrap_or_else(|| "0.0.0.0:8080".into()),
             data_dir,
@@ -109,9 +101,6 @@ impl Config {
             admin_user: var("ADMIN_USER").unwrap_or_else(|| "moritz".into()),
             trusted_proxies,
             google_api_key: var("GOOGLE_BOOKS_API_KEY"),
-            annas_enabled: bool_var("ANNAS_ENABLED"),
-            annas_base_url,
-            annas_secret_key: var("ANNAS_SECRET_KEY"),
             max_upload_bytes: max_upload_mb * 1024 * 1024,
             page_chars,
             allow_private_urls: bool_var("ALLOW_PRIVATE_URLS"),
@@ -151,10 +140,6 @@ impl Config {
     pub fn is_admin(&self, username: &str) -> bool {
         let u = username.trim();
         !u.is_empty() && u.eq_ignore_ascii_case(self.admin_user.trim())
-    }
-
-    pub fn annas_legacy_config(&self) -> bool {
-        !self.annas_enabled && (self.annas_secret_key.is_some() || self.annas_base_url.is_some())
     }
 
     pub fn public_drops_public_enabled(&self) -> bool {
@@ -213,9 +198,6 @@ mod tests {
             admin_user: "moritz".into(),
             trusted_proxies,
             google_api_key: None,
-            annas_enabled: false,
-            annas_base_url: None,
-            annas_secret_key: None,
             max_upload_bytes: 500 * 1024 * 1024,
             page_chars: 1800,
             allow_private_urls: false,

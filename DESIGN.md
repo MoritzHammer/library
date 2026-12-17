@@ -27,7 +27,7 @@
 
 ## 4. Purpose Notes (Purpose-Gate Rules)
 
-- **Directional & External Arrows (R-08):** `←` / `→` are used strictly for directional navigation (horizontal shelf scrolling, back to overview, previous/next EPUB chapter) and `↗` strictly marks external links opening a new tab (Anna's Archive, Wikipedia, OPDS feed). All arrow glyphs are wrapped in `aria-hidden="true"`.
+- **Directional & External Arrows (R-08):** `←` / `→` are used strictly for directional navigation (horizontal shelf scrolling, back to overview, previous/next EPUB chapter) and `↗` strictly marks external links opening a new tab (Wikipedia, OPDS feed). All arrow glyphs are wrapped in `aria-hidden="true"`.
 - **Hover Motion (R-19):** The `-4px` book-cover lift confirms clickability on cover cards; the red triangle drop of the B mark in the header carries over the interactive signature from `MoritzHammer/info`. Both are strictly gated behind `@media (hover: hover) and (prefers-reduced-motion: no-preference)`.
 - **Badges (R-09):** Used exclusively for real functional states (`Liest`, `Gelesen`, `EPUB`/`MOBI`, `Ohne Datei`, `Bereits vorhanden`), never for marketing labels.
 - **Cards & Variation (R-14):** Book cover cards use a uniform `2:3` poster ratio so covers scan like a bookshelf, while KPI tiles, detail panels, and search results each use distinct content-driven layouts.

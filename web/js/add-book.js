@@ -1,6 +1,6 @@
-// Add / Upload / Scan / Metadata Search / Gutenberg / Anna's Archive / Manual book modal.
+// Add / Upload / Scan / Metadata Search / Gutenberg / Manual book modal.
 
-import { api, ApiError } from './api.js';
+import { api } from './api.js';
 import { todayIso } from './dates.js';
 import { createScanner } from './scanner.js';
 import {
@@ -19,23 +19,20 @@ export function createAddBookModule({
   state,
   refreshLibrary,
   renderOverview,
-  renderBookDetail,
   openQuickRateModal,
   openImportManualModal,
 }) {
-  function renderUploadTab(panel, targetBookId) {
+  function renderUploadTab(panel) {
     panel.innerHTML = `
       <div class="dropzone" id="modal-dropzone">
-        <p class="serif-heading">${targetBookId ? 'E-Book hier ablegen' : 'E-Books, Ordner oder Kindle-ZIP'}</p>
-        <p class="body-copy">${targetBookId
-          ? '.epub, .mobi, .azw3 (wird direkt an dieses Buch angehängt).'
-          : '.epub, .mobi, .azw3, ganze Ordner oder .zip (ZIPs werden direkt im Browser Buch für Buch entpackt & im Regal „Kindle“ abgelegt).'}</p>
+        <p class="serif-heading">E-Books, Ordner oder Kindle-ZIP</p>
+        <p class="body-copy">.epub, .mobi, .azw3, ganze Ordner oder .zip (ZIPs werden direkt im Browser Buch für Buch entpackt & im Regal „Kindle“ abgelegt).</p>
         <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
-          <button type="button" class="btn btn--primary" id="btn-modal-file" title="${targetBookId ? 'E-Book-Datei auswählen' : 'E-Book-Dateien oder Kindle-ZIP auswählen'}">${targetBookId ? 'Datei auswählen' : 'Dateien / .zip'}</button>
-          ${targetBookId ? '' : '<button type="button" class="btn btn--outline" id="btn-modal-folder" title="Ganzen Ordner zum Import auswählen">Ordner auswählen</button>'}
+          <button type="button" class="btn btn--primary" id="btn-modal-file" title="E-Book-Dateien oder Kindle-ZIP auswählen">Dateien / .zip</button>
+          <button type="button" class="btn btn--outline" id="btn-modal-folder" title="Ganzen Ordner zum Import auswählen">Ordner auswählen</button>
         </div>
         <input type="file" id="modal-file-input" multiple hidden />
-        ${targetBookId ? '' : '<input type="file" id="modal-folder-input" webkitdirectory directory multiple hidden />'}
+        <input type="file" id="modal-folder-input" webkitdirectory directory multiple hidden />
       </div>
       <div id="upload-results" class="result-list"></div>
     `;
@@ -45,7 +42,7 @@ export function createAddBookModule({
       const out = $('#upload-results', panel);
       out.innerHTML = `<p class="meta-label">Starte Upload von ${files.length} Datei(en) …</p>`;
       try {
-        const results = await api.uploadBooks(files, targetBookId, ({ current, total, filename, phase }) => {
+        const results = await api.uploadBooks(files, null, ({ current, total, filename, phase }) => {
           out.innerHTML = `<p class="meta-label">${esc(phase || 'Verarbeite')} ${current} / ${total}: ${esc(filename)} …</p>`;
         }, opts);
         const okCount = results.filter((r) => r.ok).length;
@@ -96,8 +93,7 @@ export function createAddBookModule({
           openImportManualModal(manualCandidates, `Upload: Nicht erkannte Bücher (${manualCandidates.length})`);
         });
         await refreshLibrary();
-        if (targetBookId) renderBookDetail(targetBookId);
-        else if (location.hash === '' || location.hash === '#/') renderOverview();
+        if (location.hash === '' || location.hash === '#/') renderOverview();
       } catch (err) {
         out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
       }
@@ -608,120 +604,6 @@ export function createAddBookModule({
     });
   }
 
-  function renderAnnasTab(panel, opts = {}) {
-    const dlEnabled = state.me?.features?.annas_download;
-    panel.innerHTML = `
-      ${!dlEnabled ? `
-        <div class="alert-box alert-box--info">
-          <span>Mirrors werden automatisch über Wikipedia bezogen. Für 1-Klick-Import zusätzlich <code>ANNAS_SECRET_KEY</code> setzen.</span>
-        </div>
-      ` : ''}
-      <form id="annas-form" class="form-grid">
-        <div class="field"><label for="aa-q">Suchbegriff / ISBN</label><input id="aa-q" class="input" value="${esc(opts.initialQuery || '')}" placeholder="Titel, Autor oder ISBN …" required /></div>
-        <div class="field">
-          <label for="aa-ext">Format</label>
-          <select id="aa-ext" class="select" style="width:100%;">
-            <option value="">Alle (EPUB / MOBI)</option>
-            <option value="epub" selected>EPUB</option>
-            <option value="mobi">MOBI</option>
-            <option value="azw3">AZW3</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="aa-lang">Sprache</label>
-          <select id="aa-lang" class="select" style="width:100%;">
-            <option value="">Alle</option>
-            <option value="de">Deutsch</option>
-            <option value="en">Englisch</option>
-          </select>
-        </div>
-          </div>
-        </details>
-        <div class="field ms-main">
-          <button type="submit" class="btn btn--primary" title="Auf Anna's Archive suchen">Suchen</button>
-        </div>
-      </form>
-      <div id="annas-results" class="result-list"></div>
-    `;
-
-    async function runAnnas() {
-      const q = $('#aa-q', panel).value.trim();
-      if (!q) return;
-      const box = $('#annas-results', panel);
-      box.innerHTML = '<p class="meta-label">Suche auf Anna\'s Archive …</p>';
-      try {
-        const data = await api.searchAnnas({
-          q,
-          ext: $('#aa-ext', panel).value,
-          lang: $('#aa-lang', panel).value,
-        });
-        const mirrorHost = String(data.base_url || '').replace(/^https?:\/\//, '');
-        const mirrorInfo = mirrorHost
-          ? `<p class="meta-label" style="margin-bottom:6px;">Mirror: <strong>${esc(mirrorHost)}</strong>${data.mirror_source === 'wikipedia' ? ' (via Wikipedia)' : ''}</p>`
-          : '';
-        if (!data.results.length) {
-          box.innerHTML = `
-            ${mirrorInfo}
-            <div class="alert-box alert-box--info">
-              <span>Keine Ergebnisse gefunden. Ändere Format oder Suchbegriff oder suche direkt im Browser:</span>
-              <a href="${esc(data.search_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Direkt im Browser suchen <span aria-hidden="true">↗</span></a>
-            </div>`;
-          return;
-        }
-        box.innerHTML = mirrorInfo + data.results.map((r, idx) => `
-          <div class="result-card">
-            ${r.cover_url ? `<img class="result-thumb" src="${api.proxyCoverUrl(r.cover_url)}" alt="${esc(r.title)}" loading="lazy" width="64" height="96" />` : '<div class="result-thumb"></div>'}
-            <div class="result-info">
-              <div class="result-title">
-                ${esc(r.title)}
-                ${r.existing_book_id ? ' <span class="badge badge--read">Bereits vorhanden</span>' : ''}
-              </div>
-              <div class="result-meta">${esc([r.author, r.format?.toUpperCase(), r.size, r.language].filter(Boolean).join(' · ') || r.meta)}</div>
-            </div>
-            <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-              ${r.existing_book_id ? `<a href="#/book/${esc(r.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Zum Buch</a>` : ''}
-              ${data.fast_download_enabled ? `<button type="button" class="btn btn--outline btn--sm" data-aa-import="${idx}" title="Datei direkt in die Bibliothek importieren">Importieren</button>` : ''}
-              <a href="${esc(r.detail_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Öffnen <span aria-hidden="true">↗</span></a>
-            </div>
-          </div>
-        `).join('');
-
-        box.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
-        box.querySelectorAll('[data-aa-import]').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            const item = data.results[Number(btn.dataset.aaImport)];
-            btn.disabled = true;
-            btn.textContent = 'Lädt …';
-            try {
-              const ext = item.format || 'epub';
-              const outcome = await api.importAnnas({
-                md5: item.md5,
-                book_id: opts.targetBookId || null,
-                filename: `${item.title}.${ext}`,
-              });
-              toast(`„${outcome.book.title}“ importiert.`, 'ok');
-              closeModal();
-              await refreshLibrary();
-              location.hash = `#/book/${outcome.book.id}`;
-            } catch (err) {
-              btn.disabled = false;
-              btn.textContent = 'Importieren';
-              toast(err.message, 'error');
-            }
-          });
-        });
-      } catch (err) {
-        const link = err instanceof ApiError && err.data?.url
-          ? `<a href="${esc(err.data.url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Suche im Browser öffnen <span aria-hidden="true">↗</span></a>`
-          : '';
-        box.innerHTML = `<div class="alert-box"><span>${esc(err.message)}</span>${link}</div>`;
-      }
-    }
-
-    $('#annas-form', panel).addEventListener('submit', (e) => { e.preventDefault(); runAnnas(); });
-    if (opts.initialQuery) runAnnas();
-  }
-
   function renderManualTab(panel) {
     panel.innerHTML = renderBookFormHtml({}, 'Buch anlegen', true);
     $('#book-meta-form', panel).addEventListener('submit', async (e) => {
@@ -738,40 +620,32 @@ export function createAddBookModule({
     });
   }
 
-  function mobileTabOrder(list, opts) {
-    if (opts.targetBookId || !window.matchMedia('(max-width: 960px)').matches) return list;
-    const rank = ['scan', 'search', 'upload', 'gutenberg', 'annas', 'manual'];
+  function mobileTabOrder(list) {
+    if (!window.matchMedia('(max-width: 960px)').matches) return list;
+    const rank = ['scan', 'search', 'upload', 'gutenberg', 'manual'];
     return [...list].sort((x, y) => rank.indexOf(x[0]) - rank.indexOf(y[0]));
   }
 
   function openAddModal(initialTab = 'upload', opts = {}) {
     // Auf dem Handy startet der Dialog mit der Suche, der Datei-Upload bleibt als Tab erreichbar.
-    if (initialTab === 'upload' && !opts.targetBookId && window.matchMedia('(max-width: 960px)').matches) initialTab = 'search';
-    openModal(opts.targetBookId ? 'Datei für Buch suchen' : 'Buch hinzufügen', (body) => {
-      const annasEnabled = Boolean(state.me?.features?.annas_search);
+    if (initialTab === 'upload' && window.matchMedia('(max-width: 960px)').matches) initialTab = 'search';
+    openModal('Buch hinzufügen', (body) => {
       const tabTitles = {
         upload: 'E-Book-Dateien, Ordner oder ZIP hochladen',
         scan: 'ISBN-Barcode per Kamera scannen oder eingeben',
         search: 'Metadaten bei Google Books, DNB und Hardcover suchen',
         gutenberg: 'Gemeinfreie E-Books von Project Gutenberg suchen',
-        annas: "E-Books auf Anna's Archive suchen",
         manual: 'Buch manuell mit eigenen Angaben anlegen',
       };
-      const baseTabs = opts.targetBookId
-        ? [
-            ...(annasEnabled ? [['annas', "Anna's Archive"]] : []),
-            ['upload', 'Datei hochladen'],
-          ]
-        : [
-            ['upload', 'Datei'],
-            ['scan', 'ISBN scannen'],
-            ['search', 'Suchen'],
-            ['gutenberg', 'Gratis-E-Books'],
-            ...(annasEnabled ? [['annas', "Anna's Archive"]] : []),
-            ['manual', 'Von Hand'],
-          ];
+      const baseTabs = [
+        ['upload', 'Datei'],
+        ['scan', 'ISBN scannen'],
+        ['search', 'Suchen'],
+        ['gutenberg', 'Gratis-E-Books'],
+        ['manual', 'Von Hand'],
+      ];
       // Auf dem Handy steht „ISBN scannen“ vorn, danach die Suche nach Titel oder Autor.
-      const tabs = mobileTabOrder(baseTabs, opts);
+      const tabs = mobileTabOrder(baseTabs);
       const startTab = tabs.some(([id]) => id === initialTab) ? initialTab : tabs[0][0];
 
       body.innerHTML = `
@@ -790,11 +664,10 @@ export function createAddBookModule({
         }
         body.querySelectorAll('[data-atab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.atab === tab)));
 
-        if (tab === 'upload') renderUploadTab(panel, opts.targetBookId || null);
+        if (tab === 'upload') renderUploadTab(panel);
         else if (tab === 'scan') renderScanTab(panel);
         else if (tab === 'search') renderMetaSearchTab(panel, opts);
         else if (tab === 'gutenberg') renderGutenbergTab(panel);
-        else if (tab === 'annas' && annasEnabled) renderAnnasTab(panel, opts);
         else if (tab === 'manual') renderManualTab(panel);
       }
 

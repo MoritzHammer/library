@@ -32,7 +32,6 @@ const SECTION_PAGE = {
   'sec-version': 'hilfe',
   'sec-admin-drops': 'verwaltung',
   'sec-admin-jobs': 'verwaltung',
-  'sec-admin-annas': 'verwaltung',
   'sec-fulltext': 'verwaltung',
 };
 
@@ -213,9 +212,6 @@ function renderVerwaltung(host, ctx) {
   import('./fulltext-admin.js')
     .then(({ renderFulltextAdminBlock }) => renderFulltextAdminBlock(ftHost, { toast }))
     .catch(() => { ftHost.hidden = true; });
-  if (ctx.state.me?.features?.annas_search || ctx.state.me?.features?.annas_legacy_config) {
-    ctx.S.renderAdminAnnasBlock(addBlock(host));
-  }
 }
 
 function renderLogout(host, state) {

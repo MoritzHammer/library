@@ -26,7 +26,6 @@ const SETTINGS_INDEX = [
   { label: 'Ablage und Anfragen', route: '#/settings/verwaltung', sec: 'sec-admin-drops', kw: 'ablage anfragen mobi zip admin', admin: true },
   { label: 'Nacht-Jobs und Backups', route: '#/settings/verwaltung', sec: 'sec-admin-jobs', kw: 'nacht jobs backup sqlite konverter admin', admin: true },
   { label: 'Textsuche in Büchern', route: '#/settings/verwaltung', sec: 'sec-fulltext', kw: 'volltext suche index text admin', admin: true },
-  { label: "Anna's Archive", route: '#/settings/verwaltung', sec: 'sec-admin-annas', kw: 'anna archive mirror api admin', admin: true },
 ];
 
 const PAGES = [

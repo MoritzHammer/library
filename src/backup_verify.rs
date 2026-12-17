@@ -204,10 +204,10 @@ mod tests {
             .unwrap();
 
         // Fixture: zwei Bücher mit Datei, eins mit Cover, Lesestände für zwei Nutzer, Regal.
-        let a = crate::ingest::ingest_temp_file(&state, uid, write_epub(&state, "Restore Eins"), "eins.epub", None, None)
+        let a = crate::ingest::ingest_temp_file(&state, uid, write_epub(&state, "Restore Eins"), "eins.epub", None)
             .await
             .unwrap();
-        let b = crate::ingest::ingest_temp_file(&state, uid, write_epub(&state, "Restore Zwei"), "zwei.epub", None, None)
+        let b = crate::ingest::ingest_temp_file(&state, uid, write_epub(&state, "Restore Zwei"), "zwei.epub", None)
             .await
             .unwrap();
         crate::covers::store_cover(&state, &a.book.id, png_bytes()).await.unwrap();

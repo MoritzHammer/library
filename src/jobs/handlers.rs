@@ -38,7 +38,6 @@ pub async fn api_list_jobs(
     } else {
         Vec::new()
     };
-    let missing_physical_count = count_missing_physical_books(&state.db, user.id).await;
     // Nachtzeit-Einstellungen sind Admin-Verwaltung und gehen Nicht-Admins nicht an.
     let settings_out = if is_admin { json!(settings) } else { Value::Null };
     Ok(Json(json!({
@@ -46,11 +45,7 @@ pub async fn api_list_jobs(
         "jobs": jobs,
         "running": is_queue_running(),
         "backups": backups,
-        "missing_physical_count": missing_physical_count,
         "is_admin": is_admin,
-        "annas_enabled": state.config.annas_enabled,
-        "annas_key_configured": state.config.annas_enabled && state.config.annas_secret_key.is_some(),
-        "annas_legacy_config": state.config.annas_legacy_config(),
     })))
 }
 
@@ -69,16 +64,8 @@ pub async fn api_enqueue_job(
     Json(body): Json<EnqueueJobBody>,
 ) -> AppResult<(StatusCode, Json<NightlyJob>)> {
     let is_admin = state.config.is_admin(&user.username);
-    let job = enqueue_job_db(&state.db, user.id, is_admin, state.config.annas_enabled, body).await?;
+    let job = enqueue_job_db(&state.db, user.id, is_admin, body).await?;
     Ok((StatusCode::CREATED, Json(job)))
-}
-
-pub async fn api_enqueue_missing_physical(
-    State(state): State<AppState>,
-    Extension(user): Extension<CurrentUser>,
-) -> AppResult<Json<Value>> {
-    let added = enqueue_missing_physical_books(&state.db, user.id, state.config.annas_enabled).await?;
-    Ok(Json(json!({ "added": added })))
 }
 
 pub async fn api_run_jobs_now(

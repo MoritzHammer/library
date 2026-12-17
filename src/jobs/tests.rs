@@ -41,9 +41,6 @@ async fn test_state(tag: &str) -> (AppState, i64) {
         admin_user: "moritz".into(),
         trusted_proxies: Vec::new(),
         google_api_key: None,
-        annas_enabled: false,
-        annas_base_url: None,
-        annas_secret_key: None,
         max_upload_bytes: 1024 * 1024,
         page_chars: 1800,
         allow_private_urls: false,
@@ -248,7 +245,7 @@ async fn settings_backup_and_ttl_pruning_work() {
 }
 
 #[tokio::test]
-async fn epub_to_mobi_drop_and_missing_physical_enqueue_work() {
+async fn epub_to_mobi_drop_fulfills_request() {
     let (state, uid) = test_state("queue").await;
 
     // Create a minimal valid EPUB on disk and attach it to book 1.
@@ -268,28 +265,11 @@ async fn epub_to_mobi_drop_and_missing_physical_enqueue_work() {
     }
 
     let b1 = new_id();
-    let b2 = new_id();
     let now = now_iso();
     sqlx::query("INSERT INTO books (id, title, created_at, updated_at) VALUES (?, 'Der Steppenwolf', ?, ?)")
         .bind(&b1).bind(&now).bind(&now).execute(&state.db).await.unwrap();
     sqlx::query("INSERT INTO book_files (id, book_id, format, file_path, original_name, file_size, sha256) VALUES (?, ?, 'epub', ?, 'steppenwolf.epub', 500, 'sha1')")
         .bind(new_id()).bind(&b1).bind(epub_rel).execute(&state.db).await.unwrap();
-
-    // Book 2 is physical without any file.
-    sqlx::query("INSERT INTO books (id, title, created_at, updated_at) VALUES (?, 'Siddhartha', ?, ?)")
-        .bind(&b2).bind(&now).bind(&now).execute(&state.db).await.unwrap();
-    sqlx::query("INSERT INTO reading_states (user_id, book_id, status, ownership, updated_at) VALUES (?, ?, 'read', 'physical', ?)")
-        .bind(uid).bind(&b2).bind(&now).execute(&state.db).await.unwrap();
-
-    assert_eq!(count_missing_physical_books(&state.db, uid).await, 1);
-    // Disabled by default: enqueue_missing_physical_books returns NotConfigured.
-    assert!(matches!(
-        enqueue_missing_physical_books(&state.db, uid, false).await,
-        Err(AppError::NotConfigured(_))
-    ));
-    assert_eq!(enqueue_missing_physical_books(&state.db, uid, true).await.unwrap(), 1);
-    // Second call is idempotent.
-    assert_eq!(enqueue_missing_physical_books(&state.db, uid, true).await.unwrap(), 0);
 
     // Create a public request and fulfill it via copy_or_convert_book_to_drop.
     let reqs = public_drops::create_requests_db(
@@ -325,14 +305,8 @@ async fn epub_to_mobi_drop_and_missing_physical_enqueue_work() {
 }
 
 #[tokio::test]
-async fn annas_jobs_rejected_and_blocked_when_disabled() {
-    let (mut state, uid) = test_state("annas_disabled").await;
-    let mut cfg = (*state.config).clone();
-    cfg.annas_secret_key = Some("legacy-secret".into());
-    cfg.annas_base_url = Some("http://127.0.0.1:1".into());
-    cfg.annas_enabled = false;
-    state.config = Arc::new(cfg);
-
+async fn enqueue_accepts_only_known_kinds() {
+    let (state, uid) = test_state("kinds").await;
     let bid = new_id();
     let now = now_iso();
     sqlx::query("INSERT INTO books (id, title, added_by, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?, ?)")
@@ -343,96 +317,59 @@ async fn annas_jobs_rejected_and_blocked_when_disabled() {
         .execute(&state.db)
         .await
         .unwrap();
-
-    // Enqueueing Anna's jobs fails when disabled.
-    assert!(matches!(
-        enqueue_job_db(
-            &state.db,
-            uid,
-            true,
-            false,
-            EnqueueJobBody {
-                kind: "annas_to_drop".into(),
-                book_id: None,
-                request_id: None,
-                query_title: Some("Testbuch".into()),
-                query_author: None,
-                query_isbn: None,
-                preferred_format: Some("mobi".into()),
-            },
-        )
-        .await,
-        Err(AppError::NotConfigured(_))
-    ));
-    assert!(matches!(
-        enqueue_job_db(
-            &state.db,
-            uid,
-            true,
-            false,
-            EnqueueJobBody {
-                kind: "annas_to_library".into(),
-                book_id: Some(bid.clone()),
-                request_id: None,
-                query_title: None,
-                query_author: None,
-                query_isbn: None,
-                preferred_format: Some("epub".into()),
-            },
-        )
-        .await,
-        Err(AppError::NotConfigured(_))
-    ));
-
-    // Local epub_to_mobi_drop still works when Anna's is disabled.
-    let local_job = enqueue_job_db(
-        &state.db,
-        uid,
-        true,
-        false,
-        EnqueueJobBody {
-            kind: "epub_to_mobi_drop".into(),
-            book_id: Some(bid.clone()),
-            request_id: None,
-            query_title: None,
-            query_author: None,
-            query_isbn: None,
-            preferred_format: Some("mobi".into()),
-        },
-    )
-    .await
-    .unwrap();
-    assert_eq!(local_job.kind, "epub_to_mobi_drop");
-
-    // Pre-existing queued Anna's jobs fail cleanly without network calls.
-    let pre_drop = NightlyJob {
-        id: new_id(),
-        user_id: Some(uid),
-        kind: "annas_to_drop".into(),
-        book_id: None,
+    let body = |kind: &str, book_id: Option<String>| EnqueueJobBody {
+        kind: kind.into(),
+        book_id,
         request_id: None,
         query_title: Some("Testbuch".into()),
         query_author: None,
         query_isbn: None,
-        preferred_format: "mobi".into(),
-        status: "queued".into(),
-        result_message: None,
-        created_at: now.clone(),
-        updated_at: now.clone(),
-        completed_at: None,
+        preferred_format: None,
     };
-    let err_drop = run_single_job(&state, &pre_drop).await.unwrap_err();
-    assert_eq!(err_drop.0, "failed");
-    assert!(err_drop.1.contains("ANNAS_ENABLED=true"));
 
-    let pre_lib = NightlyJob {
-        kind: "annas_to_library".into(),
-        book_id: Some(bid),
-        ..pre_drop
-    };
-    let err_lib = run_single_job(&state, &pre_lib).await.unwrap_err();
-    assert_eq!(err_lib.0, "failed");
-    assert!(err_lib.1.contains("ANNAS_ENABLED=true"));
+    assert!(enqueue_job_db(&state.db, uid, true, body("unbekannt", Some(bid.clone()))).await.is_err());
+    assert!(enqueue_job_db(&state.db, uid, true, body("epub_to_mobi_drop", None)).await.is_err());
+    assert!(matches!(
+        enqueue_job_db(&state.db, uid, false, body("epub_to_mobi_drop", Some(bid.clone()))).await,
+        Err(AppError::Forbidden(_))
+    ));
+    let job = enqueue_job_db(&state.db, uid, true, body("epub_to_mobi_drop", Some(bid))).await.unwrap();
+    assert_eq!(job.kind, "epub_to_mobi_drop");
+    assert_eq!(job.preferred_format, "mobi");
 
     let _ = std::fs::remove_dir_all(&state.config.data_dir);
+}
+
+/// Migration 0043 auf einer Bestandsdatenbank: alte Jobs verschwinden, übrige Jobs und Bücher bleiben.
+#[tokio::test]
+async fn migration_0043_keeps_existing_data() {
+    let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+    let all = sqlx::migrate!("./migrations");
+    for m in all.iter().filter(|m| m.version < 43) {
+        sqlx::raw_sql(&m.sql).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO books (id, title, annas_md5) VALUES ('b1', 'Testbuch', 'abc');
+         INSERT INTO nightly_jobs (id, kind, book_id, status, created_at, updated_at) VALUES
+            ('j1', 'epub_to_mobi_drop', 'b1', 'queued', 'x', 'x'),
+            ('j2', 'annas_to_library', 'b1', 'queued', 'x', 'x'),
+            ('j3', 'annas_to_drop', NULL, 'done', 'x', 'x');",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let m43 = all.iter().find(|m| m.version == 43).unwrap();
+    sqlx::raw_sql(&m43.sql).execute(&db).await.unwrap();
+
+    let jobs: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT id, book_id FROM nightly_jobs").fetch_all(&db).await.unwrap();
+    assert_eq!(jobs, vec![("j1".to_string(), Some("b1".to_string()))]);
+    let title: String = sqlx::query_scalar("SELECT title FROM books WHERE id = 'b1'").fetch_one(&db).await.unwrap();
+    assert_eq!(title, "Testbuch");
+    let old_column: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pragma_table_info('books') WHERE name = 'annas_md5'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(old_column, 0);
 }

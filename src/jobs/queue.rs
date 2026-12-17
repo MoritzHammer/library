@@ -69,26 +69,12 @@ pub struct QueueRunReport {
     pub processed: usize,
     pub succeeded: usize,
     pub failed: usize,
-    pub paused_for_quota: bool,
     pub expired_drops_removed: usize,
     pub backup_created: Option<String>,
     pub summary: String,
 }
 
 // ─── NIGHTLY JOB QUEUE ───
-
-pub async fn count_missing_physical_books(db: &SqlitePool, user_id: i64) -> i64 {
-    sqlx::query_scalar(
-        "SELECT COUNT(*) FROM books b
-         JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
-         WHERE rs.ownership IN ('physical', 'both')
-           AND NOT EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)",
-    )
-    .bind(user_id)
-    .fetch_one(db)
-    .await
-    .unwrap_or(0)
-}
 
 pub async fn list_jobs_db(db: &SqlitePool, user_id: i64, is_admin: bool) -> AppResult<Vec<NightlyJob>> {
     let rows: Vec<NightlyJob> = if is_admin {
@@ -107,7 +93,7 @@ pub async fn list_jobs_db(db: &SqlitePool, user_id: i64, is_admin: bool) -> AppR
             "SELECT id, user_id, kind, book_id, request_id, query_title, query_author, query_isbn,
                     preferred_format, status, result_message, created_at, updated_at, completed_at
              FROM nightly_jobs
-             WHERE user_id = ? AND kind = 'annas_to_library'
+             WHERE user_id = ?
              ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'failed' THEN 2 ELSE 3 END,
                       created_at DESC
              LIMIT 100",
@@ -123,23 +109,15 @@ pub async fn enqueue_job_db(
     db: &SqlitePool,
     user_id: i64,
     is_admin: bool,
-    annas_enabled: bool,
     body: EnqueueJobBody,
 ) -> AppResult<NightlyJob> {
     let kind = match body.kind.trim() {
         "epub_to_mobi_drop" => "epub_to_mobi_drop",
-        "annas_to_drop" => "annas_to_drop",
-        "annas_to_library" => "annas_to_library",
         _ => return Err(AppError::bad("Unbekannter Job-Typ.")),
     };
 
-    if matches!(kind, "epub_to_mobi_drop" | "annas_to_drop") && !is_admin {
+    if !is_admin {
         return Err(AppError::Forbidden("Nur für den Admin erlaubt.".into()));
-    }
-    if matches!(kind, "annas_to_drop" | "annas_to_library") && !annas_enabled {
-        return Err(AppError::NotConfigured(
-            "Anna's Archive ist deaktiviert. Zum Aktivieren ANNAS_ENABLED=true in der Konfiguration setzen.".into(),
-        ));
     }
 
     let mut query_title = clean(body.query_title);
@@ -186,18 +164,8 @@ pub async fn enqueue_job_db(
         }
     }
 
-    match kind {
-        "epub_to_mobi_drop" | "annas_to_library" => {
-            if book_id.is_none() {
-                return Err(AppError::bad("Für diesen Job muss ein Buch ausgewählt sein."));
-            }
-        }
-        "annas_to_drop" => {
-            if query_title.is_none() && query_isbn.is_none() {
-                return Err(AppError::bad("Bitte Titel oder ISBN für die Anna's-Archive-Suche angeben."));
-            }
-        }
-        _ => {}
+    if book_id.is_none() {
+        return Err(AppError::bad("Für diesen Job muss ein Buch ausgewählt sein."));
     }
 
     // Avoid duplicate active queue entries for the same book/request + kind.
@@ -237,7 +205,6 @@ pub async fn enqueue_job_db(
         Some("epub") => "epub",
         Some("azw3") => "azw3",
         Some("mobi") => "mobi",
-        _ if kind == "annas_to_library" => "epub",
         _ => "mobi",
     }
     .to_string();
@@ -280,63 +247,4 @@ pub async fn enqueue_job_db(
         updated_at: now,
         completed_at: None,
     })
-}
-
-pub async fn enqueue_missing_physical_books(
-    db: &SqlitePool,
-    user_id: i64,
-    annas_enabled: bool,
-) -> AppResult<usize> {
-    if !annas_enabled {
-        return Err(AppError::NotConfigured(
-            "Anna's Archive ist deaktiviert. Zum Aktivieren ANNAS_ENABLED=true in der Konfiguration setzen.".into(),
-        ));
-    }
-    let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT b.id, b.title, b.authors, COALESCE(b.isbn13, b.isbn10)
-         FROM books b
-         JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
-         WHERE rs.ownership IN ('physical', 'both')
-           AND NOT EXISTS (SELECT 1 FROM book_files bf WHERE bf.book_id = b.id)
-           AND NOT EXISTS (
-               SELECT 1 FROM nightly_jobs nj
-               WHERE nj.book_id = b.id
-                 AND nj.kind = 'annas_to_library'
-                 AND nj.status IN ('queued', 'running')
-           )
-         ORDER BY b.title COLLATE NOCASE ASC",
-    )
-    .bind(user_id)
-    .fetch_all(db)
-    .await?;
-
-    let mut added = 0usize;
-    let now = now_iso();
-    for (book_id, title, authors_raw, isbn) in rows {
-        let authors = parse_authors_json(&authors_raw);
-        let author = if authors.is_empty() {
-            None
-        } else {
-            Some(authors.into_iter().take(2).collect::<Vec<_>>().join(", "))
-        };
-
-        sqlx::query(
-            "INSERT INTO nightly_jobs
-                (id, user_id, kind, book_id, request_id, query_title, query_author, query_isbn,
-                 preferred_format, status, result_message, created_at, updated_at, completed_at)
-             VALUES (?, ?, 'annas_to_library', ?, NULL, ?, ?, ?, 'epub', 'queued', NULL, ?, ?, NULL)",
-        )
-        .bind(new_id())
-        .bind(user_id)
-        .bind(&book_id)
-        .bind(&title)
-        .bind(&author)
-        .bind(&isbn)
-        .bind(&now)
-        .bind(&now)
-        .execute(db)
-        .await?;
-        added += 1;
-    }
-    Ok(added)
 }
