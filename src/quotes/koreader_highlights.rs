@@ -41,6 +41,10 @@ pub struct KoreaderHighlightsReport {
     pub updated: usize,
     pub skipped: usize,
     pub unmatched: bool,
+    /// Das Buch fehlte und wurde ohne Datei angelegt.
+    pub created: bool,
+    /// Version des Plugins, das dieser Server ausliefert.
+    pub plugin_version: &'static str,
 }
 
 fn format_koreader_page_ref(chapter: Option<&str>, page: Option<&str>) -> Option<String> {
@@ -177,7 +181,8 @@ pub async fn sync_koreader_highlights(
     highlights: &[KoreaderHighlightInput],
 ) -> AppResult<KoreaderHighlightsReport> {
     let mut book_id = find_book_for_koreader(db, user_id, document, title, authors).await?;
-    if book_id.is_none() {
+    let created = book_id.is_none();
+    if created {
         if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty()) {
             let input = crate::books::BookInput {
                 title: t.to_string(),
@@ -197,6 +202,8 @@ pub async fn sync_koreader_highlights(
                 updated: 0,
                 skipped: highlights.len(),
                 unmatched: true,
+                created: false,
+                plugin_version: crate::koreader_plugin::version(),
             });
         }
     }
@@ -340,6 +347,8 @@ pub async fn sync_koreader_highlights(
         updated,
         skipped,
         unmatched: false,
+        created,
+        plugin_version: crate::koreader_plugin::version(),
     })
 }
 

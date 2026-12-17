@@ -268,7 +268,7 @@ export function createSettingsSections(deps) {
               <a href="${esc(api.koreaderPluginZipUrl())}" download="library-highlights.koplugin.zip" class="btn btn--primary btn--sm" title="KOReader-Plugin als ZIP herunterladen">Plugin (.zip)</a>
             </div>
             <p class="meta-label" style="margin:0;line-height:1.45;">
-              ZIP entpacken, Ordner <code>library-highlights.koplugin</code> nach <code>koreader/plugins/</code> kopieren und KOReader neu starten. Nutzt automatisch deine KOSync-Verbindung.
+              ZIP entpacken, Ordner <code>library-highlights.koplugin</code> nach <code>koreader/plugins/</code> kopieren und KOReader neu starten. Nutzt automatisch deine KOSync-Verbindung. Spätere Versionen installierst du direkt in KOReader unter Werkzeuge, Bibliothek.
             </p>
           </div>
         </div>`,

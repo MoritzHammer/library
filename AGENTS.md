@@ -34,6 +34,7 @@ src/
 ├── transfer.rs             # BookBuddy+/Goodreads CSV- & JSON-Import/Export
 ├── opds.rs                 # OPDS 1.2 Katalog (/opds, /opds/u/{token})
 ├── koreader.rs             # KOSync Progress Server, Multi-Device-Historie & Lesesessions
+├── koreader_plugin.rs       # KOReader-Plugin aus deploy/koreader: ZIP und signiertes Update (/koreader/plugin). Bei Änderungen am Plugin die Version in _meta.lua erhöhen
 ├── public_drops.rs         # Öffentliche Buchanfragen, Admin-E-Book-Ablage (.mobi-Warnung, optionaler PIN) & ZIP-Download
 ├── activity.rs             # Leselogs, vergangenheitskompatible Heatmap & Streaks
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA

@@ -38,6 +38,7 @@ pub fn router(_max_upload_bytes: usize) -> Router<AppState> {
         .route("/syncs/progress", put(put_progress))
         .route("/syncs/progress/{document}", get(get_progress))
         .route("/syncs/highlights", post(post_highlights))
+        .route("/plugin", get(crate::koreader_plugin::update))
 }
 
 /// Computes KOReader's exact partial MD5 hash of an e-book file:

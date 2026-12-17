@@ -792,19 +792,11 @@ pub async fn download_koreader_plugin_zip() -> AppResult<Response> {
     use std::io::{Cursor, Write};
     use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
 
-    const META_LUA: &str = include_str!("../../deploy/koreader/library-highlights.koplugin/_meta.lua");
-    const MAIN_LUA: &str = include_str!("../../deploy/koreader/library-highlights.koplugin/main.lua");
-    const README_MD: &str = include_str!("../../deploy/koreader/library-highlights.koplugin/README.md");
-
     let mut cursor = Cursor::new(Vec::new());
     {
         let mut zip = ZipWriter::new(&mut cursor);
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-        for (path, content) in [
-            ("library-highlights.koplugin/_meta.lua", META_LUA),
-            ("library-highlights.koplugin/main.lua", MAIN_LUA),
-            ("library-highlights.koplugin/README.md", README_MD),
-        ] {
+        for (path, content) in crate::koreader_plugin::ZIP_FILES {
             zip.start_file(path, opts)
                 .map_err(|e| AppError::Internal(anyhow::anyhow!("ZIP-Erstellung fehlgeschlagen: {e}")))?;
             zip.write_all(content.as_bytes())

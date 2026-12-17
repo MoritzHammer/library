@@ -17,6 +17,7 @@ mod error;
 mod ingest;
 mod jobs;
 mod koreader;
+mod koreader_plugin;
 mod net;
 mod onboarding;
 mod opds;
