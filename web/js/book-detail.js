@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { readingTimeSummary } from './reading-time.js';
 import { navBack } from './nav-memory.js';
 import { mountEditionsPanel } from './works.js';
+import { mountBookReadEntry } from './group-reads.js';
 import { safeTagColor, tagChipHtml, tagPaletteHtml, TAG_PALETTE } from './tags.js';
 
 // Schlichte Strichsymbole für die beiden Teilen-Buttons (unbeschriftet, mit title und aria-label).
@@ -664,6 +665,7 @@ export function createBookDetailModule({
                 </div>` : ''}`}
               </div>
               <div id="detail-circle-peers" class="circle-peers-row" hidden></div>
+              <div id="detail-group-read" class="group-read-entry" hidden></div>
 
               <div class="reading-grid" id="detail-library-due-wrap" ${draftOwnership === 'library' || book.library_due_at ? '' : 'hidden'} style="align-items:end;">
                 <div class="field">
@@ -1959,6 +1961,10 @@ export function createBookDetailModule({
           }).join('');
         }).catch(() => {});
       }
+    }
+
+    if (state.me?.auth_mode && state.me.auth_mode !== 'none') {
+      mountBookReadEntry($('#detail-group-read'), book, { toast, isMounted }).catch(() => {});
     }
 
     $('#reading-form').addEventListener('submit', (e) => {

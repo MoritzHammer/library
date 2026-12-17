@@ -16,6 +16,7 @@ const SHELL_URLS = [
   '/js/add-book.js',
   '/js/book-detail.js',
   '/js/circle.js',
+  '/js/group-reads.js',
   '/js/dashboard.js',
   '/js/dates.js',
   '/js/discover.js',

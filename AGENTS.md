@@ -44,7 +44,7 @@ src/
 ├── booklists.rs            # Bestenlisten (src/booklists/*.json), Abgleich mit der Bibliothek, Regale der öffentlichen Startseite
 ├── shares.rs               # One-Click-Share: Teilen-Links /s/{token} mit Download und QR-Code
 ├── qr.rs                   # Eigener QR-Encoder (Byte-Modus, ECC M, Versionen 1-10) als SVG
-├── circle/                 # Kreis: internes Teilen, Folgen, Anfragen, Feed (settings, members, catalog, clone, requests, feed, tests/)
+├── circle/                 # Kreis: internes Teilen, Folgen, Anfragen, Feed, Gemeinsam lesen (settings, members, catalog, clone, requests, feed, group_reads, tests/)
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
 ├── tags.rs                 # Tags: farbige Schlagwörter pro Nutzer, Zuordnung zu Büchern
 ├── widgets.rs              # Übersicht-Layout pro Nutzer (`/api/me/widgets`), Widget-Schlüssel, `/api/widget` (JSON) und `/widget/{art}` (iframe-HTML)
@@ -92,6 +92,7 @@ web/
     ├── stats-export.js     # PNG-Export der Statistik
     ├── reading-time.js     # Lesezeit pro Buch: Formatierung der Server-Werte (T86)
     ├── works.js            # Weitere Ausgaben (Detailseite), Vorschläge und Zusammenfassen in der Bücherübersicht (T16)
+    ├── group-reads.js      # Gemeinsam lesen im Lesekreis: Runden, Fortschritt, Kommentare mit Spoilerschutz (Liste, Detail, Dialoge)
     ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 

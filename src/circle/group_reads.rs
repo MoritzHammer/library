@@ -57,6 +57,7 @@ pub struct ReadListItem {
     pub my_state: String,
     pub status: String,
     pub target_date: Option<String>,
+    pub page_count: Option<i64>,
     pub my_book_id: Option<String>,
     pub my_book_has_cover: bool,
     pub my_book_cover_version: i64,
@@ -573,7 +574,7 @@ pub async fn list_reads(db: &SqlitePool, viewer_id: i64) -> AppResult<Vec<ReadLi
     }
 
     let mut out = Vec::with_capacity(rounds.len());
-    for (id, title, authors, owner_id, owner_username, owner_display_name, status, target_date, created_at, _pages) in rounds {
+    for (id, title, authors, owner_id, owner_username, owner_display_name, status, target_date, created_at, page_count) in rounds {
         let mem = mine.get(&id).cloned();
         let is_owner = owner_id == viewer_id;
         let my_state = if is_owner {
@@ -603,6 +604,7 @@ pub async fn list_reads(db: &SqlitePool, viewer_id: i64) -> AppResult<Vec<ReadLi
             my_state,
             status,
             target_date,
+            page_count,
             my_book_id,
             my_book_has_cover,
             my_book_cover_version,
