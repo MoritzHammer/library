@@ -3196,7 +3196,9 @@ async function renderDiscoverRoute() {
         state.discoverMood = m;
         renderDiscoverRoute();
       },
+      coverProxyFn: (url) => api.proxyCoverUrl(url),
       onLoadExternal: (m) => api.discoverExternal(m),
+      onDrawSurprise: (source) => api.discoverSurprise(source),
       onAddWishlist: async (item) => {
         const wlId = state.me?.wishlist_shelf_id || null;
         const created = await api.createBook({

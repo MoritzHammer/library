@@ -77,7 +77,7 @@ Bottom-Navigation, Seitenleiste als Menü-Drawer, 44px-Tap-Ziele und Liquid-Glas
 ### Statistik & Entdecken
 - **Übersicht (`#/dashboard`):** „Heute gelesen“-Eintrag, Lesesträhne, Jahresziel, aktuelle Bücher und Lieblingszitat.
 - **Statistik (`#/stats`):** Vergangenheitskompatible Heatmap, Streaks, Ziele für Bücher, Seiten, Autoren, Genres und Kontinente, Reading DNA, Backlog-Restzeit und Tier-Liste pro Jahr.
-- **Entdecken (`#/discover`):** Regelbasierte Empfehlungen ohne KI, interaktives Buchuniversum und **Bestenlisten** mit Import, Wunschliste, Hinweis „In Bibliothek“ und Detailseite pro Eintrag.
+- **Entdecken (`#/discover`):** Regelbasierte Empfehlungen ohne KI, ein **Überraschungsbuch** (NPR Books We Love, Five Books, Buchpreise über Wikidata), interaktives Buchuniversum und **Bestenlisten** mit Import, Wunschliste, Hinweis „In Bibliothek“ und Detailseite pro Eintrag.
 - **Metadaten:** DNB, Google Books, OpenLibrary, Hardcover und Wikidata (Auszeichnungen, Verfilmungen, Originaltitel), Community-Score und automatisches Cover-Nachladen.
 
 ### Teilen & Mehrbenutzer

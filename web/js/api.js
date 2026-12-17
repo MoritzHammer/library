@@ -365,6 +365,7 @@ export const api = {
     `/api/discover/external?mood=${encodeURIComponent(mood)}`,
   ),
   discoverUniverse: () => request('/api/discover/universe'),
+  discoverSurprise: (source = 'zufall') => request(`/api/discover/surprise?quelle=${encodeURIComponent(source)}`),
   booklists: () => request('/api/booklists'),
   booklist: (id) => request(`/api/booklists/${encodeURIComponent(id)}`),
   booklistEntry: (id, index) => request(`/api/booklists/${encodeURIComponent(id)}/entries/${encodeURIComponent(index)}`),

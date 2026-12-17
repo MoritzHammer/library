@@ -709,7 +709,7 @@ pub async fn discover_external(
     Ok(results)
 }
 
-fn parse_ol_discovery(doc: &Value, reason: String, subject: Option<String>) -> ExternalDiscovery {
+pub(crate) fn parse_ol_discovery(doc: &Value, reason: String, subject: Option<String>) -> ExternalDiscovery {
     let title = doc
         .get("title")
         .and_then(|v| v.as_str())

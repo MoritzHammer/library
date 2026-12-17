@@ -895,6 +895,22 @@ pub async fn discover_external(
     Ok(Json(res))
 }
 
+#[derive(Deserialize, Default)]
+pub struct SurpriseQuery {
+    #[serde(default)]
+    pub quelle: Option<String>,
+}
+
+/// Zieht ein zufälliges Buch aus NPR, Five Books oder Buchpreisen. Nie zwischenspeichern.
+pub async fn discover_surprise(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    axum::extract::Query(q): axum::extract::Query<SurpriseQuery>,
+) -> AppResult<([(axum::http::HeaderName, &'static str); 1], Json<crate::surprise::SurpriseBook>)> {
+    let res = crate::surprise::draw(&state, user.id, q.quelle.as_deref()).await?;
+    Ok(([(axum::http::header::CACHE_CONTROL, "no-store")], Json(res)))
+}
+
 pub async fn discover_universe(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
