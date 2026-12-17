@@ -22,17 +22,12 @@ pub struct Snippet {
 struct Word {
     start: usize,
     end: usize,
-    /// Index in der Wortliste.
-    pos: usize,
 }
 
 struct Occ {
     /// Zeichenbereich im Kapiteltext.
     start: usize,
     end: usize,
-    /// Wortindex des ersten und letzten Wortes.
-    first: usize,
-    last: usize,
 }
 
 fn tokenize(chars: &[char]) -> (Vec<Word>, Vec<String>) {
@@ -48,8 +43,7 @@ fn tokenize(chars: &[char]) -> (Vec<Word>, Vec<String>) {
         while i < chars.len() && chars[i].is_alphanumeric() {
             i += 1;
         }
-        let pos = words.len();
-        words.push(Word { start, end: i, pos });
+        words.push(Word { start, end: i });
         folded.push(chars[start..i].iter().map(|c| fold_char(*c)).collect());
     }
     (words, folded)
@@ -63,7 +57,7 @@ fn occurrences(term: &Term, prefix: bool, words: &[Word], folded: &[String]) -> 
             for (i, f) in folded.iter().enumerate() {
                 let hit = if prefix { f.starts_with(w.as_str()) } else { f == w };
                 if hit {
-                    out.push(Occ { start: words[i].start, end: words[i].end, first: i, last: i });
+                    out.push(Occ { start: words[i].start, end: words[i].end });
                 }
             }
         }
@@ -74,7 +68,7 @@ fn occurrences(term: &Term, prefix: bool, words: &[Word], folded: &[String]) -> 
             for i in 0..=folded.len() - ws.len() {
                 if ws.iter().enumerate().all(|(k, w)| &folded[i + k] == w) {
                     let last = i + ws.len() - 1;
-                    out.push(Occ { start: words[i].start, end: words[last].end, first: i, last });
+                    out.push(Occ { start: words[i].start, end: words[last].end });
                 }
             }
         }

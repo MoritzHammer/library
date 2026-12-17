@@ -142,6 +142,10 @@ impl FullText {
         self.set_running(true);
         let result = self.sync_inner(db, &pool, books_dir, &mut report).await;
         self.set_running(false);
+        // WAL zurückschreiben, damit die Indexdatei nach dem Abgleich nicht unnötig wächst.
+        if let Some(pool) = self.pool().await {
+            let _ = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&pool).await;
+        }
         result.map(|_| report)
     }
 

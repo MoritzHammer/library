@@ -83,7 +83,7 @@ export async function renderFulltextSearch({ viewRoot, hash, toast = () => {} })
     <form class="ft-form" id="ft-form" role="search">
       <label class="meta-label" for="ft-input">Suchbegriff</label>
       <div class="ft-form-row">
-        <input type="search" id="ft-input" class="input" value="${esc(q)}" minlength="${MIN_CHARS}" autocomplete="off" placeholder="z. B. Bücherei oder „genaue Wortfolge“" />
+        <input type="search" id="ft-input" class="input" value="${esc(q)}" autocomplete="off" placeholder="z. B. Bücherei oder „genaue Wortfolge“" />
         <button type="submit" class="btn btn--primary">Suchen</button>
       </div>
     </form>
