@@ -24,10 +24,11 @@ src/
 ├── state.rs                # AppState (SqlitePool, reqwest::Client, Cover-Semaphore)
 ├── assets.rs               # rust-embed für web/ (WICHTIG: nach web/-Änderungen `touch src/assets.rs`!)
 ├── auth.rs                 # Authelia-Header-Auth & Single-User-Modus
-├── books.rs                # Bücher, Reading States, Besitzart, Duplikaterkennung & Merge
+├── books/                  # Bücher, Reading States, Besitzart, Duplikaterkennung & Merge (mod.rs re-exportiert; model, list, matching, duplicates, write, metadata, ownership, reading, sessions, undo, progress, merge; tests/ & bench_tests.rs)
 ├── shelves.rs              # Regale (Wunschliste, Kindle, Favoriten, Als Nächstes) & Jahresziele
 ├── ingest.rs               # E-Book-Import (Transaktion + Aufräumen bei Teilfehlern), Integritätscheck, ZIP-Extraktion, Inbox-Scanner
-├── jobs.rs                 # Nacht-Job-Queue, Scheduler (Nachholen, Wiederholungen), EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung
+├── file_writeback.rs       # EPUB-Rückschreiben der Metadaten (T83) & EPUB-Reparatur (T84): Original-Sicherung, atomares Ersetzen, Absturz-Abgleich
+├── jobs/                   # Nacht-Job-Queue, Scheduler (Nachholen, Wiederholungen), EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung (settings, backups, drops, queue, run, scheduler, handlers, tests)
 ├── backup_verify.rs        # Restore-Prüfung (integrity_check, Prüfsummen, fehlende Medien)
 ├── test_support.rs         # Gemeinsame isolierte Testumgebung (nur cfg(test))
 ├── transfer.rs             # BookBuddy+/Goodreads CSV- & JSON-Import/Export
@@ -37,17 +38,19 @@ src/
 ├── activity.rs             # Leselogs, vergangenheitskompatible Heatmap & Streaks
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
 ├── discover.rs             # Deterministische Empfehlungen (ohne ML) & Buchuniversum-Graph
-├── quotes.rs               # Kindle My Clippings.txt Parser & Zitate
-├── public.rs               # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge
+├── quotes/                 # Kindle My Clippings.txt Parser & Zitate (model, list, reader_highlights, clippings, koreader_highlights, koreader_lua, tests)
+├── public/                 # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge (catalog, detail, meta, cover, search, suggestions, settings, wishlist, ratelimit, tests/)
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
 ├── booklists.rs            # Bestenlisten (src/booklists/*.json), Abgleich mit der Bibliothek, Regale der öffentlichen Startseite
 ├── shares.rs               # One-Click-Share: Teilen-Links /s/{token} mit Download und QR-Code
 ├── qr.rs                   # Eigener QR-Encoder (Byte-Modus, ECC M, Versionen 1-10) als SVG
-├── circle.rs               # Kreis: internes Teilen, Folgen, Anfragen, Feed
+├── circle/                 # Kreis: internes Teilen, Folgen, Anfragen, Feed (settings, members, catalog, clone, requests, feed, tests/)
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
 ├── tags.rs                 # Tags: farbige Schlagwörter pro Nutzer, Zuordnung zu Büchern
+├── widgets.rs              # Übersicht-Layout pro Nutzer (`/api/me/widgets`), Widget-Schlüssel, `/api/widget` (JSON) und `/widget/{art}` (iframe-HTML)
+├── works.rs                # Werke (T16): Ausgaben desselben Werks verbinden, Vorschläge, Zählung für Bestenlisten (Migration 0038)
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
-├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs)
+├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs), EPUB-Schreibkern (epub_write.rs) & Reparatur (epub_repair.rs)
 ├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Live-Mirrors & Member-API)
 └── api/                    # HTTP-Handler (mod.rs, books.rs, extra.rs, search.rs)
 
@@ -60,13 +63,16 @@ web/
     ├── api.js              # HTTP-Client + Browser-ZIP-Streaming
     ├── zip.js              # Zero-Dependency Lazy ZIP/Zip64-Entpacker im Browser
     ├── modals.js           # Öffentliche Ablage/Anfragen, Nacht-Jobs/Backups, Anna's-Status, Duplikate & Überrasch-mich
-    ├── dashboard.js        # Übersicht (#/dashboard): Kennzahlen, Lieblingszitat, Live OPDS/KOSync-Status
+    ├── dashboard.js        # Übersicht (#/dashboard) als Widget-Fläche: Raster, Anpassen-Modus, Layout speichern
+    ├── widgets.js          # Widget-Registry der Übersicht (IDs, Größen, Render-Funktionen, Standardanordnung)
+    ├── widget-embed.js     # Einstellungsblock "Widgets einbinden" (Schlüssel, Vorschau, iframe- und Homepage-Code)
     ├── sidebar.js          # Seitenleiste: Suche, Ansicht und Regalauswahl, Aktionen, Konto; mobil als Drawer
     ├── global-search.js    # Clientseitige Suche über Bücher, Regale, Seiten und Einstellungen
     ├── settings-pages.js   # Profileinstellungen und Generelle Einstellungen (#/settings/...)
     ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter
     ├── ui-prefs.js         # Hintergrund und Seitenleisten-Einstellungen (localStorage)
     ├── ui-boot.js          # Setzt Hintergrund, Seitenbreite und Seitenleiste vor dem ersten Paint (CSP verbietet Inline-Skripte)
+    ├── bg-patterns.js      # Hintergrund-Muster als SVG für die volle Fenstergröße (deterministisch aus Startwert, Größe und Farben)
     ├── cover-*.js          # Cover-Einstellungen, Format-Badges, Platzhalter-Stile
     ├── booklists.js        # Bestenlisten in Entdecken und Regale der öffentlichen Startseite
     ├── discover.js         # Empfehlungen & interaktives SVG-Buchuniversum
@@ -74,6 +80,7 @@ web/
     ├── public.js           # Öffentliche Ansicht, Buchanfragen, PIN-Ablage, ZIP-Download, Reservierungen & Vorschläge
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import
     ├── reader.js           # Browser-EPUB-Reader
+    ├── reader-text.js      # Textansicht zum Markieren (T82): Absätze per DOM, Auswahl-Leiste, Markierungsliste
     ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte
     ├── goals.js            # Jahresziel-Fortschritt (Dashboard + Statistik)
     ├── dates.js            # Einheitliches Datumsformat TT/MM/JJJJ
@@ -83,6 +90,8 @@ web/
     ├── nav-memory.js       # Merkt Zurück-Ziele der Einstellungs- und Detailseiten
     ├── shortcuts.js        # Globale Tastenbefehle (g + Buchstabe, ?) und Tastenübersicht
     ├── stats-export.js     # PNG-Export der Statistik
+    ├── reading-time.js     # Lesezeit pro Buch: Formatierung der Server-Werte (T86)
+    ├── works.js            # Weitere Ausgaben (Detailseite), Vorschläge und Zusammenfassen in der Bücherübersicht (T16)
     ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 
@@ -113,4 +122,5 @@ SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
    cargo build
    ```
 3. **Datenbank-Migrationen:** Neue Tabellen/Spalten immer als neue nummerierte Datei in `migrations/00XX_name.sql` anlegen (SQLx führt sie beim Start automatisch aus).
-4. **Abhängigkeiten:** Keine neuen Cargo-Crates oder npm-Pakete hinzufügen, solange bestehende Mittel (Axum, SQLx, Reqwest, Scraper, Zip, Vanilla JS) ausreichen.
+4. **Echtes Binary testen:** `cd tests/e2e && npm run test:real` startet das Rust-Binary mit temporärem `DATA_DIR` und `AUTH_MODE=none` auf Port `REAL_PORT` (Standard 4190) und führt `reader-text-real.spec.mjs` aus. Ohne `REAL_BIN=/pfad/zum/binary` wird `cargo run` verwendet. In `npm test` (ohne gebautes Binary) wird dieser Test übersprungen.
+5. **Abhängigkeiten:** Keine neuen Cargo-Crates oder npm-Pakete hinzufügen, solange bestehende Mittel (Axum, SQLx, Reqwest, Scraper, Zip, Vanilla JS) ausreichen.

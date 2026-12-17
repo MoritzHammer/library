@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#151515"/>
+<rect x="42" y="42" width="136" height="136" fill="#0A58EA"/>
+<circle cx="256" cy="110" r="51" fill="none" stroke="#FBBF00" stroke-width="34"/>
+<rect x="334" y="42" width="68" height="136" fill="#E6231C"/>
+<g>
+<path d="M42 198L110 219V318L42 297Z" fill="#F4F1EB"/>
+<path d="M110 219L178 198V297L110 318Z" fill="#F4F1EB" fill-opacity="0.72"/>
+</g>
+<circle cx="256" cy="256" r="51" fill="none" stroke="#0A58EA" stroke-width="34"/>
+<path d="M334 188A136 136 0 0 1 470 324H334Z" fill="#E6231C"/>
+<rect x="42" y="388" width="136" height="68" fill="#FBBF00"/>
+<path d="M188 334H324V456L256 422L188 456Z" fill="#E6231C"/>
+<g>
+<rect x="335.5" y="335.5" width="133" height="133" fill="none" stroke="#F4F1EB" stroke-opacity="0.38" stroke-width="3"/>
+<path d="M402 334H470V470H334V388H402Z" fill="#F4F1EB"/>
+</g>
+</svg>

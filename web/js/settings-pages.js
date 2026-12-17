@@ -2,12 +2,14 @@
 // Wird per dynamischem import() aus app.js geladen. Admin-Abschnitte erscheinen nur für Admins;
 // die Rechte prüft das Backend zusätzlich bei jedem Aufruf.
 
-import { esc, $ } from './ui.js';
+import { esc, $, toast } from './ui.js';
+import { api } from './api.js';
 import { modeSegmentHtml, logoutButtonHtml, performLogout } from './user-menu.js';
 import { createSettingsSections } from './tools.js';
 import { renderBackgroundBlock, renderSidebarBlock, renderPageWidthBlock } from './ui-prefs.js';
 import { navBack } from './nav-memory.js';
 import { renderShortcutsBlock } from './shortcuts.js';
+import { renderWidgetEmbedBlock } from './widget-embed.js';
 
 const TITLES = {
   profile: 'PROFILEINSTELLUNGEN',
@@ -45,12 +47,14 @@ export function renderSettingsRoute({ hash, viewRoot, state, deps }) {
   if (kind === 'profile') {
     S.renderProfileBlock(host(), { open: true });
     S.renderSyncBlock(host());
+    renderWidgetEmbedBlock(host(), null);
     renderDarstellung(host());
     renderLogout(host(), state);
   } else {
     S.renderMaintenanceBlock(host());
     S.renderTransferBlock(host());
     renderSetupBlock(host());
+    renderEpubBlock(host(), state);
     renderBackgroundBlock(host());
     renderPageWidthBlock(host());
     renderSidebarBlock(host());
@@ -108,6 +112,43 @@ function renderLogout(host, state) {
       ${logoutButtonHtml('btn-tools-logout')}
     </div>`;
   $('#btn-tools-logout', host)?.addEventListener('click', () => performLogout(state.me));
+}
+
+// E-Book-Dateien: Metadaten zurückschreiben (T83) und EPUB-Reparatur beim Import (T84). Standard aus.
+function renderEpubBlock(host, state) {
+  const me = state.me || {};
+  host.innerHTML = `
+    <section class="panel settings-panel" id="sec-epub">
+      <div class="panel-head">
+        <h2 class="shelf-title" style="font-size:15px;">E-Book-Dateien</h2>
+      </div>
+      <p class="meta-label" style="margin:0 0 10px;">Gilt für deine eigenen Bücher. Das Original bleibt immer als Sicherung erhalten.</p>
+      <div class="tools-check-row">
+        <label class="checkbox-row">
+          <input type="checkbox" id="set-write-meta" ${me.write_metadata_to_file ? 'checked' : ''} />
+          <span>Beim Speichern Metadaten in die EPUB-Datei schreiben</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="set-repair-import" ${me.repair_epub_on_import ? 'checked' : ''} />
+          <span>EPUBs beim Import automatisch reparieren</span>
+        </label>
+      </div>
+    </section>`;
+  const bind = (id, key) => {
+    const el = $(`#${id}`, host);
+    el?.addEventListener('change', async () => {
+      try {
+        await api.updateMySettings({ [key]: el.checked });
+        state.me = { ...(state.me || {}), [key]: el.checked };
+        toast('Gespeichert.', 'ok');
+      } catch (err) {
+        el.checked = !el.checked;
+        toast(err.message, 'error');
+      }
+    });
+  };
+  bind('set-write-meta', 'write_metadata_to_file');
+  bind('set-repair-import', 'repair_epub_on_import');
 }
 
 // Einrichtung und Funktions-Tour erneut starten (T87). Die Aktionen lädt app.js.

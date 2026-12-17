@@ -4,6 +4,7 @@ mod assets;
 mod audit;
 mod auth;
 mod backup_verify;
+mod file_writeback;
 mod booklists;
 mod books;
 mod circle;
@@ -34,6 +35,8 @@ mod tierlist;
 mod transfer;
 mod util;
 mod visibility;
+mod widgets;
+mod works;
 #[cfg(test)]
 mod test_support;
 
@@ -79,6 +82,7 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    widgets::init_frame_ancestors(std::env::var("WIDGET_FRAME_ANCESTORS").ok().as_deref())?;
     let cfg = Config::from_env()?;
     let bind: SocketAddr = cfg.bind_addr.parse()?;
     let auth_mode = cfg.auth_mode;
@@ -95,6 +99,7 @@ async fn main() -> anyhow::Result<()> {
         "starting library server"
     );
     let state = AppState::init(cfg).await?;
+    file_writeback::reconcile_pending(&state).await;
     jobs::spawn_scheduler(state.clone());
 
     // Optional BookDrop / Bindery watch-folder background task.
@@ -146,6 +151,8 @@ async fn main() -> anyhow::Result<()> {
         .nest("/opds", opds::router())
         .nest("/koreader", koreader::router(state.config.max_upload_bytes))
         .route("/u/{username}/book/{book_id}", axum::routing::get(public::serve_public_book_page))
+        .route("/widget/{art}", axum::routing::get(widgets::widget_page))
+        .route("/widget/bild/{book_id}", axum::routing::get(widgets::widget_cover))
         .route("/s/{token}", axum::routing::get(shares::serve_share_page))
         .route("/s/{token}/cover", axum::routing::get(shares::share_cover))
         .route("/s/{token}/download", axum::routing::get(shares::share_download))
@@ -204,6 +211,7 @@ async fn request_logger(State(state): State<AppState>, req: Request, next: Next)
 }
 
 async fn security_headers(req: Request, next: Next) -> Response {
+    let widget_path = widgets::is_widget_path(req.uri().path());
     let mut resp = next.run(req).await;
     let h = resp.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
@@ -211,6 +219,15 @@ async fn security_headers(req: Request, next: Next) -> Response {
     // Vorhandene Werte (z. B. no-referrer auf Teilen-Seiten) bleiben erhalten.
     h.entry(header::REFERRER_POLICY)
         .or_insert(HeaderValue::from_static("strict-origin-when-cross-origin"));
+    if widget_path {
+        // Nur Widget-Pfade dürfen eingebettet werden (WIDGET_FRAME_ANCESTORS).
+        h.remove(header::X_FRAME_OPTIONS);
+        h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+        if let Ok(v) = HeaderValue::from_str(&widgets::widget_csp()) {
+            h.insert(header::CONTENT_SECURITY_POLICY, v);
+            return resp;
+        }
+    }
     h.insert(
         header::HeaderName::from_static("permissions-policy"),
         HeaderValue::from_static("camera=(self), microphone=(), geolocation=()"),

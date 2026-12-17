@@ -405,6 +405,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
                 ${[q.page_ref, sourceLabel(q.source), fmtDate(q.created_at)].filter(Boolean).join(' · ')}
               </span>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${q.file_id && q.chapter_idx != null ? `<a class="btn btn--outline btn--sm" href="#/read/${esc(q.book_id)}/${esc(q.file_id)}?ch=${esc(q.chapter_idx)}&hl=${esc(q.id)}" title="Im Buch an dieser Stelle öffnen">Im Buch öffnen</a>` : ''}
                 <button type="button" class="btn btn--outline btn--sm" data-edit-quote="${esc(q.id)}" title="Zitat bearbeiten">Bearbeiten</button>
                 <button type="button" class="btn btn--danger btn--sm" data-del-quote="${esc(q.id)}" title="Zitat dauerhaft löschen">Löschen</button>
               </div>

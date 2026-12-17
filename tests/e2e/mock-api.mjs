@@ -8,9 +8,45 @@ const json = (route, body, status = 200) => route.fulfill({
   body: JSON.stringify(body),
 });
 
+// Bestenlisten (T65): Antwortformen wie in src/booklists.rs. Zustand (Import, Wunschliste) je Test.
+export const BL_LISTS = [
+  { id: 'test-list', title: 'Testliste', source_label: 'Test', source_url: 'https://example.invalid/', language: 'de', ranked: true, pending: false, entries: [
+    { rank: 1, title: 'Probebuch Eins', author: 'Kim Beispiel', year: 1950, isbn13: null },
+    { rank: 2, title: 'Probebuch Zwei', author: 'Kim Beispiel', year: 1951, isbn13: null },
+    { rank: 3, title: 'Probebuch Drei', author: 'Lee Muster', year: 1952, isbn13: null },
+  ] },
+  { id: 'unsort', title: 'Ungeordnete Liste', source_label: 'Test', source_url: 'https://example.invalid/', language: 'de', ranked: false, pending: false, entries: [
+    { rank: null, title: 'Ohne Rang Eins', author: 'Kim Beispiel', year: 1960, isbn13: null },
+    { rank: null, title: 'Ohne Rang Zwei', author: 'Lee Muster', year: 1961, isbn13: null },
+  ] },
+  { id: 'folgt', title: 'Liste folgt', source_label: 'Test', source_url: 'https://example.invalid/', language: 'de', ranked: true, pending: true, entries: [] },
+];
+
 export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
   // Zustand der Tags (pro Test neu): Tags und Zuordnungen je Buch-ID.
-  const store = { tags: [], bookTags: {}, seq: 0 };
+  const store = {
+    tags: [], bookTags: {}, seq: 0, widgetLayout: null, widgetKey: null, works: { of: {}, rejected: [] },
+    // Bestenlisten: Schlüssel „Liste:Index“ -> Buch-ID (Import oder Wunschbuch); Teilen je Buch-ID.
+    bl: { imported: {}, wish: {} },
+    created: {},
+    shares: {},
+  };
+  const blSummary = (l) => ({
+    id: l.id, title: l.title, source_label: l.source_label, source_url: l.source_url, language: l.language,
+    ranked: l.ranked, pending: l.pending, count: l.entries.length,
+    owned_count: l.entries.filter((_, i) => store.bl.imported[`${l.id}:${i}`]).length,
+  });
+  const blEntry = (l, i) => {
+    const e = l.entries[i];
+    const key = `${l.id}:${i}`;
+    return {
+      rank: l.ranked ? e.rank : null, title: e.title, author: e.author, year: e.year, isbn13: e.isbn13,
+      owned_book_id: store.bl.imported[key] || null,
+      on_wishlist: Boolean(store.bl.wish[key]),
+      wishlist_book_id: store.bl.wish[key] || null,
+    };
+  };
+  const blFind = (id) => BL_LISTS.find((l) => l.id === id);
   const tagOut = (t) => ({
     id: t.id,
     name: t.name,
@@ -79,12 +115,122 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
       store.bookTags[m[1]] = [...new Set(ids)];
       return json(route, bookTagsOut(m[1]));
     }
+    // Werke (T16): Gruppen je Buch-ID, Vorschläge nur bei gleichem Titel und Autor.
+    const works = store.works;
+    const cardOf = (b) => ({
+      id: b.id, title: b.title, subtitle: null, authors: b.authors || [], language: b.language || null,
+      formats: b.formats || [], ownership: b.ownership || 'none', status: b.status || 'unread',
+      has_cover: Boolean(b.has_cover), cover_version: b.cover_version || 0,
+    });
+    const editionsOf = (wid) => fx.appBooks.filter((b) => works.of[b.id] === wid);
+    const sizeOf = (wid) => editionsOf(wid).length;
+    const worksView = (bookId) => {
+      const book = fx.appBooks.find((b) => b.id === bookId);
+      if (!book) return null;
+      const wid = works.of[bookId];
+      const suggestions = fx.appBooks
+        .filter((b) => b.id !== bookId && b.title === book.title && b.authors[0] === book.authors[0])
+        .filter((b) => !(wid && works.of[b.id] === wid))
+        .filter((b) => !works.rejected.includes([bookId, b.id].sort().join('|')))
+        .map((b) => ({ edition: cardOf(b), reason: 'Gleicher Titel und Autor' }));
+      return { work_id: wid || null, editions: wid ? editionsOf(wid).map(cardOf) : [], suggestions };
+    };
+    // Bestenlisten: Import und Wunschliste laufen über POST /api/books (Titel-Abgleich) und PUT .../reading.
+    if (p === '/api/books' && method === 'POST') {
+      const body = route.request().postDataJSON();
+      const id = `neu${++store.seq}`;
+      store.created[id] = {
+        id, title: body.title, authors: body.authors || [], formats: [], shelf_ids: [], has_cover: false,
+        ownership: body.ownership || 'none', status: body.status || 'unread', tags: [],
+      };
+      const wish = body.ownership === 'none';
+      for (const l of BL_LISTS) {
+        l.entries.forEach((e, i) => {
+          if (e.title !== body.title) return;
+          const key = `${l.id}:${i}`;
+          if (wish) store.bl.wish[key] = id;
+          else { store.bl.imported[key] = id; delete store.bl.wish[key]; }
+        });
+      }
+      return json(route, store.created[id], 201);
+    }
+    m = p.match(/^\/api\/books\/([^/]+)\/reading$/);
+    if (m && method === 'PUT') {
+      const id = decodeURIComponent(m[1]);
+      for (const [key, bid] of Object.entries(store.bl.wish)) {
+        if (bid === id) { store.bl.imported[key] = id; delete store.bl.wish[key]; }
+      }
+      return json(route, {});
+    }
+    // Teilen-Link (T69): aktiver Link wird wiederverwendet, Widerruf macht ihn ungültig.
+    m = p.match(/^\/api\/books\/([^/]+)\/share$/);
+    if (m && method === 'POST') {
+      const id = decodeURIComponent(m[1]);
+      if (!store.shares[id] || store.shares[id].revoked) store.shares[id] = { token: `tok${++store.seq}Abc`, revoked: false };
+      return json(route, { token: store.shares[id].token, path: `/s/${store.shares[id].token}` });
+    }
+    if (m && method === 'DELETE') {
+      const s = store.shares[decodeURIComponent(m[1])];
+      const revoked = s && !s.revoked ? 1 : 0;
+      if (s) s.revoked = true;
+      return json(route, { revoked });
+    }
+    m = p.match(/^\/api\/books\/([^/]+)\/booklists$/);
+    if (m) return json(route, []);
+    if (p === '/api/booklists') return json(route, BL_LISTS.map(blSummary));
+    m = p.match(/^\/api\/booklists\/([^/]+)\/entries\/(\d+)$/);
+    if (m) {
+      const l = blFind(decodeURIComponent(m[1]));
+      const i = Number(m[2]);
+      if (!l || !l.entries[i]) return json(route, { message: 'nicht gefunden' }, 404);
+      return json(route, { list: blSummary(l), index: i, entry: blEntry(l, i), cover_url: null, also_in: [] });
+    }
+    m = p.match(/^\/api\/booklists\/([^/]+)$/);
+    if (m) {
+      const l = blFind(decodeURIComponent(m[1]));
+      if (!l) return json(route, { message: 'nicht gefunden' }, 404);
+      return json(route, { ...blSummary(l), entries: l.entries.map((_, i) => blEntry(l, i)) });
+    }
+    if (p === '/api/public/featured-shelves') return json(route, { date: '2026-12-16', shelves: [] });
+    // Entdecken (Empfehlungen, Buchuniversum): leere Antworten, damit die Bestenlisten-Schritte sofort erscheinen.
+    if (p.startsWith('/api/discover/')) {
+      return json(route, { mood: 'all', favorite_authors: [], top_genres: [], from_library: [], co_readers: [] });
+    }
     if (p === '/api/books') {
-      return json(route, fx.appBooks.map((b) => ({ ...b, tags: bookTagsOut(b.id) })));
+      return json(route, fx.appBooks.map((b) => ({
+        ...b,
+        tags: bookTagsOut(b.id),
+        ...(works.of[b.id] ? { work_id: works.of[b.id], work_size: sizeOf(works.of[b.id]) } : {}),
+      })));
+    }
+    m = p.match(/^\/api\/books\/([^/]+)\/editions$/);
+    if (m) {
+      const id = decodeURIComponent(m[1]);
+      if (method === 'GET') {
+        const view = worksView(id);
+        return view ? json(route, view) : json(route, { message: 'nicht gefunden' }, 404);
+      }
+      if (method === 'DELETE') {
+        delete works.of[id];
+        return route.fulfill({ status: 204, body: '' });
+      }
+      if (method === 'POST') {
+        const other = route.request().postDataJSON().book_id;
+        const wid = works.of[id] || works.of[other] || `w${++store.seq}`;
+        for (const [bid, w] of Object.entries(works.of)) if (w === works.of[other]) works.of[bid] = wid;
+        works.of[id] = wid;
+        works.of[other] = wid;
+        return json(route, worksView(id));
+      }
+    }
+    if (p === '/api/works/rejections' && method === 'POST') {
+      const body = route.request().postDataJSON();
+      works.rejected.push([body.book_a, body.book_b].sort().join('|'));
+      return route.fulfill({ status: 204, body: '' });
     }
     m = p.match(/^\/api\/books\/([^/]+)$/);
     if (m && method === 'GET') {
-      const book = fx.appBooks.find((b) => b.id === decodeURIComponent(m[1]));
+      const book = fx.appBooks.find((b) => b.id === decodeURIComponent(m[1])) || store.created[decodeURIComponent(m[1])];
       if (!book) return json(route, { message: 'nicht gefunden' }, 404);
       return json(route, {
         ...book,
@@ -117,6 +263,25 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
     if (m) {
       const detail = fx.publicBookDetail(decodeURIComponent(m[2]));
       return detail ? json(route, detail) : json(route, { message: 'nicht gefunden' }, 404);
+    }
+    if (p === '/api/me/widgets') {
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON();
+        store.widgetLayout = body.layout;
+        return json(route, { layout: body.layout });
+      }
+      return json(route, { layout: store.widgetLayout, known: [] });
+    }
+    if (p === '/api/me/widget-key') {
+      if (route.request().method() === 'POST') {
+        store.widgetKey = `wgt_${'a'.repeat(64)}`;
+        return json(route, { active: true, key: store.widgetKey });
+      }
+      if (route.request().method() === 'DELETE') {
+        store.widgetKey = null;
+        return json(route, { active: false });
+      }
+      return json(route, store.widgetKey ? { active: true, created_at: '2026-12-01T10:00:00Z', last_used_at: null } : { active: false });
     }
     if (p === '/api/me') return json(route, fx.me);
     if (p === '/api/shelves') return json(route, []);

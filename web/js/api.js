@@ -56,6 +56,16 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ shared: Boolean(shared) }),
   }),
+  getWidgets: () => request('/api/me/widgets'),
+  // layout = null setzt die Übersicht auf die Standardanordnung zurück.
+  putWidgets: (layout) => request('/api/me/widgets', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ layout }),
+  }),
+  getWidgetKey: () => request('/api/me/widget-key'),
+  createWidgetKey: () => request('/api/me/widget-key', { method: 'POST' }),
+  revokeWidgetKey: () => request('/api/me/widget-key', { method: 'DELETE' }),
   getBook: (id) => request(`/api/books/${encodeURIComponent(id)}`),
   createBook: (payload) => request('/api/books', {
     method: 'POST',
@@ -287,6 +297,17 @@ export const api = {
   readerChapter: (bookId, fileId, idx) => request(
     `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/chapter/${idx}`,
   ),
+  readerChapterText: (bookId, fileId, idx) => request(
+    `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/chapter/${idx}/text`,
+  ),
+  readerHighlights: (bookId, fileId) => request(
+    `/api/books/${encodeURIComponent(bookId)}/reader-highlights?file_id=${encodeURIComponent(fileId)}`,
+  ),
+  createReaderHighlight: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/reader-highlights`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   saveReaderProgress: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/reader-progress`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -348,6 +369,19 @@ export const api = {
   },
   listDuplicates: () => request('/api/duplicates'),
   dismissDuplicate: (bookA, bookB) => request('/api/duplicates/dismiss', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_a: bookA, book_b: bookB }),
+  }),
+  // Werke (T16): Ausgaben derselben Gruppe, Vorschläge und Trennen.
+  getWorkView: (id) => request(`/api/books/${encodeURIComponent(id)}/editions`),
+  linkEditions: (id, otherId) => request(`/api/books/${encodeURIComponent(id)}/editions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_id: otherId }),
+  }),
+  detachEdition: (id) => request(`/api/books/${encodeURIComponent(id)}/editions`, { method: 'DELETE' }),
+  rejectWorkSuggestion: (bookA, bookB) => request('/api/works/rejections', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ book_a: bookA, book_b: bookB }),
@@ -444,6 +478,11 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  // EPUB-Rückschreiben und Reparatur (nur Eigentümer).
+  writeFileMetadata: (bookId, fileId) => request(`/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/write-metadata`, { method: 'POST' }),
+  restoreFileOriginal: (bookId, fileId) => request(`/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/restore-original`, { method: 'POST' }),
+  checkFileRepair: (bookId, fileId) => request(`/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/repair-check`),
+  applyFileRepair: (bookId, fileId) => request(`/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/repair`, { method: 'POST' }),
   updateMySettings: (payload) => request('/api/me/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

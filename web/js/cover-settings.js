@@ -25,6 +25,7 @@ const OVERLAY_OPTIONS = {
   rating: 'Bewertung',
   status: 'Lesestatus',
   series: 'Serienposition',
+  time: 'Lesezeit',
 };
 const STYLE_OPTIONS = [
   ['typografisch', 'Typografisch'],

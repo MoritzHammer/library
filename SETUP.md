@@ -104,6 +104,7 @@ Anschließend Authelia neu starten.
      - **`/`**, **`/u/<benutzername>`**, **`/s/<token>`** (Teilen-Links einzelner Bücher) und **`/api/public/*`** bleiben bewusst ohne Authelia erreichbar (öffentliche Profile, Wunschlisten, Buchvorschläge, öffentliche Buchanfragen & bereitgestellte Downloads, geteilte Buchseiten).
      - **`/app`** und alle privaten **`/api/*`**-Endpunkte sind durch **Authelia ForwardAuth** geschützt.
      - **`/opds`** und **`/koreader`** umgehen Authelia, authentifizieren sich über persönliche Sync-Tokens bzw. `OPDS_TOKEN` / `KOREADER_SYNC_KEY` und akzeptieren **keine** `Remote-User`-Header.
+     - **`/api/widget`** (JSON) und **`/widget/*`** (HTML für iframes) umgehen Authelia, authentifizieren sich ausschließlich über den eigenen Widget-Schlüssel und sind nur lesend. Die Ausnahme ist bewusst genauso eng gefasst wie bei `/s/`.
 
 ---
 
@@ -116,6 +117,15 @@ Anschließend Authelia neu starten.
 ### B. OPDS 1.2 & KOReader Progress Sync
 - **OPDS-Katalog:** Persönliche URL aus **Tools -> OPDS** (`/opds/u/<sync-token>`) im E-Reader eintragen.
 - **KOReader Progress Sync:** Unter *Progress Sync -> Custom sync server* `https://library.example.com/koreader`, Benutzernamen und persönlichen Sync-Key (aus **Tools**) eintragen.
+
+### Widgets einbinden
+Lesewerte lassen sich auf anderen Seiten anzeigen, etwa auf einer Homepage. Das geht über den eigenen **Widget-Schlüssel**, den du unter **Profil -> Widgets einbinden** erzeugst. Er ist nicht der Sync-Token, kann nur lesen und lässt sich jederzeit mit **Widerrufen** abschalten. Den Klartext siehst du nur direkt nach dem Erzeugen; gespeichert wird nur ein Hash.
+
+- **iframe:** `<iframe src="https://library.example.com/widget/ziel?theme=tag&key=SCHLÜSSEL" width="100%" height="180" style="border:0"></iframe>`. Verfügbare Arten: `lesen`, `ziel`, `straehne`, `heatmap`, `cover`, `zitat`. Farbschema per `theme`: `tag`, `nacht`, `auto` oder `transparent`.
+- **Homepage (`customapi`):** `url: https://library.example.com/api/widget` mit dem Header `Authorization: Bearer SCHLÜSSEL`. Die Felder heißen z. B. `aktuell.titel`, `jahresziel.prozent`, `lesestraehne.aktuell`, `ungelesen`.
+- Ohne oder mit falschem Schlüssel antwortet der Server mit 401 ohne weitere Angaben. Nach zu vielen Fehlversuchen aus einer IP kommt 429.
+- **Einbettung:** `/widget/*` darf standardmäßig nur von der eigenen Domain eingebettet werden (`frame-ancestors 'self'`). Für eine Homepage auf einer anderen Domain setzt du im Container `WIDGET_FRAME_ANCESTORS="'self' https://home.example.org"`. Erlaubt sind `'self'`, `'none'` sowie Origins im Format `https://host[:port]`, ohne Platzhalter. Ungültige Werte verhindern den Start. Alle anderen Seiten behalten ihre Einstellung.
+- **Logs:** Der Schlüssel steht im Query-String des iframe-Codes. Der Server protokolliert nur den Pfad, Reverse-Proxy-Zugriffslogs können aber den vollständigen Pfad mit `?key=` enthalten. Diese Logs ggf. kürzen.
 
 ### C. BookDrop (`/data/inbox`)
 Optional einen Bind-Mount auf `/data/inbox` setzen; abgelegte `.epub`-, `.mobi`- und `.azw3`-Dateien werden im Intervall `INGEST_INTERVAL_SECS` automatisch importiert.

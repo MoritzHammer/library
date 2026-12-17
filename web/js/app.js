@@ -41,8 +41,10 @@ import { applyBackgroundPrefs, applyPageWidthPrefs } from './ui-prefs.js';
 import { initSidebar, refreshSidebar, closeDrawer } from './sidebar.js';
 import { initNavMemory, beginRoute, finishRoute } from './nav-memory.js';
 import { initShortcuts } from './shortcuts.js';
-import { coverMetaHtml, formatChipHtml } from './cover-badges.js';
+import { coverMetaHtml, coverTimeHtml, formatChipHtml } from './cover-badges.js';
+import { totalMinutesForSort } from './reading-time.js';
 import { createAddBookModule } from './add-book.js';
+import { groupEditionsOn, setGroupEditionsOn, collapseEditions, workBadgeHtml } from './works.js';
 import { openTagsModal, tagChipHtml } from './tags.js';
 
 const state = {
@@ -196,11 +198,12 @@ function renderBookCard(book) {
           ${renderCoverMarkup(book, true)}
           ${formatChipHtml(book)}
           ${coverMetaHtml(book)}
+          ${coverTimeHtml(book)}
           ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
           <div class="cover-badges">
-            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}`}</span>
-            ${hasFormats ? '' : `<span>${formatBadge}</span>`}
+            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}${workBadgeHtml(book, editionsGrouped())}`}</span>
           </div>
+          ${hasFormats || !formatBadge ? '' : `<span class="cover-own">${formatBadge}</span>`}
           ${pct !== null ? `<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" style="width:${pct}%"></div></div>` : ''}
         </div>
       </div>
@@ -364,6 +367,8 @@ function filteredBooks() {
     title: (a, b) => a.title.localeCompare(b.title, 'de'),
     rating: (a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title, 'de'),
     finished: (a, b) => (b.finished_at || '').localeCompare(a.finished_at || '') || b.created_at.localeCompare(a.created_at),
+    // Kurze Bücher zuerst (nach Gesamtlesezeit); ohne Seitenzahl ans Ende.
+    time_short: (a, b) => totalMinutesForSort(a) - totalMinutesForSort(b) || a.title.localeCompare(b.title, 'de'),
     wishlist_rank: (a, b) => (b.wishlist_rank || 0) - (a.wishlist_rank || 0) || (b.added_at || '').localeCompare(a.added_at || '') || b.created_at.localeCompare(a.created_at),
     // Alphabetisch nach dem ersten Tag; Bücher ohne Tag ans Ende.
     tag: (a, b) => {
@@ -433,10 +438,16 @@ function gridMoreButtonHtml(shown, total, step) {
   return `<div class="pub-more" id="overview-grid-more-wrap"><button type="button" class="btn btn--outline btn--sm" id="overview-grid-more" title="Weitere Bücher im Raster laden">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
 }
 
+// Ausgaben zusammenfassen (T16): eine Karte je Werk; Zähler und „Weitere“ rechnen mit Karten.
+function editionsGrouped() {
+  return groupEditionsOn(state.me?.username);
+}
+
 function overviewGridHtml(list) {
   const limit = state.gridLimit ?? defaultGridLimit();
-  const shown = list.slice(0, limit);
-  return `<div class="book-grid" id="overview-book-grid">${shown.map(renderBookCard).join('')}</div>${gridMoreButtonHtml(shown.length, list.length, gridStepSize())}`;
+  const cards = collapseEditions(list, editionsGrouped());
+  const shown = cards.slice(0, limit);
+  return `<div class="book-grid" id="overview-book-grid">${shown.map(renderBookCard).join('')}</div>${gridMoreButtonHtml(shown.length, cards.length, gridStepSize())}`;
 }
 
 function renderShelf(title, subtitle, books, opts = {}) {
@@ -754,7 +765,9 @@ function normalizeBookSummary(bookObj, prev = null) {
       ? bookObj.shelves.map((s) => s.id)
       : (prev?.shelf_ids || []);
   const tags = Array.isArray(bookObj.tags) ? bookObj.tags : (prev?.tags || []);
-  return { ...(prev || {}), ...bookObj, formats, shelf_ids: shelfIds, tags };
+  // Lesezeit ist nicht in jeder Antwort enthalten; ohne Angabe bleibt der bekannte Wert.
+  const readingTime = bookObj.reading_time !== undefined ? bookObj.reading_time : (prev?.reading_time ?? null);
+  return { ...(prev || {}), ...bookObj, formats, shelf_ids: shelfIds, tags, reading_time: readingTime };
 }
 
 function upsertBookInState(bookObj) {
@@ -765,6 +778,17 @@ function upsertBookInState(bookObj) {
   else state.books.unshift(next);
   recomputeShelfCounts();
   return next;
+}
+
+// Holt die Lesezeit nach einer Fortschrittsänderung neu (Restzeit und Fertig-Datum ändern sich).
+async function refreshReadingTime(bookId) {
+  try {
+    const fresh = await api.getBook(bookId);
+    const b = state.books.find((x) => x.id === bookId);
+    if (b && fresh) b.reading_time = fresh.reading_time ?? null;
+  } catch {
+    // Ohne Netz bleibt die alte Schätzung stehen; sie wird beim nächsten Laden aktualisiert.
+  }
 }
 
 function applyReadingStateToBook(bookId, saved) {
@@ -782,6 +806,7 @@ function applyReadingStateToBook(bookId, saved) {
   b.library_due_at = saved.library_due_at;
   b.lent_to = saved.lent_to;
   b.lent_at = saved.lent_at;
+  refreshReadingTime(bookId);
   if (saved.status === 'read' && prevStatus !== 'read') {
     b.read_count = (b.read_count || 0) + 1;
   }
@@ -1169,6 +1194,7 @@ function renderOverview() {
           <option value="title" ${f.sort === 'title' ? 'selected' : ''}>Titel A–Z</option>
           <option value="rating" ${f.sort === 'rating' ? 'selected' : ''}>Beste Bewertung</option>
           <option value="finished" ${f.sort === 'finished' ? 'selected' : ''}>Zuletzt beendet</option>
+          <option value="time_short" ${f.sort === 'time_short' ? 'selected' : ''}>Kurze Bücher zuerst</option>
           <option value="wishlist_rank" ${f.sort === 'wishlist_rank' ? 'selected' : ''}>Priorität (10 → 1)</option>
           <option value="tag" ${f.sort === 'tag' ? 'selected' : ''}>Tag (A–Z)</option>
         </select>
@@ -1215,7 +1241,7 @@ function renderOverview() {
 
   function wireOverviewMore(container) {
     $('#overview-grid-more', container)?.addEventListener('click', () => {
-      const currentList = filteredBooks();
+      const currentList = collapseEditions(filteredBooks(), editionsGrouped());
       const grid = $('#overview-book-grid', container);
       if (!grid) return;
       const prev = Math.min(state.gridLimit ?? defaultGridLimit(), currentList.length);
@@ -3099,13 +3125,19 @@ function updateNavActive(tab) {
   });
 }
 
+let discoverRenderSeq = 0;
+
 async function renderDiscoverRoute() {
+  // Späte Antworten einer alten Ansicht dürfen eine neuere (z. B. Übersicht nach Sprung) nicht überschreiben.
+  const seq = ++discoverRenderSeq;
+  const stale = () => seq !== discoverRenderSeq || !(location.hash || '').startsWith('#/discover');
   viewRoot.innerHTML = '<div class="state-box" role="status" aria-live="polite"><p class="meta-label">Berechne Empfehlungen &amp; Buchuniversum …</p></div>';
   try {
     const [recs, universe] = await Promise.all([
       api.discoverRecommendations(state.discoverMood),
       api.discoverUniverse(),
     ]);
+    if (stale()) return;
     renderDiscoverView(viewRoot, {
       recs,
       universe,
@@ -3145,6 +3177,7 @@ async function renderDiscoverRoute() {
         });
     }
   } catch (err) {
+    if (stale()) return;
     viewRoot.innerHTML = `
       <div class="alert-box" role="alert">
         <strong>Entdecken konnte nicht geladen werden</strong>
@@ -3240,10 +3273,16 @@ async function renderRoute() {
     renderSettingsRoute({ hash, viewRoot, state, deps: settingsDeps });
   } else if (hash.startsWith('#/read/')) {
     updateNavActive('overview');
-    const [bookId, fileId] = hash.slice('#/read/'.length).split('/').map(decodeURIComponent);
+    const [routePart, queryPart = ''] = hash.slice('#/read/'.length).split('?');
+    const [bookId, fileId] = routePart.split('/').map(decodeURIComponent);
+    const query = new URLSearchParams(queryPart);
+    const openChapter = query.has('ch') ? Number(query.get('ch')) : null;
+    const openHighlight = query.get('hl');
     state.cleanupView = await mountReader(viewRoot, {
       bookId,
       fileId,
+      openChapter: Number.isInteger(openChapter) ? openChapter : null,
+      openHighlight,
       onProgressSaved: () => {
         api.getBook(bookId).then((b) => upsertBookInState(b)).catch(() => {});
       },
@@ -3509,6 +3548,13 @@ async function boot() {
       setView: (view) => {
         state.filter.view = view;
         resetGridLimit();
+        if (!location.hash || location.hash === '#/') renderOverview();
+        else location.hash = '#/';
+      },
+      toggleEditions: () => {
+        setGroupEditionsOn(state.me?.username, !editionsGrouped());
+        resetGridLimit();
+        refreshSidebar();
         if (!location.hash || location.hash === '#/') renderOverview();
         else location.hash = '#/';
       },

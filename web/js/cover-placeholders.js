@@ -64,13 +64,29 @@ const ART = {
       + `<rect class="f-ink" x="${int(r, 10, 30)}" y="${int(r, 60, 80)}" width="6" height="${int(r, 110, 150)}"/>`;
   },
   memphis(r) {
-    const zig = `M0 ${int(r, 200, 230)}l18 -22l18 22l18 -22l18 22l18 -22l18 22l18 -22l18 22l18 -22l18 22l18 -22l18 22`;
-    return '<rect class="f-yellow" width="200" height="300"/>'
-      + `<path class="s-ink" fill="none" stroke-width="5" d="${zig}"/>`
-      + `<circle class="f-red" cx="${int(r, 40, 160)}" cy="${int(r, 60, 120)}" r="${int(r, 18, 30)}"/>`
-      + `<polygon class="f-blue" points="${int(r, 120, 150)},${int(r, 150, 190)} 190,${int(r, 150, 190)} 160,260"/>`
-      + `<path class="f-ink" d="M10 ${int(r, 260, 280)}h40l-20 -20z"/>`
-      + '<circle class="f-paper" cx="170" cy="240" r="12"/>';
+    // Grundfarbe, Formen und Positionen variieren mit dem Buch-Hash (T88).
+    const bg = pick(r, ['yellow', 'red', 'blue', 'green', 'paper']);
+    const ink = bg === 'paper' ? 'ink' : 'paper';
+    const zigY = int(r, 150, 250);
+    const zigAmp = int(r, 14, 24);
+    const zigStep = int(r, 14, 22);
+    let zig = `M${int(r, -10, 10)} ${zigY}`;
+    for (let x = 0; x < 240; x += zigStep) zig += `l${zigStep / 2} ${-zigAmp}l${zigStep / 2} ${zigAmp}`;
+    let s = `<rect class="f-${bg}" width="200" height="300"/>`
+      + `<path class="s-${ink}" fill="none" stroke-width="5" d="${zig}"/>`;
+    const shapes = int(r, 3, 5);
+    for (let i = 0; i < shapes; i += 1) {
+      const k = int(r, 0, 3);
+      const c = pick(r, FILLS);
+      const x = int(r, 20, 180);
+      const y = int(r, 30, 200);
+      if (k === 0) s += `<circle class="f-${c}" cx="${x}" cy="${y}" r="${int(r, 14, 34)}"/>`;
+      else if (k === 1) s += `<polygon class="f-${c}" points="${x},${y} ${x + int(r, 30, 60)},${y + int(r, 20, 50)} ${x - int(r, 10, 30)},${y + int(r, 40, 70)}"/>`;
+      else if (k === 2) s += `<rect class="f-${c}" x="${x}" y="${y}" width="${int(r, 16, 40)}" height="${int(r, 16, 40)}" transform="rotate(${int(r, 0, 45)} ${x} ${y})"/>`;
+      else s += `<path class="f-${c}" d="M${x} ${y}h${int(r, 30, 50)}a${int(r, 12, 25)} ${int(r, 12, 25)} 0 0 1 -${int(r, 30, 50)} 0z"/>`;
+    }
+    s += `<circle class="f-${pick(r, FILLS)}" cx="${int(r, 150, 180)}" cy="${int(r, 250, 275)}" r="${int(r, 6, 12)}"/>`;
+    return s;
   },
   clothbound(r) {
     let lines = '';

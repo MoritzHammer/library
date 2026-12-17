@@ -37,6 +37,13 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/me/settings", put(crate::public::update_my_settings))
         .route("/me/onboarding", put(crate::onboarding::put_onboarding))
         .route("/me/sync-token/rotate", post(extra::rotate_sync_token))
+        .route("/me/widgets", get(crate::widgets::get_my_widgets).put(crate::widgets::put_my_widgets))
+        .route(
+            "/me/widget-key",
+            get(crate::widgets::get_widget_key)
+                .post(crate::widgets::create_widget_key)
+                .delete(crate::widgets::revoke_widget_key),
+        )
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
         .route("/tierlist", get(crate::tierlist::get_tierlist).put(crate::tierlist::put_tierlist))
@@ -82,6 +89,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/upload", post(books::upload_many).layer(DefaultBodyLimit::max(max_body)))
         .route("/books/{id}", get(books::get_one).put(books::update).delete(books::delete_one))
         .route("/books/{id}/sharing", put(books::set_sharing))
+        .route("/books/{id}/editions", get(crate::works::get_view).post(crate::works::post_link).delete(crate::works::delete_detach))
+        .route("/works/rejections", post(crate::works::post_reject))
         .route("/books/{id}/internal-visibility", put(circle::set_book_internal_visibility))
         .route("/circle/settings", get(circle::get_settings).put(circle::put_settings))
         .route("/circle/members", get(circle::list_members))
@@ -103,6 +112,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/{id}/reading", put(books::update_reading))
         .route("/books/{id}/plan", put(books::update_plan))
         .route("/books/{id}/reader-progress", put(extra::put_reader_progress))
+        .route(
+            "/books/{id}/reader-highlights",
+            get(extra::list_reader_highlights).post(extra::create_reader_highlight),
+        )
         .route("/score", get(search::book_score))
         .route("/books/{id}/due.ics", get(extra::download_due_ics))
         .route("/books/{id}/sessions", post(extra::create_session))
@@ -114,8 +127,13 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/{id}/files/{file_id}/download", get(books::download_file))
         .route("/books/{id}/files/{file_id}/toc", get(extra::reader_toc))
         .route("/books/{id}/files/{file_id}/chapter/{idx}", get(extra::reader_chapter))
+        .route("/books/{id}/files/{file_id}/chapter/{idx}/text", get(extra::reader_chapter_text))
         .route("/books/{id}/files/{file_id}/asset/{*asset_path}", get(extra::reader_asset))
         .route("/books/{id}/files/{file_id}", delete(books::delete_file))
+        .route("/books/{id}/files/{file_id}/write-metadata", post(crate::file_writeback::api_write_metadata))
+        .route("/books/{id}/files/{file_id}/restore-original", post(crate::file_writeback::api_restore_original))
+        .route("/books/{id}/files/{file_id}/repair-check", get(crate::file_writeback::api_repair_check))
+        .route("/books/{id}/files/{file_id}/repair", post(crate::file_writeback::api_repair_apply))
         .route(
             "/books/{id}/cover",
             get(books::get_cover)
@@ -182,6 +200,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route_layer(middleware::from_fn_with_state(state.clone(), require_user));
 
     let public_routes = Router::new()
+        .route("/widget", get(crate::widgets::api_widget))
         .route("/public/users", get(crate::public::list_public_users))
         .route("/public/users/{username}/library", get(crate::public::get_public_library))
         .route("/public/users/{username}/books/{book_id}", get(crate::public::get_public_book))
@@ -340,6 +359,14 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
     .await
     .unwrap_or_default();
 
+    let (write_metadata_to_file, repair_epub_on_import): (bool, bool) = sqlx::query_as(
+        "SELECT write_metadata_to_file, repair_epub_on_import FROM users WHERE id = ?",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap_or((false, false));
+
     let kosync_connected = last_kosync_at.is_some() || !ko_devices.is_empty();
     let opds_connected = last_opds_at.is_some();
     let circle_enabled = state.config.auth_mode != AuthMode::None;
@@ -358,6 +385,8 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "public_reading": public_reading,
         "public_wishlist": public_wishlist,
         "accept_suggestions": accept_suggestions,
+        "write_metadata_to_file": write_metadata_to_file,
+        "repair_epub_on_import": repair_epub_on_import,
         "onboarding_done": onboarding_done,
         "tour_done": tour_done,
         "pending_suggestions": pending_suggestions,

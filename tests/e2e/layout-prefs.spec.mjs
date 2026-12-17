@@ -120,8 +120,8 @@ test.describe('Hintergründe und Seitenbreite', () => {
     test.skip(isMobile(testInfo), 'Desktop-Einstellung');
     await page.goto('/app#/settings/general');
     const choices = page.locator('[data-bg-choice]');
-    await expect(choices).toHaveCount(12);
-    await expect(page.locator('.bg-choice .bg-tile')).toHaveCount(12);
+    await expect(choices).toHaveCount(24);
+    await expect(page.locator('.bg-choice .bg-tile')).toHaveCount(24);
     await page.locator('[data-bg-choice="konfetti"]').click();
     await expect(page.locator('html')).toHaveAttribute('data-bg', 'konfetti');
     await expect(page.locator('[data-bg-choice="konfetti"]')).toHaveAttribute('aria-pressed', 'true');

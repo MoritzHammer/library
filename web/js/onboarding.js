@@ -9,6 +9,7 @@ import { setCoverPrefs, getCoverPrefs } from './cover-prefs.js';
 import { modeSegmentHtml, mountUserMenus } from './user-menu.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { createSettingsSections } from './tools.js';
+import { brandMarkGridSvg } from './brand.js';
 
 const STEP_KEY = 'bib:onb-step';
 const CLOSED_KEY = 'bib:onb-closed';
@@ -185,6 +186,7 @@ function onKeydown(e) {
 function renderWelcome(host, ctx) {
   const me = ctx.state.me || {};
   host.innerHTML = `
+    <div class="onb-brand">${brandMarkGridSvg()}</div>
     <p class="onb-lead">Schön, dass du da bist. In zwei Minuten richtest du die Bibliothek ein. Jeder Schritt ist überspringbar, und alles lässt sich später ändern.</p>
     <div class="field onb-field">
       <label for="onb-name">Anzeigename</label>

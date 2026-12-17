@@ -40,6 +40,9 @@ const SOURCES: &[&str] = &[
     include_str!("booklists/bbc-100-novels.json"),
 ];
 
+/// Gemeinsame Alias-Tabelle (T77): deutsche und englische Ausgaben, Autorenschreibweisen.
+const ALIASES: &str = include_str!("booklists/aliases.json");
+
 /// Einträge pro Regal auf der öffentlichen Startseite.
 pub const FEATURED_SHELF_SIZE: usize = 14;
 /// Höchstens so viele Cover-Auflösungen pro Durchlauf (Start und täglich).
@@ -67,6 +70,63 @@ struct RawList {
 
 fn default_true() -> bool {
     true
+}
+
+#[derive(Deserialize)]
+struct RawAliases {
+    authors: Vec<Vec<String>>,
+    works: Vec<RawWork>,
+}
+
+#[derive(Deserialize)]
+struct RawWork {
+    author: String,
+    titles: Vec<String>,
+}
+
+/// Zuordnung für den sprachübergreifenden Abgleich.
+#[derive(Debug, Default, PartialEq)]
+pub struct AliasMaps {
+    /// Nachname (normalisiert) -> kanonischer Nachname.
+    authors: HashMap<String, String>,
+    /// Schlüssel (Titel|Nachname) -> kanonischer Schlüssel des Werks.
+    works: HashMap<String, String>,
+}
+
+/// Baut die Zuordnung. Ein Schlüssel darf nur einem Werk zugeordnet sein.
+fn build_alias_maps(raw: &str) -> Result<AliasMaps, String> {
+    let r: RawAliases = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    let mut maps = AliasMaps::default();
+    for group in &r.authors {
+        let Some(canon) = group.first() else { continue };
+        let canon = fold(canon).split_whitespace().collect::<Vec<_>>().join(" ");
+        for name in group {
+            maps.authors.insert(fold(name).split_whitespace().collect::<Vec<_>>().join(" "), canon.clone());
+        }
+    }
+    for work in &r.works {
+        let Some(first) = work.titles.first() else {
+            return Err(format!("Werk ohne Titel: {}", work.author));
+        };
+        let canonical = match_key_raw(first, &work.author, &maps);
+        for title in &work.titles {
+            let key = match_key_raw(title, &work.author, &maps);
+            match maps.works.get(&key) {
+                Some(existing) if *existing != canonical => {
+                    return Err(format!("Alias „{title}“ gehört zu zwei Werken"));
+                }
+                _ => {
+                    maps.works.insert(key, canonical.clone());
+                }
+            }
+        }
+    }
+    Ok(maps)
+}
+
+fn alias_maps() -> &'static AliasMaps {
+    static MAPS: OnceLock<AliasMaps> = OnceLock::new();
+    MAPS.get_or_init(|| build_alias_maps(ALIASES).expect("Alias-Tabelle ist ungültig"))
 }
 
 #[derive(Deserialize)]
@@ -110,7 +170,7 @@ fn parse_list(raw: &str) -> Result<BookList, String> {
         .into_iter()
         .map(|e| {
             let isbn13 = e.isbn.as_deref().and_then(normalize_isbn).map(|(i13, _)| i13);
-            let key = match_key(&e.title, &e.author);
+            let key = canon_key(&match_key(&e.title, &e.author));
             Entry {
                 rank: e.rank,
                 title: e.title,
@@ -189,6 +249,8 @@ pub struct OwnedBook {
     /// Steht in der Bibliothek (nicht nur als Wunsch).
     pub in_library: bool,
     pub on_wishlist: bool,
+    /// Werk-Gruppe des Nutzers (T16).
+    pub work_id: Option<String>,
 }
 
 #[derive(Default)]
@@ -199,9 +261,20 @@ pub struct Matches {
     pub wished: HashMap<Hit, usize>,
 }
 
-/// Schlüssel aus Titel und Nachname des ersten Autors.
+/// Schlüssel aus Titel und Nachname des ersten Autors (Autorenschreibweise vereinheitlicht).
 pub fn match_key(title: &str, author: &str) -> String {
-    format!("{}|{}", title_key(title), surname_key(author))
+    match_key_raw(title, author, alias_maps())
+}
+
+fn match_key_raw(title: &str, author: &str, maps: &AliasMaps) -> String {
+    let surname = surname_key(author);
+    let surname = maps.authors.get(&surname).cloned().unwrap_or(surname);
+    format!("{}|{}", title_key(title), surname)
+}
+
+/// Führt einen Schlüssel auf das kanonische Werk der Alias-Tabelle zurück.
+pub fn canon_key(key: &str) -> String {
+    alias_maps().works.get(key).cloned().unwrap_or_else(|| key.to_string())
 }
 
 /// Kleinschreibung, Diakritika und Satzzeichen weg, führender Artikel weg, Untertitel abgeschnitten.
@@ -269,7 +342,7 @@ fn hits_for(index: &Index, book: &OwnedBook) -> Vec<Hit> {
     }
     if out.is_empty() {
         let author = book.authors.first().map(String::as_str).unwrap_or("");
-        if let Some(hits) = index.by_key.get(&match_key(&book.title, author)) {
+        if let Some(hits) = index.by_key.get(&canon_key(&match_key(&book.title, author))) {
             out.extend(hits.iter().copied());
         }
     }
@@ -279,15 +352,37 @@ fn hits_for(index: &Index, book: &OwnedBook) -> Vec<Hit> {
 }
 
 /// Ordnet jedem Listeneintrag höchstens ein eigenes Buch zu (ISBN vor Titelschlüssel).
+/// Ein Werk (T16) gilt als vorhanden, wenn eine seiner Ausgaben in der Bibliothek steht:
+/// Treffer einer Ausgabe zählen dann auch für die übrigen Ausgaben derselben Gruppe.
 pub fn match_books(index: &Index, books: &[OwnedBook]) -> Matches {
     let mut m = Matches::default();
+    let direct: Vec<Vec<Hit>> = books.iter().map(|b| hits_for(index, b)).collect();
     for (bi, book) in books.iter().enumerate() {
-        for hit in hits_for(index, book) {
+        for hit in &direct[bi] {
             if book.on_wishlist {
-                m.wished.entry(hit).or_insert(bi);
+                m.wished.entry(*hit).or_insert(bi);
             }
             if book.in_library {
-                m.owned.entry(hit).or_insert(bi);
+                m.owned.entry(*hit).or_insert(bi);
+            }
+        }
+    }
+    // Gruppen-Treffer: Treffer einer Ausgabe (auch Wunschbuch) gelten für das ganze Werk.
+    // Ist eine Ausgabe in der Bibliothek, wird der Eintrag ihr zugeordnet.
+    let mut anchors: HashMap<&str, usize> = HashMap::new();
+    let mut work_hits: HashMap<&str, Vec<Hit>> = HashMap::new();
+    for (bi, book) in books.iter().enumerate() {
+        if let Some(work) = book.work_id.as_deref() {
+            if book.in_library {
+                anchors.entry(work).or_insert(bi);
+            }
+            work_hits.entry(work).or_default().extend(direct[bi].iter().copied());
+        }
+    }
+    for (work, hits) in &work_hits {
+        if let Some(&anchor) = anchors.get(work) {
+            for hit in hits {
+                m.owned.entry(*hit).or_insert(anchor);
             }
         }
     }
@@ -300,6 +395,7 @@ pub fn match_books(index: &Index, books: &[OwnedBook]) -> Matches {
 async fn load_owned_books(db: &SqlitePool, user_id: i64) -> AppResult<Vec<OwnedBook>> {
     let sql = format!(
         "SELECT b.id, b.title, b.authors, b.isbn13, b.isbn10, COALESCE(rs.ownership, 'none') AS ownership,
+                wb.work_id,
                 EXISTS (
                     SELECT 1 FROM shelf_books sb JOIN shelves s ON s.id = sb.shelf_id
                     WHERE sb.book_id = b.id AND s.user_id = {user_id}
@@ -307,14 +403,15 @@ async fn load_owned_books(db: &SqlitePool, user_id: i64) -> AppResult<Vec<OwnedB
                 ) AS on_wishlist
          FROM books b
          LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = {user_id}
+         LEFT JOIN work_books wb ON wb.book_id = b.id AND wb.user_id = {user_id}
          WHERE {}",
         visibility::own("b", user_id)
     );
-    let rows: Vec<(String, String, String, Option<String>, Option<String>, String, i64)> =
+    let rows: Vec<(String, String, String, Option<String>, Option<String>, String, Option<String>, i64)> =
         sqlx::query_as(&sql).bind(DEFAULT_WISHLIST_NAME).fetch_all(db).await?;
     Ok(rows
         .into_iter()
-        .map(|(id, title, authors, isbn13, isbn10, ownership, wish)| {
+        .map(|(id, title, authors, isbn13, isbn10, ownership, work_id, wish)| {
             let on_wishlist = wish != 0;
             OwnedBook {
                 id,
@@ -324,6 +421,7 @@ async fn load_owned_books(db: &SqlitePool, user_id: i64) -> AppResult<Vec<OwnedB
                 isbn10,
                 in_library: !(ownership == "none" && on_wishlist),
                 on_wishlist,
+                work_id,
             }
         })
         .collect())
@@ -891,7 +989,93 @@ mod tests {
             isbn10: None,
             in_library,
             on_wishlist,
+            work_id: None,
         }
+    }
+
+    #[test]
+    fn work_counts_as_owned_when_any_edition_is_in_library() {
+        let lists = synthetic(&[LIST_A]);
+        let index = build_index(&lists);
+        // Bibliotheksausgabe ohne Treffer, Wunschausgabe desselben Werks trifft Eintrag 3.
+        let mut lib = owned("own-lib", "Ganz anderer Titel", "Ohne Bezug", None, true, false);
+        lib.work_id = Some("w1".into());
+        let mut wish = owned("own-wish", "Übungsfall", "Ana Örtlich", None, false, true);
+        wish.work_id = Some("w1".into());
+        let books = vec![lib, wish];
+        let m = match_books(&index, &books);
+        let hit = Hit { list: 0, entry: 2 };
+        assert_eq!(m.owned.get(&hit), Some(&0), "Werk zählt als vorhanden");
+        assert_eq!(m.wished.get(&hit), Some(&1));
+        // Ohne Werkzuordnung bleibt es beim Einzelbuch.
+        let mut alone = owned("own-wish", "Übungsfall", "Ana Örtlich", None, false, true);
+        alone.work_id = None;
+        let m2 = match_books(&index, &[owned("own-lib", "Ganz anderer Titel", "Ohne Bezug", None, true, false), alone]);
+        assert!(!m2.owned.contains_key(&hit));
+    }
+
+    fn entry_hit(list_id: &str, title: &str) -> Hit {
+        let list = lists().iter().position(|l| l.id == list_id).expect("Liste fehlt");
+        let entry = lists()[list].entries.iter().position(|e| e.title == title).expect("Eintrag fehlt");
+        Hit { list, entry }
+    }
+
+    #[test]
+    fn alias_table_is_valid_and_each_key_belongs_to_one_work() {
+        let maps = build_alias_maps(ALIASES).expect("Alias-Tabelle muss gültig sein");
+        // Zwei Werke derselben Autorin bzw. desselben Autors dürfen nie denselben Schlüssel teilen.
+        let raw: RawAliases = serde_json::from_str(ALIASES).unwrap();
+        let mut seen: HashMap<String, String> = HashMap::new();
+        for work in &raw.works {
+            let canonical = canon_key(&match_key(&work.titles[0], &work.author));
+            for title in &work.titles {
+                let key = match_key_raw(title, &work.author, &maps);
+                let previous = seen.insert(key.clone(), canonical.clone());
+                assert!(previous.is_none_or(|p| p == canonical), "Schlüssel {key} gehört zu zwei Werken");
+            }
+        }
+        // Jeder Titel eines Werks führt auf dasselbe kanonische Werk.
+        for work in &raw.works {
+            let canonical = match_key(&work.titles[0], &work.author);
+            for title in &work.titles {
+                assert_eq!(canon_key(&match_key(title, &work.author)), canonical, "{title}");
+            }
+        }
+    }
+
+    #[test]
+    fn alias_conflict_is_rejected() {
+        let raw = r#"{"authors": [], "works": [
+            {"author": "Franz Kafka", "titles": ["The Trial", "Der Prozess"]},
+            {"author": "Franz Kafka", "titles": ["Der Prozess"]}
+        ]}"#;
+        assert!(build_alias_maps(raw).is_err());
+    }
+
+    #[test]
+    fn german_edition_in_library_matches_english_list_entry() {
+        let book = owned("own-de", "Der Prozess", "Franz Kafka", None, true, false);
+        assert!(hits_for(index(), &book).contains(&entry_hit("greatest-books", "The Trial")));
+        let book = owned("own-de2", "Die Verwandlung", "Kafka, Franz", None, true, false);
+        assert!(hits_for(index(), &book).contains(&entry_hit("greatest-books", "The Metamorphosis")));
+    }
+
+    #[test]
+    fn english_title_matches_german_list_entry_with_author_spelling() {
+        let book = owned("own-en", "Crime and Punishment", "Fjodor Dostojewski", None, true, false);
+        assert!(hits_for(index(), &book).contains(&entry_hit("greatest-books", "Crime and Punishment")));
+        let book = owned("own-ru", "Krieg und Frieden", "Leo Tolstoi", None, true, false);
+        assert!(hits_for(index(), &book).contains(&entry_hit("greatest-books", "War and Peace")));
+        let book = owned("own-h", "Harry Potter und der Stein der Weisen", "J. K. Rowling", None, true, false);
+        assert!(hits_for(index(), &book).contains(&entry_hit("bbc-100-novels", "Harry Potter and the Philosopher's Stone")));
+    }
+
+    #[test]
+    fn alias_does_not_match_same_title_by_other_author() {
+        let book = owned("own-x", "Der Prozess", "Anna Mustermann", None, true, false);
+        assert!(hits_for(index(), &book).is_empty());
+        let book = owned("own-y", "The Trial", "Someone Else", None, true, false);
+        assert!(hits_for(index(), &book).is_empty());
     }
 
     #[test]
