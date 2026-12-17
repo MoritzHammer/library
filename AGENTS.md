@@ -68,9 +68,11 @@ web/
     ├── dashboard.js        # Übersicht (#/dashboard) als Widget-Fläche: Raster, Anpassen-Modus, Layout speichern
     ├── widgets.js          # Widget-Registry der Übersicht (IDs, Größen, Render-Funktionen, Standardanordnung)
     ├── widget-embed.js     # Einstellungsblock "Widgets einbinden" (Schlüssel, Vorschau, iframe- und Homepage-Code)
-    ├── sidebar.js          # Seitenleiste: Suche, Ansicht und Regalauswahl, Aktionen, Konto; mobil als Drawer
+    ├── sidebar.js          # Seitenleiste nur am Desktop: Darstellung, Suche, Ansicht und Regalauswahl, Aktionen, Konto
+    ├── more.js             # Handy-Seite „Mehr“ (#/mehr): Zeilenliste mit Statistik, Zitaten, Lesekreis, Verwaltung, Darstellung, Abmelden; Abzeichen auf dem Tab
+    ├── search-page.js      # Handy-Seite „Suche“ (#/suche): großes Suchfeld, gruppierte Treffer, Regale und Tags als Schnellwahl
     ├── global-search.js    # Clientseitige Suche über Bücher, Regale, Seiten und Einstellungen
-    ├── settings-pages.js   # Profileinstellungen und Generelle Einstellungen (#/settings/...)
+    ├── settings-pages.js   # Einstellungen: Liste (#/settings) und Unterseiten konto, darstellung, bibliothek, geraete, hilfe, verwaltung; alte Adressen leiten weiter
     ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter
     ├── ui-prefs.js         # Hintergrund und Seitenleisten-Einstellungen (localStorage)
     ├── ui-boot.js          # Setzt Hintergrund, Seitenbreite und Seitenleiste vor dem ersten Paint (CSP verbietet Inline-Skripte)
@@ -89,7 +91,7 @@ web/
     ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte
     ├── goals.js            # Jahresziel-Fortschritt (Dashboard + Statistik)
     ├── dates.js            # Einheitliches Datumsformat TT/MM/JJJJ
-    ├── onboarding.js       # Einrichtungs-Assistent für neue Nutzer (dynamisch geladen, sessionStorage-Schritt)
+    ├── onboarding.js       # Einrichtungs-Assistent (Später lokal, Nicht mehr anzeigen am Server), Hinweis auf der Übersicht (dynamisch geladen)
     ├── tour.js             # Funktions-Tour mit Hervorhebung am echten Element (dynamisch geladen)
     ├── tags.js             # Tag-Verwaltung und Tag-Filter
     ├── nav-memory.js       # Merkt Zurück-Ziele der Einstellungs- und Detailseiten
@@ -101,6 +103,15 @@ web/
     ├── works.js            # Weitere Ausgaben (Detailseite), Vorschläge und Zusammenfassen in der Bücherübersicht (T16)
     ├── group-reads.js      # Gemeinsam lesen im Lesekreis: Runden, Fortschritt, Kommentare mit Spoilerschutz (Liste, Detail, Dialoge)
     ├── brand.js            # Logo (Inline-SVG) & Favicon-Wechsel
+    ├── book-detail.js      # Buchseite: lädt das Buch, setzt Kopf, Umschalter (?teil=) und die vier Teile zusammen
+    ├── book-state.js       # Buchseite: Teile, Adresse, Formatnamen und Zustand im Bücher-Cache
+    ├── book-hero.js        # Buchseite: Kopf mit Cover, Titel, Lesestand und Hauptaktion
+    ├── book-overview.js    # Buchseite, Teil Überblick: Beschreibung, Fakten, Reihe, Ausgaben, Regale, Tags, Score
+    ├── book-reading.js     # Buchseite, Teil Lesen: Status, Seite, Bewertung, Timer, Leseplan, Durchgänge, Notizen
+    ├── book-quotes.js      # Buchseite, Teil Zitate: Liste und Formular zum Hinzufügen
+    ├── book-manage.js      # Buchseite, Teil Verwaltung: Besitzart, Teilen, Dateien, Cover, Serie, Löschen
+    ├── book-sync.js        # Buchseite: Sync-Diagnose und KOReader-Geräte (lädt beim Öffnen)
+    ├── book-modals.js      # Buchseite: Teilen/QR, Cover ändern, Metadaten bearbeiten und abgleichen
     └── scanner.js          # Kamera-ISBN-Scanner (inkl. Serien-Scan)
 
 migrations/                 # Sequenzielle SQLite-Migrationen (nur ergänzen, nie ändern)

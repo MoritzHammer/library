@@ -18,7 +18,7 @@ test('CSP: Muster-Hintergründe und Vorschauen verletzen keine Richtlinie', asyn
     document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective}: ${e.blockedURI}`));
     localStorage.setItem('bib_ui_prefs', JSON.stringify({ v: 2, bg: 'weltraum', bgIntensity: 60 }));
   });
-  await page.goto('/app#/settings/general');
+  await page.goto('/app#/settings/darstellung');
   await expect(page.locator('[data-bg-preview="weltraum"]')).toHaveCount(1);
   await page.waitForTimeout(300);
   const cspViolations = await page.evaluate(() => window.__csp);

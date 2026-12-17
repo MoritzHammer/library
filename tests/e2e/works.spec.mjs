@@ -8,7 +8,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('Detailseite: Ausgabe aus dem eigenen Bestand hinzufügen und wieder trennen', async ({ page }) => {
-  await page.goto('/app#/book/b1');
+  await page.goto('/app#/book/b1?teil=verwaltung');
+  await page.locator('#detail-editions-fold > summary').click();
   const panel = page.locator('#detail-editions-panel');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('Weitere Ausgaben');
@@ -21,7 +22,8 @@ test('Detailseite: Ausgabe aus dem eigenen Bestand hinzufügen und wieder trenne
   await expect(panel.locator('[data-edition-id="b2"]')).toBeVisible();
 
   // Die Ausgabe bleibt als eigenes Buch erhalten und ist weiterhin öffnbar.
-  await page.goto('/app#/book/b2');
+  await page.goto('/app#/book/b2?teil=verwaltung');
+  await page.locator('#detail-editions-fold > summary').click();
   await expect(page.locator('#detail-editions-panel')).toContainText('2 Ausgaben');
 
   await page.locator('#detail-editions-panel [data-ed-detach="b2"]').click();
@@ -29,7 +31,8 @@ test('Detailseite: Ausgabe aus dem eigenen Bestand hinzufügen und wieder trenne
 });
 
 test('Bücherübersicht: Ausgaben zusammenfassen zeigt eine Karte je Werk mit Zähler', async ({ page }) => {
-  await page.goto('/app#/book/b1');
+  await page.goto('/app#/book/b1?teil=verwaltung');
+  await page.locator('#detail-editions-fold > summary').click();
   const panel = page.locator('#detail-editions-panel');
   await panel.locator('#edition-search').fill('Privatbuch 3');
   await panel.locator('#edition-results').getByRole('button', { name: 'Verbinden' }).click();

@@ -9,8 +9,8 @@ test('index.html enthält keine Inline-Skripte', async () => {
   for (const [tag] of html.matchAll(/<script\b[^>]*>/g)) expect(tag).toContain('src=');
 });
 
-test('Version steht in den Generellen Einstellungen', async ({ page }) => {
+test('Version steht unter Einstellungen, Hilfe', async ({ page }) => {
   await mockApi(page);
-  await page.goto('/app#/settings/general');
+  await page.goto('/app#/settings/hilfe');
   await expect(page.locator('#sec-version')).toContainText('Version 9.9.9');
 });

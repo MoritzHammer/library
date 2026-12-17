@@ -20,7 +20,7 @@ test.afterEach(async ({}, testInfo) => {
 });
 
 test('Teilen: Link wird angelegt und bei erneutem Teilen wiederverwendet', async ({ page }) => {
-  await page.goto('/app#/book/b1');
+  await page.goto('/app#/book/b1?teil=verwaltung');
   await page.locator('#btn-share-book').click();
   await expect.poll(() => page.evaluate(() => window.__shared.length)).toBe(1);
   const first = await page.evaluate(() => window.__shared[0].url);
@@ -32,7 +32,7 @@ test('Teilen: Link wird angelegt und bei erneutem Teilen wiederverwendet', async
 });
 
 test('QR-Dialog zeigt Code und Link, Widerrufen macht ihn ungültig', async ({ page }) => {
-  await page.goto('/app#/book/b1');
+  await page.goto('/app#/book/b1?teil=verwaltung');
   await page.locator('#btn-share-qr').click();
   const modal = page.locator('.share-qr-modal');
   await expect(modal).toBeVisible();
@@ -54,7 +54,7 @@ test('QR-Dialog zeigt Code und Link, Widerrufen macht ihn ungültig', async ({ p
 });
 
 test('Widerruf ohne Bestätigung bleibt ohne Wirkung', async ({ page }) => {
-  await page.goto('/app#/book/b1');
+  await page.goto('/app#/book/b1?teil=verwaltung');
   await page.locator('#btn-share-qr').click();
   const modal = page.locator('.share-qr-modal');
   await expect(modal).toBeVisible();

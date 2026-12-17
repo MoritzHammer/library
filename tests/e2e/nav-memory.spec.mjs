@@ -115,13 +115,14 @@ test.describe('Zurück merkt sich die Herkunft (Navigation)', () => {
     await expect(page).toHaveURL(/#\/stats$/);
   });
 
-  test('Einstellungsseite: Zurück führt zur Herkunft', async ({ page }) => {
+  test('Einstellungsseite: Zurück führt zur Liste der Einstellungen', async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.name.startsWith('mobile'), 'Am Desktop steht die Liste daneben');
     await page.goto('/app#/');
-    await page.evaluate(() => { location.hash = '#/settings/general'; });
+    await page.evaluate(() => { location.hash = '#/settings/hilfe'; });
     const back = page.locator('.settings-back');
-    await expect(back).toHaveText(/Zurück zu Bücher/);
+    await expect(back).toHaveText(/Einstellungen/);
     await back.click();
-    await expect(page).toHaveURL(/#\/$/);
+    await expect(page).toHaveURL(/#\/settings$/);
   });
 });
 
@@ -165,12 +166,13 @@ test.describe('Tastenbefehle', () => {
     await expect(page).toHaveURL(/#\/$/);
   });
 
-  test('? zeigt alle Tastenbefehle, die Einstellungen verlinken darauf', async ({ page }) => {
+  test('? zeigt alle Tastenbefehle, die Einstellungen verlinken darauf', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('mobile'), 'Touch-Geräte ohne Tastenbefehle');
     await page.goto('/app#/');
     await page.keyboard.press('?');
     await expect(page.locator('.shortcut-list')).toContainText('Statistik');
     await page.keyboard.press('Escape');
-    await page.evaluate(() => { location.hash = '#/settings/general'; });
+    await page.evaluate(() => { location.hash = '#/settings/hilfe'; });
     await page.locator('#btn-show-shortcuts').click();
     await expect(page.locator('.shortcut-list')).toBeVisible();
   });

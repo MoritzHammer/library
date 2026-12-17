@@ -5,29 +5,27 @@ import { api } from './api.js';
 import { $, esc, fmtRelativeAgo, toast } from './ui.js';
 import { setUserMenuLabel } from './user-menu.js';
 
-const ICO = {
-  users: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
-  sync: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/>',
-  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-  transfer: '<polyline points="4 14 8 18 12 14"/><line x1="8" y1="6" x2="8" y2="18"/><polyline points="12 10 16 6 20 10"/><line x1="16" y1="6" x2="16" y2="18"/>',
-  drop: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>',
-  globe: '<circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>',
-};
-
-function icon(name) {
-  return `<span class="tools-section-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICO[name]}</svg></span>`;
+// Abschnitt als Panel (Standard) oder einklappbar unter „Weitere Optionen“ bzw. für Admin-Felder.
+function sectionHtml({ id, title, meta = '', open = false, bodyClass = '', body = '', collapsible = false }) {
+  const inner = bodyClass ? `<div class="${bodyClass}">${body}</div>` : body;
+  if (collapsible) {
+    return `
+    <details class="panel settings-panel settings-more" id="${id}"${open ? ' open' : ''}>
+      <summary class="settings-more-sum"><span class="panel-title">${title}</span>${meta ? `<span class="meta-label">${meta}</span>` : ''}</summary>
+      <div class="settings-more-body">${inner}</div>
+    </details>`;
+  }
+  return `
+    <section class="panel settings-panel" id="${id}">
+      <h2 class="panel-title">${title}</h2>
+      ${meta ? `<p class="meta-label settings-meta">${meta}</p>` : ''}
+      ${inner}
+    </section>`;
 }
 
-function sectionHtml({ id, iconName, title, meta = '', open = false, bodyClass = 'tools-section-body', body = '' }) {
-  return `
-    <details class="tools-section" id="${id}"${open ? ' open' : ''}>
-      <summary class="tools-section-head">
-        <span class="tools-section-title">${icon(iconName)}${title}</span>
-        <span class="tools-section-meta">${meta}</span>
-      </summary>
-      <div class="${bodyClass}">${body}</div>
-    </details>`;
+// Einklappbarer Bereich innerhalb eines Abschnitts.
+function moreHtml(body, label = 'Weitere Optionen') {
+  return `<details class="settings-more"><summary class="settings-more-sum"><span>${label}</span></summary><div class="settings-more-body">${body}</div></details>`;
 }
 
 export function createSettingsSections(deps) {
@@ -53,7 +51,7 @@ export function createSettingsSections(deps) {
     const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
     const circleBody = (state.me?.auth_mode && state.me.auth_mode !== 'none') ? `
       <div id="sec-kreis" class="settings-subblock">
-        <h4 class="shelf-title" style="font-size:15px;margin-bottom:8px;">Internes Sharing (Lesekreis)</h4>
+        <h3 class="panel-title">Lesekreis-Freigaben</h3>
         <form id="circle-settings-form" style="display:flex;flex-direction:column;gap:10px;">
           <div class="field">
             <label for="circle-catalog-mode">Katalog-Freigabe</label>
@@ -88,9 +86,7 @@ export function createSettingsSections(deps) {
       </div>` : '';
     host.innerHTML = sectionHtml({
       id: 'sec-profil',
-      iconName: 'users',
-      title: 'Profil &amp; Öffentliche Ansicht',
-      meta: `${state.me?.active_users || 1} User · Freigaben`,
+      title: 'Profil',
       open,
       body: `
         <div class="file-row" style="margin-bottom:12px;">
@@ -123,30 +119,15 @@ export function createSettingsSections(deps) {
               <span>Buchvorschläge erlauben</span>
             </label>
           </div>
-          <p class="meta-label" id="prof-visibility-summary" style="margin-top:-2px;"></p>
           <div class="form-actions" style="justify-content:flex-start;">
-            <button type="submit" class="btn btn--primary btn--sm" title="Profileinstellungen speichern">Speichern</button>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res" title="Alle anonymen Wunschlisten-Reservierungen zurücksetzen">Reservierungen leeren</button>
+            <button type="submit" class="btn btn--primary btn--sm" title="Profil speichern">Speichern</button>
           </div>
         </form>
-        ${circleBody ? `<hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />${circleBody}` : ''}
+        ${moreHtml('<button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res" title="Alle anonymen Wunschlisten-Reservierungen zurücksetzen">Reservierungen leeren</button>')}
+        ${circleBody ? `${circleBody}` : ''}
       `,
     });
     const root = host;
-
-    function syncVisibilitySummary() {
-      const el = $('#prof-visibility-summary', root);
-      if (!el) return;
-      const libPub = $('#prof-public', root).checked;
-      const readPub = $('#prof-public-reading', root).checked;
-      const wlPub = $('#prof-public-wishlist', root).checked;
-      const sugPub = $('#prof-suggestions', root).checked;
-      el.textContent = `Aktuelle Sichtbarkeit: Bibliothek ${libPub ? 'Öffentlich' : 'Privat'} · Aktuell am Lesen ${readPub ? 'Öffentlich' : 'Privat'} · Wunschliste ${wlPub ? 'Öffentlich' : 'Privat'} · Buchvorschläge ${sugPub ? 'Aktiv' : 'Aus'}`;
-    }
-    syncVisibilitySummary();
-    ['#prof-public', '#prof-public-reading', '#prof-public-wishlist', '#prof-suggestions'].forEach((sel) => {
-      $(sel, root)?.addEventListener('change', syncVisibilitySummary);
-    });
 
     $('#btn-copy-pub', root)?.addEventListener('click', async () => {
       try {
@@ -187,7 +168,7 @@ export function createSettingsSections(deps) {
         }
         setUserMenuLabel(updated.display_name || state.me?.username || '');
         refreshOverviewIfVisible();
-        toast('Öffentliche Profileinstellungen gespeichert.', 'ok');
+        toast('Profil gespeichert.', 'ok');
       } catch (err) {
         toast(err.message, 'error');
       } finally {
@@ -243,15 +224,13 @@ export function createSettingsSections(deps) {
     const koUrl = `${location.origin}/koreader`;
     host.innerHTML = sectionHtml({
       id: 'sec-sync',
-      iconName: 'sync',
-      title: 'E-Reader Sync (OPDS &amp; KOReader KOSync)',
-      meta: 'OPDS 1.2 · Fortschritt',
+      title: 'E-Reader (OPDS und KOReader)',
       open,
       bodyClass: 'tools-section-body tools-two-col',
       body: `
-        <div class="tools-subcard">
+        <div class="settings-sub">
           <div class="panel-head" style="margin-bottom:10px;">
-            <h4 class="shelf-title" style="font-size:15px;">OPDS 1.2 Katalog</h4>
+            <h3 class="panel-title">OPDS 1.2 Katalog</h3>
             <div style="display:flex;gap:6px;align-items:center;">
               <span class="conn-pill" id="tools-opds-status"><span class="conn-dot" aria-hidden="true"></span>Prüfe …</span>
               <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-status" aria-label="Verbindungsstatus aktualisieren" title="Verbindungsstatus aktualisieren"><span aria-hidden="true">↻</span></button>
@@ -264,12 +243,13 @@ export function createSettingsSections(deps) {
               <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds" aria-label="OPDS-Katalog im neuen Tab öffnen" title="OPDS-Katalog im neuen Tab öffnen"><span aria-hidden="true">↗</span></a>
             </div>
           </div>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token" title="Neuen Sync-Token für OPDS und KOReader erzeugen">Token erneuern</button>
+          ${moreHtml(`
+          <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token" title="Neuen Sync-Token für OPDS und KOReader erzeugen">Token erneuern</button>`)}
         </div>
 
-        <div class="tools-subcard">
+        <div class="settings-sub">
           <div class="panel-head" style="margin-bottom:10px;">
-            <h4 class="shelf-title" style="font-size:15px;">KOReader Sync (KOSync)</h4>
+            <h3 class="panel-title">KOReader Sync (KOSync)</h3>
             <span class="conn-pill" id="tools-ko-status"><span class="conn-dot" aria-hidden="true"></span>Prüfe …</span>
           </div>
           <div class="file-row" style="margin-bottom:8px;">
@@ -285,7 +265,7 @@ export function createSettingsSections(deps) {
           <div class="continent-chips" id="tools-ko-devices" style="margin-top:10px;" hidden></div>
           <div class="ko-plugin-box" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
             <div class="panel-head" style="margin-bottom:6px;">
-              <strong style="font-size:13px;">KOReader Markierungen automatisch syncen</strong>
+              <strong style="font-size:0.8125rem;">KOReader Markierungen automatisch syncen</strong>
               <a href="${esc(api.koreaderPluginZipUrl())}" download="library-highlights.koplugin.zip" class="btn btn--primary btn--sm" title="KOReader-Plugin als ZIP herunterladen">Plugin (.zip)</a>
             </div>
             <p class="meta-label" style="margin:0;line-height:1.45;">
@@ -312,14 +292,14 @@ export function createSettingsSections(deps) {
         const ago = fmtIsoAgo(s.last_opds_at);
         opdsEl.className = `conn-pill ${s.opds_connected ? 'conn-pill--ok' : ''}`;
         opdsEl.innerHTML = s.opds_connected
-          ? `<span class="conn-dot"></span>Verbunden · ${esc(s.last_opds_client || 'OPDS')}${ago ? ` (${esc(ago)})` : ''}`
+          ? `<span class="conn-dot"></span>Verbunden: ${esc(s.last_opds_client || 'OPDS')}${ago ? ` (${esc(ago)})` : ''}`
           : '<span class="conn-dot"></span>Noch nicht verbunden';
       }
       if (koEl) {
         const ago = fmtIsoAgo(s.last_kosync_at);
         koEl.className = `conn-pill ${s.kosync_connected ? 'conn-pill--ok' : ''}`;
         koEl.innerHTML = s.kosync_connected
-          ? `<span class="conn-dot"></span>Verbunden · ${esc(s.last_kosync_device || 'KOReader')}${ago ? ` (${esc(ago)})` : ''}`
+          ? `<span class="conn-dot"></span>Verbunden: ${esc(s.last_kosync_device || 'KOReader')}${ago ? ` (${esc(ago)})` : ''}`
           : '<span class="conn-dot"></span>Noch nicht verbunden';
       }
       if (devWrap) {
@@ -409,41 +389,39 @@ export function createSettingsSections(deps) {
     const missingCovers = state.books.filter((b) => !b.has_cover).length;
     host.innerHTML = sectionHtml({
       id: 'sec-wartung',
-      iconName: 'wrench',
-      title: 'Bibliothek &amp; Wartung',
-      meta: `Duplikate · Qualität · ${missingCovers} ohne Cover · Inbox`,
+      title: 'Wartung',
       open,
       bodyClass: 'tools-section-body tools-two-col',
       body: `
-        <div class="tools-subcard">
+        <div class="settings-sub">
           <div class="panel-head" style="margin-bottom:8px;">
-            <h4 class="shelf-title" style="font-size:15px;">Duplikate erkennen</h4>
+            <h3 class="panel-title">Duplikate erkennen</h3>
           </div>
           <p class="meta-label" style="margin:0 0 10px;">Lockerer Titel-Vergleich mit „Kein Duplikat“ &amp; Zusammenführen.</p>
           <button type="button" class="btn btn--primary btn--sm" id="btn-tools-duplicates" title="Mögliche doppelte Bücher suchen und zusammenführen">Duplikate erkennen</button>
         </div>
 
-        <div class="tools-subcard">
+        <div class="settings-sub">
           <div class="panel-head" style="margin-bottom:8px;">
-            <h4 class="shelf-title" style="font-size:15px;">Metadaten-Qualität</h4>
+            <h3 class="panel-title">Metadaten-Qualität</h3>
             <span class="meta-label" id="tools-quality-count">Prüfe …</span>
           </div>
           <p class="meta-label" style="margin:0 0 10px;">Platzhalter, Autoren-Varianten, Seitenzahlen &amp; Reihenkonflikte prüfen.</p>
           <button type="button" class="btn btn--primary btn--sm" id="btn-tools-quality" title="Metadaten-Qualitätsinbox öffnen">Metadaten-Qualität (<span id="tools-quality-btn-count">…</span>)</button>
         </div>
 
-        <div class="tools-subcard">
+        <div class="settings-sub">
           <div class="panel-head" style="margin-bottom:8px;">
-            <h4 class="shelf-title" style="font-size:15px;">Cover nachladen</h4>
+            <h3 class="panel-title">Cover nachladen</h3>
             <span class="meta-label">${missingCovers} offen</span>
           </div>
           <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers" title="Fehlende oder defekte Buchcover prüfen und nachladen">Prüfen &amp; nachladen</button>
           <div id="backfill-result" style="margin-top:10px;"></div>
         </div>
 
-        <div class="tools-subcard">
+        <div class="settings-sub">
           <div class="panel-head" style="margin-bottom:8px;">
-            <h4 class="shelf-title" style="font-size:15px;">BookDrop / Inbox</h4>
+            <h3 class="panel-title">BookDrop / Inbox</h3>
             <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto' : 'Manuell'}</span>
           </div>
           ${state.me?.is_admin ? `
@@ -549,15 +527,13 @@ export function createSettingsSections(deps) {
   function renderTransferBlock(host, { open = false } = {}) {
     host.innerHTML = sectionHtml({
       id: 'sec-import',
-      iconName: 'transfer',
-      title: 'Import &amp; Export',
-      meta: 'BookBuddy+ · Goodreads · CSV · JSON',
+      title: 'Import und Export',
       open,
       bodyClass: 'tools-section-body tools-two-col',
       body: `
-        <div class="tools-subcard">
+        <div class="settings-sub">
           <div class="panel-head" style="margin-bottom:10px;">
-            <h4 class="shelf-title" style="font-size:15px;">CSV-Import</h4>
+            <h3 class="panel-title">CSV-Import</h3>
             <span class="meta-label">BookBuddy+ / Goodreads</span>
           </div>
           <form id="gr-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
@@ -566,7 +542,7 @@ export function createSettingsSections(deps) {
               <input type="file" id="gr-file" accept=".csv,text/csv" class="input" required />
             </div>
             <button type="submit" class="btn btn--primary btn--sm" title="Ausgewählte CSV-Datei importieren">Importieren</button>
-            <div class="csv-phys-rule">
+            ${moreHtml(`<div class="csv-phys-rule">
               <label class="checkbox-row" style="margin:0;">
                 <input type="checkbox" id="gr-phys-unless" />
                 <span>Alle außer Tag/Regal als physisch markieren:</span>
@@ -578,13 +554,14 @@ export function createSettingsSections(deps) {
               <input type="checkbox" id="gr-only-existing" />
               <span>Nur vorhandene Bücher aktualisieren (nicht gefundene am Ende manuell hinzufügen)</span>
             </label>
+`)}
           </form>
           <div id="gr-result" style="margin-top:10px;"></div>
         </div>
 
-        <div class="tools-subcard">
+        <div class="settings-sub">
           <div class="panel-head" style="margin-bottom:10px;">
-            <h4 class="shelf-title" style="font-size:15px;">Export</h4>
+            <h3 class="panel-title">Export</h3>
           </div>
           <p class="meta-label" style="margin:0 0 10px;">Vollständiger Datenexport deiner Bibliothek.</p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -659,8 +636,8 @@ export function createSettingsSections(deps) {
     const hasOpenReqs = Boolean(state.me?.is_admin && (state.me?.open_public_requests || 0) > 0);
     host.innerHTML = sectionHtml({
       id: 'sec-admin-drops',
-      iconName: 'drop',
-      title: 'Öffentliche E-Book-Ablage &amp; Anfragen',
+      title: 'Ablage und Anfragen',
+      collapsible: true,
       meta: hasOpenReqs ? `<span class="badge badge--abandoned">${state.me.open_public_requests} offen</span>` : 'Admin · .mobi &amp; ZIP',
       body: '<div id="admin-drops-body"></div>',
     });
@@ -681,9 +658,8 @@ export function createSettingsSections(deps) {
   function renderAdminJobsBlock(host) {
     host.innerHTML = sectionHtml({
       id: 'sec-admin-jobs',
-      iconName: 'clock',
-      title: 'Nacht-Jobs, EPUB-&gt;MOBI &amp; SQLite-Backups',
-      meta: 'Zeitplan · Konverter · Queue · Backups',
+      title: 'Nacht-Jobs und Backups',
+      collapsible: true,
       body: '<div id="admin-jobs-body"></div>',
     });
     const root = host;
@@ -702,8 +678,8 @@ export function createSettingsSections(deps) {
   function renderAdminAnnasBlock(host) {
     host.innerHTML = sectionHtml({
       id: 'sec-admin-annas',
-      iconName: 'globe',
-      title: "Anna's Archive API &amp; Mirrors",
+      title: "Anna's Archive",
+      collapsible: true,
       meta: !state.me?.features?.annas_search ? 'Deaktiviert (Hinweis)' : (state.me?.features?.annas_download ? 'Member-Key aktiv' : 'Live-Mirrors'),
       body: '<div id="admin-annas-body"></div>',
     });

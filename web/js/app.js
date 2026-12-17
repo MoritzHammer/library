@@ -40,7 +40,9 @@ import { createBookDetailModule } from './book-detail.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
 import { applyBackgroundPrefs, applyPageWidthPrefs } from './ui-prefs.js';
-import { initSidebar, refreshSidebar, closeDrawer } from './sidebar.js';
+import { initSidebar, refreshSidebar } from './sidebar.js';
+import { renderMoreView, syncMehrBadge } from './more.js';
+import { renderSearchPage } from './search-page.js';
 import { initNavMemory, beginRoute, finishRoute } from './nav-memory.js';
 import { initShortcuts } from './shortcuts.js';
 import { coverMetaHtml, coverTimeHtml, formatChipHtml } from './cover-badges.js';
@@ -180,10 +182,10 @@ function renderBookCard(book) {
   const selected = state.bulkMode && state.selectedIds.has(book.id);
   const showAdded = state.filter.sort === 'added_desc' || state.filter.sort === 'added_asc';
   const footLeft = pct !== null
-    ? `${pct}% · ${book.current_page}/${book.page_count} S.`
+    ? `Seite ${book.current_page} von ${book.page_count}`
     : showAdded && book.added_at
-      ? `${fmtDateDe(book.added_at)}${book.page_count ? ` · ${book.page_count} S.` : ''}`
-      : (book.page_count ? `${book.page_count} S.` : '');
+      ? fmtDateDe(book.added_at)
+      : (book.page_count ? `${book.page_count} Seiten` : '');
 
   return `
     <article class="book-card${selected ? ' is-selected' : ''}" data-card-id="${esc(book.id)}">
@@ -500,7 +502,7 @@ function renderSeriesTrackerHtml(list) {
     <div class="shelf-header" style="margin-bottom:16px;">
       <div class="shelf-header-left">
         <h2 class="shelf-title">Buchserien</h2>
-        <span class="meta-label">${seriesList.length} ${seriesList.length === 1 ? 'Serie' : 'Serien'} · fehlende Bände per API prüfen oder Bücher manuell zuordnen</span>
+        <span class="meta-label">${seriesList.length} ${seriesList.length === 1 ? 'Serie' : 'Serien'}</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button type="button" class="btn btn--primary btn--sm" id="btn-new-series-manual" title="Bücher manuell einer Serie zuordnen">+ Bücher zu Serie zuordnen</button>
@@ -550,7 +552,7 @@ function renderSeriesTrackerHtml(list) {
               <div>
                 <h2 class="shelf-title">${esc(grp.name)}</h2>
                 <span class="meta-label">
-                  ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? ` · Ø ${avg} ★` : ''}${primaryAuthor ? ` · ${esc(primaryAuthor)}` : ''}
+                  ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? `, Ø ${avg} ★` : ''}${primaryAuthor ? `, ${esc(primaryAuthor)}` : ''}
                 </span>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -635,8 +637,8 @@ function buildOverviewContentHtml(list) {
       }
       const ruleHint = sh.filter_rule ? smartRuleSummary(sh.filter_rule) : '';
       const subtitle = sh.filter_rule
-        ? `${items.length} Treffer${ruleHint ? ` · ${ruleHint}` : ''}`
-        : `Angepinntes Regal · ${items.length}`;
+        ? `${items.length} Treffer${ruleHint ? `, ${ruleHint}` : ''}`
+        : `${items.length}`;
       return renderShelf(sh.name, subtitle, items, {
         shelfId: sh.id,
         isPinned: true,
@@ -681,7 +683,7 @@ function buildOverviewContentHtml(list) {
         limit: SHELF_PREVIEW_LIMIT,
         openAll: { type: 'status', value: 'reading' },
       }),
-      renderShelf('Als Nächstes', `Automatisch nach Lesepriorität · ${upNextAll.length}`, upNextAll, {
+      renderShelf('Als Nächstes', `${upNextAll.length}`, upNextAll, {
         limit: SHELF_PREVIEW_LIMIT,
         openAll: { type: 'files', value: 'next' },
       }),
@@ -689,7 +691,7 @@ function buildOverviewContentHtml(list) {
       otherShelvesStrip,
       renderShelf('Zuletzt hinzugefügt', `${recent.length} Bücher`, recent),
       renderShelf('Bestbewertet', '4,0 ★ und höher', topRated),
-      renderShelf('Ungelesen', `Nach Lesepriorität · ${unreadAll.length} auf dem Stapel`, unreadAll, {
+      renderShelf('Ungelesen', `${unreadAll.length}`, unreadAll, {
         limit: SHELF_PREVIEW_LIMIT,
         openAll: { type: 'status', value: 'unread' },
       }),
@@ -719,7 +721,7 @@ function buildOverviewContentHtml(list) {
       <div class="shelf-header-left">
         <h2 class="shelf-title">${activeShelf ? esc(activeShelf.name) : (hasActiveFilter() ? 'Suchergebnis' : 'Alle Bücher')}</h2>
         ${activeShelf?.filter_rule ? '<span class="badge badge--reading">Intelligent</span>' : ''}
-        <span class="meta-label">${list.length} von ${total}${activeRuleHint ? ` · ${esc(activeRuleHint)}` : ''}</span>
+        <span class="meta-label">${list.length} von ${total}${activeRuleHint ? `, ${esc(activeRuleHint)}` : ''}</span>
       </div>
       ${activeShelf ? `
         <button type="button" class="btn btn--outline btn--sm" data-toggle-pin="${esc(activeShelf.id)}" data-pinned="${activeShelf.is_pinned ? '1' : '0'}" aria-pressed="${activeShelf.is_pinned ? 'true' : 'false'}" title="${activeShelf.is_pinned ? 'Regal lösen' : 'Regal anpinnen'}">
@@ -868,14 +870,42 @@ function applySeriesAssignToState(seriesName, items = [], removeIds = []) {
   }
 }
 
+// Filter-Blatt auf dem Handy: schließen und den Fokus zurück zum Filter-Knopf geben.
+function closeFilterSheet() {
+  if (!state.mobileFiltersOpen) return;
+  state.mobileFiltersOpen = false;
+  renderOverview();
+  requestAnimationFrame(() => $('#btn-mobile-filters')?.focus());
+}
+
+function closeMobileFilters() {
+  state.mobileFiltersOpen = false;
+}
+
+// Alle Filter auf Ausgangswerte setzen (Leerzustand und Filter-Blatt).
+async function resetAllFilters() {
+  const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
+  state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', scope: 'mine', owner: 'all', tags: [] };
+  resetGridLimit();
+  if (needsReload) {
+    try { await refreshLibrary(); } catch (err) { toast(err.message, 'error'); }
+  }
+  renderOverview();
+}
+
+// „Ausgaben zusammenfassen“ (Seitenleiste und Filter-Blatt).
+function toggleEditionsAction() {
+  setGroupEditionsOn(state.me?.username, !editionsGrouped());
+  resetGridLimit();
+  refreshSidebar();
+  if (!location.hash || location.hash === '#/') renderOverview();
+  else location.hash = '#/';
+}
+
 function updateOverviewHeaderMeta() {
   const metaEl = $('#overview-head-meta', viewRoot);
   if (metaEl) {
-    const meName = state.me?.display_name || state.me?.username || '';
-    const total = state.books.length;
-    const readingCount = state.books.filter((b) => b.status === 'reading').length;
-    const readCount = state.books.filter((b) => b.status === 'read').length;
-    metaEl.textContent = `${meName ? `Angemeldet als ${meName} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen`;
+    metaEl.textContent = `${state.books.length} Bücher`;
   }
   refreshSidebar();
 }
@@ -1042,11 +1072,10 @@ function renderOverview() {
 
   const selCount = state.selectedIds.size;
 
-  const meName = state.me?.display_name || state.me?.username || '';
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
-        <p class="meta-label" id="overview-head-meta">${meName ? `Angemeldet als ${esc(meName)} · ` : ''}${total} Bücher · ${readingCount} aktiv · ${readCount} gelesen</p>
+        <p class="meta-label" id="overview-head-meta">${total} Bücher</p>
         <h1 class="section-title">BÜCHER</h1>
       </div>
       <div class="page-head-meta">
@@ -1059,14 +1088,14 @@ function renderOverview() {
 
     ${(state.me?.pending_suggestions || 0) > 0 ? `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--red);padding:12px 14px;">
-        <strong style="font-size:14px;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
+        <strong style="font-size:0.875rem;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
         <button type="button" class="btn btn--primary btn--sm" id="btn-banner-suggestions" title="Offene Buchvorschläge ansehen">Ansehen</button>
       </div>
     ` : ''}
 
     ${(state.me?.is_admin && (state.me?.open_public_requests || 0) > 0) ? `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--blue, #1E4D8C);padding:12px 14px;">
-        <strong style="font-size:14px;">${state.me.open_public_requests} ${state.me.open_public_requests === 1 ? 'offene Buchanfrage zum Herunterladen' : 'offene Buchanfragen zum Herunterladen'}</strong>
+        <strong style="font-size:0.875rem;">${state.me.open_public_requests} ${state.me.open_public_requests === 1 ? 'offene Buchanfrage zum Herunterladen' : 'offene Buchanfragen zum Herunterladen'}</strong>
         <button type="button" class="btn btn--primary btn--sm" id="btn-banner-public-requests" title="Offene Buchanfragen ansehen und ablegen">Ansehen &amp; ablegen</button>
       </div>
     ` : ''}
@@ -1097,7 +1126,7 @@ function renderOverview() {
             ${overdueLentBooks.map(({ book, daysOut }) => `
               <a href="#/book/${esc(book.id)}" class="due-alert-link">
                 <strong>${esc(book.title)}</strong>
-                <span class="meta-label">an ${esc(book.lent_to)} · seit ${daysOut} T. (${fmtDateDe(book.lent_at)})</span>
+                <span class="meta-label">an ${esc(book.lent_to)}, seit ${daysOut} Tagen</span>
               </a>
             `).join('')}
           </div>
@@ -1122,7 +1151,7 @@ function renderOverview() {
     <div class="toolbar${state.mobileFiltersOpen ? ' is-filters-open' : ''}">
       <div class="toolbar-primary">
         <div class="search-field">
-          <input type="search" id="filter-q" class="input" placeholder="Bibliothek filtern …" value="${esc(f.q)}" aria-label="Bibliothek durchsuchen" />
+          <input type="search" id="filter-q" class="input" placeholder="In deinen Büchern suchen …" value="${esc(f.q)}" aria-label="In deinen Büchern suchen" />
         </div>
         <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}" title="Filter ein- oder ausblenden">
           Filter${filterCnt ? ` (${filterCnt})` : ''}
@@ -1133,7 +1162,12 @@ function renderOverview() {
           ${ICO.plus}<span class="btn-lbl">Schnell hinzufügen</span>
         </button>
       </div>
-      <div class="toolbar-filters">
+      <div class="sheet-scrim" id="filter-sheet-scrim" aria-hidden="true"${state.mobileFiltersOpen ? '' : ' hidden'}></div>
+      <div class="toolbar-filters" id="filter-sheet"${state.mobileFiltersOpen ? ' role="dialog" aria-modal="false" aria-label="Filter"' : ''}>
+        <div class="sheet-head only-mobile">
+          <h2 class="panel-title">Filter</h2>
+          <button type="button" class="btn btn--outline btn--sm" id="btn-filter-sheet-close" title="Filter schließen">Fertig</button>
+        </div>
         <div class="seg-group" role="group" aria-label="Bestand">
           ${[
             ['mine', 'Meine Bücher'],
@@ -1205,6 +1239,11 @@ function renderOverview() {
           <button type="button" data-view="grid" aria-pressed="${f.view === 'grid'}" title="Als Cover-Raster anzeigen">Raster</button>
           <button type="button" data-view="series" aria-pressed="${f.view === 'series'}" title="Nach Buchserien gruppiert anzeigen">Serien</button>
         </div>
+        <div class="sheet-actions only-mobile">
+          <button type="button" class="btn btn--outline" id="btn-sheet-editions" aria-pressed="${editionsGrouped()}" title="Mehrere Ausgaben eines Werks als eine Karte zeigen">Ausgaben zusammenfassen</button>
+          <button type="button" class="btn btn--outline" id="btn-sheet-bulk" title="Bücher für Sammelaktionen auswählen">Mehrere auswählen</button>
+          <button type="button" class="btn btn--outline" id="btn-sheet-reset" title="Alle Filter zurücksetzen">Zurücksetzen</button>
+        </div>
       </div>
     </div>
 
@@ -1270,17 +1309,9 @@ function renderOverview() {
     if (!container) return;
     $('#empty-upload', container)?.addEventListener('click', () => openAddModal('upload'));
     $('#empty-search', container)?.addEventListener('click', () => openAddModal('search'));
-    $('#empty-tools', container)?.addEventListener('click', () => { location.hash = '#/settings/general?sec=sec-import'; });
+    $('#empty-tools', container)?.addEventListener('click', () => { location.hash = '#/settings/bibliothek?sec=sec-import'; });
     $('#btn-strip-manage-shelves', container)?.addEventListener('click', () => openShelvesModal());
-    $('#reset-filters', container)?.addEventListener('click', async () => {
-      const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
-      state.filter = { ...state.filter, q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', scope: 'mine', owner: 'all', tags: [] };
-      resetGridLimit();
-      if (needsReload) {
-        try { await refreshLibrary(); } catch (err) { toast(err.message, 'error'); }
-      }
-      renderOverview();
-    });
+    $('#reset-filters', container)?.addEventListener('click', () => resetAllFilters());
 
     container.querySelectorAll('[data-quick-shelf]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1568,7 +1599,18 @@ function renderOverview() {
   $('#btn-mobile-filters')?.addEventListener('click', () => {
     state.mobileFiltersOpen = !state.mobileFiltersOpen;
     renderOverview();
+    if (state.mobileFiltersOpen) requestAnimationFrame(() => $('#btn-filter-sheet-close')?.focus());
   });
+  $('#btn-filter-sheet-close')?.addEventListener('click', () => closeFilterSheet());
+  $('#filter-sheet-scrim')?.addEventListener('click', () => closeFilterSheet());
+  $('#btn-sheet-editions')?.addEventListener('click', () => toggleEditionsAction());
+  $('#btn-sheet-bulk')?.addEventListener('click', () => {
+    state.mobileFiltersOpen = false;
+    state.bulkMode = !state.bulkMode;
+    if (!state.bulkMode) state.selectedIds.clear();
+    renderOverview();
+  });
+  $('#btn-sheet-reset')?.addEventListener('click', () => resetAllFilters());
 
   $('#btn-quick-scan')?.addEventListener('click', () => openAddModal('scan'));
   $('#btn-quick-more')?.addEventListener('click', () => openAddModal('upload'));
@@ -1754,7 +1796,7 @@ function renderSeriesDiscoverContent(container, res, fallbackSeriesName, onUpdat
   container.innerHTML = `
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
       <div>
-        <strong style="font-size:15px;">${seriesName ? `Serie: ${esc(seriesName)}` : 'Serien-Ergebnis'}</strong>
+        <strong style="font-size:0.9375rem;">${seriesName ? `Serie: ${esc(seriesName)}` : 'Serien-Ergebnis'}</strong>
         <span class="meta-label" style="margin-left:8px;">Quelle: ${esc(res.source || 'API')} · ${vols.length} ${vols.length === 1 ? 'Band' : 'Bände'} gefunden</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -2432,7 +2474,7 @@ function openShelvesModal(onDone = null) {
         <section class="panel" aria-label="Intelligentes Regal (aus Filterregel)" style="margin:14px 0 18px;padding:14px;">
           <div class="panel-head" style="margin-bottom:10px;">
             <div>
-              <h3 class="shelf-title" style="font-size:15px;">Intelligentes Regal (aus Filterregel)</h3>
+              <h3 class="shelf-title" style="font-size:0.9375rem;">Intelligentes Regal (aus Filterregel)</h3>
               <span class="meta-label">Aktualisiert sich automatisch bei Änderungen an deinen Büchern</span>
             </div>
             <button type="button" class="btn btn--outline btn--sm" id="btn-smart-from-current" title="Aktive Filter aus der Übersicht übernehmen">Aktuelle Filter als intelligentes Regal übernehmen</button>
@@ -2508,7 +2550,7 @@ function openShelvesModal(onDone = null) {
             <div class="file-row">
               <div class="file-row-info">
                 <span class="file-row-name">${esc(s.name)}${s.is_default ? ' <span class="badge badge--nofile" style="margin-left:6px;">Standard</span>' : ''}${s.filter_rule ? ' <span class="badge badge--reading" style="margin-left:6px;">Intelligent</span>' : ''}${s.is_pinned ? ' <span class="badge badge--read" style="margin-left:6px;">Angepinnt</span>' : ''}</span>
-                <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}${ruleHint ? ` · ${esc(ruleHint)}` : ''}</span>
+                <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}${ruleHint ? `, ${esc(ruleHint)}` : ''}</span>
               </div>
               <div class="file-row-actions">
                 <button type="button" class="btn btn--outline btn--sm" data-pin-shelf="${esc(s.id)}" data-pinned="${s.is_pinned ? '1' : '0'}" aria-pressed="${s.is_pinned ? 'true' : 'false'}" title="${s.is_pinned ? 'Regal von der Startseite lösen' : 'Regal auf der Startseite anpinnen'}">${s.is_pinned ? 'Lösen' : 'Anpinnen'}</button>
@@ -2717,15 +2759,15 @@ function openSuggestionsModal() {
               return `
                 <div class="panel" style="padding:16px;">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-                    <span class="meta-label">Von ${esc(s.suggester_name)} · ${esc(formatDate(s.created_at))}</span>
+                    <span class="meta-label">Von ${esc(s.suggester_name)}, ${esc(formatDate(s.created_at))}</span>
                     <div style="display:flex;gap:6px;align-items:center;">
                       <span class="badge" data-sug-score="${esc(s.id)}" hidden></span>
                       ${badge}
                     </div>
                   </div>
-                  <div class="result-title" style="font-size:17px;">${esc(s.title)}</div>
+                  <div class="result-title" style="font-size:1.0625rem;">${esc(s.title)}</div>
                   <div class="result-meta" style="margin-bottom:8px;">
-                    ${esc(s.author || 'Unbekannter Autor')}${s.page_count ? ` · ${s.page_count} S.` : ''}${s.isbn13 ? ` · ISBN ${esc(s.isbn13)}` : ''}
+                    ${esc(s.author || 'Unbekannter Autor')}${s.page_count ? `, ${s.page_count} Seiten` : ''}${s.isbn13 ? `, ISBN ${esc(s.isbn13)}` : ''}
                   </div>
                   ${s.message ? `<p class="body-copy" style="margin-bottom:12px;">„${esc(s.message)}“</p>` : ''}
                   <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -2831,7 +2873,7 @@ function openAuthorModal(authorName) {
             <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;">
               ${info.image_url ? `<img src="${api.proxyCoverUrl(info.image_url)}" alt="${esc(info.name)}" width="120" height="160" style="width:120px;height:160px;object-fit:cover;border:1px solid var(--line-strong);border-radius:var(--radius-sm);" />` : ''}
               <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:8px;">
-                <h3 class="serif-heading" style="font-size:30px;">${esc(info.name)}</h3>
+                <h3 class="serif-heading" style="font-size:1.875rem;">${esc(info.name)}</h3>
                 ${info.description ? `<p class="meta-label">${esc(info.description)}</p>` : ''}
                 <p class="body-copy">${esc(info.bio || 'Kein Wikipedia-Eintrag gefunden.')}</p>
                 ${info.wikipedia_url ? `<a href="${esc(info.wikipedia_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" style="align-self:flex-start;">Wikipedia (${esc((info.wikipedia_lang || 'de').toUpperCase())}) <span aria-hidden="true">↗</span></a>` : ''}
@@ -2847,7 +2889,7 @@ function openAuthorModal(authorName) {
                   <div class="file-row">
                     <div class="file-row-info">
                       <span class="file-row-name">${esc(b.title)}</span>
-                      <span class="meta-label">${esc(statusLabel(b.status))}${b.rating ? ` · ${fmtStars(b.rating)}` : ''}</span>
+                      <span class="meta-label">${esc(statusLabel(b.status))}${b.rating ? `, ${fmtStars(b.rating)}` : ''}</span>
                     </div>
                     <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
                   </div>
@@ -3111,6 +3153,8 @@ async function refreshLibrary() {
 }
 
 function updateCircleBadges(count) {
+  state.circleUnread = count;
+  syncMehrBadge(state, count);
   const n = Number(count) || 0;
   ['#circle-badge', '#circle-badge-desk', '#circle-badge-mob'].forEach((sel) => {
     const el = $(sel);
@@ -3120,9 +3164,13 @@ function updateCircleBadges(count) {
   });
 }
 
+// Auf dem Handy liegen Statistik, Zitate, Lesekreis und Einstellungen unter „Mehr“.
+const MOBILE_TAB_OF = { quotes: 'mehr', stats: 'mehr', circle: 'mehr', settings: 'mehr', mehr: 'mehr', textsuche: 'suche', suche: 'suche' };
+
 function updateNavActive(tab) {
   document.querySelectorAll('[data-tab]').forEach((a) => {
-    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
+    const target = a.closest('#mobile-bottom-nav') ? (MOBILE_TAB_OF[tab] ?? tab) : tab;
+    if (a.dataset.tab === target) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
 }
@@ -3205,7 +3253,8 @@ async function renderRoute() {
     state.cleanupView = null;
   }
   const hash = location.hash || '#/';
-  closeDrawer(false);
+  closeMobileFilters();
+  syncMehrBadge(state, state.circleUnread || 0);
   refreshSidebar();
 
   if (hash.startsWith('#/dashboard')) {
@@ -3223,6 +3272,7 @@ async function renderRoute() {
       quoteHtml: quoteSpotlightHtml(),
       wireQuote: wireQuoteSpotlight,
     });
+    showOnboardingResumeHint();
   } else if (hash.startsWith('#/booklist/')) {
     updateNavActive('discover');
     const { renderBooklistEntryPage } = await import('./booklists.js');
@@ -3238,8 +3288,40 @@ async function renderRoute() {
   } else if (hash.startsWith('#/stats')) {
     updateNavActive('stats');
     await renderStatsRoute();
+  } else if (hash.startsWith('#/mehr')) {
+    updateNavActive('mehr');
+    renderMoreView({
+      viewRoot,
+      state,
+      actions: {
+        suggestions: () => openSuggestionsModal(),
+        'public-requests': () => openPublicDropsModal(),
+        shelves: () => openShelvesModal(),
+        tags: () => openTagsModal({
+          state,
+          onFilter: (tagId) => {
+            state.filter.tags = [tagId];
+            resetGridLimit();
+            location.hash = '#/';
+          },
+          onChanged: async () => {
+            await refreshLibrary();
+          },
+        }),
+        surprise: () => openSurpriseModal(),
+      },
+    });
+  } else if (hash.startsWith('#/suche')) {
+    updateNavActive('suche');
+    renderSearchPage({
+      viewRoot,
+      hash,
+      state,
+      go: navigateTo,
+      openAdd: (term) => openAddModal('search', { initialSearch: term }),
+    });
   } else if (hash.startsWith('#/textsuche')) {
-    updateNavActive(null);
+    updateNavActive('textsuche');
     const { renderFulltextSearch } = await import('./fulltext-search.js');
     await renderFulltextSearch({ viewRoot, hash, toast });
   } else if (hash.startsWith('#/quotes')) {
@@ -3272,7 +3354,7 @@ async function renderRoute() {
       onUnreadChange: updateCircleBadges,
       onOpenSettings: (onSaved) => {
         circleSettingsSavedCb = onSaved;
-        location.hash = '#/settings/profile?sec=sec-kreis';
+        location.hash = '#/settings/konto?sec=sec-kreis';
       },
     });
   } else if (hash.startsWith('#/feeds')) {
@@ -3280,8 +3362,8 @@ async function renderRoute() {
     toast('Der Feeds-Bereich wurde entfernt. Empfehlungen findest du unter Entdecken.');
     location.replace('#/discover');
     return;
-  } else if (hash.startsWith('#/settings/')) {
-    updateNavActive('');
+  } else if (/^#\/settings(\/|\?|$)/.test(hash)) {
+    updateNavActive('settings');
     const { renderSettingsRoute } = await import('./settings-pages.js');
     renderSettingsRoute({ hash, viewRoot, state, deps: settingsDeps });
   } else if (hash.startsWith('#/read/')) {
@@ -3309,7 +3391,16 @@ async function renderRoute() {
   } else {
     updateNavActive('overview');
     renderOverview();
+    showOnboardingResumeHint();
   }
+}
+
+// Mitten in der Einrichtung verlassen: ruhiger Hinweis statt des vollen Assistenten (T87).
+function showOnboardingResumeHint() {
+  if (state.me?.onboarding_done !== false) return;
+  import('./onboarding.js')
+    .then((m) => m.mountResumeHint(viewRoot, { state, deps: settingsDeps, startTour: startTourFromApp }))
+    .catch(() => {});
 }
 
 let sessionAuthHandlerWired = false;
@@ -3485,7 +3576,7 @@ function startTourFromApp() {
 async function boot() {
   applyBackgroundPrefs();
   applyPageWidthPrefs();
-  initUserMenus({ onOpen: () => { location.hash = '#/settings/profile'; } });
+  initUserMenus({ onOpen: () => { location.hash = '#/settings/konto'; } });
   initTheme();
   initImageFallback();
   initCoverPrefs();
@@ -3533,6 +3624,11 @@ async function boot() {
   if (bottomNav) {
     bottomNav.hidden = false;
     document.body.classList.add('has-bottom-nav');
+    // Ein Tipp auf das schon aktive Ziel führt nach oben.
+    bottomNav.addEventListener('click', (e) => {
+      const a = e.target instanceof Element ? e.target.closest('a[data-tab]') : null;
+      if (a && a.getAttribute('href') === (location.hash || '#/')) window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   }
 
   $('#btn-open-add').addEventListener('click', () => openAddModal('upload'));
@@ -3542,6 +3638,7 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (!modalBackdrop.hidden) { closeModal(); return; }
+      if (state.mobileFiltersOpen) { closeFilterSheet(); return; }
       if (state.bulkMode) { state.bulkMode = false; state.selectedIds.clear(); renderOverview(); return; }
     }
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
@@ -3567,13 +3664,7 @@ async function boot() {
         if (!location.hash || location.hash === '#/') renderOverview();
         else location.hash = '#/';
       },
-      toggleEditions: () => {
-        setGroupEditionsOn(state.me?.username, !editionsGrouped());
-        resetGridLimit();
-        refreshSidebar();
-        if (!location.hash || location.hash === '#/') renderOverview();
-        else location.hash = '#/';
-      },
+      toggleEditions: () => toggleEditionsAction(),
       setShelf: (shelfId) => {
         state.filter.shelf = shelfId === 'all' || state.shelves.some((s) => s.id === shelfId) ? shelfId : 'all';
         resetGridLimit();
@@ -3613,11 +3704,12 @@ async function boot() {
       document.querySelectorAll('[data-circle-nav]').forEach((el) => { el.hidden = false; });
       updateCircleBadges(me.circle_unread || 0);
     }
+    syncMehrBadge(state, state.circleUnread || 0);
     await route();
-    // Einrichtung für neue Nutzer (T87): nur bei strikt false, nie im Reader.
+    // Einrichtung (T87): nur wenn der Server sie als offen meldet, nie im Reader.
     if (me.onboarding_done === false && !location.hash.startsWith('#/read/')) {
       import('./onboarding.js')
-        .then((m) => m.openOnboarding({ state, deps: settingsDeps, startTour: startTourFromApp }))
+        .then((m) => m.startOnboardingIfDue({ state, deps: settingsDeps, startTour: startTourFromApp }))
         .catch(() => {});
     }
   } catch (err) {

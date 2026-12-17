@@ -67,8 +67,8 @@ function memberBarsHtml(members, { compact = false } = {}) {
         return `
           <li class="read-member">
             <div class="read-member-head">
-              <span>${esc(name)}${m.is_me ? ' (du)' : ''}${m.is_owner ? ' · Ersteller' : ''}</span>
-              <span class="read-member-pct">${pct} %${m.finished ? ' · fertig' : ''}</span>
+              <span>${esc(name)}${m.is_me ? ' (du)' : ''}${m.is_owner ? ' (Ersteller)' : ''}</span>
+              <span class="read-member-pct">${pct} %${m.finished ? ', fertig' : ''}</span>
             </div>
             <div class="read-bar" role="img" aria-label="${esc(name)}: ${pct} Prozent gelesen">
               <div class="read-bar-fill${m.finished ? ' read-bar-fill--done' : ''}" style="width:${pct}%"></div>
@@ -88,7 +88,7 @@ function readCardHtml(item) {
   const invited = item.my_state === 'invited';
   const pace = invited ? '' : pagesPerDayText(item.page_count, item.my_progress_percent, item.target_date);
   const target = item.target_date
-    ? `<span class="read-target">Ziel ${esc(formatDate(item.target_date, ''))}${targetText(item.target_date) ? ` · ${esc(targetText(item.target_date))}` : ''}</span>`
+    ? `<span class="read-target">Ziel ${esc(formatDate(item.target_date, ''))}${targetText(item.target_date) ? `, ${esc(targetText(item.target_date))}` : ''}</span>`
     : '';
   return `
     <a class="read-card" href="#/circle/reads/${esc(item.id)}" aria-label="${esc(item.title)}, ${esc(stateLabel(item.my_state, item.status))}">
@@ -319,7 +319,7 @@ function invitedHtml(detail) {
         <button type="button" class="btn btn--primary" id="read-accept">Einladung annehmen</button>
         <button type="button" class="btn btn--outline" id="read-decline">Ablehnen</button>
       </div>
-      <p class="meta-label">Titel: ${esc(r.title)} · Ersteller: ${esc(userLabel(r.owner_display_name, r.owner_username))}</p>
+      <p class="meta-label">Eingeladen von ${esc(userLabel(r.owner_display_name, r.owner_username))}</p>
     </section>`;
 }
 
@@ -333,7 +333,7 @@ function detailMetaHtml(detail) {
       ${authors ? `<div><dt>Autor</dt><dd>${esc(authors)}</dd></div>` : ''}
       ${r.isbn13 ? `<div><dt>ISBN</dt><dd>${esc(r.isbn13)}</dd></div>` : ''}
       ${r.page_count ? `<div><dt>Seiten</dt><dd>${r.page_count}</dd></div>` : ''}
-      ${r.target_date ? `<div><dt>Zieldatum</dt><dd>${esc(formatDate(r.target_date, ''))}${targetText(r.target_date) ? ` · ${esc(targetText(r.target_date))}` : ''}${pace ? ` · ${esc(pace)}` : ''}</dd></div>` : ''}
+      ${r.target_date ? `<div><dt>Zieldatum</dt><dd>${esc(formatDate(r.target_date, ''))}${targetText(r.target_date) ? `, ${esc(targetText(r.target_date))}` : ''}${pace ? `, ${esc(pace)}` : ''}</dd></div>` : ''}
     </dl>
     ${r.note ? `<p class="read-note">${esc(r.note)}</p>` : ''}`;
 }

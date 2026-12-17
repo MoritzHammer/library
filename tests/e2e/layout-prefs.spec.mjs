@@ -25,13 +25,17 @@ test.describe('Seitenleiste: Aufbau', () => {
     );
     expect(labels).toEqual(['Darstellung', 'Suche', 'Ansicht', 'Aktionen', 'Schnellzugriff']);
     await expect(page.locator('#app-sidebar > .app-sidebar-inner > :last-child #btn-sb-logout')).toBeVisible();
-    await expect(page.locator('.sb-actions #btn-open-tools')).toHaveAttribute('href', '#/settings/general');
-    await expect(page.locator('.sb-actions #btn-open-account')).toHaveAttribute('href', '#/settings/profile');
+    await expect(page.locator('.sb-actions #btn-open-tools')).toHaveAttribute('href', '#/settings');
+    await expect(page.locator('.sb-actions #btn-open-account')).toHaveAttribute('href', '#/settings/konto');
   });
 
-  test('Abmelden ist in der Seitenleiste erreichbar', async ({ page }, testInfo) => {
+  test('Abmelden ist erreichbar (Seitenleiste, auf dem Handy unter Mehr)', async ({ page }, testInfo) => {
     await page.goto('/app#/');
-    if (isMobile(testInfo)) await page.locator('#menu-btn').click();
+    if (isMobile(testInfo)) {
+      await page.locator('#mobile-bottom-nav a[data-tab="mehr"]').click();
+      await expect(page.locator('[data-more-action="logout"]')).toBeVisible();
+      return;
+    }
     await expect(page.locator('#btn-sb-logout')).toBeVisible();
   });
 
@@ -44,9 +48,13 @@ test.describe('Seitenleiste: Aufbau', () => {
 
   test('Abmelden leitet zum Login-Dienst weiter', async ({ page }, testInfo) => {
     await page.goto('/app#/');
-    if (isMobile(testInfo)) await page.locator('#menu-btn').click();
     const req = page.waitForRequest((r) => r.url().includes('/logout'));
-    await page.locator('#btn-sb-logout').click();
+    if (isMobile(testInfo)) {
+      await page.locator('#mobile-bottom-nav a[data-tab="mehr"]').click();
+      await page.locator('[data-more-action="logout"]').click();
+    } else {
+      await page.locator('#btn-sb-logout').click();
+    }
     expect((await req).url()).toContain('/authelia/logout?rd=');
   });
 });
@@ -78,7 +86,7 @@ test.describe('Seitenleiste: Seite und Speicherung', () => {
 
   test('Werte im Standard werden nicht mitgespeichert', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Einstellung');
-    await page.goto('/app#/settings/general');
+    await page.goto('/app#/settings/darstellung');
     await page.locator('[data-bg-choice="sanft"]').click();
     await page.locator('[data-sb-side="right"]').click();
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('bib_ui_prefs')));
@@ -90,7 +98,7 @@ test.describe('Seitenleiste: Höhe und Position (Desktop)', () => {
   test('Füllt die Höhe und bewegt sich beim Scrollen nicht', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Spalte');
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/app#/settings/general');
+    await page.goto('/app#/settings/darstellung');
     const box = () => page.locator('#app-sidebar').evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { top: r.top, bottom: r.bottom, left: r.left, width: r.width, header: document.getElementById('site-header').getBoundingClientRect().bottom };
@@ -118,8 +126,10 @@ test.describe('Seitenleiste: Höhe und Position (Desktop)', () => {
 test.describe('Hintergründe und Seitenbreite', () => {
   test('Jeder Hintergrund ist als Vorschau-Kachel wählbar', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Einstellung');
-    await page.goto('/app#/settings/general');
+    await page.goto('/app#/settings/darstellung');
     const choices = page.locator('[data-bg-choice]');
+    await expect(choices).toHaveCount(6);
+    await page.locator('#bg-toggle-all').click();
     await expect(choices).toHaveCount(24);
     await expect(page.locator('.bg-choice .bg-tile')).toHaveCount(24);
     await page.locator('[data-bg-choice="konfetti"]').click();
@@ -129,14 +139,14 @@ test.describe('Hintergründe und Seitenbreite', () => {
 
   test('Seitenbreite wirkt sofort und bleibt nach Neuladen', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto('/app#/settings/general');
+    await page.goto('/app#/settings/darstellung');
     await page.locator('.settings-width-group [data-page-width="schmal"]').click();
     await expect(page.locator('html')).toHaveAttribute('data-page-width', 'schmal');
     await expect(page.locator('.settings-width-group [data-page-width="schmal"]')).toHaveAttribute('aria-pressed', 'true');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-page-width', 'schmal');
     const narrow = await page.locator('#view-root').evaluate((el) => el.getBoundingClientRect().width);
-    await page.goto('/app#/settings/general');
+    await page.goto('/app#/settings/darstellung');
     await page.locator('.settings-width-group [data-page-width="voll"]').click();
     const full = await page.locator('#view-root').evaluate((el) => el.getBoundingClientRect().width);
     expect(full).toBeGreaterThan(narrow);
@@ -147,7 +157,7 @@ test.describe('Hintergründe und Seitenbreite', () => {
 
 test.describe('Größe der Buchcover', () => {
   test('Klein, Mittel und Groß wirken und bleiben nach Neuladen', async ({ page }) => {
-    await page.goto('/app#/settings/general');
+    await page.goto('/app#/settings/darstellung');
     const covers = page.locator('#settings-covers-slot');
     await expect(covers.locator('input[name="cs-size"]')).toHaveCount(3);
     await covers.locator('input[name="cs-size"][value="klein"]').check();
@@ -155,7 +165,7 @@ test.describe('Größe der Buchcover', () => {
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--cover-scale').trim())).toBe('0.72');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-cover-size', 'klein');
-    await page.goto('/app#/settings/general');
+    await page.goto('/app#/settings/darstellung');
     await page.locator('#settings-covers-slot input[name="cs-size"][value="gross"]').check();
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--cover-scale').trim())).toBe('1.3');
     await page.locator('#settings-covers-slot input[name="cs-size"][value="mittel"]').check();

@@ -39,7 +39,7 @@ test('Aktuell am Lesen: Fortschritt unten über die volle Kartenbreite, Cover li
   expect(geo.card[2] - geo.bar[2]).toBeGreaterThanOrEqual(0);
   expect(geo.card[2] - geo.bar[2]).toBeLessThanOrEqual(16);
   expect(geo.pct[0]).toBeLessThanOrEqual(geo.bar[2] - geo.barHeight);
-  await expect(card.locator('.dash-reading-progress')).toContainText('40%');
+  await expect(card.locator('.dash-reading-progress')).toContainText(/Seite \d+ von \d+/);
   await expect(card.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '40');
 });
 

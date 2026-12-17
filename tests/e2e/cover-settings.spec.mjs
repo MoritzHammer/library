@@ -47,8 +47,10 @@ async function mountSettings(page) {
     host.id = 'cover-test-host';
     document.querySelector('#main').prepend(host);
     mod.mountCoverSettings(host);
+    // Erweiterte Optionen sind eingeklappt; der Test braucht sie.
+    host.querySelectorAll('details').forEach((d) => { d.open = true; });
   });
-  await expect(page.locator('[data-cover-settings] .cs-heading')).toHaveText('COVER & FORMATE');
+  await expect(page.locator('[data-cover-settings] .cs-heading')).toHaveText('Cover und Formate');
 }
 
 // Markup-Änderungen (Format-Variante, Platzhalter) zeichnet die App bei offener Einstellungsseite nicht sofort neu.

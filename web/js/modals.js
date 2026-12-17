@@ -322,7 +322,7 @@ export function createFeatureModals({
           ${libraryFileBooks.length ? `
             <div class="pub-drop-subblock">
               <div class="panel-head" style="margin-bottom:8px;">
-                <h4 class="shelf-title" style="font-size:14px;">Aus eigener Bibliothek bereitstellen</h4>
+                <h4 class="shelf-title" style="font-size:0.875rem;">Aus eigener Bibliothek bereitstellen</h4>
                 <span class="meta-label">Kopiert .mobi oder konvertiert .epub -&gt; .mobi</span>
               </div>
               <div class="drop-lib-picker">
@@ -348,7 +348,7 @@ export function createFeatureModals({
 
           <div class="pub-drop-subblock">
             <div class="panel-head" style="margin-bottom:8px;">
-              <h4 class="shelf-title" style="font-size:14px;">Offene Buchanfragen (${openReqs.length})</h4>
+              <h4 class="shelf-title" style="font-size:0.875rem;">Offene Buchanfragen (${openReqs.length})</h4>
               ${doneReqs.length ? `<span class="meta-label">${doneReqs.length} erledigt</span>` : ''}
             </div>
             ${requests.length ? `
@@ -390,7 +390,7 @@ export function createFeatureModals({
 
           <div class="pub-drop-subblock">
             <div class="panel-head" style="margin-bottom:8px;">
-              <h4 class="shelf-title" style="font-size:14px;">Öffentlich bereitgestellte Dateien (${files.length})</h4>
+              <h4 class="shelf-title" style="font-size:0.875rem;">Öffentlich bereitgestellte Dateien (${files.length})</h4>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                 ${files.length ? `<a href="${api.adminDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm">ZIP testen</a>` : ''}
                 ${files.length ? `<button type="button" class="btn btn--danger btn--sm" id="btn-admin-clear-drops" title="Alle öffentlich bereitgestellten Dateien entfernen">Alle leeren</button>` : ''}
@@ -985,7 +985,7 @@ export function createFeatureModals({
                     </div>
                     <span class="badge badge--abandoned">${esc(info.label)}</span>
                   </div>
-                  <p class="body-copy" style="font-size:14px;margin:0;">
+                  <p class="body-copy" style="font-size:0.875rem;margin:0;">
                     <strong>Hinweis:</strong> ${esc(it.reason || info.explain)}
                     ${info.explain && it.reason && info.explain !== it.reason ? `<span class="meta-label" style="display:block;margin-top:3px;">Regel: ${esc(info.explain)}</span>` : ''}
                   </p>
@@ -1425,7 +1425,7 @@ export function createFeatureModals({
 
           <div class="pub-drop-subblock">
             <div class="panel-head" style="margin-bottom:8px;">
-              <h4 class="shelf-title" style="font-size:14px;">Warteschlange (${jobs.length})</h4>
+              <h4 class="shelf-title" style="font-size:0.875rem;">Warteschlange (${jobs.length})</h4>
               <span class="meta-label">${queuedCount} offen · sequentiell bei Nachtlauf</span>
             </div>
             ${jobs.length ? `
@@ -1463,7 +1463,7 @@ export function createFeatureModals({
           ${isAdmin ? `
             <div class="pub-drop-subblock">
               <div class="panel-head" style="margin-bottom:8px;">
-                <h4 class="shelf-title" style="font-size:14px;">SQLite-Datenbank-Backups (${backups.length})</h4>
+                <h4 class="shelf-title" style="font-size:0.875rem;">SQLite-Datenbank-Backups (${backups.length})</h4>
                 <button type="button" class="btn btn--outline btn--sm" id="btn-backup-now" title="Datenbank-Backup jetzt sofort erstellen">Jetzt sichern</button>
               </div>
               ${backups.length ? `

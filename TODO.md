@@ -1162,7 +1162,7 @@ Grundlage: [docs/APPLE_DESIGN_REVIEW.md](docs/APPLE_DESIGN_REVIEW.md). Reihenfol
 
 Priorität: P1. Aufwand: klein bis mittel.
 
-- [ ] Unter 720 px diese Reihenfolge zeigen: Cover, Titel und Autor, „Lesen“ bzw. „Weiterlesen“, Lesestatus und Fortschritt, dann Dateien, Regale, Tags, Zitate, Verwaltung.
+- [x] Unter 720 px diese Reihenfolge zeigen: Cover, Titel und Autor, „Lesen“ bzw. „Weiterlesen“, Lesestatus und Fortschritt, dann Dateien, Regale, Tags, Zitate, Verwaltung.
 - **Ursache:** `.detail-layout` ordnet unter 720 px `"aside" "main"`; Dateien, Regale und Tags liegen komplett im `aside`.
 - **Bereiche:** `web/js/book-detail.js`, `web/css/style.css` (Media Query 720 px).
 - **Abnahme:** Titel, Autor und die Hauptaktion sind bei 390 x 844 ohne Scrollen sichtbar. Die Reihenfolge im DOM entspricht der sichtbaren (Tastatur, Screenreader). Desktop bleibt unverändert.
@@ -1171,8 +1171,8 @@ Priorität: P1. Aufwand: klein bis mittel.
 
 Priorität: P1. Aufwand: klein.
 
-- [ ] Nutzerkarte der öffentlichen Seite: Name und Zahlen unter 480 px untereinander.
-- [ ] Platzhalter-Cover: Wörter in kleinen Covern nicht mitten im Wort trennen (`.cover-fallback-author`, `overflow-wrap: anywhere`); unter ca. 90 px Breite den Autor weglassen.
+- [x] Nutzerkarte der öffentlichen Seite: Name und Zahlen unter 480 px untereinander.
+- [x] Platzhalter-Cover: Wörter in kleinen Covern nicht mitten im Wort trennen (`.cover-fallback-author`, `overflow-wrap: anywhere`); unter ca. 90 px Breite den Autor weglassen.
 - **Bereiche:** `web/js/public.js`, `web/css/style.css`.
 - **Abnahme:** Keine Überlappung mit langem Nutzernamen und aktiven Vorschlägen. „Thomas Mann“ und „Michael Ende“ werden nie zerteilt.
 
@@ -1180,8 +1180,8 @@ Priorität: P1. Aufwand: klein.
 
 Priorität: P1. Aufwand: klein.
 
-- [ ] Die beiden Felder klar trennen: „Neues Buch suchen“ und „In deiner Bibliothek suchen“.
-- [ ] Symbolknöpfe beschriften (Scannen, Von Hand, Auswählen). Das zweite „+“ (Schnell hinzufügen) bekommt Text oder entfällt auf dem Handy.
+- [x] Die beiden Felder klar trennen: „Neues Buch suchen“ und „In deiner Bibliothek suchen“.
+- [x] Symbolknöpfe beschriften (Scannen, Von Hand, Auswählen). Das zweite „+“ (Schnell hinzufügen) bekommt Text oder entfällt auf dem Handy.
 - **Bereiche:** `web/js/app.js`, `web/css/style.css`.
 - **Abnahme:** Bei 390 px ist jede Aktion ohne Tooltip verständlich; kein Symbol kommt mit zwei Bedeutungen vor.
 
@@ -1189,7 +1189,7 @@ Priorität: P1. Aufwand: klein.
 
 Priorität: P1. Aufwand: klein.
 
-- [ ] Beschriftung mindestens 11 px, ohne Großbuchstaben; „Entdecken“ statt „Tipps“, „Statistik“ statt „Stats“.
+- [x] Beschriftung mindestens 11 px, ohne Großbuchstaben; „Entdecken“ statt „Tipps“, „Statistik“ statt „Stats“.
 - **Bereiche:** `web/index.html`, `web/css/style.css` (`.mbn-item`).
 - **Abnahme:** Auch mit sichtbarem Lesekreis (sechs Einträge) bei 360 px ohne Abschneiden oder Überlappen. Leiste, Seitentitel und Menü nutzen dieselben Namen.
 
@@ -1197,8 +1197,8 @@ Priorität: P1. Aufwand: klein.
 
 Priorität: P2. Aufwand: klein.
 
-- [ ] Übersicht: „Heute gelesen“ eingeklappt starten, der Knopf bleibt an erster Stelle.
-- [ ] Zitate: Liste und Suche zuerst; Formular hinter „+ Zitat“, Importe (KOReader, Kindle) hinter „Importieren“.
+- [x] Übersicht: „Heute gelesen“ eingeklappt starten, der Knopf bleibt an erster Stelle.
+- [x] Zitate: Liste und Suche zuerst; Formular hinter „+ Zitat“, Importe (KOReader, Kindle) hinter „Importieren“.
 - **Bereiche:** `web/js/dashboard.js`, `web/js/quotes.js`.
 - **Abnahme:** Auf dem Handy sind ohne Scrollen Widgets bzw. das erste Zitat sichtbar. Beide Formulare öffnen mit einem Tipp und setzen den Fokus ins erste Feld.
 
@@ -1206,7 +1206,7 @@ Priorität: P2. Aufwand: klein.
 
 Priorität: P2. Aufwand: klein bis mittel.
 
-- [ ] Großbuchstaben (`.meta-label`) nur noch für kurze Beschriftungen bis etwa drei Wörter. Sätze bekommen eine eigene Klasse für Hinweistexte.
+- [x] Großbuchstaben (`.meta-label`) nur noch für kurze Beschriftungen bis etwa drei Wörter. Sätze bekommen eine eigene Klasse für Hinweistexte.
 - **Bereiche:** `web/css/style.css`, Einstellungen, Buchseite, Statistik.
 - **Abnahme:** Kein vollständiger Satz erscheint in Großbuchstaben. Regel in `DESIGN.md` ergänzt.
 

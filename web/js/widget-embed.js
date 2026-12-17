@@ -62,9 +62,9 @@ function render(host, status) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-widgets" aria-label="Widgets einbinden">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:15px;">Widgets einbinden</h2>
+        <h2 class="panel-title">Widgets einbinden</h2>
       </div>
-      <p class="meta-label" style="margin:0 0 10px;">Zeige Lesewerte auf anderen Seiten, etwa einer Homepage. Der Schlüssel kann nur lesen und ist nicht dein Sync-Token.</p>
+      <p class="hint">Zeigt Lesewerte auf anderen Seiten, etwa einer Homepage. Der Schlüssel kann nur lesen.</p>
       ${statusHtml(status)}
       <div class="settings-setup-actions" style="margin-top:10px;">
         <button type="button" class="btn btn--primary btn--sm" id="wk-create" title="Neuen Schlüssel erzeugen; der alte wird ungültig">${status?.active ? 'Neu erzeugen' : 'Schlüssel erzeugen'}</button>
@@ -93,6 +93,9 @@ function render(host, status) {
           ? `<iframe id="wk-frame" title="Vorschau des Widgets" src="${location.origin}/widget/lesen?theme=tag&key=${encodeURIComponent(knownKey)}" style="width:100%;height:200px;border:0;"></iframe>`
           : '<p class="meta-label" style="margin:0;padding:14px;">Die Vorschau erscheint, sobald ein Schlüssel erzeugt wurde.</p>'}
       </div>
+      <details class="settings-more">
+      <summary class="settings-more-sum"><span>Code für iframe und Homepage</span></summary>
+      <div class="settings-more-body">
       <div class="field" style="margin-top:12px;">
         <label for="wk-iframe">Code für iframe</label>
         <textarea id="wk-iframe" class="input" rows="3" readonly style="font-family:monospace;width:100%;">${esc(iframeCode('lesen', 'tag', key))}</textarea>
@@ -104,6 +107,8 @@ function render(host, status) {
         <button type="button" class="btn btn--outline btn--sm" data-copy-from="wk-homepage" style="align-self:flex-start;margin-top:6px;">Kopieren</button>
       </div>
       <p class="meta-label" style="margin:10px 0 0;">Anleitung in SETUP.md, Abschnitt „Widgets einbinden“.</p>
+      </div>
+      </details>
     </section>`;
 
   const sync = () => {

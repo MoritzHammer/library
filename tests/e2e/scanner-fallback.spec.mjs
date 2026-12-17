@@ -85,13 +85,8 @@ test.describe('ISBN-Barcode-Scanner Software-Fallback (T22)', () => {
     }, { mods: liveMods });
 
     await page.goto('/app#/');
-    if (testInfo.project.name.startsWith('mobile')) {
-      await page.locator('#menu-btn').click();
-      await page.locator('#btn-open-scan-mob').click();
-    } else {
-      await page.locator('#btn-open-add').click();
-      await page.locator('[data-atab="scan"]').click();
-    }
+    await page.locator('#btn-open-add').click();
+    await page.locator('[data-atab="scan"]').click();
 
     await expect(page.locator('#scan-status')).toContainText('Software-Decoder');
     await expect(page.locator('#scan-results')).toContainText('Testbuch 9783161484100', { timeout: 10000 });

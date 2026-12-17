@@ -1,7 +1,7 @@
-// Einrichtung für neue Nutzer (T87). Wird per dynamischem import() aus app.js geladen, nur wenn
-// state.me.onboarding_done === false (strikt) oder manuell gestartet. Die Schritte nutzen die
-// vorhandenen Einstellungsblöcke. Formulare speichern beim Klick auf "Weiter"; schlägt das fehl,
-// bleibt der Schritt offen. Der aktuelle Schritt liegt in sessionStorage (übersteht Reload).
+// Einrichtung für neue Nutzer (T87, Umbau 17.12.). Drei Wege: „Einrichtung starten“, „Später“
+// (nur im Browser gemerkt, frühestens am nächsten Tag) und „Nicht mehr anzeigen“ (auf dem Server,
+// gilt auf allen Geräten). Mitten drin verlassen: auf der Übersicht erscheint ein ruhiger Hinweis.
+// Wird per dynamischem import() geladen, nur wenn der Server die Einrichtung noch als offen meldet.
 import { api } from './api.js';
 import { esc, toast } from './ui.js';
 import { renderBackgroundBlock } from './ui-prefs.js';
@@ -10,21 +10,45 @@ import { modeSegmentHtml, mountUserMenus } from './user-menu.js';
 import { syncModeButtons } from './bunt-mode.js';
 import { createSettingsSections } from './tools.js';
 import { brandMarkGridSvg } from './brand.js';
+import { todayIso } from './dates.js';
 
-const STEP_KEY = 'bib:onb-step';
-const CLOSED_KEY = 'bib:onb-closed';
 const COVER_LABELS = [['klein', 'Klein'], ['mittel', 'Mittel'], ['gross', 'Groß']];
+
+// Lokale Merkzettel je Nutzer: Schritt, „Später“-Tag, noch nicht gespeicherte Entscheidung.
+const keysFor = (me) => {
+  const u = me?.username || 'local';
+  return { step: `bib:onb-step:${u}`, later: `bib:onb-later:${u}`, pending: `bib:onb-pending:${u}` };
+};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, String(v)); } catch { /* gesperrter Speicher */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* gesperrter Speicher */ } },
+};
 
 let active = null;
 
-// Öffnet den Assistenten. `manual` startet ihn von vorn, auch wenn er schon erledigt ist.
-export function openOnboarding({ state, deps, manual = false, startTour = null } = {}) {
+// Beim Start: offene Entscheidung nachreichen, dann Assistent oder Hinweis wählen.
+export async function startOnboardingIfDue(opts) {
+  const { state } = opts;
+  const me = state.me || {};
+  const k = keysFor(me);
+  const pending = store.get(k.pending);
+  if (pending) {
+    const saved = await flushDecision(state, pending);
+    if (!saved) return;
+  }
+  if (me.onboarding_done !== false) return;
+  if (Number(store.get(k.step) || 0) >= 1) return; // mitten drin: Hinweis auf der Übersicht
+  if (store.get(k.later) === todayIso()) return; // heute „Später“
+  openOnboarding({ ...opts, manual: false });
+}
+
+// Öffnet den Assistenten. `manual` startet ihn von vorn, `resume` setzt beim gemerkten Schritt fort.
+export function openOnboarding({ state, deps, manual = false, startTour = null, resume = false } = {}) {
   if (active) return;
-  if (!manual && sessionStorage.getItem(CLOSED_KEY)) return;
   const steps = buildSteps(state);
-  const stored = Number(sessionStorage.getItem(STEP_KEY) || 0);
-  const index = manual ? 0 : Math.min(Math.max(stored, 0), steps.length - 1);
-  if (manual) sessionStorage.removeItem(CLOSED_KEY);
+  const stored = Number(store.get(keysFor(state.me).step) || 0);
+  const index = resume && !manual ? Math.min(Math.max(stored, 0), steps.length - 1) : 0;
   const root = document.createElement('div');
   root.className = 'onb';
   root.setAttribute('role', 'dialog');
@@ -39,6 +63,68 @@ export function openOnboarding({ state, deps, manual = false, startTour = null }
   root.querySelector('.onb-panel')?.focus();
 }
 
+// Kleiner Hinweis auf der Übersicht, wenn der Assistent mitten drin verlassen wurde.
+export function mountResumeHint(viewRoot, { state, deps, startTour = null } = {}) {
+  const me = state?.me || {};
+  if (!viewRoot || me.onboarding_done !== false) return;
+  const step = Number(store.get(keysFor(me).step) || 0);
+  if (step < 1) return;
+  const total = buildSteps(state).length;
+  viewRoot.querySelector('#onb-resume')?.remove();
+  const el = document.createElement('section');
+  el.className = 'panel onb-resume';
+  el.id = 'onb-resume';
+  el.innerHTML = `
+    <h2 class="panel-title">Einrichtung fortsetzen (Schritt ${step + 1} von ${total})</h2>
+    <div class="settings-setup-actions">
+      <button type="button" class="btn btn--primary btn--sm" data-onb-resume>Fortsetzen</button>
+      <button type="button" class="btn btn--outline btn--sm" data-onb-never>Nicht mehr anzeigen</button>
+    </div>`;
+  viewRoot.prepend(el);
+  el.querySelector('[data-onb-resume]').addEventListener('click', () => {
+    el.remove();
+    openOnboarding({ state, deps, startTour, resume: true });
+  });
+  el.querySelector('[data-onb-never]').addEventListener('click', async () => {
+    await decideNever(state);
+    el.remove();
+  });
+}
+
+// Speichert „Nicht mehr anzeigen“. Scheitert der Aufruf, gilt es lokal und wird beim nächsten Start nachgereicht.
+async function decideNever(state) {
+  const me = state.me || {};
+  const k = keysFor(me);
+  me.onboarding_done = true;
+  me.onboarding_state = 'uebersprungen';
+  store.del(k.step);
+  try {
+    const res = await api.setOnboarding({ skipped: true });
+    Object.assign(me, { onboarding_done: res.onboarding_done, onboarding_state: res.onboarding_state, onboarding_at: res.onboarding_at });
+    store.del(k.pending);
+    return true;
+  } catch {
+    store.set(k.pending, 'skipped');
+    toast('Gespeichert. Wir merken es uns, sobald du wieder online bist.', 'ok');
+    return false;
+  }
+}
+
+async function flushDecision(state, pending) {
+  const me = state.me || {};
+  const k = keysFor(me);
+  try {
+    await api.setOnboarding(pending === 'done' ? { onboarding_done: true } : { skipped: true });
+    me.onboarding_done = true;
+    store.del(k.pending);
+    store.del(k.step);
+    return true;
+  } catch {
+    me.onboarding_done = true;
+    return false;
+  }
+}
+
 function buildSteps(state) {
   const isMulti = state.me?.auth_mode && state.me.auth_mode !== 'none';
   return [
@@ -51,18 +137,30 @@ function buildSteps(state) {
   ];
 }
 
+function exitRowHtml() {
+  return `
+    <div class="onb-exit" id="onb-exit" hidden>
+      <p class="hint">Wie soll es weitergehen?</p>
+      <div class="onb-exit-actions">
+        <button type="button" class="btn btn--outline" id="onb-later" title="Später erinnern, frühestens morgen">Später</button>
+        <button type="button" class="btn btn--outline" id="onb-never" title="Einrichtung nicht mehr anbieten">Nicht mehr anzeigen</button>
+      </div>
+    </div>`;
+}
+
 function renderStep() {
   const { root, steps, index } = active;
   const step = steps[index];
   const total = steps.length;
   const pct = Math.round(((index + 1) / total) * 100);
+  const isFirst = index === 0;
   const isLast = index === total - 1;
-  sessionStorage.setItem(STEP_KEY, String(index));
+  store.set(keysFor(active.state.me).step, index);
   root.innerHTML = `
     <div class="onb-panel" tabindex="-1">
       <header class="onb-head">
-        <span class="onb-eyebrow">EINRICHTUNG · Schritt ${index + 1} von ${total}</span>
-        <button type="button" class="btn btn--outline btn--sm" id="onb-skip-all" title="Einrichtung überspringen">Einrichtung überspringen</button>
+        <span class="onb-eyebrow">Schritt ${index + 1} von ${total}</span>
+        ${isFirst ? '' : '<button type="button" class="btn btn--outline btn--sm" id="onb-exit-toggle" aria-expanded="false" title="Einrichtung verlassen">Beenden</button>'}
       </header>
       <div class="onb-progress" role="progressbar" aria-label="Fortschritt der Einrichtung" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${index + 1}" aria-valuetext="Schritt ${index + 1} von ${total}">
         <span style="width:${pct}%"></span>
@@ -70,23 +168,38 @@ function renderStep() {
       <h2 class="onb-title" id="onb-title">${esc(step.title)}</h2>
       <div class="onb-body" id="onb-body"></div>
       <p class="onb-error" id="onb-error" role="alert" hidden></p>
+      ${isFirst ? '' : exitRowHtml()}
       <footer class="onb-foot">
-        <button type="button" class="btn btn--outline" id="onb-back" ${index === 0 ? 'hidden' : ''} title="Zum vorherigen Schritt">Zurück</button>
+        <button type="button" class="btn btn--outline" id="onb-back" ${isFirst ? 'hidden' : ''} title="Zum vorherigen Schritt">Zurück</button>
         <span class="onb-foot-end">
-          ${isLast ? '' : '<button type="button" class="btn btn--outline" id="onb-skip" title="Diesen Schritt überspringen">Schritt überspringen</button>'}
+          ${isFirst ? '<button type="button" class="btn btn--outline" id="onb-later0" title="Später erinnern, frühestens morgen">Später</button><button type="button" class="btn btn--outline" id="onb-never0" title="Einrichtung nicht mehr anbieten">Nicht mehr anzeigen</button>' : ''}
+          ${!isFirst && !isLast ? '<button type="button" class="btn btn--outline" id="onb-skip" title="Diesen Schritt überspringen">Schritt überspringen</button>' : ''}
           ${isLast ? '<button type="button" class="btn btn--outline" id="onb-tour" title="Funktionen in einer kurzen Tour zeigen">Funktionen zeigen</button>' : ''}
-          <button type="button" class="btn ${isLast ? 'btn--accent' : 'btn--primary'}" id="onb-next" title="${isLast ? 'Einrichtung abschließen' : 'Weiter'}">${isLast ? 'Loslegen' : 'Weiter'}</button>
+          <button type="button" class="btn ${isLast ? 'btn--accent' : 'btn--primary'}" id="onb-next" title="${isFirst ? 'Einrichtung starten' : isLast ? 'Einrichtung abschließen' : 'Weiter'}">${isFirst ? 'Einrichtung starten' : isLast ? 'Loslegen' : 'Weiter'}</button>
         </span>
       </footer>
     </div>`;
   const body = root.querySelector('#onb-body');
   step.render(body, active);
   syncModeButtons();
-  root.querySelector('#onb-skip-all').addEventListener('click', () => finish());
+  root.querySelector('#onb-exit-toggle')?.addEventListener('click', toggleExit);
+  root.querySelector('#onb-later')?.addEventListener('click', () => later());
+  root.querySelector('#onb-never')?.addEventListener('click', () => never());
+  root.querySelector('#onb-later0')?.addEventListener('click', () => later());
+  root.querySelector('#onb-never0')?.addEventListener('click', () => never());
   root.querySelector('#onb-back')?.addEventListener('click', () => go(-1));
   root.querySelector('#onb-skip')?.addEventListener('click', () => go(1));
   root.querySelector('#onb-next').addEventListener('click', () => go(1, { save: true }));
   root.querySelector('#onb-tour')?.addEventListener('click', () => go(1, { save: true, tour: true }));
+}
+
+function toggleExit() {
+  const row = active?.root.querySelector('#onb-exit');
+  const btn = active?.root.querySelector('#onb-exit-toggle');
+  if (!row || !btn) return;
+  row.hidden = !row.hidden;
+  btn.setAttribute('aria-expanded', String(!row.hidden));
+  if (!row.hidden) row.querySelector('#onb-later')?.focus();
 }
 
 // Wechselt den Schritt. Mit `save` wird zuerst der Formularinhalt gespeichert; im letzten Schritt
@@ -120,7 +233,7 @@ async function go(delta, { save = false, tour = false } = {}) {
 
 function setBusy(on) {
   active.busy = on;
-  active.root.querySelectorAll('.onb-foot button').forEach((b) => { b.disabled = on; });
+  active.root.querySelectorAll('.onb-foot button, .onb-exit button').forEach((b) => { b.disabled = on; });
 }
 
 function setError(msg) {
@@ -130,22 +243,38 @@ function setError(msg) {
   el.hidden = !msg;
 }
 
-// Abschluss oder Überspringen: setzt onboarding_done. Scheitert der Aufruf, wird nicht erneut
-// geöffnet, bis die Sitzung endet.
+// „Später“: nur lokal, frühestens am nächsten Tag. Schritt bleibt gemerkt.
+function later() {
+  if (!active) return;
+  store.set(keysFor(active.state.me).later, todayIso());
+  close();
+}
+
+// „Nicht mehr anzeigen“: auf dem Server (oder lokal, wenn das Speichern scheitert).
+async function never() {
+  if (!active || active.busy) return;
+  setBusy(true);
+  await decideNever(active.state);
+  close();
+}
+
+// Abschluss: setzt onboarding_done. Scheitert der Aufruf, gilt er lokal bis zum nächsten Start.
 async function finish({ tour = false } = {}) {
   if (!active || active.busy) return;
   setBusy(true);
-  let saved = true;
-  try {
-    await api.setOnboarding({ onboarding_done: true });
-  } catch {
-    saved = false;
-  }
   const { state, startTour } = active;
-  sessionStorage.setItem(CLOSED_KEY, '1');
-  sessionStorage.removeItem(STEP_KEY);
-  if (saved && state.me) state.me.onboarding_done = true;
-  if (!saved) toast('Die Einrichtung konnte nicht gespeichert werden. Du findest sie in den Generellen Einstellungen.', 'error');
+  const k = keysFor(state.me);
+  state.me.onboarding_done = true;
+  state.me.onboarding_state = 'erledigt';
+  try {
+    const res = await api.setOnboarding({ onboarding_done: true });
+    Object.assign(state.me, { onboarding_at: res.onboarding_at });
+    store.del(k.pending);
+  } catch {
+    store.set(k.pending, 'done');
+    toast('Gespeichert. Wir merken es uns, sobald du wieder online bist.', 'ok');
+  }
+  store.del(k.step);
   close();
   if (tour && startTour) startTour();
 }
@@ -163,7 +292,7 @@ function onKeydown(e) {
   if (!active) return;
   if (e.key === 'Escape') {
     e.preventDefault();
-    finish();
+    later();
     return;
   }
   if (e.key !== 'Tab') return;
@@ -187,11 +316,11 @@ function renderWelcome(host, ctx) {
   const me = ctx.state.me || {};
   host.innerHTML = `
     <div class="onb-brand">${brandMarkGridSvg()}</div>
-    <p class="onb-lead">Schön, dass du da bist. In zwei Minuten richtest du die Bibliothek ein. Jeder Schritt ist überspringbar, und alles lässt sich später ändern.</p>
+    <p class="onb-lead">Schön, dass du da bist. In zwei Minuten richtest du die Bibliothek ein. Jeder Schritt ist überspringbar, und alles lässt sich unter Mehr, Einstellungen ändern.</p>
     <div class="field onb-field">
       <label for="onb-name">Anzeigename</label>
       <input type="text" id="onb-name" class="input" maxlength="60" value="${esc(me.display_name || '')}" placeholder="${esc(me.username || '')}" autocomplete="nickname" />
-      <span class="meta-label">So erscheinst du in der Seitenleiste und im Lesekreis.</span>
+      <span class="meta-label">So erscheinst du im Menü und im Lesekreis.</span>
     </div>`;
 }
 
@@ -205,7 +334,7 @@ async function saveWelcome(ctx) {
 function renderLook(host) {
   const size = getCoverPrefs().coverSize;
   host.innerHTML = `
-    <p class="onb-lead">Tag, Nacht oder Bunt. Die Auswahl gilt sofort.</p>
+    <p class="onb-lead">Tag, Nacht oder Bunt. Die Auswahl gilt sofort und lässt sich unter Einstellungen ändern.</p>
     <div class="onb-row">${modeSegmentHtml('onb-mode')}</div>
     <p class="meta-label onb-sub">Covergröße</p>
     <div class="seg-group onb-cover-group" role="group" aria-label="Covergröße">
@@ -223,10 +352,10 @@ function renderLook(host) {
 
 function renderBooks(host) {
   const items = [
-    ['Hochladen', 'E-Books und Dateien über „Buch hinzufügen“ ablegen. Die Taste U öffnet den Upload.'],
-    ['ISBN scannen', 'Mit der Kamera einen Barcode erfassen. Auf dem Handy liegt der Scanner in der Seitenleiste.'],
-    ['Import', 'Goodreads- und BookBuddy-Dateien kommen unter Generelle Einstellungen, Import und Export.'],
-    ['BookDrop', 'Neue E-Books aus dem Inbox-Ordner übernimmt „Inbox scannen“ unter Generelle Einstellungen, Bibliothek und Wartung.'],
+    ['Hinzufügen', 'E-Books über „+ Buch“ oben rechts hochladen oder ablegen.'],
+    ['ISBN scannen', 'Ebenfalls über „+ Buch“ oben rechts: Die Kamera liest den Barcode.'],
+    ['Import', 'Goodreads- und BookBuddy-Dateien importierst du unter Mehr, Einstellungen, Bibliothek.'],
+    ['BookDrop', 'Neue Dateien aus dem Inbox-Ordner holt „Inbox scannen“ unter Mehr, Einstellungen, Bibliothek.'],
   ];
   host.innerHTML = `
     <p class="onb-lead">So kommen Bücher nach der Einrichtung in deine Bibliothek.</p>
@@ -275,7 +404,7 @@ function renderShare(host, ctx) {
         </div>`;
     }).catch(() => {
       const box = host.querySelector('#onb-circle');
-      if (box) box.innerHTML = '<p class="meta-label">Lesekreis-Einstellungen konnten nicht geladen werden. Du findest sie später in den Profileinstellungen.</p>';
+      if (box) box.innerHTML = '<p class="meta-label">Lesekreis-Einstellungen konnten nicht geladen werden. Du findest sie später unter Einstellungen, Konto.</p>';
     });
   }
 }

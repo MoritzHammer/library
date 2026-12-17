@@ -38,7 +38,7 @@ test('Anpassen: Galerie mit Vorschau, Hinzufügen speichert das Layout', async (
     return r.fallback();
   });
   await page.goto('/app#/dashboard');
-  await page.locator('#dash-customize').click();
+  await page.locator('#dash-customize:visible, #dash-customize-foot:visible').first().click();
   await expect(page.locator('.dash-gallery')).toBeVisible();
   // Standardanordnung nutzt 17 von 20 Widgets; die Galerie zeigt die übrigen (plus Regal/Tag mit Auswahl).
   expect(await page.locator('.dash-gallery-item').count()).toBeGreaterThanOrEqual(5);
@@ -55,7 +55,7 @@ test('Entfernen, Größe und Zurücksetzen', async ({ page }) => {
     return r.fallback();
   });
   await page.goto('/app#/dashboard');
-  await page.locator('#dash-customize').click();
+  await page.locator('#dash-customize:visible, #dash-customize-foot:visible').first().click();
   await page.locator('[data-widget-id="streak"] [data-remove]').click();
   await expect(page.locator('[data-widget-id="streak"]')).toHaveCount(0);
   await page.locator('[data-widget-id="goal"] [data-size="m"]').click();
@@ -67,7 +67,7 @@ test('Entfernen, Größe und Zurücksetzen', async ({ page }) => {
 
 test('Reihenfolge per Knopf und Alt + Pfeiltaste, gespeichert und nach Neuladen wieder da', async ({ page }) => {
   await page.goto('/app#/dashboard');
-  await page.locator('#dash-customize').click();
+  await page.locator('#dash-customize:visible, #dash-customize-foot:visible').first().click();
   const before = await cardIds(page);
   expect(before.indexOf('goal')).toBeGreaterThan(before.indexOf('today'));
   await page.locator('[data-widget-id="goal"] [data-move="-1"]').click();
@@ -76,7 +76,7 @@ test('Reihenfolge per Knopf und Alt + Pfeiltaste, gespeichert und nach Neuladen 
   await page.locator('[data-widget-id="streak"] [data-move="1"]').focus();
   await page.keyboard.press('Alt+ArrowUp');
   await expect.poll(async () => (await cardIds(page)).indexOf('streak')).toBe(mid.indexOf('streak') - 1);
-  await page.locator('#dash-customize').click();
+  await page.locator('#dash-customize:visible, #dash-customize-foot:visible').first().click();
   const after = await cardIds(page);
   await page.reload();
   await expect(page.locator('[data-widget-id="reading"]').first()).toBeVisible();
@@ -108,7 +108,7 @@ test('Größe der Buchcover skaliert Übersicht: klein < mittel < groß', async 
 test('Auf dem Handy kein horizontales Überlaufen', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-390', 'nur Handy');
   await page.goto('/app#/dashboard');
-  await page.locator('#dash-customize').click();
+  await page.locator('#dash-customize:visible, #dash-customize-foot:visible').first().click();
   for (const size of ['klein', 'mittel', 'gross']) {
     await page.evaluate((s) => document.documentElement.setAttribute('data-cover-size', s), size);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -117,7 +117,7 @@ test('Auf dem Handy kein horizontales Überlaufen', async ({ page }, testInfo) =
 });
 
 test('Widgets einbinden: Schlüssel erzeugen zeigt ihn einmal und baut den Code', async ({ page }) => {
-  await page.goto('/app#/settings/profile');
+  await page.goto('/app#/settings/geraete');
   await page.locator('#wk-create').click();
   await expect(page.locator('#wk-key')).toHaveValue(/^wgt_a{64}$/);
   await expect(page.locator('#wk-iframe')).toHaveValue(/\/widget\/lesen\?theme=tag&key=wgt_a{64}/);

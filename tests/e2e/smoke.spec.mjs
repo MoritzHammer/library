@@ -78,33 +78,32 @@ test.describe('App', () => {
     await expect(page.getByText(`Bücher: ${doneThisYear} / ${GOAL_TARGET}`)).toBeVisible();
   });
 
-  test('Mobile Navigation: Drawer öffnet, Esc schließt, Tabs in der Bottom-Nav', async ({ page }, testInfo) => {
+  test('Mobile Navigation: fünf Ziele unten, Mehr enthält den Rest', async ({ page }, testInfo) => {
     await page.goto('/app#/');
     await expect(page.locator('#view-root')).toContainText('Privatbuch 1');
     await expect(page.locator('#view-root .alert-box')).toHaveCount(0);
-    const menuBtn = page.locator('#menu-btn');
-    const drawer = page.locator('#app-sidebar');
     if (!isMobile(testInfo)) {
-      await expect(menuBtn).toBeHidden();
+      await expect(page.locator('#menu-btn')).toBeHidden();
       await expect(page.locator('.nav-tab[data-tab="stats"]')).toBeVisible();
       return;
     }
-    await expect(page.locator('#mobile-bottom-nav')).toBeVisible();
-    await expect(drawer).toBeHidden();
-    await menuBtn.click();
-    await expect(drawer).toBeVisible();
-    await expect(menuBtn).toHaveAttribute('aria-expanded', 'true');
-    await expect(menuBtn).toHaveAttribute('aria-label', 'Menü schließen');
+    const bar = page.locator('#mobile-bottom-nav');
+    await expect(bar).toBeVisible();
+    for (const name of ['Übersicht', 'Bücher', 'Suche', 'Entdecken', 'Mehr']) {
+      await expect(bar.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    await expect(bar.locator('a')).toHaveCount(5);
+    await expect(page.locator('#app-sidebar')).toBeHidden();
+    await expect(page.locator('#menu-btn')).toBeHidden();
+    await expect(page.locator('#btn-open-add')).toBeVisible();
 
-    // T75: Esc schließt den Drawer und gibt den Fokus an den Menü-Knopf zurück.
-    await page.keyboard.press('Escape');
-    await expect(drawer).toBeHidden();
-    await expect(menuBtn).toBeFocused();
-    await expect(menuBtn).toHaveAttribute('aria-label', 'Menü öffnen');
-
-    await page.locator('#mobile-bottom-nav a[data-tab="stats"]').click();
+    await bar.getByRole('link', { name: 'Mehr', exact: true }).click();
+    await expect(page).toHaveURL(/#\/mehr$/);
+    await expect(bar.locator('a[data-tab="mehr"]')).toHaveAttribute('aria-current', 'page');
+    await page.locator('.more-row[href="#/stats"]').click();
     await expect(page).toHaveURL(/#\/stats$/);
-    await page.locator('#mobile-bottom-nav a[data-tab="dashboard"]').click();
+    await expect(bar.locator('a[data-tab="mehr"]')).toHaveAttribute('aria-current', 'page');
+    await bar.locator('a[data-tab="dashboard"]').click();
     await expect(page).toHaveURL(/#\/dashboard$/);
   });
 });
@@ -114,9 +113,8 @@ test.describe('Logo und Favicon (T30)', () => {
     await page.goto('/app#/');
     const fav = page.locator('#favicon-svg');
     await expect(page.locator('.logo .brand-mark')).toBeVisible();
-    // T74: Darstellung liegt ganz oben in der Seitenleiste (mobil im Drawer).
-    const scope = '#sb-display';
-    if (isMobile(testInfo)) await page.locator('#menu-btn').click();
+    // T74: Darstellung liegt in der Seitenleiste, auf dem Handy unter „Mehr“.
+    const scope = isMobile(testInfo) ? (await page.locator('#mobile-bottom-nav a[data-tab="mehr"]').click(), '.more-mode') : '#sb-display';
     await page.locator(`${scope} [data-mode-btn="night"]`).click();
     await expect(fav).toHaveAttribute('href', /icon-dark\.svg/);
     await page.locator(`${scope} [data-mode-btn="day"]`).click();

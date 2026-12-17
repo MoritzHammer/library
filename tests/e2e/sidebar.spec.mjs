@@ -54,7 +54,7 @@ test.describe('Seitenleiste (T75)', () => {
     await page.goto('/app#/');
     await page.locator('#gs-input').fill('hintergrund');
     await page.locator('#gs-list [role="option"]', { hasText: 'Hintergrund' }).first().click();
-    await expect(page).toHaveURL(/#\/settings\/general\?sec=sec-hintergrund$/);
+    await expect(page).toHaveURL(/#\/settings\/darstellung\?sec=sec-hintergrund$/);
     await expect(page.locator('#sec-hintergrund')).toBeVisible();
   });
 
@@ -86,20 +86,21 @@ test.describe('Seitenleiste (T75)', () => {
     await page.goto('/app#/');
     await expect(page.locator('#app-sidebar')).toBeVisible();
     await expect(page.locator('#btn-open-public-requests')).toHaveCount(0);
-    await expect(page.locator('#btn-open-tools')).toHaveAttribute('href', '#/settings/general');
+    await expect(page.locator('#btn-open-tools')).toHaveAttribute('href', '#/settings');
   });
 
-  test('Mobil: Drawer enthält Aktionen, Schnellzugriff und Konto', async ({ page }, testInfo) => {
-    test.skip(!isMobile(testInfo), 'Mobil-Drawer');
+  test('Mobil: keine Seitenleiste, Aktionen liegen unter Mehr', async ({ page }, testInfo) => {
+    test.skip(!isMobile(testInfo), 'Mobil');
     await page.goto('/app#/');
-    await page.locator('#menu-btn').click();
-    const drawer = page.locator('#app-sidebar');
-    await expect(drawer).toBeVisible();
-    await expect(drawer.locator('#btn-surprise')).toBeVisible();
-    await expect(drawer.locator('#btn-manage-shelves')).toBeVisible();
-    await expect(drawer.locator('#gs-input')).toBeVisible();
-    await expect(drawer.locator('#sb-display [data-mode-btn]')).toHaveCount(3);
-    await expect(drawer.locator('#btn-open-account')).toBeVisible();
+    await expect(page.locator('#app-sidebar')).toBeHidden();
+    await expect(page.locator('#menu-btn')).toBeHidden();
+    await page.locator('#mobile-bottom-nav a[data-tab="mehr"]').click();
+    await expect(page).toHaveURL(/#\/mehr$/);
+    await expect(page.locator('.more-account')).toBeVisible();
+    await expect(page.locator('[data-more-action="shelves"]')).toBeVisible();
+    await expect(page.locator('[data-more-action="tags"]')).toBeVisible();
+    await expect(page.locator('[data-more-action="surprise"]')).toBeVisible();
+    await expect(page.locator('.more-mode [data-mode-btn]')).toHaveCount(3);
     await expect(page.locator('#btn-open-public-view')).toHaveCount(0);
   });
 });
