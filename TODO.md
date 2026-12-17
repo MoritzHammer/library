@@ -1144,3 +1144,95 @@ Priorität: P3
 - **Bereiche:** `web/js/cover-placeholders.js`.
 - **Abnahme:** In einem Regal mit 10 Büchern ohne Cover sind die Memphis-Platzhalter klar unterscheidbar; Größe pro SVG bleibt unter 2 KB.
 
+## Apple-Designprüfung vom 17.12.2026
+
+Grundlage: [docs/APPLE_DESIGN_REVIEW.md](docs/APPLE_DESIGN_REVIEW.md). Reihenfolge nach Nutzen. Alle Änderungen in Tag, Nacht und Bunt auf 390 px und 1280 px prüfen.
+
+### T89: Buchseite auf dem Handy mit dem Buch beginnen
+
+Priorität: P1. Aufwand: klein bis mittel.
+
+- [ ] Unter 720 px diese Reihenfolge zeigen: Cover, Titel und Autor, „Lesen“ bzw. „Weiterlesen“, Lesestatus und Fortschritt, dann Dateien, Regale, Tags, Zitate, Verwaltung.
+- **Ursache:** `.detail-layout` ordnet unter 720 px `"aside" "main"`; Dateien, Regale und Tags liegen komplett im `aside`.
+- **Bereiche:** `web/js/book-detail.js`, `web/css/style.css` (Media Query 720 px).
+- **Abnahme:** Titel, Autor und die Hauptaktion sind bei 390 x 844 ohne Scrollen sichtbar. Die Reihenfolge im DOM entspricht der sichtbaren (Tastatur, Screenreader). Desktop bleibt unverändert.
+
+### T90: Überlappende und zerteilte Texte beheben
+
+Priorität: P1. Aufwand: klein.
+
+- [ ] Nutzerkarte der öffentlichen Seite: Name und Zahlen unter 480 px untereinander.
+- [ ] Platzhalter-Cover: Wörter in kleinen Covern nicht mitten im Wort trennen (`.cover-fallback-author`, `overflow-wrap: anywhere`); unter ca. 90 px Breite den Autor weglassen.
+- **Bereiche:** `web/js/public.js`, `web/css/style.css`.
+- **Abnahme:** Keine Überlappung mit langem Nutzernamen und aktiven Vorschlägen. „Thomas Mann“ und „Michael Ende“ werden nie zerteilt.
+
+### T91: Bücher-Seite auf dem Handy verständlich machen
+
+Priorität: P1. Aufwand: klein.
+
+- [ ] Die beiden Felder klar trennen: „Neues Buch suchen“ und „In deiner Bibliothek suchen“.
+- [ ] Symbolknöpfe beschriften (Scannen, Von Hand, Auswählen). Das zweite „+“ (Schnell hinzufügen) bekommt Text oder entfällt auf dem Handy.
+- **Bereiche:** `web/js/app.js`, `web/css/style.css`.
+- **Abnahme:** Bei 390 px ist jede Aktion ohne Tooltip verständlich; kein Symbol kommt mit zwei Bedeutungen vor.
+
+### T92: Untere Leiste lesbar und einheitlich benennen
+
+Priorität: P1. Aufwand: klein.
+
+- [ ] Beschriftung mindestens 11 px, ohne Großbuchstaben; „Entdecken“ statt „Tipps“, „Statistik“ statt „Stats“.
+- **Bereiche:** `web/index.html`, `web/css/style.css` (`.mbn-item`).
+- **Abnahme:** Auch mit sichtbarem Lesekreis (sechs Einträge) bei 360 px ohne Abschneiden oder Überlappen. Leiste, Seitentitel und Menü nutzen dieselben Namen.
+
+### T93: Inhalte vor Formulare stellen
+
+Priorität: P2. Aufwand: klein.
+
+- [ ] Übersicht: „Heute gelesen“ eingeklappt starten, der Knopf bleibt an erster Stelle.
+- [ ] Zitate: Liste und Suche zuerst; Formular hinter „+ Zitat“, Importe (KOReader, Kindle) hinter „Importieren“.
+- **Bereiche:** `web/js/dashboard.js`, `web/js/quotes.js`.
+- **Abnahme:** Auf dem Handy sind ohne Scrollen Widgets bzw. das erste Zitat sichtbar. Beide Formulare öffnen mit einem Tipp und setzen den Fokus ins erste Feld.
+
+### T94: Erklärtexte in normaler Schreibweise
+
+Priorität: P2. Aufwand: klein bis mittel.
+
+- [ ] Großbuchstaben (`.meta-label`) nur noch für kurze Beschriftungen bis etwa drei Wörter. Sätze bekommen eine eigene Klasse für Hinweistexte.
+- **Bereiche:** `web/css/style.css`, Einstellungen, Buchseite, Statistik.
+- **Abnahme:** Kein vollständiger Satz erscheint in Großbuchstaben. Regel in `DESIGN.md` ergänzt.
+
+### T95: Eigene Dialoge statt Browser-Fenster
+
+Priorität: P2. Aufwand: mittel.
+
+- [ ] Alle 21 Aufrufe von `confirm` und `prompt` durch einen gemeinsamen Dialog ersetzen. Die Knöpfe nennen die Aktion („Zitat löschen“, „Abbrechen“), Löschen ist rot und nicht vorausgewählt.
+- [ ] Wo es „Rückgängig“ schon gibt, die Rückfrage weglassen.
+- **Bereiche:** `web/js/modals.js`, `book-detail.js`, `app.js`, `public.js`, `tools.js`, `quotes.js`, `circle.js`, `booklists.js`.
+- **Abnahme:** Kein `confirm(`, `alert(` oder `prompt(` mehr in `web/js`. Esc bricht ab, der Fokus kehrt zurück. Endgültiges Löschen von Dateien fragt weiterhin nach.
+
+### T96: Letzte zu kleine Tippflächen vergrößern
+
+Priorität: P2. Aufwand: mittel.
+
+- [ ] Lesekalender auf dem Handy: Monatsansicht mit Tagen ab 40 px; die Jahresansicht ist dort nur Anzeige.
+- [ ] Kalender als ein Tab-Stopp mit Pfeiltasten statt 365 einzelner.
+- [ ] Farbfelder der Tags, „Mehr“-Links der Widgets, Links in den Einstellungen und Regler auf mindestens 44 px Tippfläche bringen.
+- **Bereiche:** `web/js/stats.js`, `web/css/style.css`, `web/js/widgets.js`.
+- **Abnahme:** Bei 390 px ist kein Bedienelement kleiner als 44 x 44 px, Links im Fließtext ausgenommen.
+
+### T97: Ausrichtung und mehr Kontrast
+
+Priorität: P3. Aufwand: klein.
+
+- [ ] `orientation` im Manifest auf `any`. Im Querformat die untere Leiste niedriger machen, damit sie keine Inhalte verdeckt.
+- [ ] `prefers-contrast: more`: kräftigere Linien und Hinweistexte, deckende statt durchscheinender Flächen.
+- **Bereiche:** `web/manifest.webmanifest`, `web/css/style.css`.
+- **Abnahme:** Bücher, Buchseite und Reader sind bei 844 x 390 bedienbar; mit mehr Kontrast erreichen Linien von Bedienelementen 3:1.
+
+### T98: iOS-Hülle mit dynamischer Schrift
+
+Priorität: P3. Aufwand: klein. Erst mit T76 (Workflow deaktiviert) prüfbar.
+
+- [ ] Feste Größen (`.system(size: 40)`, `28`) durch Textstile ersetzen, Einrichtung scrollbar machen, Beispieladresse nicht abschneiden.
+- **Bereiche:** `ios/Bibliothek/RootView.swift`.
+- **Abnahme:** Einrichtung und Offline-Ansicht sind mit der größten Systemschrift vollständig bedienbar.
+
