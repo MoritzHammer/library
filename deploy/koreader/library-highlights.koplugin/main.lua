@@ -8,10 +8,13 @@ local https = require("ssl.https")
 local json = require("json")
 local logger = require("logger")
 local ltn12 = require("ltn12")
-local md5 = require("ffi/MD5")
 local socket = require("socket")
 local util = require("util")
 local _ = require("gettext")
+
+-- Neuere KOReader-Versionen haben MD5.sum entfernt, aeltere kennen ffi/sha2 evtl. noch nicht.
+local ok_sha2, sha2 = pcall(require, "ffi/sha2")
+local md5sum = ok_sha2 and type(sha2) == "table" and sha2.md5 or require("ffi/MD5").sum
 
 local LibraryHighlights = WidgetContainer:extend{
     name = "libraryhighlights",
@@ -33,35 +36,52 @@ function LibraryHighlights:addToMainMenu(menu_items)
     }
 end
 
+local function filled(value)
+    return type(value) == "string" and value ~= ""
+end
+
+-- Sucht die KOSync-Anmeldung. Der Speicherort haengt von der KOReader-Version ab:
+--   1. laufendes KOSync-Plugin (auch wenn die Einstellungen noch nicht gespeichert sind)
+--   2. settings/kosync.lua, Tabelle "settings" (seit Juni 2026)
+--   3. settings.reader.lua, Tabelle "kosync" (seit Juli 2023)
+--   4. settings.reader.lua, einzelne kosync_*-Werte (davor)
+-- Gibt die Konfiguration zurueck oder nil und den Grund ("login" oder "server").
 function LibraryHighlights:getKosyncConfig()
-    -- KOReader speichert KOSync in settings/kosync.lua (custom_server, username, userkey)
-    local server, username, userkey
-    local ok, LuaSettings = pcall(require, "luasettings")
-    local ok2, DataStorage = pcall(require, "datastorage")
-    if ok and ok2 then
-        local ok3, s = pcall(function()
-            return LuaSettings:open(DataStorage:getSettingsDir() .. "/kosync.lua")
-        end)
-        if ok3 and s then
-            server = s:readSetting("custom_server")
-            username = s:readSetting("username")
-            userkey = s:readSetting("userkey")
+    local candidates = {}
+    local function add(settings)
+        if type(settings) == "table" then
+            table.insert(candidates, settings)
         end
     end
-    if not server or server == "" then
-        server = G_reader_settings:readSetting("kosync_custom_server")
-        username = username or G_reader_settings:readSetting("kosync_username")
-        userkey = userkey or G_reader_settings:readSetting("kosync_userkey")
+
+    add(self.ui and self.ui.kosync and self.ui.kosync.settings)
+    pcall(function()
+        local LuaSettings = require("luasettings")
+        local DataStorage = require("datastorage")
+        local file = LuaSettings:open(DataStorage:getSettingsDir() .. "/kosync.lua")
+        add(file:readSetting("settings"))
+    end)
+    add(G_reader_settings:readSetting("kosync"))
+    add({
+        custom_server = G_reader_settings:readSetting("kosync_custom_server"),
+        username = G_reader_settings:readSetting("kosync_username"),
+        userkey = G_reader_settings:readSetting("kosync_userkey"),
+    })
+
+    local reason = "login"
+    for _i, s in ipairs(candidates) do
+        if filled(s.username) and filled(s.userkey) then
+            if filled(s.custom_server) then
+                return {
+                    server = (s.custom_server:gsub("/+$", "")),
+                    username = s.username,
+                    userkey = s.userkey,
+                }
+            end
+            reason = "server"
+        end
     end
-    if not server or server == "" or not username or username == "" or not userkey or userkey == "" then
-        return nil
-    end
-    server = server:gsub("/+$", "")
-    return {
-        server = server,
-        username = username,
-        userkey = userkey,
-    }
+    return nil, reason
 end
 
 function LibraryHighlights:getDocumentHash()
@@ -142,7 +162,8 @@ function LibraryHighlights:collectHighlights()
 
     if type(raw_list) == "table" then
         for _, item in ipairs(raw_list) do
-            if type(item) == "table" then
+            -- Ohne "drawer" ist es ein Seiten-Lesezeichen, keine Markierung.
+            if type(item) == "table" and item.drawer then
                 local text = item.text
                 if type(text) == "string" then
                     text = text:gsub("^%s+", ""):gsub("%s+$", "")
@@ -156,7 +177,7 @@ function LibraryHighlights:collectHighlights()
                     local pos0 = normalizePos(item.pos0)
                     local dt = type(item.datetime) == "string" and item.datetime or nil
                     local ext_seed = (pos0 or "") .. "|" .. (dt or "") .. "|" .. text
-                    local ext_id = md5.sum(ext_seed)
+                    local ext_id = md5sum(ext_seed)
                     table.insert(out, {
                         text = text,
                         note = note,
@@ -185,7 +206,7 @@ function LibraryHighlights:collectHighlights()
                                 local pos0 = normalizePos(item.pos0)
                                 local dt = type(item.datetime) == "string" and item.datetime or nil
                                 local ext_seed = (pos0 or "") .. "|" .. (dt or "") .. "|" .. text
-                                local ext_id = md5.sum(ext_seed)
+                                local ext_id = md5sum(ext_seed)
                                 table.insert(out, {
                                     text = text,
                                     note = note,
@@ -218,7 +239,7 @@ function LibraryHighlights:fingerprintHighlights(highlights)
         }, "\31"))
     end
     table.sort(parts)
-    return md5.sum(table.concat(parts, "\30"))
+    return md5sum(table.concat(parts, "\30"))
 end
 
 function LibraryHighlights:postJson(url, cfg, payload_str)
@@ -251,12 +272,14 @@ function LibraryHighlights:postJson(url, cfg, payload_str)
 end
 
 function LibraryHighlights:syncHighlights(manual)
-    local cfg = self:getKosyncConfig()
+    local cfg, reason = self:getKosyncConfig()
     if not cfg then
         if manual then
-            UIManager:show(InfoMessage:new{
-                text = _("Bitte zuerst KOSync (Fortschrittssynchronisation) in KOReader einrichten."),
-            })
+            local text = _("Bitte zuerst in KOReader unter Fortschrittssynchronisation anmelden.")
+            if reason == "server" then
+                text = _("KOSync nutzt noch den Standard-Server. Bitte in KOReader unter Fortschrittssynchronisation die Server-Adresse deiner Bibliothek eintragen.")
+            end
+            UIManager:show(InfoMessage:new{ text = text })
         end
         return
     end
@@ -341,7 +364,7 @@ function LibraryHighlights:onCloseDocument()
     self:syncHighlights(false)
 end
 
-function LibraryHighlights:onKosyncPushProgress()
+function LibraryHighlights:onKOSyncPushProgress()
     self:syncHighlights(false)
 end
 
