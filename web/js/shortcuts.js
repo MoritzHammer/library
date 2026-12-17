@@ -146,9 +146,9 @@ export function renderShortcutsBlock(host) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-tastenbefehle">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:0.9375rem;">Tastenbefehle</h2>
+        <h2 class="panel-title">Tastenbefehle</h2>
       </div>
-      <p class="meta-label" style="margin:0 0 10px;">Schneller navigieren mit der Tastatur.</p>
+      <p class="hint">Schneller navigieren mit der Tastatur.</p>
       <button type="button" class="btn btn--outline btn--sm" id="btn-show-shortcuts" title="Alle Tastenbefehle anzeigen">Tastenbefehle (?)</button>
     </section>`;
   $('#btn-show-shortcuts', host)?.addEventListener('click', () => openShortcutsDialog());

@@ -54,7 +54,7 @@ test.describe('Seitenleiste (T75)', () => {
     await page.goto('/app#/');
     await page.locator('#gs-input').fill('hintergrund');
     await page.locator('#gs-list [role="option"]', { hasText: 'Hintergrund' }).first().click();
-    await expect(page).toHaveURL(/#\/settings\/general\?sec=sec-hintergrund$/);
+    await expect(page).toHaveURL(/#\/settings\/darstellung\?sec=sec-hintergrund$/);
     await expect(page.locator('#sec-hintergrund')).toBeVisible();
   });
 
@@ -86,7 +86,7 @@ test.describe('Seitenleiste (T75)', () => {
     await page.goto('/app#/');
     await expect(page.locator('#app-sidebar')).toBeVisible();
     await expect(page.locator('#btn-open-public-requests')).toHaveCount(0);
-    await expect(page.locator('#btn-open-tools')).toHaveAttribute('href', '#/settings/general');
+    await expect(page.locator('#btn-open-tools')).toHaveAttribute('href', '#/settings');
   });
 
   test('Mobil: Drawer enthält Aktionen, Schnellzugriff und Konto', async ({ page }, testInfo) => {

@@ -63,8 +63,8 @@ function template(state) {
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-shelves" data-sb-action="shelves" title="Regale verwalten">${svg('layers')}<span class="btn-lbl">Regale (<span id="sb-shelf-count">0</span>)</span></button>
           <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-tags" data-sb-action="tags" title="Tags verwalten">${svg('tag')}<span class="btn-lbl">Tags (<span id="sb-tag-count">0</span>)</span></button>
           ${isAdmin ? `<button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-public-requests" data-sb-action="public-requests" title="Öffentliche Buchanfragen &amp; Ablage">${svg('upload')}<span class="btn-lbl">Anfragen</span><span class="btn-badge" id="sb-req-badge" hidden></span></button>` : ''}
-          <a href="#/settings/general" class="btn btn--outline btn--sm sb-action" id="btn-open-tools" title="Generelle Einstellungen öffnen">${svg('sliders')}<span class="btn-lbl">Generelle Einstellungen</span></a>
-          <a href="#/settings/profile" class="btn btn--outline btn--sm sb-action" id="btn-open-account" title="Kontoeinstellungen öffnen">${svg('user')}<span class="btn-lbl">Konto</span></a>
+          <a href="#/settings" class="btn btn--outline btn--sm sb-action" id="btn-open-tools" title="Einstellungen öffnen">${svg('sliders')}<span class="btn-lbl">Einstellungen</span></a>
+          <a href="#/settings/konto" class="btn btn--outline btn--sm sb-action" id="btn-open-account" title="Kontoeinstellungen öffnen">${svg('user')}<span class="btn-lbl">Konto</span></a>
         </div>
       </section>
       <nav class="sb-links sb-footer-links" aria-label="Schnellzugriff">

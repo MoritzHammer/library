@@ -117,7 +117,7 @@ test('Auf dem Handy kein horizontales Überlaufen', async ({ page }, testInfo) =
 });
 
 test('Widgets einbinden: Schlüssel erzeugen zeigt ihn einmal und baut den Code', async ({ page }) => {
-  await page.goto('/app#/settings/profile');
+  await page.goto('/app#/settings/geraete');
   await page.locator('#wk-create').click();
   await expect(page.locator('#wk-key')).toHaveValue(/^wgt_a{64}$/);
   await expect(page.locator('#wk-iframe')).toHaveValue(/\/widget\/lesen\?theme=tag&key=wgt_a{64}/);

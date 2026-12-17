@@ -145,7 +145,7 @@ test.describe('Textsuche in Büchern', () => {
       }
       return searchBody();
     });
-    await page.goto('/app#/settings/general');
+    await page.goto('/app#/settings/verwaltung');
     const box = page.locator('#ft-enabled');
     await expect(page.locator('#ft-admin-status')).toContainText('412 von 500 Büchern erfasst');
     await expect(page.locator('#ft-admin-status')).toContainText('2,5 MB');

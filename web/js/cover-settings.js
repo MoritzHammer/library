@@ -97,9 +97,9 @@ function formTemplate(p) {
       </label>`).join('');
   return `
   <div class="cs-root" data-cover-settings>
-    <h2 class="cs-heading">COVER &amp; FORMATE</h2>
+    <h2 class="panel-title cs-heading">Cover und Formate</h2>
     <div class="cs-preview" data-cs-preview>${renderPreviewItems(p)}</div>
-    <p class="cs-hint">Vorschau mit Beispielbüchern. Änderungen gelten sofort.</p>
+    <p class="hint">Vorschau mit Beispielbüchern. Änderungen gelten sofort.</p>
 
     <fieldset class="field">
       <legend class="field-legend">Größe der Buchcover</legend>
@@ -112,48 +112,53 @@ function formTemplate(p) {
     </fieldset>
 
     <fieldset class="field">
-      <legend class="field-legend">Format-Badges</legend>
-      ${checkbox('badges', '1', p.showFormatBadges, 'Format-Badges anzeigen')}
-      <div class="cs-legend" aria-label="Farben je Format">${legend}</div>
-    </fieldset>
-
-    <fieldset class="field">
-      <legend class="field-legend">Darstellung bei mehreren Formaten</legend>
-      <div class="cs-options">${MODE_OPTIONS.map(([v, l]) => radio('cs-mode', 'mode', v, p.formatMode === v, l)).join('')}</div>
-    </fieldset>
-
-    <fieldset class="field">
-      <legend class="field-legend">Karten-Overlays</legend>
-      <div class="cs-options">${overlays}</div>
-    </fieldset>
-
-    <fieldset class="field">
-      <legend class="field-legend">Cover-Platzhalter-Stil</legend>
+      <legend class="field-legend">Platzhalter-Stil</legend>
       <div class="cs-tiles">${tiles}</div>
       ${checkbox('phall', '1', p.placeholdersForAll, 'Platzhalter für alle Bücher anzeigen')}
       <p class="cs-hint">Nur Anzeige. Echte Cover bleiben gespeichert und erscheinen beim Ausschalten wieder.</p>
     </fieldset>
 
-    <fieldset class="field">
-      <legend class="field-legend">Schatten</legend>
-      <div class="cs-options">
-        ${radio('cs-shadow', 'shadow', 'standard', p.shadow === 'standard', 'Standard')}
-        ${radio('cs-shadow', 'shadow', 'strong', p.shadow === 'strong', 'Stark')}
-      </div>
-    </fieldset>
+    <details class="settings-more">
+      <summary class="settings-more-sum"><span>Weitere Optionen</span></summary>
+      <div class="settings-more-body cs-more">
+        <fieldset class="field">
+          <legend class="field-legend">Format-Badges</legend>
+          ${checkbox('badges', '1', p.showFormatBadges, 'Format-Badges anzeigen')}
+          <div class="cs-legend" aria-label="Farben je Format">${legend}</div>
+        </fieldset>
 
-    <fieldset class="field">
-      <legend class="field-legend">Buchrücken-Effekt</legend>
-      <div class="cs-options">
-        ${radio('cs-spine', 'spine', 'off', p.spine === 'off', 'Aus')}
-        ${radio('cs-spine', 'spine', 'subtle', p.spine === 'subtle', 'Dezent')}
-        ${radio('cs-spine', 'spine', 'strong', p.spine === 'strong', 'Stark')}
-      </div>
-    </fieldset>
+        <fieldset class="field">
+          <legend class="field-legend">Darstellung bei mehreren Formaten</legend>
+          <div class="cs-options">${MODE_OPTIONS.map(([v, l]) => radio('cs-mode', 'mode', v, p.formatMode === v, l)).join('')}</div>
+        </fieldset>
 
-    <div class="cs-actions">
-      <button type="button" class="btn btn--outline btn--sm" data-cs-reset>Zurücksetzen</button>
-    </div>
+        <fieldset class="field">
+          <legend class="field-legend">Karten-Overlays</legend>
+          <div class="cs-options">${overlays}</div>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend class="field-legend">Schatten</legend>
+          <div class="cs-options">
+            ${radio('cs-shadow', 'shadow', 'standard', p.shadow === 'standard', 'Standard')}
+            ${radio('cs-shadow', 'shadow', 'strong', p.shadow === 'strong', 'Stark')}
+          </div>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend class="field-legend">Buchrücken-Effekt</legend>
+          <div class="cs-options">
+            ${radio('cs-spine', 'spine', 'off', p.spine === 'off', 'Aus')}
+            ${radio('cs-spine', 'spine', 'subtle', p.spine === 'subtle', 'Dezent')}
+            ${radio('cs-spine', 'spine', 'strong', p.spine === 'strong', 'Stark')}
+          </div>
+        </fieldset>
+
+        <div class="cs-actions">
+          <button type="button" class="btn btn--outline btn--sm" data-cs-reset>Zurücksetzen</button>
+        </div>
+      </div>
+    </details>
   </div>`;
 }
 

@@ -353,7 +353,7 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         .await
         .unwrap_or(1);
 
-    let (onboarding_done, tour_done) = crate::onboarding::progress_flags(&state.db, user.id).await;
+    let onboarding = crate::onboarding::progress(&state.db, user.id).await;
 
     let sync_token = crate::activity::ensure_user_sync_token(&state.db, user.id)
         .await
@@ -413,8 +413,10 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "accept_suggestions": accept_suggestions,
         "write_metadata_to_file": write_metadata_to_file,
         "repair_epub_on_import": repair_epub_on_import,
-        "onboarding_done": onboarding_done,
-        "tour_done": tour_done,
+        "onboarding_done": onboarding.onboarding_done(),
+        "onboarding_state": onboarding.state,
+        "onboarding_at": onboarding.done_at,
+        "tour_done": onboarding.tour_done,
         "pending_suggestions": pending_suggestions,
         "open_public_requests": open_public_requests,
         "circle_unread": circle_unread,

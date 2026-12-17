@@ -1270,7 +1270,7 @@ function renderOverview() {
     if (!container) return;
     $('#empty-upload', container)?.addEventListener('click', () => openAddModal('upload'));
     $('#empty-search', container)?.addEventListener('click', () => openAddModal('search'));
-    $('#empty-tools', container)?.addEventListener('click', () => { location.hash = '#/settings/general?sec=sec-import'; });
+    $('#empty-tools', container)?.addEventListener('click', () => { location.hash = '#/settings/bibliothek?sec=sec-import'; });
     $('#btn-strip-manage-shelves', container)?.addEventListener('click', () => openShelvesModal());
     $('#reset-filters', container)?.addEventListener('click', async () => {
       const needsReload = state.filter.scope !== 'mine' || state.filter.owner !== 'all';
@@ -3223,6 +3223,12 @@ async function renderRoute() {
       quoteHtml: quoteSpotlightHtml(),
       wireQuote: wireQuoteSpotlight,
     });
+    // Mitten in der Einrichtung verlassen: ruhiger Hinweis statt des vollen Assistenten (T87).
+    if (state.me?.onboarding_done === false) {
+      import('./onboarding.js')
+        .then((m) => m.mountResumeHint(viewRoot, { state, deps: settingsDeps, startTour: startTourFromApp }))
+        .catch(() => {});
+    }
   } else if (hash.startsWith('#/booklist/')) {
     updateNavActive('discover');
     const { renderBooklistEntryPage } = await import('./booklists.js');
@@ -3272,7 +3278,7 @@ async function renderRoute() {
       onUnreadChange: updateCircleBadges,
       onOpenSettings: (onSaved) => {
         circleSettingsSavedCb = onSaved;
-        location.hash = '#/settings/profile?sec=sec-kreis';
+        location.hash = '#/settings/konto?sec=sec-kreis';
       },
     });
   } else if (hash.startsWith('#/feeds')) {
@@ -3280,7 +3286,7 @@ async function renderRoute() {
     toast('Der Feeds-Bereich wurde entfernt. Empfehlungen findest du unter Entdecken.');
     location.replace('#/discover');
     return;
-  } else if (hash.startsWith('#/settings/')) {
+  } else if (/^#\/settings(\/|\?|$)/.test(hash)) {
     updateNavActive('');
     const { renderSettingsRoute } = await import('./settings-pages.js');
     renderSettingsRoute({ hash, viewRoot, state, deps: settingsDeps });
@@ -3485,7 +3491,7 @@ function startTourFromApp() {
 async function boot() {
   applyBackgroundPrefs();
   applyPageWidthPrefs();
-  initUserMenus({ onOpen: () => { location.hash = '#/settings/profile'; } });
+  initUserMenus({ onOpen: () => { location.hash = '#/settings/konto'; } });
   initTheme();
   initImageFallback();
   initCoverPrefs();
@@ -3614,10 +3620,10 @@ async function boot() {
       updateCircleBadges(me.circle_unread || 0);
     }
     await route();
-    // Einrichtung für neue Nutzer (T87): nur bei strikt false, nie im Reader.
+    // Einrichtung (T87): nur wenn der Server sie als offen meldet, nie im Reader.
     if (me.onboarding_done === false && !location.hash.startsWith('#/read/')) {
       import('./onboarding.js')
-        .then((m) => m.openOnboarding({ state, deps: settingsDeps, startTour: startTourFromApp }))
+        .then((m) => m.startOnboardingIfDue({ state, deps: settingsDeps, startTour: startTourFromApp }))
         .catch(() => {});
     }
   } catch (err) {

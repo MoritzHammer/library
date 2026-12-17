@@ -8,21 +8,25 @@ const DEBOUNCE_MS = 100;
 
 // Einstellungs-Index: Route + Abschnitts-ID. `admin` und `auth` steuern die Sichtbarkeit.
 const SETTINGS_INDEX = [
-  { label: 'Profil & Öffentliche Ansicht', route: '#/settings/profile', sec: 'sec-profil', kw: 'profil name anzeige öffentlich sichtbarkeit wunschliste vorschläge' },
-  { label: 'Lesekreis-Freigaben', route: '#/settings/profile', sec: 'sec-kreis', kw: 'kreis sharing freigabe lesestatus zitate', auth: true },
-  { label: 'E-Reader Sync (OPDS & KOSync)', route: '#/settings/profile', sec: 'sec-sync', kw: 'opds kosync koreader token e-reader' },
-  { label: 'Darstellung (Tag, Nacht, Bunt)', route: '#/settings/profile', sec: 'sec-darstellung', kw: 'tag nacht bunt modus theme hell dunkel' },
-  { label: 'Bibliothek & Wartung', route: '#/settings/general', sec: 'sec-wartung', kw: 'duplikate qualität cover inbox metadaten' },
-  { label: 'Import & Export', route: '#/settings/general', sec: 'sec-import', kw: 'csv json goodreads bookbuddy export import' },
-  { label: 'Hintergrund', route: '#/settings/general', sec: 'sec-hintergrund', kw: 'farbverlauf schlicht sanft warm kühl bauhaus intensität' },
-  { label: 'Seitenleiste', route: '#/settings/general', sec: 'sec-seitenleiste', kw: 'menü links rechts ein ausblenden sidebar' },
-  { label: 'Einrichtung & Tour', route: '#/settings/general', sec: 'sec-einrichtung', kw: 'einrichtung tour funktionen kennenlernen willkommen assistent setup' },
-  { label: 'Version', route: '#/settings/general', sec: 'sec-version', kw: 'version app release build' },
-  { label: 'Tastenbefehle', route: '#/settings/general', sec: 'sec-tastenbefehle', kw: 'tastenbefehle tasten tastatur shortcuts hotkeys kurzbefehle' },
-  { label: 'Cover & Formate', route: '#/settings/general', sec: 'settings-covers-slot', kw: 'cover badge format epub pdf platzhalter overlay schatten buchrücken bauhaus memphis' },
-  { label: 'Öffentliche E-Book-Ablage & Anfragen', route: '#/settings/general', sec: 'sec-admin-drops', kw: 'ablage anfragen mobi zip admin', admin: true },
-  { label: 'Nacht-Jobs, EPUB->MOBI & Backups', route: '#/settings/general', sec: 'sec-admin-jobs', kw: 'nacht jobs backup sqlite konverter admin', admin: true },
-  { label: "Anna's Archive API & Mirrors", route: '#/settings/general', sec: 'sec-admin-annas', kw: 'anna archive mirror api admin', admin: true },
+  { label: 'Profil und Anzeigename', route: '#/settings/konto', sec: 'sec-profil', kw: 'profil name anzeige öffentlich sichtbarkeit wunschliste vorschläge' },
+  { label: 'Lesekreis-Freigaben', route: '#/settings/konto', sec: 'sec-kreis', kw: 'kreis sharing freigabe lesestatus zitate', auth: true },
+  { label: 'E-Reader (OPDS und KOReader)', route: '#/settings/geraete', sec: 'sec-sync', kw: 'opds kosync koreader token e-reader' },
+  { label: 'Widgets einbinden', route: '#/settings/geraete', sec: 'sec-widgets', kw: 'widget homepage iframe schlüssel lesewidget' },
+  { label: 'Modus (Tag, Nacht, Bunt)', route: '#/settings/darstellung', sec: 'sec-darstellung', kw: 'tag nacht bunt modus theme hell dunkel' },
+  { label: 'Hintergrund', route: '#/settings/darstellung', sec: 'sec-hintergrund', kw: 'farbverlauf schlicht sanft warm kühl bauhaus intensität' },
+  { label: 'Cover und Formate', route: '#/settings/darstellung', sec: 'settings-covers-slot', kw: 'cover badge format epub pdf platzhalter overlay schatten buchrücken bauhaus memphis' },
+  { label: 'Seitenbreite', route: '#/settings/darstellung', sec: 'sec-seitenbreite', kw: 'breite leerraum schmal breit voll', desktop: true },
+  { label: 'Seitenleiste', route: '#/settings/darstellung', sec: 'sec-seitenleiste', kw: 'menü links rechts ein ausblenden sidebar', desktop: true },
+  { label: 'Bibliothek und Wartung', route: '#/settings/bibliothek', sec: 'sec-wartung', kw: 'duplikate qualität cover inbox metadaten' },
+  { label: 'E-Book-Dateien', route: '#/settings/bibliothek', sec: 'sec-epub', kw: 'epub metadaten reparieren schreiben' },
+  { label: 'Import und Export', route: '#/settings/bibliothek', sec: 'sec-import', kw: 'csv json goodreads bookbuddy export import' },
+  { label: 'Einrichtung', route: '#/settings/hilfe', sec: 'sec-einrichtung', kw: 'einrichtung tour funktionen kennenlernen willkommen assistent setup' },
+  { label: 'Tastenbefehle', route: '#/settings/hilfe', sec: 'sec-tastenbefehle', kw: 'tastenbefehle tasten tastatur shortcuts hotkeys kurzbefehle', desktop: true },
+  { label: 'Version', route: '#/settings/hilfe', sec: 'sec-version', kw: 'version app release build' },
+  { label: 'Ablage und Anfragen', route: '#/settings/verwaltung', sec: 'sec-admin-drops', kw: 'ablage anfragen mobi zip admin', admin: true },
+  { label: 'Nacht-Jobs und Backups', route: '#/settings/verwaltung', sec: 'sec-admin-jobs', kw: 'nacht jobs backup sqlite konverter admin', admin: true },
+  { label: 'Textsuche in Büchern', route: '#/settings/verwaltung', sec: 'sec-fulltext', kw: 'volltext suche index text admin', admin: true },
+  { label: "Anna's Archive", route: '#/settings/verwaltung', sec: 'sec-admin-annas', kw: 'anna archive mirror api admin', admin: true },
 ];
 
 const PAGES = [
@@ -32,8 +36,7 @@ const PAGES = [
   { label: 'Zitate', hash: '#/quotes', kw: 'zitate notizen clippings' },
   { label: 'Lesekreis', hash: '#/circle', kw: 'lesekreis freunde', circle: true },
   { label: 'Statistik', hash: '#/stats', kw: 'lesestatistik ziele heatmap' },
-  { label: 'Profileinstellungen', hash: '#/settings/profile', kw: 'profil einstellungen' },
-  { label: 'Generelle Einstellungen', hash: '#/settings/general', kw: 'einstellungen generell wartung' },
+  { label: 'Einstellungen', hash: '#/settings', kw: 'einstellungen konto darstellung bibliothek geräte hilfe verwaltung generell wartung profil' },
 ];
 
 export const norm = (s) => String(s || '')
@@ -46,6 +49,7 @@ let cache = null;
 // Normalisierung einmal vorberechnen; bei neuer Bücherliste (andere Array-Referenz) neu aufbauen.
 function buildIndex(state) {
   const isAdmin = Boolean(state.me?.is_admin);
+  const desktopNow = window.matchMedia?.('(min-width: 961px)').matches !== false;
   const circle = Boolean(state.me?.auth_mode && state.me.auth_mode !== 'none');
   if (cache && cache.src.books === state.books && cache.src.shelves === state.shelves && cache.src.tags === state.tags && cache.src.isAdmin === isAdmin && cache.src.circle === circle) {
     return cache;
@@ -79,7 +83,7 @@ function buildIndex(state) {
     .filter((p) => !p.circle || circle)
     .map((p) => ({ label: p.label, sub: 'Seite', hay: norm(`${p.label} ${p.kw}`), hash: p.hash }));
   const settings = SETTINGS_INDEX
-    .filter((s) => (!s.admin || isAdmin) && (!s.auth || circle))
+    .filter((s) => (!s.admin || isAdmin) && (!s.auth || circle) && (!s.desktop || desktopNow))
     .map((s) => ({ label: s.label, sub: 'Einstellungen', hay: norm(`${s.label} ${s.kw}`), hash: `${s.route}?sec=${s.sec}` }));
   cache = { src: { books: state.books, shelves: state.shelves, tags: state.tags, isAdmin, circle }, books, shelves, tags, pages, settings };
   return cache;

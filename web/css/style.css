@@ -1031,6 +1031,11 @@ body.is-night .rh-delta--down { color: var(--red); background: rgba(242, 92, 92,
 }
 .onb-foot-end { display: flex; gap: 10px; flex-wrap: wrap; margin-left: auto; }
 .onb-foot button[hidden] { display: none; }
+.onb-exit { display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line); background: var(--surface); }
+.onb-exit[hidden] { display: none; }
+.onb-exit-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.onb-resume { display: flex; flex-direction: column; gap: 12px; margin-bottom: 4px; }
+.onb-resume .panel-title { margin: 0; }
 
 /* Funktions-Tour: Abdunklung über das Ziel, Sprechblase am Ziel (mobil unten als Bottom-Sheet) */
 .tour { position: fixed; inset: 0; z-index: 310; background: transparent; }
@@ -4874,11 +4879,61 @@ body.is-public-view .mode-row--public { display: flex; }
 .settings-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .settings-mode { width: 100%; }
 .settings-mode button { flex: 1 1 0; justify-content: center; }
+.settings-mode .btn-lbl { display: inline; }
 .settings-version { display: flex; justify-content: space-between; gap: 12px; padding: 12px 2px; }
 .settings-logout {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding-top: 14px; border-top: 1px solid var(--line);
 }
+/* Einstellungen-Startseite (Liste) und Unterseiten: Handy zeigt entweder Liste oder Unterseite. */
+.settings-layout { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.settings-nav-title { margin: 0 0 10px; }
+.settings-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ink); }
+.settings-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 44px; padding: 12px 2px; border-bottom: 1px solid var(--line);
+  color: var(--ink); text-decoration: none;
+}
+.settings-row:hover { background: var(--surface); }
+.settings-row:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+.settings-row.is-active { box-shadow: inset 3px 0 0 var(--red); }
+.settings-row-name { font-weight: 700; font-size: 1rem; line-height: 1.3; }
+.settings-row-value { font-size: 0.875rem; color: var(--muted); text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.settings-detail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.settings-page-title { margin: 0; }
+.settings-stack { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+.settings-meta { margin: -4px 0 10px; }
+.settings-sub { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--line); min-width: 0; }
+.settings-sub-title { margin: 0; }
+.settings-offer { margin-top: 12px; }
+.settings-more { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; min-width: 0; }
+.settings-more-sum {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 44px; cursor: pointer; list-style: none; font-weight: 700; font-size: 0.9375rem; color: var(--ink);
+}
+.settings-more-sum::-webkit-details-marker { display: none; }
+.settings-more-sum::after { content: "+"; font-size: 1.25rem; line-height: 1; color: var(--muted); }
+.settings-more[open] > .settings-more-sum::after { content: "–"; }
+.settings-more-body { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; min-width: 0; }
+.settings-more .settings-more-body { padding-top: 4px; }
+.settings-more .settings-more-sum:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.settings-more > .settings-more-sum { margin: 0; }
+details.settings-more.panel { padding: 0; }
+details.settings-more.panel > .settings-more-sum { padding: 16px 16px 0; margin: 0; min-height: 52px; }
+details.settings-more.panel > .settings-more-body { padding: 8px 16px 16px; }
+.settings-back { margin: 0; align-self: flex-start; }
+@media (min-width: 961px) {
+  .settings-layout { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .settings-nav { position: sticky; top: 16px; }
+  .settings-back { display: none; }
+  .settings-nav-title { display: none; }
+}
+@media (max-width: 960px) {
+  .settings-layout.is-page .settings-nav { display: none; }
+  .settings-layout.is-list .settings-detail { display: none; }
+}
+.settings-bg-all { align-self: flex-start; margin-top: 10px; }
+.bg-choices-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
 
 /* === T73: Hintergrund als leichter Farbverlauf (Tag, Nacht und Bunt folgen den Tokens) === */
 /* Verlauf auf einem fixed Pseudo-Element (kein background-attachment: fixed, das ist mobil teuer).
@@ -5271,6 +5326,10 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
 .cs-check input, .cs-radio input { width: 20px; height: 20px; flex-shrink: 0; margin: 0; accent-color: var(--red); }
 .cs-hint { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
 .cs-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
+@media (max-width: 960px) {
+  .cs-tiles { grid-auto-flow: column; grid-auto-columns: 96px; grid-template-columns: none; overflow-x: auto; padding: 4px 4px 10px; scroll-snap-type: x proximity; }
+  .cs-tile { scroll-snap-align: start; }
+}
 .cs-tile { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; cursor: pointer; }
 .cs-tile input {
   position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0;
