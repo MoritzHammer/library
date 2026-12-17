@@ -8,6 +8,7 @@ mod audit_tests;
 mod visibility_tests;
 mod books;
 mod circle;
+mod circle_reads;
 mod extra;
 mod search;
 mod stats;
@@ -105,6 +106,17 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/circle/feed", get(circle::list_feed))
         .route("/circle/feed/{id}", axum::routing::delete(circle::delete_feed_event))
         .route("/circle/stream", get(circle::stream))
+        .route("/circle/reads", get(circle_reads::list_reads).post(circle_reads::create_read))
+        .route("/circle/reads/{id}", get(circle_reads::get_read).put(circle_reads::update_read).delete(circle_reads::delete_read))
+        .route("/circle/reads/{id}/end", post(circle_reads::end_read))
+        .route("/circle/reads/{id}/invite", post(circle_reads::invite))
+        .route("/circle/reads/{id}/accept", post(circle_reads::accept))
+        .route("/circle/reads/{id}/membership", axum::routing::delete(circle_reads::leave))
+        .route("/circle/reads/{id}/progress", axum::routing::put(circle_reads::set_progress))
+        .route("/circle/reads/{id}/suggestions", get(circle_reads::suggest_books))
+        .route("/circle/reads/{id}/comments", post(circle_reads::add_comment))
+        .route("/circle/reads/{id}/comments/{cid}", axum::routing::delete(circle_reads::delete_comment))
+        .route("/circle/reads/{id}/comments/{cid}/reveal", post(circle_reads::reveal_comment))
         .route("/books/{id}/enrichment", get(search::book_enrichment))
         .route("/books/{id}/sync-history", get(extra::book_sync_history))
         .route("/books/{id}/sync-diagnosis", get(books::sync_diagnosis))
