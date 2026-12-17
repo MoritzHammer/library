@@ -5,6 +5,7 @@
 mod catalog;
 mod clone;
 mod feed;
+mod group_reads;
 mod members;
 mod requests;
 mod settings;
@@ -12,6 +13,7 @@ mod settings;
 pub use catalog::*;
 pub use clone::*;
 pub use feed::*;
+pub use group_reads::*;
 pub use members::*;
 pub use requests::*;
 pub use settings::*;

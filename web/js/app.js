@@ -6,6 +6,7 @@ import { initReadingTimer } from './reading-timer.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
 import { renderCircleView } from './circle.js';
+import { renderReadDetail } from './group-reads.js';
 import { mountReader } from './reader.js';
 import { renderStatsView } from './stats.js';
 import { syncFavicon } from './brand.js';
@@ -3246,6 +3247,13 @@ async function renderRoute() {
       toast,
       onQuotesChanged: (items) => { state.quotes = items; },
     });
+  } else if (hash.startsWith('#/circle/reads/') && /^#\/circle\/reads\/\d+$/.test(hash)) {
+    if (!state.me || state.me.auth_mode === 'none') {
+      location.replace('#/');
+      return;
+    }
+    updateNavActive('circle');
+    state.cleanupView = await renderReadDetail(viewRoot, hash.slice('#/circle/reads/'.length), { toast });
   } else if (hash.startsWith('#/circle')) {
     if (!state.me || state.me.auth_mode === 'none') {
       location.replace('#/');
