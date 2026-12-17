@@ -69,7 +69,6 @@ export async function renderQuotesView({ viewRoot, books, me, toast, onQuotesCha
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
-        <span class="meta-label">Highlights &amp; Lieblingsstellen</span>
         <h1 class="section-title">Zitate</h1>
       </div>
     </div>
@@ -253,33 +252,17 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
-        <span class="meta-label">${quotesState.items.length} Zitate · ${favCount} Lieblingszitate</span>
-        <h1 class="section-title">Zitate &amp; Lieblingszitate</h1>
+        <h1 class="section-title">Zitate</h1>
       </div>
       <div class="page-head-meta">
         <button type="button" class="btn btn--outline btn--sm" id="btn-quote-review" title="Zitate aus deiner Liste wiederholen (höchstens 5 am Tag)">
           Zitate wiederholen
         </button>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-import-koreader" title="KOReader Markierungen (.json oder .sdr .lua) importieren">
-          KOReader (.json/.lua)
-        </button>
-        <input type="file" id="koreader-file-input" accept=".json,.lua,application/json,text/plain" hidden />
-        <button type="button" class="btn btn--outline btn--sm" id="btn-import-clippings" title="Markierungen aus Kindle My Clippings.txt importieren">
-          Kindle Clippings (.txt)
-        </button>
-        <input type="file" id="clippings-file-input" accept=".txt,text/plain" hidden />
-        <label class="checkbox-row" title="Bücher aus der Import-Datei, die noch nicht in deiner Bibliothek stehen, mit Titel und Autor anlegen">
-          <input type="checkbox" id="clippings-create-missing" checked />
-          <span>Fehlende Bücher anlegen</span>
-        </label>
       </div>
     </div>
 
-    <section class="panel" aria-label="Neues Zitat hinzufügen" style="margin-bottom:24px;">
-      <div class="panel-head">
-        <h2 class="shelf-title">Neues Zitat speichern</h2>
-        <span class="meta-label">Kategorie · Bewertung 1 bis 10</span>
-      </div>
+    <details class="quotes-fold" id="quote-add-box">
+      <summary class="quotes-fold-head">Zitat hinzufügen</summary>
       ${sortedBooks.length ? `
         <form id="quote-add-form" style="display:flex;flex-direction:column;gap:12px;">
           <div class="form-grid">
@@ -335,7 +318,24 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
           </div>
         </form>
       ` : '<p class="body-copy">Lege zuerst mindestens ein Buch in deiner Bibliothek an, um Zitate zuzuordnen.</p>'}
-    </section>
+    </details>
+    <details class="quotes-fold" id="quote-import-box">
+      <summary class="quotes-fold-head">Aus KOReader oder Kindle importieren</summary>
+      <div class="quotes-import-row">
+        <button type="button" class="btn btn--outline btn--sm" id="btn-import-koreader" title="KOReader Markierungen (.json oder .sdr .lua) importieren">
+          KOReader (.json/.lua)
+        </button>
+        <input type="file" id="koreader-file-input" accept=".json,.lua,application/json,text/plain" hidden />
+        <button type="button" class="btn btn--outline btn--sm" id="btn-import-clippings" title="Markierungen aus Kindle My Clippings.txt importieren">
+          Kindle Clippings (.txt)
+        </button>
+        <input type="file" id="clippings-file-input" accept=".txt,text/plain" hidden />
+        <label class="checkbox-row" title="Bücher aus der Import-Datei, die noch nicht in deiner Bibliothek stehen, mit Titel und Autor anlegen">
+          <input type="checkbox" id="clippings-create-missing" checked />
+          <span>Fehlende Bücher anlegen</span>
+        </label>
+      </div>
+    </details>
 
     <div class="toolbar" style="margin-bottom:12px;">
       <div class="search-field">
@@ -406,7 +406,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
             ${q.note ? `<p class="quote-note">${esc(q.note)}</p>` : ''}
             <div class="quote-card-foot">
               <span class="meta-label">
-                ${[q.page_ref, sourceLabel(q.source), fmtDate(q.created_at)].filter(Boolean).join(' · ')}
+                ${[q.page_ref, sourceLabel(q.source), fmtDate(q.created_at)].filter(Boolean).join(', ')}
               </span>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${q.file_id && q.chapter_idx != null ? `<a class="btn btn--outline btn--sm" href="#/read/${esc(q.book_id)}/${esc(q.file_id)}?ch=${esc(q.chapter_idx)}&hl=${esc(q.id)}" title="Im Buch an dieser Stelle öffnen">Im Buch öffnen</a>` : ''}

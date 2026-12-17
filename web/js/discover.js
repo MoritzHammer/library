@@ -31,7 +31,7 @@ function renderRecCard(b, coverUrlFn) {
       <a class="dash-reading-thumb" href="#/book/${esc(b.id)}">${thumb}</a>
       <div class="dash-reading-info">
         <a class="dash-reading-title" href="#/book/${esc(b.id)}">${esc(b.title)}</a>
-        <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannt')}${b.page_count ? ` · ${b.page_count} S.` : ''}</span>
+        <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannt')}${b.page_count ? `, ${b.page_count} Seiten` : ''}</span>
         <div class="continent-chips" style="margin-top:6px;">
           ${(b.reasons || []).slice(0, 3).map((r) => `<span class="continent-chip" style="font-size:0.6875rem;padding:2px 7px;">${esc(r)}</span>`).join('')}
         </div>
@@ -139,8 +139,8 @@ function renderUniverseSvg(universe, filterGenre, filterStatus) {
       </svg>
     </div>
     <div class="hm-legend" style="margin-top:8px;">
-      <span class="meta-label" id="uni-hover-info">Tippen oder Maus über einen Stern · Klick öffnet das Buch</span>
-      <span class="meta-label">Linien: <strong style="color:var(--red);">Reihe</strong> · <strong style="color:var(--blue);">Autor</strong> · Genre</span>
+      <span class="meta-label" id="uni-hover-info">Ein Tipp auf einen Punkt öffnet das Buch.</span>
+      <span class="meta-label">Linien: <strong style="color:var(--red);">Reihe</strong>, <strong style="color:var(--blue);">Autor</strong>, Genre</span>
     </div>
   `;
 }
@@ -155,8 +155,7 @@ export function renderDiscoverView(
   container.innerHTML = `
     <div class="page-head">
       <div>
-        <p class="meta-label">Regelbasiert · ohne KI</p>
-        <h1 class="section-title">ENTDECKEN</h1>
+        <h1 class="section-title">Entdecken</h1>
       </div>
       <div class="page-head-meta">
         <div class="seg-group" role="group" aria-label="Stimmung wählen">
@@ -227,7 +226,7 @@ export function renderDiscoverView(
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Buchuniversum</h2>
-          <span class="meta-label">${universe?.nodes?.length || 0} Bücher · ${universe?.clusters?.length || 0} Genre-Cluster</span>
+          <span class="meta-label">${universe?.nodes?.length || 0} Bücher in ${universe?.clusters?.length || 0} Genres</span>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <label for="uni-genre-filter" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Genre im Buchuniversum</label>

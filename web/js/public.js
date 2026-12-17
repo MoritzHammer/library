@@ -780,7 +780,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                       <strong>${esc(u.display_name)}</strong>
                       <span class="meta-label">@${esc(u.username)}</span>
                     </span>
-                    <span class="meta-label">${esc(parts.join(' · ') || 'Öffentliches Profil')}</span>
+                    <span class="meta-label">${esc(parts.join(', ') || 'Öffentliches Profil')}</span>
                   </button>`;
               }).join('') : '<p class="body-copy">Kein passender Benutzer gefunden. Prüfe die Schreibweise oder leere das Suchfeld.</p>'}
             </div>
@@ -974,7 +974,7 @@ export async function bootPublicView({ viewRoot, toast }) {
         <div class="detail-layout">
           <div class="detail-main">
             <div class="detail-main-head">
-              <p class="meta-label">${esc(eyebrowParts.join(' · '))}</p>
+              <p class="meta-label">${esc(eyebrowParts.join(', '))}</p>
               <h1 class="detail-title">${esc(book.title)}</h1>
               ${book.subtitle ? `<p class="detail-subtitle">${esc(book.subtitle)}</p>` : ''}
               <p class="detail-authors">${esc(authors)}</p>
@@ -1154,8 +1154,8 @@ export async function bootPublicView({ viewRoot, toast }) {
           <div class="page-head-brand">
             ${brandMarkGridSvg({ className: 'brand-mark--user' })}
             <div class="page-head-titles">
-              <p class="meta-label">Öffentliche Ansicht${metaParts.length ? ` · ${metaParts.join(' · ')}` : ''}</p>
               <h1 class="section-title">${esc(d.user.display_name)}</h1>
+              <p class="meta-label">${metaParts.join(', ')}</p>
             </div>
           </div>
           <div class="page-head-meta">
@@ -1172,7 +1172,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             <div class="shelf-header">
               <div class="shelf-header-left">
                 <h2 class="shelf-title">Wunschliste</h2>
-                <span class="meta-label">${d.wishlist.length} ${d.wishlist.length === 1 ? 'Buch' : 'Bücher'} · nach Priorität sortiert · Reservierungen bleiben für ${esc(d.user.display_name)} unsichtbar</span>
+                <span class="meta-label">${d.wishlist.length} ${d.wishlist.length === 1 ? 'Buch' : 'Bücher'}. Reservierungen sieht ${esc(d.user.display_name)} nicht.</span>
               </div>
             </div>
             <div id="pub-wishlist-grid">${wishlistGridHtml(d)}</div>
@@ -1229,7 +1229,7 @@ export async function bootPublicView({ viewRoot, toast }) {
         <section class="panel" id="suggest-section" aria-label="Buchvorschlag einreichen" style="margin-top:32px;">
           <div class="panel-head">
             <h2 class="shelf-title">Buch vorschlagen</h2>
-            <span class="meta-label">Für ${esc(d.user.display_name)} · Name erforderlich</span>
+            <span class="meta-label">Bitte gib deinen Namen an.</span>
           </div>
           <p class="body-copy" style="margin-bottom:16px;">
             Du kennst ein Buch, das in die Bibliothek von ${esc(d.user.display_name)} gehört? Suche es optional kurz heraus oder trage Titel und Autor direkt ein.

@@ -85,7 +85,6 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
-        <span class="meta-label">Internes Sharing</span>
         <h1 class="section-title">Lesekreis</h1>
       </div>
     </div>
@@ -122,7 +121,6 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
     viewRoot.innerHTML = `
       <div class="page-head">
         <div>
-          <span class="meta-label">Internes Sharing</span>
           <h1 class="section-title">Lesekreis</h1>
         </div>
       </div>
@@ -363,7 +361,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
           <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-back-members" title="Zurück zur Mitgliederübersicht"><span aria-hidden="true">←</span> Zurück zum Lesekreis</button>
           <div>
             <h2 class="shelf-title">${esc(name)}</h2>
-            <span class="meta-label">${c.books.length} freigegebene Bücher · ${esc(catalogModeBadge(c.catalog_mode))}</span>
+            <span class="meta-label">${c.books.length} Bücher, ${esc(catalogModeBadge(c.catalog_mode))}</span>
           </div>
           <button type="button" class="btn ${c.is_following ? 'btn--outline' : 'btn--primary'} btn--sm circle-touch-btn" data-toggle-follow="${c.user_id}" data-following="${c.is_following ? '1' : '0'}" title="${c.is_following ? 'Diesem Nutzer nicht mehr folgen' : 'Diesem Nutzer folgen'}">
             ${c.is_following ? 'Entfolgen' : 'Folgen'}
@@ -550,7 +548,6 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
     viewRoot.innerHTML = `
       <div class="page-head">
         <div>
-          <span class="meta-label">Internes Sharing</span>
           <h1 class="section-title">Lesekreis</h1>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">

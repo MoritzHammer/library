@@ -103,13 +103,13 @@ function renderHeatmapSection(activity, books, selectedYear) {
   if (parsedYear && parsedYear >= 1900 && parsedYear <= 2200) {
     start = new Date(parsedYear, 0, 1, 12, 0, 0);
     end = new Date(parsedYear, 11, 31, 12, 0, 0);
-    rangeSubtitle = `Jahr ${parsedYear} · KOReader Sync, Lesezeiträume & analoge Einträge`;
+    rangeSubtitle = `Jahr ${parsedYear}, aus KOReader, Lesezeiträumen und eigenen Einträgen`;
   } else {
     end = new Date();
     end.setHours(12, 0, 0, 0);
     start = new Date(end);
     start.setDate(start.getDate() - 364);
-    rangeSubtitle = 'Letzte 12 Monate · KOReader Sync, Lesezeiträume & analoge Einträge';
+    rangeSubtitle = 'Letzte 12 Monate, aus KOReader, Lesezeiträumen und eigenen Einträgen';
   }
 
   // Rewind grid start to Monday (Mon=0..Sun=6) while remembering exact range start
@@ -288,9 +288,9 @@ function renderGoalSection(data, selectedYear) {
     if (!target || goalYear !== nowYear) return '';
     const expected = target * yearFrac;
     const diff = Math.round(current - expected);
-    if (diff > 0) return ` · ${fmtInt(diff)} ${unit} voraus`;
-    if (diff < 0) return ` · ${fmtInt(Math.abs(diff))} ${unit} hinter Schnitt`;
-    return ' · genau im Plan';
+    if (diff > 0) return `, ${fmtInt(diff)} ${unit} voraus`;
+    if (diff < 0) return `, ${fmtInt(Math.abs(diff))} ${unit} hinter Schnitt`;
+    return ', genau im Plan';
   };
 
   const goals = [];
@@ -336,7 +336,7 @@ function renderGoalSection(data, selectedYear) {
       current: p.current_streak || 0,
       target: g.target_streak,
       cls: 'bar-fill--red',
-      extra: ` · Rekord: ${p.max_streak || 0} T.`,
+      extra: `, Rekord ${p.max_streak || 0} Tage`,
     });
   }
   if (g?.target_series) {
@@ -432,7 +432,7 @@ function renderGoalSection(data, selectedYear) {
           ${continents.map((c) => `
             <span class="continent-chip">
               <strong>${esc(c.name)}</strong>
-              <span class="meta-label">${fmtInt(c.books)} B. · ${fmtInt(c.authors)} A.</span>
+              <span class="meta-label">${fmtInt(c.books)} ${c.books === 1 ? 'Buch' : 'Bücher'}</span>
             </span>
           `).join('')}
         </div>
@@ -545,7 +545,7 @@ function renderBacklogSection(backlog, totals) {
         <div class="meta-cell">
           <span class="meta-label">Gesamtbestand</span>
           <strong>${fmtInt(totals.total_books)} Bücher</strong>
-          <span class="meta-label">${fmtInt(totals.read_books)} gelesen · ${fmtInt(backlog.unread_books)} ungelesen</span>
+          <span class="meta-label">${fmtInt(totals.read_books)} gelesen, ${fmtInt(backlog.unread_books)} ungelesen</span>
         </div>
         <div class="meta-cell">
           <span class="meta-label">Ungelesene Seiten</span>
@@ -665,8 +665,7 @@ export function renderStatsView(
   container.innerHTML = `
     <div class="page-head">
       <div>
-        <p class="meta-label">Auswertung · ${esc(periodLabel)}</p>
-        <h1 class="section-title">LESESTATISTIK</h1>
+        <h1 class="section-title">Statistik</h1>
       </div>
       <div class="page-head-meta">
         <label class="meta-label" for="stats-year">Jahr</label>
@@ -694,12 +693,12 @@ export function renderStatsView(
       <div class="kpi-card kpi-card--red">
         <span class="meta-label">Gelesen (${year && year !== 'all' ? esc(year) : 'Gesamt'})</span>
         <span class="kpi-value">${fmtInt(t.period_books_read)}</span>
-        <span class="kpi-sub">Gesamt: ${fmtInt(t.read_books)} · Aktiv: ${fmtInt(t.reading_books)}</span>
+        <span class="kpi-sub">${fmtInt(t.read_books)} insgesamt</span>
       </div>
       <div class="kpi-card kpi-card--blue">
         <span class="meta-label">Gelesene Seiten</span>
         <span class="kpi-value">${fmtInt(t.period_pages_read)}</span>
-        <span class="kpi-sub">Ø ${t.avg_pages_per_book ? fmtInt(t.avg_pages_per_book) : '–'} S./Buch · Alle Jahre: ${fmtInt(t.all_time_pages_read)}</span>
+        <span class="kpi-sub">Ø ${t.avg_pages_per_book ? fmtInt(t.avg_pages_per_book) : '–'} Seiten pro Buch</span>
       </div>
       <div class="kpi-card kpi-card--yellow">
         <span class="meta-label">Ø Bewertung</span>
@@ -709,12 +708,12 @@ export function renderStatsView(
       <div class="kpi-card">
         <span class="meta-label">Vielfalt</span>
         <span class="kpi-value">${fmtInt(t.distinct_authors_read || 0)}</span>
-        <span class="kpi-sub">Autoren · ${fmtInt(t.distinct_genres_read || 0)} Genres · ${fmtInt(t.distinct_continents_read || 0)} Kontinente</span>
+        <span class="kpi-sub">Autoren, ${fmtInt(t.distinct_genres_read || 0)} Genres</span>
       </div>
       <div class="kpi-card">
         <span class="meta-label">Bestand</span>
         <span class="kpi-value">${fmtInt(t.total_books)}</span>
-        <span class="kpi-sub">${fmtInt(t.books_with_files)} digital · ${fmtInt(t.unread_books)} ungelesen${t.abandoned_books ? ` · ${fmtInt(t.abandoned_books)} abgebrochen` : ''}</span>
+        <span class="kpi-sub">${fmtInt(t.books_with_files)} digital, ${fmtInt(t.unread_books)} ungelesen</span>
       </div>
     </section>
 
@@ -747,7 +746,7 @@ export function renderStatsView(
               <div class="bar-item">
                 <div class="bar-item-head">
                   <strong>${esc(g.name)}</strong>
-                  <span class="meta-label">${fmtInt(g.books)} ${g.books === 1 ? 'Buch' : 'Bücher'} · ${fmtInt(g.pages)} S.${g.avg_rating ? ` · ${fmtDec(g.avg_rating, 1)} ★` : ''}</span>
+                  <span class="meta-label">${fmtInt(g.books)} ${g.books === 1 ? 'Buch' : 'Bücher'}, ${fmtInt(g.pages)} Seiten${g.avg_rating ? `, ${fmtDec(g.avg_rating, 1)} ★` : ''}</span>
                 </div>
                 <div class="bar-track"><div class="bar-fill bar-fill--blue" style="width:${(g.books / maxGenreBooks * 100).toFixed(1)}%"></div></div>
               </div>
@@ -787,7 +786,7 @@ export function renderStatsView(
               <div class="bar-item">
                 <div class="bar-item-head">
                   <strong>${esc(a.name)}</strong>
-                  <span class="meta-label">${fmtInt(a.books)} ${a.books === 1 ? 'Buch' : 'Bücher'} · ${fmtInt(a.pages)} S.${a.avg_rating ? ` · ${fmtDec(a.avg_rating, 1)} ★` : ''}</span>
+                  <span class="meta-label">${fmtInt(a.books)} ${a.books === 1 ? 'Buch' : 'Bücher'}, ${fmtInt(a.pages)} Seiten${a.avg_rating ? `, ${fmtDec(a.avg_rating, 1)} ★` : ''}</span>
                 </div>
                 <div class="bar-track"><div class="bar-fill bar-fill--red" style="width:${(a.books / maxAuthorBooks * 100).toFixed(1)}%"></div></div>
               </div>

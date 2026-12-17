@@ -1417,6 +1417,16 @@ body.is-night .bulk-bar .btn--outline { border-color: rgba(16, 17, 19, 0.45); }
 }
 .bulk-bar .select { background: var(--paper); color: var(--ink); min-width: 140px; min-height: 44px; }
 
+/* Zitate: Formular und Importe eingeklappt, die Liste steht zuerst (T93). */
+.quotes-fold { border-top: 1px solid var(--line); }
+.quotes-fold + .quotes-fold { margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.quotes-fold-head { min-height: 48px; display: flex; align-items: center; font-weight: 700; list-style: none; }
+.quotes-fold-head::-webkit-details-marker { display: none; }
+.quotes-fold-head::after { content: ""; width: 9px; height: 9px; margin-left: auto; margin-right: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.quotes-fold[open] > .quotes-fold-head::after { transform: rotate(-135deg); }
+.quotes-fold[open] { padding-bottom: 16px; }
+.quotes-import-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
 /* ─── LESE-TIMER ─── */
 .reading-timer-strip {
   background: var(--surface);
