@@ -115,7 +115,7 @@ pub async fn review_queue(db: &SqlitePool, user_id: i64, today: &str) -> AppResu
         ORDER BY (r.quote_id IS NULL) ASC, r.due_on ASC, q.created_at ASC
         "#
     );
-    let rows: Vec<DueRow> = sqlx::query_as(&sql).bind(user_id).bind(today).fetch_all(db).await?;
+    let rows: Vec<DueRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())).bind(user_id).bind(today).fetch_all(db).await?;
     let done_today: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM quote_reviews WHERE user_id = ? AND last_seen_on = ?",
     )
@@ -155,10 +155,10 @@ pub async fn record_review(
     today: &str,
 ) -> AppResult<ReviewRecorded> {
     let vis = crate::visibility::accessible("b", user_id);
-    let owned: Option<i64> = sqlx::query_scalar(&format!(
+    let owned: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT 1 FROM book_quotes q JOIN books b ON b.id = q.book_id
          WHERE q.id = ? AND q.user_id = ? AND {vis} AND TRIM(q.quote_text) != ''"
-    ))
+    )))
     .bind(quote_id)
     .bind(user_id)
     .fetch_optional(db)

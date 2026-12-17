@@ -543,7 +543,10 @@ pub async fn extract_ebooks_from_zip(
             if entry.is_dir() {
                 continue;
             }
-            let raw_name = entry.name().replace('\\', "/");
+            let Ok(raw_name) = entry.name().map(|n| n.replace('\\', "/")) else {
+                copy_errors += 1;
+                continue;
+            };
             if raw_name.contains("..")
                 || raw_name.starts_with('/')
                 || raw_name.split('/').any(|seg| {
@@ -774,7 +777,7 @@ mod tests {
     }
 
     async fn count(state: &AppState, table: &str) -> i64 {
-        sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
             .fetch_one(&state.db)
             .await
             .unwrap()

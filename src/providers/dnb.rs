@@ -62,7 +62,6 @@ pub async fn search(state: &AppState, query: &MetadataQuery) -> AppResult<Vec<Me
 
 fn parse_oai_dc(xml: &str) -> Vec<MetadataCandidate> {
     let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(true);
     let mut buf = Vec::new();
     let mut out = Vec::new();
 
@@ -100,10 +99,8 @@ fn parse_oai_dc(xml: &str) -> Vec<MetadataCandidate> {
                     text.clear();
                 }
             }
-            Ok(Event::Text(t)) if in_dc && field.is_some() => {
-                if let Ok(s) = t.unescape() {
-                    text.push_str(&s);
-                }
+            Ok(ev @ (Event::Text(_) | Event::CData(_) | Event::GeneralRef(_))) if in_dc && field.is_some() => {
+                text.push_str(&crate::ebook::xml_text(&ev).unwrap_or_default());
             }
             Ok(Event::End(e)) => {
                 let name = e.local_name().as_ref().to_vec();

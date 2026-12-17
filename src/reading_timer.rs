@@ -122,7 +122,7 @@ async fn book_info(db: &SqlitePool, uid: i64, book_id: &str) -> AppResult<Option
          WHERE b.id = ? AND {}",
         visibility::accessible("b", uid)
     );
-    Ok(sqlx::query_as::<_, BookInfo>(&sql)
+    Ok(sqlx::query_as::<_, BookInfo>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(uid)
         .bind(book_id)
         .fetch_optional(db)

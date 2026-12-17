@@ -105,7 +105,7 @@ pub async fn find_duplicate(
     }
 
     let own_sql = format!("SELECT id, title, subtitle, authors FROM books b WHERE {}", crate::visibility::own("b", user_id));
-    let rows: Vec<(String, String, Option<String>, String)> = sqlx::query_as(&own_sql).fetch_all(db).await?;
+    let rows: Vec<(String, String, Option<String>, String)> = sqlx::query_as(sqlx::AssertSqlSafe(own_sql.as_str())).fetch_all(db).await?;
 
     let target_norm = normalize_match_title(clean_title);
     let mut fuzzy_hit: Option<String> = None;

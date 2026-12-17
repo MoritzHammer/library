@@ -95,9 +95,9 @@ pub async fn open(path: &Path) -> anyhow::Result<SqlitePool> {
     match version {
         0 => {
             for stmt in SCHEMA {
-                sqlx::query(stmt).execute(&pool).await?;
+                sqlx::query(*stmt).execute(&pool).await?;
             }
-            sqlx::query(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("PRAGMA user_version = {SCHEMA_VERSION}")))
                 .execute(&pool)
                 .await?;
         }

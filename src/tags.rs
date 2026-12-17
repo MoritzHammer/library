@@ -96,7 +96,7 @@ async fn fetch_tag(db: &SqlitePool, user_id: i64, tag_id: &str) -> AppResult<Tag
          FROM tags t WHERE t.id = ? AND t.user_id = ?",
         visibility::accessible("b", user_id)
     );
-    sqlx::query_as::<_, Tag>(&sql)
+    sqlx::query_as::<_, Tag>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(tag_id)
         .bind(user_id)
         .fetch_optional(db)
@@ -113,7 +113,7 @@ pub async fn list_tags(db: &SqlitePool, user_id: i64) -> AppResult<Vec<Tag>> {
          ORDER BY t.name COLLATE NOCASE",
         visibility::accessible("b", user_id)
     );
-    Ok(sqlx::query_as::<_, Tag>(&sql).bind(user_id).fetch_all(db).await?)
+    Ok(sqlx::query_as::<_, Tag>(sqlx::AssertSqlSafe(sql.as_str())).bind(user_id).fetch_all(db).await?)
 }
 
 pub async fn create_tag(db: &SqlitePool, user_id: i64, input: TagInput) -> AppResult<Tag> {

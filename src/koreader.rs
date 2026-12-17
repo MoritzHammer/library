@@ -125,7 +125,7 @@ async fn authenticate(state: &AppState, headers: &HeaderMap) -> AppResult<i64> {
                 ));
             }
             let id: i64 = sqlx::query_scalar(
-                "INSERT INTO users (username) VALUES (?)
+                "INSERT INTO users (username, public_profile, public_wishlist, accept_suggestions) VALUES (?, 0, 0, 0)
                  ON CONFLICT(username) DO UPDATE SET username = excluded.username
                  RETURNING id",
             )
@@ -177,7 +177,7 @@ async fn users_create(
             return Err(AppError::Unauthorized("Ungültiger KOReader Sync-Key.".into()));
         }
     }
-    sqlx::query("INSERT INTO users (username) VALUES (?) ON CONFLICT(username) DO NOTHING")
+    sqlx::query("INSERT INTO users (username, public_profile, public_wishlist, accept_suggestions) VALUES (?, 0, 0, 0) ON CONFLICT(username) DO NOTHING")
         .bind(username)
         .execute(&state.db)
         .await?;

@@ -124,7 +124,7 @@ async fn main() -> anyhow::Result<()> {
                     Some(id) => id,
                     None => {
                         let Ok(id) = sqlx::query_scalar::<_, i64>(
-                            "INSERT INTO users (username) VALUES (?) ON CONFLICT(username) DO UPDATE SET username = excluded.username RETURNING id",
+                            "INSERT INTO users (username, public_profile, public_wishlist, accept_suggestions) VALUES (?, 0, 0, 0) ON CONFLICT(username) DO UPDATE SET username = excluded.username RETURNING id",
                         )
                         .bind(&bg_state.config.default_user)
                         .fetch_one(&bg_state.db)

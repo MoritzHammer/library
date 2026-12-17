@@ -272,7 +272,7 @@ pub async fn list_issues(db: &SqlitePool, user_id: i64) -> AppResult<Vec<Quality
          FROM books b
          WHERE {own_cond}"
     );
-    let rows: Vec<QualityBookRow> = sqlx::query_as(&sql).fetch_all(db).await?;
+    let rows: Vec<QualityBookRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())).fetch_all(db).await?;
     if rows.is_empty() {
         return Ok(Vec::new());
     }
@@ -580,7 +580,7 @@ async fn ensure_own_book_row(db: &SqlitePool, user_id: i64, book_id: &str) -> Ap
         "SELECT 1 FROM books b WHERE b.id = ? AND {}",
         visibility::own("b", user_id)
     );
-    let hit: Option<i64> = sqlx::query_scalar(&sql)
+    let hit: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(book_id)
         .fetch_optional(db)
         .await?;

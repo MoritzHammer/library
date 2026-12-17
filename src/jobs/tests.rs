@@ -346,7 +346,7 @@ async fn migration_0043_keeps_existing_data() {
     let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
     let all = sqlx::migrate!("./migrations");
     for m in all.iter().filter(|m| m.version < 43) {
-        sqlx::raw_sql(&m.sql).execute(&db).await.unwrap();
+        sqlx::raw_sql(m.sql.clone()).execute(&db).await.unwrap();
     }
     sqlx::raw_sql(
         "INSERT INTO books (id, title, annas_md5) VALUES ('b1', 'Testbuch', 'abc');
@@ -360,7 +360,7 @@ async fn migration_0043_keeps_existing_data() {
     .unwrap();
 
     let m43 = all.iter().find(|m| m.version == 43).unwrap();
-    sqlx::raw_sql(&m43.sql).execute(&db).await.unwrap();
+    sqlx::raw_sql(m43.sql.clone()).execute(&db).await.unwrap();
 
     let jobs: Vec<(String, Option<String>)> =
         sqlx::query_as("SELECT id, book_id FROM nightly_jobs").fetch_all(&db).await.unwrap();

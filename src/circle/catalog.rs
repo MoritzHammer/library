@@ -333,7 +333,7 @@ pub async fn list_book_peers(db: &SqlitePool, viewer_id: i64, book_id: &str) -> 
         visibility::accessible("b", viewer_id)
     );
     let (src_title, src_authors_json, src_isbn13): (String, String, Option<String>) =
-        sqlx::query_as(&source_sql)
+        sqlx::query_as(sqlx::AssertSqlSafe(source_sql.as_str()))
             .bind(book_id)
             .fetch_optional(db)
             .await?
@@ -405,7 +405,7 @@ pub async fn list_book_peers(db: &SqlitePool, viewer_id: i64, book_id: &str) -> 
         _ => {}
     }
 
-    let mut query = sqlx::query_as::<_, PeerCandidateRow>(&sql).bind(viewer_id);
+    let mut query = sqlx::query_as::<_, PeerCandidateRow>(sqlx::AssertSqlSafe(sql.as_str())).bind(viewer_id);
     for b in &binds {
         query = query.bind(b);
     }

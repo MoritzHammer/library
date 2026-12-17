@@ -64,7 +64,7 @@ impl Scope {
 /// Wirft 404, wenn `user_id` das Buch nicht öffnen darf (nicht vorhanden, fremd und nicht freigegeben).
 pub async fn ensure_accessible(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<()> {
     let sql = format!("SELECT 1 FROM books b WHERE b.id = ? AND {}", accessible("b", user_id));
-    let hit: Option<i64> = sqlx::query_scalar(&sql).bind(book_id).fetch_optional(db).await?;
+    let hit: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str())).bind(book_id).fetch_optional(db).await?;
     hit.map(|_| ()).ok_or(AppError::NotFound)
 }
 
@@ -78,7 +78,7 @@ pub async fn filter_accessible(db: &SqlitePool, user_id: i64, ids: &[String]) ->
     for chunk in ids.chunks(400) {
         let placeholders = vec!["?"; chunk.len()].join(", ");
         let sql = format!("SELECT b.id FROM books b WHERE b.id IN ({placeholders}) AND {cond}");
-        let mut q = sqlx::query_scalar::<_, String>(&sql);
+        let mut q = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql.as_str()));
         for id in chunk {
             q = q.bind(id);
         }

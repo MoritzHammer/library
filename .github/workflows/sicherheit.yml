@@ -1,0 +1,38 @@
+name: Sicherheits-Scan
+
+# Prüft die Rust-Abhängigkeiten gegen die RustSec-Datenbank: jede Woche und wenn sich Cargo.lock ändert.
+# Schlägt der Lauf fehl, gibt es eine bekannte Lücke. GitHub schickt dann je nach Einstellung eine Mail.
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  push:
+    branches: [main]
+    paths: [Cargo.lock, .github/workflows/sicherheit.yml]
+  pull_request:
+    paths: [Cargo.lock, .github/workflows/sicherheit.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo-audit
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: ${{ runner.os }}-cargo-audit
+
+      - name: Install cargo-audit
+        run: command -v cargo-audit || cargo install cargo-audit --locked
+
+      - name: Abhängigkeiten prüfen
+        run: cargo audit

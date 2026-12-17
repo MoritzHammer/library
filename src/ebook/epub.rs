@@ -27,7 +27,7 @@ fn attr(e: &quick_xml::events::BytesStart, name: &[u8]) -> Option<String> {
     e.attributes()
         .flatten()
         .find(|a| a.key.local_name().as_ref() == name)
-        .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+        .and_then(|a| a.normalized_value(quick_xml::XmlVersion::Implicit1_0).ok().map(|v| v.into_owned()))
 }
 
 /// Resolves `href` relative to the directory of the OPF file and decodes %XX.
@@ -92,7 +92,7 @@ pub(crate) fn find_opf_path(zip: &mut ZipArchive<File>) -> anyhow::Result<String
     }
     // Some broken files lack container.xml: take the first .opf entry.
     (0..zip.len())
-        .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string()))
+        .filter_map(|i| zip.by_index(i).ok().and_then(|f| f.name().ok().map(|n| n.into_owned())))
         .find(|n| n.to_ascii_lowercase().ends_with(".opf"))
         .ok_or_else(|| anyhow!("no OPF package document found"))
 }
@@ -111,7 +111,6 @@ pub fn extract(path: &Path, page_chars: usize) -> anyhow::Result<ExtractedMeta> 
     let mut identifiers: Vec<String> = Vec::new();
 
     let mut reader = Reader::from_reader(opf.as_slice());
-    reader.config_mut().trim_text(true);
     let mut buf = Vec::new();
     let mut current: Option<Vec<u8>> = None;
     let mut text = String::new();
@@ -149,17 +148,9 @@ pub fn extract(path: &Path, page_chars: usize) -> anyhow::Result<ExtractedMeta> 
                 }
                 _ => {}
             },
-            Ok(Event::Text(t)) => {
+            Ok(ev @ (Event::Text(_) | Event::CData(_) | Event::GeneralRef(_))) => {
                 if current.is_some() {
-                    let s = t.unescape().map(|c| c.into_owned()).unwrap_or_else(|_| {
-                        String::from_utf8_lossy(&t.into_inner()).into_owned()
-                    });
-                    text.push_str(&s);
-                }
-            }
-            Ok(Event::CData(t)) => {
-                if current.is_some() {
-                    text.push_str(&String::from_utf8_lossy(&t.into_inner()));
+                    text.push_str(&crate::ebook::xml_text(&ev).unwrap_or_default());
                 }
             }
             Ok(Event::End(e)) => {

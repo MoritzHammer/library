@@ -77,7 +77,7 @@ impl AppState {
             .await
             .unwrap_or(0);
         if user_count == 0 && !config.default_user.trim().is_empty() {
-            let _ = sqlx::query("INSERT OR IGNORE INTO users (username) VALUES (?)")
+            let _ = sqlx::query("INSERT OR IGNORE INTO users (username, public_profile, public_wishlist, accept_suggestions) VALUES (?, 0, 0, 0)")
                 .bind(config.default_user.trim())
                 .execute(&db)
                 .await;

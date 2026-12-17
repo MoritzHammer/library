@@ -250,7 +250,7 @@ async fn own_book_copy(
         crate::visibility::own("b", owner_id)
     );
     let row: Option<(String, String, Option<String>, Option<i64>)> =
-        sqlx::query_as(&sql).bind(book_id).fetch_optional(db).await?;
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())).bind(book_id).fetch_optional(db).await?;
     let (title, authors, isbn, pages) = row.ok_or(AppError::NotFound)?;
     Ok((title, split_authors(&authors), isbn, pages))
 }
@@ -412,7 +412,7 @@ async fn accepted_members(db: &SqlitePool, read_id: i64, viewer_id: i64) -> AppR
         "#
     );
     let rows: Vec<(i64, String, Option<String>, i64, bool)> =
-        sqlx::query_as(&sql).bind(read_id).fetch_all(db).await?;
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())).bind(read_id).fetch_all(db).await?;
     Ok(rows
         .into_iter()
         .map(|(uid, username, display_name, progress, is_owner)| ReadMemberView {
@@ -436,7 +436,7 @@ async fn my_progress(db: &SqlitePool, read_id: i64, viewer_id: i64) -> AppResult
         WHERE m.read_id = ? AND m.user_id = ?
         "#
     );
-    let row: Option<(i64, Option<String>)> = sqlx::query_as(&sql)
+    let row: Option<(i64, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(read_id)
         .bind(viewer_id)
         .fetch_optional(db)
@@ -543,7 +543,7 @@ pub async fn list_reads(db: &SqlitePool, viewer_id: i64) -> AppResult<Vec<ReadLi
 
     // Eigene Mitgliedschaften (Status, Buch, Fortschritt) in einer Abfrage.
     let own_rows: Vec<(i64, String, Option<String>, i64, Option<String>, Option<i64>, Option<i64>)> = sqlx::query_as(
-        &format!(
+        sqlx::AssertSqlSafe(format!(
             r#"
             SELECT m.read_id, m.state, m.book_id, m.progress_percent AS progress,
                    b.title, b.has_cover, b.cover_version
@@ -551,7 +551,7 @@ pub async fn list_reads(db: &SqlitePool, viewer_id: i64) -> AppResult<Vec<ReadLi
                 LEFT JOIN books b ON b.id = m.book_id
             WHERE m.user_id = ?
             "#
-        ),
+        )),
     )
     .bind(viewer_id)
     .fetch_all(db)
@@ -567,7 +567,7 @@ pub async fn list_reads(db: &SqlitePool, viewer_id: i64) -> AppResult<Vec<ReadLi
 
     // Fortschritt aller angenommenen Mitglieder für die Karten.
     let member_rows: Vec<(i64, i64, String, Option<String>, i64, bool)> = sqlx::query_as(
-        &format!(
+        sqlx::AssertSqlSafe(format!(
             r#"
             SELECT m.read_id, m.user_id, u.username, u.display_name, m.progress_percent AS progress,
                    (r.owner_id = m.user_id) AS is_owner
@@ -582,7 +582,7 @@ pub async fn list_reads(db: &SqlitePool, viewer_id: i64) -> AppResult<Vec<ReadLi
               )
             ORDER BY is_owner DESC, m.joined_at ASC, m.user_id ASC
             "#
-        ),
+        )),
     )
     .bind(viewer_id)
     .bind(viewer_id)

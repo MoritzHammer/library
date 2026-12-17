@@ -182,7 +182,7 @@ pub async fn list(db: &SqlitePool, user_id: i64, scope: crate::visibility::Scope
     let sql = format!(
         "{SUMMARY_SELECT} WHERE {cond} ORDER BY COALESCE(b.added_at, substr(b.created_at, 1, 10)) DESC, b.created_at DESC"
     );
-    let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
+    let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
@@ -207,7 +207,7 @@ pub async fn list_own(db: &SqlitePool, user_id: i64) -> AppResult<Vec<BookSummar
 /// Einzelnes Buch; 404, wenn es für den Nutzer weder eigen noch freigegeben ist.
 pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookSummary> {
     let sql = format!("{SUMMARY_SELECT} WHERE b.id = ? AND {}", crate::visibility::accessible("b", user_id));
-    let row: Option<SummaryRow> = sqlx::query_as(&sql)
+    let row: Option<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
@@ -279,7 +279,7 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
              ORDER BY COALESCE(b.series_index, 9999), b.title COLLATE NOCASE",
             crate::visibility::accessible("b", user_id)
         );
-        let rows: Vec<SummaryRow> = sqlx::query_as(&sql)
+        let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(user_id)
             .bind(user_id)
             .bind(user_id)
@@ -331,5 +331,5 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
 /// ISBN-Suche nur in den eigenen Büchern: Ein Buch eines anderen Nutzers ist kein Duplikat.
 pub async fn find_by_isbn(db: &SqlitePool, user_id: i64, isbn13: &str) -> AppResult<Option<String>> {
     let sql = format!("SELECT id FROM books b WHERE b.isbn13 = ? AND {} LIMIT 1", crate::visibility::own("b", user_id));
-    Ok(sqlx::query_scalar(&sql).bind(isbn13).fetch_optional(db).await?)
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str())).bind(isbn13).fetch_optional(db).await?)
 }
