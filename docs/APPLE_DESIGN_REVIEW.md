@@ -7,6 +7,18 @@ Stand: 17.12.2026, Version nach 0.3.27. Maßstab: Human Interface Guidelines (HI
 - **Als Web-App fürs eigene Netz:** solide Basis, aber nicht bestanden. Das liegt an Hierarchie und Fülle auf dem Handy, nicht am Bauhaus-Stil. Eine eigene Gestaltung ist kein Mangel.
 - **Im App Store:** würde mit hoher Wahrscheinlichkeit abgelehnt. Die iOS-App ist eine Hülle um die Webseite (Regel 4.2), und die App bindet mit Anna's Archive einen Dienst ein, für den es keine Erlaubnis der Rechteinhaber gibt (5.2). Für die private Nutzung spielt das keine Rolle.
 
+## Nachtrag zum Umbau in v0.3.29
+
+Umgesetzt sind T89 bis T94 sowie Navigation, Buchseite, mitwachsende Schrift und Einstellungen. Gemessen bei 390 x 844 mit denselben Demodaten:
+
+| Seite | Vorher | Nachher |
+| --- | --- | --- |
+| Buchseite, erster Blick | 5793 px, 79 Bedienelemente | 1069 px, 23 Bedienelemente |
+| Einstellungen | zwei Seiten, zusammen über zehn Bildschirme | Liste plus Unterseiten mit höchstens 2000 px |
+| Untere Leiste | fünf bis sechs wechselnde Ziele plus Menü | fünf feste Ziele |
+
+Offen bleiben T95 bis T98. Weiterhin nicht geprüft: Safari, echte iPhones, VoiceOver.
+
 ## So wurde geprüft
 
 Echtes Programm mit Demodaten (41 Bücher), Chromium: Handy 390 x 844 in Tag, Nacht und Bunt, Querformat, Tablet 820 x 1180, Desktop 1440 x 900. Zehn Seiten automatisch vermessen (Tippflächen, Schriftgröße, Kontrast, Beschriftung, Überlauf) und die Bildschirmfotos angesehen.

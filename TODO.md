@@ -1197,8 +1197,8 @@ Priorität: P1. Aufwand: klein.
 
 Priorität: P2. Aufwand: klein.
 
-- [ ] Übersicht: „Heute gelesen“ eingeklappt starten, der Knopf bleibt an erster Stelle.
-- [ ] Zitate: Liste und Suche zuerst; Formular hinter „+ Zitat“, Importe (KOReader, Kindle) hinter „Importieren“.
+- [x] Übersicht: „Heute gelesen“ eingeklappt starten, der Knopf bleibt an erster Stelle.
+- [x] Zitate: Liste und Suche zuerst; Formular hinter „+ Zitat“, Importe (KOReader, Kindle) hinter „Importieren“.
 - **Bereiche:** `web/js/dashboard.js`, `web/js/quotes.js`.
 - **Abnahme:** Auf dem Handy sind ohne Scrollen Widgets bzw. das erste Zitat sichtbar. Beide Formulare öffnen mit einem Tipp und setzen den Fokus ins erste Feld.
 
@@ -1206,7 +1206,7 @@ Priorität: P2. Aufwand: klein.
 
 Priorität: P2. Aufwand: klein bis mittel.
 
-- [ ] Großbuchstaben (`.meta-label`) nur noch für kurze Beschriftungen bis etwa drei Wörter. Sätze bekommen eine eigene Klasse für Hinweistexte.
+- [x] Großbuchstaben (`.meta-label`) nur noch für kurze Beschriftungen bis etwa drei Wörter. Sätze bekommen eine eigene Klasse für Hinweistexte.
 - **Bereiche:** `web/css/style.css`, Einstellungen, Buchseite, Statistik.
 - **Abnahme:** Kein vollständiger Satz erscheint in Großbuchstaben. Regel in `DESIGN.md` ergänzt.
 

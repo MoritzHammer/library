@@ -26,13 +26,19 @@ async function loadBookListsInto(root, bookId) {
   }
 }
 
+// Vor dem Start zählt nur die Gesamtdauer, danach auch der Rest.
+function lesezeit(book) {
+  const parts = readingTimeSummary(book.reading_time).split(' · ');
+  return (book.status === 'reading' ? parts : parts.slice(0, 1)).join(', ');
+}
+
 function factsRows(book) {
   const rows = [];
   if (book.page_count) rows.push(['Seiten', `${book.page_count}${book.page_count_source === 'estimate' ? ' (geschätzt)' : ''}`]);
   if (book.language) rows.push(['Sprache', String(book.language).toUpperCase()]);
   if (book.publisher) rows.push(['Verlag', book.publisher]);
   if (book.published_date) rows.push(['Erschienen', book.published_date]);
-  if (book.reading_time) rows.push(['Lesezeit', readingTimeSummary(book.reading_time).replace(/ · /g, ', ')]);
+  if (book.reading_time) rows.push(['Lesezeit', lesezeit(book)]);
   return rows;
 }
 
