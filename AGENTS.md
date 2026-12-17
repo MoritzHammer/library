@@ -70,7 +70,7 @@ web/
     ├── widget-embed.js     # Einstellungsblock "Widgets einbinden" (Schlüssel, Vorschau, iframe- und Homepage-Code)
     ├── sidebar.js          # Seitenleiste: Suche, Ansicht und Regalauswahl, Aktionen, Konto; mobil als Drawer
     ├── global-search.js    # Clientseitige Suche über Bücher, Regale, Seiten und Einstellungen
-    ├── settings-pages.js   # Profileinstellungen und Generelle Einstellungen (#/settings/...)
+    ├── settings-pages.js   # Einstellungen: Liste (#/settings) und Unterseiten konto, darstellung, bibliothek, geraete, hilfe, verwaltung; alte Adressen leiten weiter
     ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter
     ├── ui-prefs.js         # Hintergrund und Seitenleisten-Einstellungen (localStorage)
     ├── ui-boot.js          # Setzt Hintergrund, Seitenbreite und Seitenleiste vor dem ersten Paint (CSP verbietet Inline-Skripte)
@@ -89,7 +89,7 @@ web/
     ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte
     ├── goals.js            # Jahresziel-Fortschritt (Dashboard + Statistik)
     ├── dates.js            # Einheitliches Datumsformat TT/MM/JJJJ
-    ├── onboarding.js       # Einrichtungs-Assistent für neue Nutzer (dynamisch geladen, sessionStorage-Schritt)
+    ├── onboarding.js       # Einrichtungs-Assistent (Später lokal, Nicht mehr anzeigen am Server), Hinweis auf der Übersicht (dynamisch geladen)
     ├── tour.js             # Funktions-Tour mit Hervorhebung am echten Element (dynamisch geladen)
     ├── tags.js             # Tag-Verwaltung und Tag-Filter
     ├── nav-memory.js       # Merkt Zurück-Ziele der Einstellungs- und Detailseiten

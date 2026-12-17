@@ -114,25 +114,29 @@ export function applyPageWidthPrefs(prefs = readPrefs()) {
   document.documentElement.dataset.pageWidth = w;
 }
 
-// Hintergrund-Auswahl als Vorschau-Kacheln, gruppiert. Muster-Kacheln zeigen einen echten Ausschnitt.
+// Die ersten Stile sind sofort sichtbar; „Alle anzeigen“ zeigt den Rest gruppiert.
+const BG_FIRST = ['sanft', 'schlicht', 'bauhaus', 'warm', 'raster', 'buecherregal'];
+
+function bgTilesHtml(items, current) {
+  return items.map(([val, lbl]) => `<button type="button" class="bg-choice" data-bg-choice="${val}" aria-pressed="${val === current}" title="Hintergrund: ${esc(lbl)}"><span class="bg-tile" data-bg-preview="${val}" aria-hidden="true"></span><span class="bg-choice-lbl">${esc(lbl)}</span></button>`).join('');
+}
+
+// Hintergrund-Auswahl als Vorschau-Kacheln. Muster-Kacheln zeigen einen echten Ausschnitt.
 export function renderBackgroundBlock(host) {
   const prefs = readPrefs();
   const current = BG_STYLES.some(([v]) => v === prefs.bg) ? prefs.bg : 'sanft';
   const intensity = clampInt(prefs.bgIntensity, 0, 100, 40);
   const scale = clampInt(prefs.bgScale, 50, 300, 100);
+  const firstItems = BG_FIRST.map((v) => BG_STYLES.find(([k]) => k === v));
+  // Ist der gewählte Stil nicht unter den ersten, öffnet sich die volle Auswahl von selbst.
+  let showAll = !BG_FIRST.includes(current);
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-hintergrund">
-      <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:0.9375rem;">Hintergrund</h2>
-      </div>
-      <p class="meta-label" style="margin:0 0 10px;">Ein Hintergrund hinter den Seiten. Die Auswahl gilt sofort.</p>
-      ${BG_GROUPS.map(([label, items]) => `
-        <h3 class="meta-label bg-group-label">${esc(label)}</h3>
-        <div class="bg-choices settings-bg-group" role="group" aria-label="Hintergrund: ${esc(label)}">
-          ${items.map(([val, lbl]) => `<button type="button" class="bg-choice" data-bg-choice="${val}" aria-pressed="${val === current}" title="Hintergrund: ${esc(lbl)}"><span class="bg-tile" data-bg-preview="${val}" aria-hidden="true"></span><span class="bg-choice-lbl">${esc(lbl)}</span></button>`).join('')}
-        </div>`).join('')}
+      <h2 class="panel-title">Hintergrund</h2>
+      <div class="settings-bg-group" id="bg-choices" role="group" aria-label="Hintergrund"></div>
+      <button type="button" class="btn btn--outline btn--sm settings-bg-all" id="bg-toggle-all" aria-expanded="${showAll}">${showAll ? 'Weniger anzeigen' : `Alle anzeigen (${BG_STYLES.length})`}</button>
       <div class="field settings-bg-intensity">
-        <label for="bg-intensity">Intensität <output id="bg-intensity-out" for="bg-intensity">${intensity}</output></label>
+        <label for="bg-intensity">Stärke <output id="bg-intensity-out" for="bg-intensity">${intensity}</output></label>
         <input type="range" id="bg-intensity" min="0" max="100" step="5" value="${intensity}" aria-describedby="bg-intensity-out" />
       </div>
       <div class="field settings-bg-scale" ${SVG_STYLES[current] ? '' : 'hidden'}>
@@ -142,20 +146,37 @@ export function renderBackgroundBlock(host) {
       </div>
     </section>`;
 
-  // Vorschau-Muster nach dem Rendern setzen (CSS-Verläufe kommen aus style.css).
-  host.querySelectorAll('[data-bg-preview]').forEach((tile) => {
-    const val = tile.dataset.bgPreview;
-    if (SVG_STYLES[val]) tile.style.backgroundImage = previewUrl(val);
-  });
+  const choices = host.querySelector('#bg-choices');
+  const toggleAll = host.querySelector('#bg-toggle-all');
+  const paint = (selected) => {
+    if (showAll) {
+      choices.innerHTML = BG_GROUPS.map(([label, items]) => `
+        <h3 class="meta-label bg-group-label">${esc(label)}</h3>
+        <div class="bg-choices-row">${bgTilesHtml(items, selected)}</div>`).join('');
+    } else {
+      choices.innerHTML = `<div class="bg-choices-row">${bgTilesHtml(firstItems, selected)}</div>`;
+    }
+    // Vorschau-Muster nach dem Rendern setzen (CSS-Verläufe kommen aus style.css).
+    choices.querySelectorAll('[data-bg-preview]').forEach((tile) => {
+      const val = tile.dataset.bgPreview;
+      if (SVG_STYLES[val]) tile.style.backgroundImage = previewUrl(val);
+    });
+    toggleAll.setAttribute('aria-expanded', String(showAll));
+    toggleAll.textContent = showAll ? 'Weniger anzeigen' : `Alle anzeigen (${BG_STYLES.length})`;
+  };
+  paint(current);
 
-  const group = host.querySelector('.settings-panel');
   const syncPressed = (choice) => {
-    group.querySelectorAll('[data-bg-choice]').forEach((b) => {
+    choices.querySelectorAll('[data-bg-choice]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.bgChoice === choice));
     });
-    group.querySelector('.settings-bg-scale').hidden = !SVG_STYLES[choice];
+    host.querySelector('.settings-bg-scale').hidden = !SVG_STYLES[choice];
   };
-  group.addEventListener('click', (e) => {
+  toggleAll.addEventListener('click', () => {
+    showAll = !showAll;
+    paint(readPrefs().bg);
+  });
+  choices.addEventListener('click', (e) => {
     const btn = e.target instanceof Element ? e.target.closest('[data-bg-choice]') : null;
     if (!btn) return;
     writePrefs({ bg: btn.dataset.bgChoice });
@@ -196,9 +217,9 @@ export function renderPageWidthBlock(host) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-seitenbreite">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:0.9375rem;">Seitenbreite</h2>
+        <h2 class="panel-title">Seitenbreite</h2>
       </div>
-      <p class="meta-label" style="margin:0 0 10px;">Leerraum links und rechts neben dem Inhalt. Die Auswahl gilt sofort.</p>
+      <p class="hint">Leerraum links und rechts neben dem Inhalt. Gilt sofort.</p>
       <div class="seg-group settings-width-group" role="group" aria-label="Seitenbreite">
         ${PAGE_WIDTHS.map(([val, lbl]) => `<button type="button" data-page-width="${val}" aria-pressed="${val === valid}">${esc(lbl)}</button>`).join('')}
       </div>
@@ -230,9 +251,9 @@ export function renderSidebarBlock(host) {
   host.innerHTML = `
     <section class="panel settings-panel" id="sec-seitenleiste">
       <div class="panel-head">
-        <h2 class="shelf-title" style="font-size:0.9375rem;">Seitenleiste</h2>
+        <h2 class="panel-title">Seitenleiste</h2>
       </div>
-      <p class="meta-label" style="margin:0 0 10px;">Suche, Ansicht und Aktionen. Auf dem Handy öffnet sie sich als Menü von der Seite.</p>
+      <p class="hint">Suche, Ansicht und Aktionen. Die Auswahl gilt sofort.</p>
       <label class="checkbox-row">
         <input type="checkbox" id="sb-default-open" ${prefs.sidebarDefault !== 'closed' ? 'checked' : ''} />
         <span>Standardmäßig eingeblendet</span>

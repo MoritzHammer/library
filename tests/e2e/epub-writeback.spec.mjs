@@ -77,7 +77,7 @@ test('Einstellung für EPUB-Schreiben ist standardmäßig aus und wird gespeiche
     bodies.push(route.request().postDataJSON());
     route.fulfill({ json: { username: 'moritz' } });
   });
-  await page.goto('/app#/settings/general?sec=sec-epub');
+  await page.goto('/app#/settings/bibliothek?sec=sec-epub');
   const write = page.locator('#set-write-meta');
   const repair = page.locator('#set-repair-import');
   await expect(write).toBeVisible();

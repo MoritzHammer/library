@@ -98,7 +98,7 @@ const LABELS = [
   ['#/stats', 'Zurück zu Statistik'],
   ['#/quotes', 'Zurück zu Zitate'],
   ['#/circle', 'Zurück zum Lesekreis'],
-  ['#/settings/', 'Zurück zu Einstellungen'],
+  ['#/settings', 'Zurück zu Einstellungen'],
   ['#/book/', 'Zurück zum Buch'],
   ['#/read/', 'Zurück zum Reader'],
 ];

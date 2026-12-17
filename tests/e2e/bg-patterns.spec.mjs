@@ -18,7 +18,7 @@ test.afterEach(async ({}, testInfo) => {
 
 async function openWith(page, prefs) {
   await page.addInitScript((p) => localStorage.setItem('bib_ui_prefs', JSON.stringify(p)), { v: 2, ...prefs });
-  await page.goto('/app#/settings/general');
+  await page.goto('/app#/settings/darstellung');
   await page.waitForFunction(() => document.documentElement.dataset.bg !== undefined);
 }
 
@@ -48,6 +48,7 @@ test.describe('Hintergrund-Muster', () => {
   test('Mustergröße wird gespeichert und nur bei Mustern angezeigt', async ({ page }) => {
     await openWith(page, { bg: 'sanft' });
     await expect(page.locator('.settings-bg-scale')).toBeHidden();
+    await page.locator('#bg-toggle-all').click();
     await page.locator('[data-bg-choice="weltraum"]').click();
     await expect(page.locator('.settings-bg-scale')).toBeVisible();
     await page.locator('#bg-scale').fill('200');
@@ -66,6 +67,7 @@ test.describe('Hintergrund-Muster', () => {
 
   test('Vorschau-Kacheln zeigen Muster', async ({ page }) => {
     await openWith(page, { bg: 'sanft' });
+    await page.locator('#bg-toggle-all').click();
     const url = await page.locator('[data-bg-preview="papierflieger"]').evaluate((el) => el.style.backgroundImage);
     expect(url).toContain('data:image/svg+xml');
   });
