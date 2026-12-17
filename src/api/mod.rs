@@ -44,6 +44,15 @@ pub fn router(state: AppState) -> Router<AppState> {
                 .post(crate::widgets::create_widget_key)
                 .delete(crate::widgets::revoke_widget_key),
         )
+        .route(
+            "/me/timer",
+            get(crate::reading_timer::get_timer)
+                .post(crate::reading_timer::start_timer)
+                .delete(crate::reading_timer::discard_timer),
+        )
+        .route("/me/timer/pause", post(crate::reading_timer::pause_timer))
+        .route("/me/timer/resume", post(crate::reading_timer::resume_timer))
+        .route("/me/timer/stop", post(crate::reading_timer::stop_timer))
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
         .route("/tierlist", get(crate::tierlist::get_tierlist).put(crate::tierlist::put_tierlist))

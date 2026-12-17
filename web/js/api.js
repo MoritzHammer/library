@@ -66,6 +66,20 @@ export const api = {
   getWidgetKey: () => request('/api/me/widget-key'),
   createWidgetKey: () => request('/api/me/widget-key', { method: 'POST' }),
   revokeWidgetKey: () => request('/api/me/widget-key', { method: 'DELETE' }),
+  getTimer: () => request('/api/me/timer'),
+  startTimer: (bookId) => request('/api/me/timer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_id: bookId }),
+  }),
+  // action: 'pause' | 'resume'
+  timerAction: (action) => request(`/api/me/timer/${action}`, { method: 'POST' }),
+  stopTimer: (payload) => request('/api/me/timer/stop', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {}),
+  }),
+  discardTimer: () => request('/api/me/timer', { method: 'DELETE' }),
   getBook: (id) => request(`/api/books/${encodeURIComponent(id)}`),
   createBook: (payload) => request('/api/books', {
     method: 'POST',

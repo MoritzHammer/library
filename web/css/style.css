@@ -1406,6 +1406,37 @@ body.is-night .bulk-bar .btn--outline { border-color: rgba(16, 17, 19, 0.45); }
 }
 .bulk-bar .select { background: var(--paper); color: var(--ink); min-width: 140px; min-height: 44px; }
 
+/* ─── LESE-TIMER ─── */
+.reading-timer-strip {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  border-left: 4px solid var(--red);
+  padding-block: 8px;
+}
+.reading-timer-inner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+}
+.reading-timer-strip .rt-info {
+  flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+}
+.rt-label { font-size: 11px; }
+.rt-title {
+  color: var(--ink); font-weight: 700; text-decoration: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.rt-title:hover { text-decoration: underline; }
+.rt-clock {
+  font-family: 'Big Shoulders Display', sans-serif; font-size: 26px; font-weight: 800;
+  font-variant-numeric: tabular-nums; color: var(--ink); min-width: 4.5ch;
+}
+.rt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rt-hint { color: var(--muted); margin: 0; }
+.rt-error { color: var(--red); font-weight: 700; margin: 0; }
+.rt-form { display: flex; flex-direction: column; gap: 12px; }
+.rt-widget { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rt-widget .rt-clock { font-size: 40px; }
+.rt-book-start { margin-bottom: 12px; }
+
 /* ─── OFFLINE & SESSION BANNERS ─── */
 .offline-banner {
   background: var(--yellow);
