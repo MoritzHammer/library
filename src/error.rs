@@ -22,12 +22,8 @@ pub enum AppError {
     Conflict { message: String, existing_id: Option<String> },
     #[error("{0}")]
     Upstream(String),
-    #[error("{message}")]
-    Blocked { message: String, url: Option<String> },
     #[error("{0}")]
     TooManyRequests(String),
-    #[error("{0}")]
-    NotConfigured(String),
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
 }
@@ -92,9 +88,7 @@ impl IntoResponse for AppError {
                 (StatusCode::CONFLICT, "conflict", json!({ "existing_id": existing_id }))
             }
             Self::Upstream(_) => (StatusCode::BAD_GATEWAY, "upstream", json!({})),
-            Self::Blocked { url, .. } => (StatusCode::BAD_GATEWAY, "blocked", json!({ "url": url })),
             Self::TooManyRequests(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests", json!({})),
-            Self::NotConfigured(_) => (StatusCode::SERVICE_UNAVAILABLE, "not_configured", json!({})),
             Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal", json!({})),
         };
         if status.is_server_error() {

@@ -283,13 +283,11 @@ pub async fn merge_books(
             page_count     = COALESCE(page_count, (SELECT page_count FROM books WHERE id = ?)),
             series         = COALESCE(NULLIF(TRIM(series), ''), (SELECT series FROM books WHERE id = ?)),
             series_index   = COALESCE(series_index, (SELECT series_index FROM books WHERE id = ?)),
-            annas_md5      = COALESCE(NULLIF(TRIM(annas_md5), ''), (SELECT annas_md5 FROM books WHERE id = ?)),
             has_cover      = CASE WHEN ? = 1 THEN 1 ELSE has_cover END,
             cover_version  = CASE WHEN ? = 1 THEN cover_version + 1 ELSE cover_version END,
             updated_at     = ?
          WHERE id = ?",
     )
-    .bind(drop_id)
     .bind(drop_id)
     .bind(drop_id)
     .bind(drop_id)

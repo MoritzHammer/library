@@ -58,11 +58,6 @@ services:
       - GOOGLE_BOOKS_API_KEY=${GOOGLE_BOOKS_API_KEY:-}
       # Optional: Hardcover.app API Token (GraphQL-Metadaten & hochauflösende Cover)
       - HARDCOVER_API_KEY=${HARDCOVER_API_KEY:-}
-      # Optional: Externe Suche/Abruf ueber Anna's Archive (standardmaessig deaktiviert).
-      # Nur bei ANNAS_ENABLED=true aktiv; ohne Aktivierung erfolgen keine Abrufe.
-      - ANNAS_ENABLED=${ANNAS_ENABLED:-false}
-      - ANNAS_BASE_URL=${ANNAS_BASE_URL:-}
-      - ANNAS_SECRET_KEY=${ANNAS_SECRET_KEY:-}
       # Optional: Oeffentliche Datei-Ablage & Anfragen auf / (standardmaessig deaktiviert).
       # Empfohlen: PUBLIC_DROPS_PIN setzen. Ohne PIN nur bei PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true offen.
       - PUBLIC_DROPS_PIN=${PUBLIC_DROPS_PIN:-}

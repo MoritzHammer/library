@@ -646,7 +646,7 @@ async fn handle_upload(
                 }
                 Ok(items) => {
                     for (item_path, item_name) in items {
-                        match ingest::ingest_temp_file(state, user_id, item_path, &item_name, None, None).await {
+                        match ingest::ingest_temp_file(state, user_id, item_path, &item_name, None).await {
                             Ok(mut outcome) => {
                                 let _ = crate::shelves::ensure_and_attach(
                                     &state.db,
@@ -709,7 +709,7 @@ async fn handle_upload(
             continue;
         }
 
-        match ingest::ingest_temp_file(state, user_id, tmp_path, &filename, target_book_id.as_deref(), None).await {
+        match ingest::ingest_temp_file(state, user_id, tmp_path, &filename, target_book_id.as_deref()).await {
             Ok(mut outcome) => {
                 if let Some(ref shelf_name) = auto_shelf {
                     let _ = crate::shelves::ensure_and_attach(

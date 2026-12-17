@@ -37,7 +37,7 @@ Bereits vorhanden und nicht als neue Features zu planen: Dublettenprüfung und M
 | F13 | P2        | Cloudflare-Skripte werden durch die aktive CSP blockiert                                           | Browserkonsole; Ursache nicht abschließend zugeordnet | T14      | Offen     |
 | F14 | P2        | Architektur- und Betriebsdokumentation weichen vom Implementierungsstand ab                        | Dokumentationsabgleich                                | T15      | Erledigt  |
 | F15 | P2        | Datenfelder haben eine falsche Formattierung. Das muss nach deutschen standards formattiert werden | Dokumentationsabgleich                                | T20      | Teilweise |
-| F16 | P1        | Offene öffentliche Ablage und Anna's-Archive-Anbindung bergen ein Urheberrechtsrisiko              | Code und Konfiguration; keine juristische Prüfung     | T31      | Offen     |
+| F16 | P1        | Offene öffentliche Ablage birgt ein Urheberrechtsrisiko                                           | Code und Konfiguration; keine juristische Prüfung     | T31      | Offen     |
 | F17 | P2        | Testabdeckung steht in keinem Verhältnis zum Funktionsumfang                                       | Code                                                  | T32      | Teilweise |
 | F18 | P2        | Rohbilder unter `web/icons/new/` werden ins Binary eingebettet und öffentlich ausgeliefert         | Code und Repository                                   | T33, T30 | Erledigt  |
 | F19 | P2        | Jeder angemeldete Nutzer kann jedes Buch ändern, zusammenführen und löschen                        | Code; Absicht nicht geklärt                           | T34, T36 | Erledigt  |
@@ -150,7 +150,6 @@ aktuelle Dependency-Advisories und Verhalten unter Last.
 | 2 | 🟠 HIGH | src/auth.rs; src/config.rs; docker-compose.yml | 44; 71; 25 | Bedingter Auth-Bypass bei direktem Backend-Zugriff | 10/10* | Behoben (Code & Default-Compose; produktive Proxy-Prüfung bleibt Betriebsaufgabe) |
 | 3 | 🟡 MEDIUM | src/public.rs; src/books.rs | 120; 673 | Private Buchmetadaten über anderes öffentliches Profil sichtbar | 10/10 | Behoben (T36 & T13) |
 | 4 | 🟡 MEDIUM | src/net.rs; src/state.rs | 14; 127 | Redirects umgehen initialen SSRF-Schutz | 9/10 | Behoben |
-| 5 | 🟡 MEDIUM | src/providers/annas.rs | 139 | Automatisch ermittelte Mirror-Hosts erhalten Mitgliedsschlüssel | 9/10 | Behoben |
 
 *Konfidenz bezieht sich auf den beschriebenen Konfigurationsfall.
 Eine entsprechende Erreichbarkeit des produktiven Backends wurde nicht nachgewiesen.
@@ -242,25 +241,6 @@ Ob Antworten auslesbar sind, hängt vom Abrufpfad und Antwortformat ab.
 
 Nur RSS zu entfernen behebt nicht alle betroffenen Abrufpfade.
 
-## SEC-05: Mitgliedsschlüssel an automatisch entdeckte Mirrors
-
-**Schweregrad:** MEDIUM
-
-**Problem:** Öffentlich bearbeitbare Wikipedia-Inhalte beeinflussen die
-Mirror-Auswahl. Syntaktisch passende Domains können anschließend den
-konfigurierten Anna’s-Archive-Mitgliedsschlüssel erhalten.
-
-**Voraussetzung:** Ein Angreifer beeinflusst die ausgewertete Mirror-Liste,
-kontrolliert einen akzeptierten Host und ein authentifizierter Abruf wird ausgelöst.
-
-**Auswirkung:** Offenlegung und möglicher Missbrauch des Mitgliedsschlüssels.
-
-**Maßnahmen:**
-- [x] Secrets ausschließlich an eine administrativ festgelegte Host-Allowlist senden. (`configured_member_base` & `matches_configured_member_host` in `src/providers/annas.rs`)
-- [x] Automatisch entdeckte Mirrors nur ohne Zugangsdaten verwenden.
-- [x] Explizite Konfiguration für authentifizierte Zugriffe verbindlich machen. (`ANNAS_ENABLED=true` + explizite `https://` `ANNAS_BASE_URL` erforderlich)
-- [x] Redirects dürfen Secrets nicht an andere Hosts weitergeben. (`build_member_http_client` mit `Policy::none()` + `redact_secret` für Fehler/Logs + Tests)
-
 ## Ergänzende Betriebsprüfungen
 
 - [x] Öffentliche Downloads bewusst freigeben, sonst PIN oder Authentifizierung nutzen. (T31)
@@ -275,19 +255,19 @@ kontrolliert einen akzeptierten Host und ein authentifizierter Abruf wird ausgel
 
 1. Backend-Abschottung und Proxy-Vertrauen sofort verifizieren.
 2. EPUB-Auslieferung und öffentliche Sichtbarkeitslogik korrigieren.
-3. SSRF-Schutz und Secret-Empfänger absichern.
+3. SSRF-Schutz absichern.
 4. Betriebsprüfungen und automatisierte Regressionstests vervollständigen.
 
 
 **Erwartung:** Ist-Zustand, Betriebsanleitung und geplante Erweiterungen sauber trennen. Keine gemessenen Ressourcenwerte oder vollständige Wiederherstellbarkeit ohne Verifikation behaupten.
 
-### F16: Öffentliche Ablage und Anna's Archive
+### F16: Öffentliche Ablage
 
-Die öffentliche E-Book-Ablage (`/api/public/drops`, Einzel- und ZIP-Download in [public_drops.rs](src/public_drops.rs)) ist ohne `PUBLIC_DROPS_PIN` für anonyme Besucher offen. [.env.example](.env.example) und [docker-compose.yml](docker-compose.yml) lassen den PIN standardmäßig leer. Zusätzlich sucht und importiert die App Dateien aus Anna's Archive ([annas.rs](src/providers/annas.rs), [search.rs](src/api/search.rs)), auch über Nachtjobs in [jobs.rs](src/jobs.rs). Zusammen ergibt das einen dokumentierten Ablauf, in dem Dateien ungeklärter Rechtelage anonym abrufbar werden können. Das Repository selbst ist öffentlich.
+Die öffentliche E-Book-Ablage (`/api/public/drops`, Einzel- und ZIP-Download in [public_drops.rs](src/public_drops.rs)) ist ohne `PUBLIC_DROPS_PIN` für anonyme Besucher offen. [.env.example](.env.example) und [docker-compose.yml](docker-compose.yml) lassen den PIN standardmäßig leer. Damit können Dateien ungeklärter Rechtelage anonym abrufbar werden. Das Repository selbst ist öffentlich.
 
-Es handelt sich um eine rechtliche Einordnung, nicht um eine technische Schwachstelle; eine juristische Prüfung hat nicht stattgefunden. SEC-05 betrifft nur den Mitgliedsschlüssel, die Betriebsprüfung „Öffentliche Downloads bewusst freigeben“ nur die Konfiguration.
+Es handelt sich um eine rechtliche Einordnung, nicht um eine technische Schwachstelle; eine juristische Prüfung hat nicht stattgefunden. Die Betriebsprüfung „Öffentliche Downloads bewusst freigeben“ betrifft nur die Konfiguration.
 
-**Erwartung:** Öffentliche Downloads nur mit PIN oder Anmeldung; ein Betrieb ohne PIN erfordert eine ausdrückliche Freigabe-Einstellung statt eines leeren Standardwerts. Anna's-Archive-Funktionen standardmäßig deaktiviert und in README und SETUP zurückhaltend beschrieben.
+**Erwartung:** Öffentliche Downloads nur mit PIN oder Anmeldung; ein Betrieb ohne PIN erfordert eine ausdrückliche Freigabe-Einstellung statt eines leeren Standardwerts.
 
 **Offene Frage:** Welche Inhalte über die Ablage rechtlich zulässig bereitgestellt werden dürfen, klärt der Betreiber.
 
@@ -315,7 +295,7 @@ Unter `web/icons/new/` liegen zwei generierte PNG-Rohbilder (zusammen etwa 6,9 M
 
 ### F20: Änderungs- und Auslieferungsprozess
 
-Der Verlauf enthält 48 Commits ohne Merge-Commits; Änderungen gehen direkt auf `main`. Nach dem Initial-Commit fügen einzelne Commits 3.000 bis 4.000 Zeilen auf einmal hinzu (`b1c00aa`, `5074a05`) und bündeln dabei mehrere unabhängige Features, etwa Nachtjob-Queue, Anna's-API, Backups und UI-Umbau in einem Commit. Jeder Push auf `main` baut und veröffentlicht `ghcr.io/moritzhammer/library:latest` ([docker.yml](.github/workflows/docker.yml)); [docker-compose.yml](docker-compose.yml) nutzt `latest` mit `pull_policy: always`. Damit kommt jeder Stand von `main` beim nächsten Neustart oder Stack-Update ungeprüft in Produktion, obwohl `wud.watch=false` unkontrollierte Updates gerade vermeiden soll.
+Der Verlauf enthält 48 Commits ohne Merge-Commits; Änderungen gehen direkt auf `main`. Nach dem Initial-Commit fügen einzelne Commits 3.000 bis 4.000 Zeilen auf einmal hinzu (`b1c00aa`, `5074a05`) und bündeln dabei mehrere unabhängige Features, etwa Nachtjob-Queue, Backups und UI-Umbau in einem Commit. Jeder Push auf `main` baut und veröffentlicht `ghcr.io/moritzhammer/library:latest` ([docker.yml](.github/workflows/docker.yml)); [docker-compose.yml](docker-compose.yml) nutzt `latest` mit `pull_policy: always`. Damit kommt jeder Stand von `main` beim nächsten Neustart oder Stack-Update ungeprüft in Produktion, obwohl `wud.watch=false` unkontrollierte Updates gerade vermeiden soll.
 
 **Stand 13.12.2026:** `.github/workflows/docker.yml` veröffentlicht Images inzwischen nur noch bei GitHub-Releases (`vX.Y.Z`) oder manuellem Start (`sha-<commit>`), nicht mehr bei jedem Push auf `main`. Update- und Rollback-Ablauf stehen in `SETUP.md` (Abschnitt 7); Branch-Schutz auf `main` und Standard-Tag in `docker-compose.yml` sind noch offen (T35).
 
@@ -325,7 +305,7 @@ Der Verlauf enthält 48 Commits ohne Merge-Commits; Änderungen gehen direkt auf
 
 ## Stand: 13.12.2026 (Tiefen-Audit aus 3 unabhängigen Reviews)
 
-Konsolidierte und deduplizierte Befunde aus drei unabhängigen Prüfungen (Sicherheit & Betrieb, Architektur & Ressourcen, UX & Funktionen) sowie dem GitHub-Actions-Hinweis zur Node-20-Abkündigung. Alle früheren Befunde (`F01` bis `F20`, `SEC-01` bis `SEC-05`) bleiben unverändert bestehen.
+Konsolidierte und deduplizierte Befunde aus drei unabhängigen Prüfungen (Sicherheit & Betrieb, Architektur & Ressourcen, UX & Funktionen) sowie dem GitHub-Actions-Hinweis zur Node-20-Abkündigung. Alle früheren Befunde (`F01` bis `F20`, `SEC-01` bis `SEC-04`) bleiben unverändert bestehen.
 
 ### Übersicht (Tiefen-Audit 13.12.2026)
 
@@ -439,7 +419,7 @@ Schreibende Routen unter [src/api/mod.rs](src/api/mod.rs) prüfen weder `Origin`
 Mehrere mehrstufige Schreibvorgänge sind nicht gegen Teilfehler abgesichert:
 - `merge_books` ([src/books.rs](src/books.rs), Zeilen 1934-1954) ignoriert Update-Fehler via `let _ =` direkt vor einem `ON DELETE CASCADE`, was bei einem Fehler zum Verlust von Lese-Historie, Zitaten oder Verknüpfungen führt.
 - `clone_book` ([src/circle.rs](src/circle.rs), Zeilen 970-1100) räumt erzeugte Dateien bei einem DB-Fehler nicht auf.
-- `annas_import` und `gutenberg_import` ([src/api/search.rs](src/api/search.rs), Zeilen 152 und 230) hinterlassen bei Fehlern `tmp`-Dateien.
+- `gutenberg_import` ([src/api/search.rs](src/api/search.rs), Zeile 230) hinterlässt bei Fehlern `tmp`-Dateien.
 - `bulk_action` und `import_kindle_clippings` arbeiten ohne gemeinsame Datenbanktransaktion.
 
 **Erwartung:** Alle Update-Fehler vor Löschungen strikt prüfen und abbrechen; DB-Operationen in Transaktionen bündeln und temporäre bzw. geklonte Dateien im Fehlerfall deterministisch aufräumen.

@@ -59,7 +59,6 @@ pub async fn ingest_temp_file(
     tmp_path: PathBuf,
     original_name: &str,
     target_book_id: Option<&str>,
-    annas_md5: Option<&str>,
 ) -> AppResult<IngestOutcome> {
     ingest_temp_file_with(
         state,
@@ -67,7 +66,6 @@ pub async fn ingest_temp_file(
         tmp_path,
         original_name,
         target_book_id,
-        annas_md5,
         IngestFaults::default(),
     )
     .await
@@ -79,10 +77,9 @@ async fn ingest_temp_file_with(
     tmp_path: PathBuf,
     original_name: &str,
     target_book_id: Option<&str>,
-    annas_md5: Option<&str>,
     faults: IngestFaults,
 ) -> AppResult<IngestOutcome> {
-    let res = ingest_inner(state, user_id, &tmp_path, original_name, target_book_id, annas_md5, faults).await;
+    let res = ingest_inner(state, user_id, &tmp_path, original_name, target_book_id, faults).await;
     if res.is_err() {
         let _ = tokio::fs::remove_file(&tmp_path).await;
     }
@@ -185,7 +182,6 @@ async fn ingest_inner(
     tmp_path: &Path,
     original_name: &str,
     target_book_id: Option<&str>,
-    annas_md5: Option<&str>,
     faults: IngestFaults,
 ) -> AppResult<IngestOutcome> {
     let safe_name = sanitize_filename(original_name);
@@ -245,7 +241,6 @@ async fn ingest_inner(
     // Determine whether we attach to an existing book (explicit target, ISBN match, or exact title match).
     let fn_fallback = crate::util::parse_filename_fallback(original_name);
     let effective_isbn = meta.isbn.as_deref().or(fn_fallback.isbn.as_deref());
-    let effective_md5 = annas_md5.or(fn_fallback.md5.as_deref());
     let parsed_input = meta_to_input(&meta, original_name).ok();
     // Existierendes Ziel bestimmen; ein neues Buch wird erst in der Transaktion unten angelegt.
     let existing_book_id: Option<String> = if let Some(tid) = target_book_id {
@@ -344,15 +339,7 @@ async fn ingest_inner(
         }
     }
 
-    // Backfill annas_md5 and estimated pages if missing.
-    if let Some(md5) = effective_md5 {
-        let _ = sqlx::query("UPDATE books SET annas_md5 = COALESCE(annas_md5, ?), updated_at = ? WHERE id = ?")
-            .bind(md5)
-            .bind(now_iso())
-            .bind(&book_id)
-            .execute(&state.db)
-            .await;
-    }
+    // Backfill estimated pages if missing.
     if let Some(est_pages) = meta.estimated_pages {
         let _ = sqlx::query(
             "UPDATE books SET page_count = ?, page_count_source = 'estimate', updated_at = ?
@@ -748,7 +735,7 @@ pub async fn scan_inbox(state: &AppState, user_id: i64) -> AppResult<InboxScanRe
             continue;
         }
 
-        match ingest_temp_file(state, user_id, tmp, &orig_name, None, None).await {
+        match ingest_temp_file(state, user_id, tmp, &orig_name, None).await {
             Ok(_) => {
                 report.imported += 1;
                 let _ = tokio::fs::remove_file(&path).await;
@@ -835,7 +822,7 @@ mod tests {
     async fn ingest_success_creates_book_file_and_row() {
         let (state, uid) = test_state("ingest_ok").await;
         let tmp = tmp_ebook(&state, "ok-1");
-        let out = ingest_temp_file(&state, uid, tmp.clone(), "Erfolg.epub", None, None).await.unwrap();
+        let out = ingest_temp_file(&state, uid, tmp.clone(), "Erfolg.epub", None).await.unwrap();
         assert!(!out.attached_to_existing);
         assert_eq!(count(&state, "books").await, 1);
         assert_eq!(count(&state, "book_files").await, 1);
@@ -851,7 +838,7 @@ mod tests {
         std::fs::remove_dir_all(&books).unwrap();
         std::fs::write(&books, b"kein ordner").unwrap();
         let tmp = tmp_ebook(&state, "dir-1");
-        let err = ingest_temp_file(&state, uid, tmp.clone(), "Ordner.epub", None, None).await;
+        let err = ingest_temp_file(&state, uid, tmp.clone(), "Ordner.epub", None).await;
         assert!(err.is_err());
         assert_eq!(count(&state, "books").await, 0);
         assert_eq!(count(&state, "book_files").await, 0);
@@ -863,7 +850,7 @@ mod tests {
         let (state, uid) = test_state("ingest_place").await;
         let tmp = tmp_ebook(&state, "place-1");
         let faults = IngestFaults { fail_place_file: true };
-        let err = ingest_temp_file_with(&state, uid, tmp.clone(), "Ablage.epub", None, None, faults).await;
+        let err = ingest_temp_file_with(&state, uid, tmp.clone(), "Ablage.epub", None, faults).await;
         assert!(err.is_err());
         assert_eq!(count(&state, "books").await, 0);
         assert_eq!(count(&state, "book_files").await, 0);
@@ -877,7 +864,7 @@ mod tests {
         let (state, uid) = test_state("ingest_insert").await;
         fail_file_inserts(&state, true).await;
         let tmp = tmp_ebook(&state, "insert-1");
-        let err = ingest_temp_file(&state, uid, tmp.clone(), "Insert.epub", None, None).await;
+        let err = ingest_temp_file(&state, uid, tmp.clone(), "Insert.epub", None).await;
         assert!(err.is_err());
         assert_eq!(count(&state, "books").await, 0);
         assert!(files_under_books(&state).is_empty());
@@ -886,7 +873,7 @@ mod tests {
         // Wiederholung nach Behebung: kein Dublettenfehler durch Reste des ersten Versuchs.
         fail_file_inserts(&state, false).await;
         let tmp = tmp_ebook(&state, "insert-1");
-        ingest_temp_file(&state, uid, tmp, "Insert.epub", None, None).await.unwrap();
+        ingest_temp_file(&state, uid, tmp, "Insert.epub", None).await.unwrap();
         assert_eq!(count(&state, "books").await, 1);
         assert_eq!(count(&state, "book_files").await, 1);
         assert_eq!(files_under_books(&state).len(), 1);
@@ -895,14 +882,14 @@ mod tests {
     #[tokio::test]
     async fn ingest_failure_on_existing_book_keeps_existing_data() {
         let (state, uid) = test_state("ingest_existing").await;
-        let first = ingest_temp_file(&state, uid, tmp_ebook(&state, "ex-1"), "Bestand.epub", None, None)
+        let first = ingest_temp_file(&state, uid, tmp_ebook(&state, "ex-1"), "Bestand.epub", None)
             .await
             .unwrap();
         let book_id = first.book.id.clone();
         let before = files_under_books(&state);
 
         fail_file_inserts(&state, true).await;
-        let err = ingest_temp_file(&state, uid, tmp_ebook(&state, "ex-2"), "Zweite.epub", Some(&book_id), None).await;
+        let err = ingest_temp_file(&state, uid, tmp_ebook(&state, "ex-2"), "Zweite.epub", Some(&book_id)).await;
         assert!(err.is_err());
         assert_eq!(count(&state, "books").await, 1);
         assert_eq!(count(&state, "book_files").await, 1);
@@ -911,7 +898,7 @@ mod tests {
         // Gleicher Fall mit Fehler beim Ablegen.
         fail_file_inserts(&state, false).await;
         let faults = IngestFaults { fail_place_file: true };
-        let err = ingest_temp_file_with(&state, uid, tmp_ebook(&state, "ex-3"), "Dritte.epub", Some(&book_id), None, faults).await;
+        let err = ingest_temp_file_with(&state, uid, tmp_ebook(&state, "ex-3"), "Dritte.epub", Some(&book_id), faults).await;
         assert!(err.is_err());
         assert_eq!(files_under_books(&state), before);
         assert_eq!(dirs_under_books(&state), 1, "Ordner des bestehenden Buchs bleibt");
@@ -920,9 +907,9 @@ mod tests {
     #[tokio::test]
     async fn ingest_duplicate_file_is_rejected_without_artifacts() {
         let (state, uid) = test_state("ingest_dup").await;
-        ingest_temp_file(&state, uid, tmp_ebook(&state, "dup-1"), "Dublette.epub", None, None).await.unwrap();
+        ingest_temp_file(&state, uid, tmp_ebook(&state, "dup-1"), "Dublette.epub", None).await.unwrap();
         let tmp = tmp_ebook(&state, "dup-1");
-        let err = ingest_temp_file(&state, uid, tmp.clone(), "Dublette-Kopie.epub", None, None).await;
+        let err = ingest_temp_file(&state, uid, tmp.clone(), "Dublette-Kopie.epub", None).await;
         assert!(matches!(err, Err(AppError::Conflict { .. })));
         assert_eq!(count(&state, "books").await, 1);
         assert_eq!(count(&state, "book_files").await, 1);
@@ -933,7 +920,7 @@ mod tests {
     #[tokio::test]
     async fn integrity_check_quarantines_orphans_and_is_repeatable() {
         let (state, uid) = test_state("integrity").await;
-        let ok = ingest_temp_file(&state, uid, tmp_ebook(&state, "int-1"), "Gut.epub", None, None).await.unwrap();
+        let ok = ingest_temp_file(&state, uid, tmp_ebook(&state, "int-1"), "Gut.epub", None).await.unwrap();
         let books = state.config.books_dir();
         // Verwaiste Datei in eigenem Ordner und eine im Ordner des echten Buchs.
         std::fs::create_dir_all(books.join("verwaist")).unwrap();

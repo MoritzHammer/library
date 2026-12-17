@@ -15,7 +15,6 @@ function bookJson(extra = {}) {
     description: null,
     publisher: null,
     isbn10: null,
-    annas_md5: null,
     notes: null,
     updated_at: '2026-01-01T10:00:00Z',
     internal_visibility: 'private',

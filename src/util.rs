@@ -203,11 +203,11 @@ pub struct FilenameFallbackMeta {
     pub published_date: Option<String>,
     pub publisher: Option<String>,
     pub isbn: Option<String>,
-    pub md5: Option<String>,
 }
 
-/// Parses Anna's Archive style filenames:
-/// `005 - Die Dame vom See -- Andrzej Sapkowski -- 2012 -- Publisher -- 9783423406758 -- <md5> -- Anna’s Archive.epub`
+/// Parses structured filenames with ` -- ` separators:
+/// `005 - Die Dame vom See -- Andrzej Sapkowski -- 2012 -- Publisher -- 9783423406758 -- <Prüfsumme> -- <Quelle>.epub`
+/// Everything from the checksum onwards is ignored.
 /// Falls back cleanly to `title_from_filename` for normal filenames.
 pub fn parse_filename_fallback(name: &str) -> FilenameFallbackMeta {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
@@ -230,13 +230,8 @@ pub fn parse_filename_fallback(name: &str) -> FilenameFallbackMeta {
 
             let mut free_parts: Vec<&str> = Vec::new();
             for &p in &parts[1..] {
-                let lower = p.to_ascii_lowercase();
-                if lower.contains("anna") && lower.contains("archive") {
-                    continue;
-                }
                 if p.len() == 32 && p.chars().all(|c| c.is_ascii_hexdigit()) {
-                    out.md5 = Some(lower);
-                    continue;
+                    break;
                 }
                 if out.isbn.is_none() {
                     if let Some((i13, _)) = normalize_isbn(p) {
@@ -407,8 +402,8 @@ mod tests {
     }
 
     #[test]
-    fn annas_archive_filename() {
-        let raw_no_ext = "005 - Die Dame vom See -- Andrzej Sapkowski -- 2012 -- Deutscher Taschenbuch Verlag GmbH & Co. -- 9783423406758 -- 0e4e3576769acc9e217b40fa8727c6e9 -- Anna’s Archive";
+    fn structured_filename_with_checksum() {
+        let raw_no_ext = "005 - Die Dame vom See -- Andrzej Sapkowski -- 2012 -- Deutscher Taschenbuch Verlag GmbH & Co. -- 9783423406758 -- 0e4e3576769acc9e217b40fa8727c6e9 -- Quelle";
         let raw_with_ext = format!("{raw_no_ext}.epub");
 
         let safe_ext = sanitize_filename(&raw_with_ext);
@@ -425,7 +420,6 @@ mod tests {
             assert_eq!(meta.published_date.as_deref(), Some("2012"));
             assert_eq!(meta.publisher.as_deref(), Some("Deutscher Taschenbuch Verlag GmbH & Co."));
             assert_eq!(meta.isbn.as_deref(), Some("9783423406758"));
-            assert_eq!(meta.md5.as_deref(), Some("0e4e3576769acc9e217b40fa8727c6e9"));
         }
     }
 

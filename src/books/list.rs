@@ -141,7 +141,6 @@ struct DetailExtra {
     description: Option<String>,
     publisher: Option<String>,
     isbn10: Option<String>,
-    annas_md5: Option<String>,
     notes: Option<String>,
     updated_at: String,
     internal_visibility: String,
@@ -232,7 +231,7 @@ pub async fn summary(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookS
 pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDetail> {
     let summary = summary(db, user_id, id).await?;
     let extra: DetailExtra = sqlx::query_as(
-        "SELECT b.description, b.publisher, b.isbn10, b.annas_md5, rs.notes, b.updated_at, b.internal_visibility
+        "SELECT b.description, b.publisher, b.isbn10, rs.notes, b.updated_at, b.internal_visibility
          FROM books b LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
          WHERE b.id = ?",
     )
@@ -317,7 +316,6 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: &str) -> AppResult<BookDe
         description: extra.description,
         publisher: extra.publisher,
         isbn10: extra.isbn10,
-        annas_md5: extra.annas_md5,
         notes: extra.notes,
         updated_at: extra.updated_at,
         files,

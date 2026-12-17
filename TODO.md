@@ -102,7 +102,7 @@ Eine Checkbox erst nach Umsetzung und Prüfung der Abnahmekriterien schließen.
 ### T11: Frontend-Verantwortlichkeiten aufteilen (F11)
 
 - [x] Buchdetails, Tools und Hinzufügen/Import schrittweise aus `web/js/app.js` in ES-Module auslagern.
-- **Stand 13.12.2026:** Ausgelagert in `web/js/ui.js` (457 Zeilen, gemeinsame DOM-/Format-/Modal-/Formular-Helfer), `web/js/book-detail.js` (1.300 Zeilen, Buchdetails inkl. Cover-/Metadaten-/Abgleich-Dialoge), `web/js/tools.js` (632 Zeilen, Tools & Einstellungen) und `web/js/add-book.js` (778 Zeilen, Hinzufügen/Upload/Scanner/Suche/Gutenberg/Anna's/Manuell). `web/js/app.js` von 5.459 auf 2.458 Zeilen reduziert (-3.001 Zeilen). Service-Worker-Cache auf `v34` erhöht; 0 zyklische Imports; T04-Smoke-Tests vor und nach dem Split grün (49/49).
+- **Stand 13.12.2026:** Ausgelagert in `web/js/ui.js` (457 Zeilen, gemeinsame DOM-/Format-/Modal-/Formular-Helfer), `web/js/book-detail.js` (1.300 Zeilen, Buchdetails inkl. Cover-/Metadaten-/Abgleich-Dialoge), `web/js/tools.js` (632 Zeilen, Tools & Einstellungen) und `web/js/add-book.js` (778 Zeilen, Hinzufügen/Upload/Scanner/Suche/Gutenberg/Manuell). `web/js/app.js` von 5.459 auf 2.458 Zeilen reduziert (-3.001 Zeilen). Service-Worker-Cache auf `v34` erhöht; 0 zyklische Imports; T04-Smoke-Tests vor und nach dem Split grün (49/49).
 - **Abnahme:** Bestehende Routen, Events, Dialoge und Tastaturaktionen bleiben funktional. Gemeinsame Helfer wiederverwenden; kein Frameworkwechsel und keine zyklischen Imports. T04-Smoke-Tests vor und nach dem Split ausführen.
 
 ### T12: Katalogwachstum messen und gezielt optimieren (F11)
@@ -412,15 +412,14 @@ Priorität 1
 
   ## Ergänzungen aus Code- und Prozessreview (F16 bis F20)
 
-### T31: Öffentliche Ablage absichern und Anna's Archive optional machen (F16)
+### T31: Öffentliche Ablage absichern (F16)
 Priorität: P1
 
 - [x] Öffentliche Ablage nur mit PIN oder Anmeldung ausliefern; ohne PIN erst nach ausdrücklicher Freigabe-Einstellung starten.
-- [x] Anna's-Archive-Suche, -Import und -Nachtjobs standardmäßig deaktivieren und nur per Einstellung aktivieren.
 - [x] README, SETUP und `.env.example` entsprechend anpassen und zurückhaltend formulieren.
-- **Bereiche:** `src/config.rs`, `src/public_drops.rs`, `src/providers/annas.rs`, `src/jobs.rs`, `src/state.rs`, `src/api/mod.rs`, `src/api/search.rs`, `web/js/`, Dokumentation.
-- **Stand 13.12.2026:** `PUBLIC_DROPS_ALLOW_UNAUTHENTICATED` (Standard `false`) und `ANNAS_ENABLED` (Standard `false`) ergänzt; öffentliche Ablage und Anfragen sind ohne `PUBLIC_DROPS_PIN` oder explizite Freigabe gesperrt (authentifizierte Admin-Downloads unter `/api/admin/drops/*` bleiben nutzbar). Anna's-Archive-Suche, -Status, -Import und -Nachtjobs sind standardmäßig ohne Netzwerkabruf deaktiviert; bestehende Installationen erhalten Start-Warnungen im Log sowie Hinweise in den Tools. Tests für Default-Closed, fehlenden/falschen/korrekten PIN, Opt-in und deaktiviertes Anna's Archive ergänzt.
-- **Abnahme:** Frische Installation ohne zusätzliche Variablen liefert keine öffentlichen Downloads aus und führt keine Anna's-Archive-Abrufe aus. Tests für fehlenden, falschen und korrekten PIN. Bestehende Installationen erhalten einen klaren Hinweis statt stiller Verhaltensänderung.
+- **Bereiche:** `src/config.rs`, `src/public_drops.rs`, `src/state.rs`, `src/api/mod.rs`, `web/js/`, Dokumentation.
+- **Stand 13.12.2026:** `PUBLIC_DROPS_ALLOW_UNAUTHENTICATED` (Standard `false`) ergänzt; öffentliche Ablage und Anfragen sind ohne `PUBLIC_DROPS_PIN` oder explizite Freigabe gesperrt (authentifizierte Admin-Downloads unter `/api/admin/drops/*` bleiben nutzbar). Bestehende Installationen erhalten Start-Warnungen im Log sowie Hinweise in den Tools. Tests für Default-Closed, fehlenden/falschen/korrekten PIN und Opt-in ergänzt.
+- **Abnahme:** Frische Installation ohne zusätzliche Variablen liefert keine öffentlichen Downloads aus. Tests für fehlenden, falschen und korrekten PIN. Bestehende Installationen erhalten einen klaren Hinweis statt stiller Verhaltensänderung.
 - **Offene Frage:** Rechtliche Zulässigkeit der bereitgestellten Inhalte klärt der Betreiber.
 
 ### T32: Risikogeleitete Tests für Auth, Rollen und Fehlerpfade (F17)
@@ -758,7 +757,7 @@ Priorität: P1
 
 - [x] In `merge_books` (`src/books.rs`) alle stillen `let _ =`-Fehlerbehandlungen vor `ON DELETE CASCADE` entfernen und fehlerhafte Tabellen-/Spaltennamen (`reading_logs`, `wishlist_reservations`) korrigieren; bei jedem Update-Fehler sauber abbrechen und zurückrollen.
 - [x] `clone_book` (`src/circle.rs`) mit kompensierendem Datei-Cleanup bei DB-Fehlern absichern.
-- [x] `annas_import` und `gutenberg_import` (`src/api/search.rs`) per RAII-`TempFileGuard` so umbauen, dass temporäre Dateien bei Fehlern und Abbrüchen zuverlässig gelöscht werden.
+- [x] `gutenberg_import` (`src/api/search.rs`) per RAII-`TempFileGuard` so umbauen, dass temporäre Dateien bei Fehlern und Abbrüchen zuverlässig gelöscht werden.
 - [x] `import_kindle_clippings` (`src/quotes.rs`) in einer gemeinsamen DB-Transaktion ausführen.
 - **Bereiche:** `src/books.rs`, `src/circle.rs`, `src/api/search.rs`, `src/api/books.rs`, `src/quotes.rs`.
 - **Abnahme:** Umgesetzt und durch die komplette Rust-Testsuite (124 Tests) verifiziert.

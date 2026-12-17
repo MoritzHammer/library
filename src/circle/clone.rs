@@ -47,7 +47,6 @@ struct SourceBookRow {
     series: Option<String>,
     series_index: Option<f64>,
     has_cover: bool,
-    annas_md5: Option<String>,
     added_by: Option<i64>,
     internal_visibility: String,
     owner_is_private: bool,
@@ -82,7 +81,7 @@ pub async fn clone_book(
         SELECT b.id, b.title, b.subtitle, b.authors, b.isbn13, b.isbn10,
                b.publisher, b.published_date, b.language, b.description,
                b.page_count, b.page_count_source, b.series, b.series_index,
-               b.has_cover, b.annas_md5, b.added_by, b.internal_visibility,
+               b.has_cover, b.added_by, b.internal_visibility,
                COALESCE(rs.is_private, 0) AS owner_is_private
         FROM books b
         LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = b.added_by
@@ -238,12 +237,12 @@ pub async fn clone_book(
             INSERT INTO books (
                 id, title, subtitle, authors, isbn13, isbn10, publisher, published_date,
                 language, description, page_count, page_count_source, series, series_index,
-                has_cover, cover_version, annas_md5, added_by, added_at, created_at, updated_at,
+                has_cover, cover_version, added_by, added_at, created_at, updated_at,
                 shared, internal_visibility, cloned_from_user_id, cloned_from_book_id
             ) VALUES (
                 ?, ?, ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?,
                 0, 'inherit', ?, ?
             )
             "#,
@@ -264,7 +263,6 @@ pub async fn clone_book(
         .bind(src.series_index)
         .bind(has_cover as i64)
         .bind(if has_cover { 1i64 } else { 0i64 })
-        .bind(&src.annas_md5)
         .bind(recipient_id)
         .bind(&added_today)
         .bind(&now)

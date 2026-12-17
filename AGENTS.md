@@ -53,7 +53,7 @@ src/
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
 ├── fulltext/               # Volltextsuche in EPUBs: eigene search.db (store), Abgleich & Indexierung (index), Suche mit Sichtbarkeit (search), Ausschnitte (snippet), FTS-Abfrage (query), Handler (api), Tests
 ├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs), EPUB-Schreibkern (epub_write.rs) & Reparatur (epub_repair.rs)
-├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment), Anna's Archive (Live-Mirrors & Member-API)
+├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment)
 └── api/                    # HTTP-Handler (mod.rs, books.rs, extra.rs, search.rs)
 
 web/
@@ -64,7 +64,7 @@ web/
     ├── app.js              # Haupt-Router, Bücher-Ansicht, Detailseite, Upload, Scanner
     ├── api.js              # HTTP-Client + Browser-ZIP-Streaming
     ├── zip.js              # Zero-Dependency Lazy ZIP/Zip64-Entpacker im Browser
-    ├── modals.js           # Öffentliche Ablage/Anfragen, Nacht-Jobs/Backups, Anna's-Status, Duplikate & Überrasch-mich
+    ├── modals.js           # Öffentliche Ablage/Anfragen, Nacht-Jobs/Backups, Duplikate & Überrasch-mich
     ├── dashboard.js        # Übersicht (#/dashboard) als Widget-Fläche: Raster, Anpassen-Modus, Layout speichern
     ├── widgets.js          # Widget-Registry der Übersicht (IDs, Größen, Render-Funktionen, Standardanordnung)
     ├── widget-embed.js     # Einstellungsblock "Widgets einbinden" (Schlüssel, Vorschau, iframe- und Homepage-Code)

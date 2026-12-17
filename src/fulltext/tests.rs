@@ -71,7 +71,7 @@ async fn umlaute_phrase_und_praefix_finden_die_stelle() {
         "Der Bücherwurm",
         &[("Kapitel Eins", "Im Hof stand die Bücherei mit ihren Fenstern."), ("Kapitel Zwei", "Am Abend regnete es ohne Ende.")],
     );
-    crate::ingest::ingest_temp_file(&state, uid, epub, "wurm.epub", None, None).await.unwrap();
+    crate::ingest::ingest_temp_file(&state, uid, epub, "wurm.epub", None).await.unwrap();
     let report = state.fulltext.sync(&state.db, &state.config.books_dir()).await.unwrap();
     assert_eq!(report.indexed, 1);
 
@@ -96,7 +96,7 @@ async fn sichtbarkeit_zwischen_zwei_nutzern() {
         .await
         .unwrap();
     let epub = write_epub(&dir, "Geheimbuch", &[("Eins", "Der geheime Schlüssel liegt unter dem Stein.")]);
-    let out = crate::ingest::ingest_temp_file(&state, uid, epub, "geheim.epub", None, None).await.unwrap();
+    let out = crate::ingest::ingest_temp_file(&state, uid, epub, "geheim.epub", None).await.unwrap();
     state.fulltext.sync(&state.db, &state.config.books_dir()).await.unwrap();
 
     assert_eq!(find(&state, uid, "geheime").await.len(), 1);
@@ -110,7 +110,7 @@ async fn sichtbarkeit_zwischen_zwei_nutzern() {
 async fn aendern_und_loeschen_halten_den_index_aktuell() {
     let (state, uid, dir) = setup("ft_aendern").await;
     let epub = write_epub(&dir, "Wandel", &[("Eins", "Das alte Wort ist Holunder.")]);
-    let out = crate::ingest::ingest_temp_file(&state, uid, epub, "wandel.epub", None, None).await.unwrap();
+    let out = crate::ingest::ingest_temp_file(&state, uid, epub, "wandel.epub", None).await.unwrap();
     state.fulltext.sync(&state.db, &state.config.books_dir()).await.unwrap();
     assert_eq!(find(&state, uid, "holunder").await.len(), 1);
 
@@ -147,7 +147,7 @@ async fn aendern_und_loeschen_halten_den_index_aktuell() {
 async fn kaputte_search_db_wird_neu_aufgebaut() {
     let (state, uid, dir) = setup("ft_kaputt_db").await;
     let epub = write_epub(&dir, "Trümmer", &[("Eins", "Ein seltenes Wort: Bernstein.")]);
-    crate::ingest::ingest_temp_file(&state, uid, epub, "t.epub", None, None).await.unwrap();
+    crate::ingest::ingest_temp_file(&state, uid, epub, "t.epub", None).await.unwrap();
     state.fulltext.sync(&state.db, &state.config.books_dir()).await.unwrap();
 
     // Index von außen beschädigen, dann neu öffnen: Die App startet, der Index wird neu gefüllt.
@@ -163,7 +163,7 @@ async fn kaputte_search_db_wird_neu_aufgebaut() {
 async fn kaputtes_epub_wird_vermerkt_und_nicht_wiederholt() {
     let (state, uid, dir) = setup("ft_kaputt_epub").await;
     let epub = write_epub(&dir, "Defekt", &[("Eins", "Unsichtbarer Text.")]);
-    let out = crate::ingest::ingest_temp_file(&state, uid, epub, "d.epub", None, None).await.unwrap();
+    let out = crate::ingest::ingest_temp_file(&state, uid, epub, "d.epub", None).await.unwrap();
     let (rel,): (String,) = sqlx::query_as("SELECT file_path FROM book_files WHERE id = ?")
         .bind(&out.file_id)
         .fetch_one(&state.db)
@@ -189,7 +189,7 @@ async fn kaputtes_epub_wird_vermerkt_und_nicht_wiederholt() {
 async fn ausgeschaltet_loescht_den_index() {
     let (state, uid, dir) = setup("ft_aus").await;
     let epub = write_epub(&dir, "Aus", &[("Eins", "Text zum Löschen.")]);
-    crate::ingest::ingest_temp_file(&state, uid, epub, "a.epub", None, None).await.unwrap();
+    crate::ingest::ingest_temp_file(&state, uid, epub, "a.epub", None).await.unwrap();
     state.fulltext.sync(&state.db, &state.config.books_dir()).await.unwrap();
     assert!(state.fulltext.path().exists());
     state.fulltext.disable().await;
@@ -201,7 +201,7 @@ async fn ausgeschaltet_loescht_den_index() {
 async fn unicode_und_operatoren_loesen_keinen_fehler_aus() {
     let (state, uid, dir) = setup("ft_ops").await;
     let epub = write_epub(&dir, "Zeichen", &[("Eins", "Er sagte: \"AND (x) NEAR/2 * ^ :\" und ging.")]);
-    crate::ingest::ingest_temp_file(&state, uid, epub, "z.epub", None, None).await.unwrap();
+    crate::ingest::ingest_temp_file(&state, uid, epub, "z.epub", None).await.unwrap();
     state.fulltext.sync(&state.db, &state.config.books_dir()).await.unwrap();
     for q in ["AND (", "\"", "x* OR y", "NEAR/2 sagte", "sagte \"", "(((( ging", "*** und", "zéro ÄÖÜ ß"] {
         if query::parse(q).is_some() {

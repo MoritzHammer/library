@@ -14,7 +14,6 @@ const ADMIN_ONLY: &[(&str, &str)] = &[
     ("POST", "/api/jobs/run"),
     ("POST", "/api/admin/backups/run"),
     ("GET", "/api/admin/backups/backup.sqlite"),
-    ("GET", "/api/search/annas/status"),
     ("POST", "/api/inbox/scan"),
 ];
 
@@ -33,8 +32,6 @@ async fn admin_passes_admin_guard() {
     let app = isolated_app("admin_ok").await;
     let res = app.client.get(app.url("/api/admin/drops")).send().await.unwrap();
     assert_eq!(res.status(), StatusCode::OK, "Admin darf die Ablage-Verwaltung lesen");
-    let res = app.client.get(app.url("/api/search/annas/status")).send().await.unwrap();
-    assert_eq!(res.status(), StatusCode::OK, "Admin darf den Anna's-Status lesen");
 }
 
 #[tokio::test]

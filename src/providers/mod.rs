@@ -1,6 +1,5 @@
 //! External metadata, cover, author and public-domain e-book providers.
 
-pub mod annas;
 pub mod bookcover;
 pub mod dnb;
 pub mod enrichment;
