@@ -377,13 +377,13 @@ pub async fn snapshot(state: &AppState, uid: i64) -> AppResult<Snapshot> {
     let db = &state.db;
     let year = chrono::Datelike::year(&chrono::Local::now());
 
-    let reading_row: Option<(String, String, String, Option<i64>, Option<i64>, bool)> = sqlx::query_as(&format!(
+    let reading_row: Option<(String, String, String, Option<i64>, Option<i64>, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT b.id, b.title, b.authors, rs.current_page, b.page_count, b.has_cover
            FROM reading_states rs JOIN books b ON b.id = rs.book_id
           WHERE rs.user_id = ? AND rs.status = 'reading' AND {}
           ORDER BY rs.updated_at DESC LIMIT 1",
         visibility::accessible("b", uid)
-    ))
+    )))
     .bind(uid)
     .fetch_optional(db)
     .await?;
@@ -396,13 +396,13 @@ pub async fn snapshot(state: &AppState, uid: i64) -> AppResult<Snapshot> {
         has_cover,
     });
 
-    let (owned, unread): (i64, i64) = sqlx::query_as(&format!(
+    let (owned, unread): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT COALESCE(SUM(CASE WHEN rs.ownership != 'none' THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN rs.ownership != 'none' AND rs.status = 'unread' THEN 1 ELSE 0 END), 0)
            FROM reading_states rs JOIN books b ON b.id = rs.book_id
           WHERE rs.user_id = ? AND {}",
         visibility::accessible("b", uid)
-    ))
+    )))
     .bind(uid)
     .fetch_one(db)
     .await?;

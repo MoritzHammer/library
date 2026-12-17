@@ -218,7 +218,7 @@ pub async fn list_feed(
     let sql = format!(
         "{FEED_SELECT} AND (? IS NULL OR ae.id < ?) ORDER BY ae.id DESC LIMIT ?"
     );
-    let rows: Vec<FeedRow> = sqlx::query_as(&sql)
+    let rows: Vec<FeedRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(viewer_id)
         .bind(viewer_id)
         .bind(viewer_id)
@@ -271,7 +271,7 @@ pub async fn get_feed_item_for_viewer(
     event_id: i64,
 ) -> AppResult<Option<FeedItem>> {
     let sql = format!("{FEED_SELECT} AND ae.id = ? LIMIT 1");
-    let row: Option<FeedRow> = sqlx::query_as(&sql)
+    let row: Option<FeedRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(viewer_id)
         .bind(viewer_id)
         .bind(viewer_id)

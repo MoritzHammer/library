@@ -123,7 +123,7 @@ async fn load_editions(db: &SqlitePool, user_id: i64, ids: &[String]) -> AppResu
     let sql = format!(
         "{EDITION_SELECT} WHERE b.added_by = ? AND b.id IN ({placeholders}) ORDER BY b.title COLLATE NOCASE"
     );
-    let mut query = sqlx::query_as::<_, EditionRow>(&sql).bind(user_id).bind(user_id);
+    let mut query = sqlx::query_as::<_, EditionRow>(sqlx::AssertSqlSafe(sql.as_str())).bind(user_id).bind(user_id);
     for id in ids {
         query = query.bind(id);
     }

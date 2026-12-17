@@ -435,7 +435,7 @@ pub async fn list_public_users(State(state): State<AppState>) -> AppResult<Json<
          GROUP BY u.id
          ORDER BY u.id ASC"
     );
-    let rows: Vec<PublicUserAggregateRow> = sqlx::query_as(&sql).fetch_all(&state.db).await?;
+    let rows: Vec<PublicUserAggregateRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())).fetch_all(&state.db).await?;
     Ok(Json(rows.into_iter().map(PublicUserAggregateRow::into_summary).collect()))
 }
 

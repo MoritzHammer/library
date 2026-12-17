@@ -47,7 +47,7 @@ fn attr(e: &quick_xml::events::BytesStart, name: &[u8]) -> Option<String> {
     e.attributes()
         .flatten()
         .find(|a| a.key.local_name().as_ref() == name)
-        .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+        .and_then(|a| a.normalized_value(quick_xml::XmlVersion::Implicit1_0).ok().map(|v| v.into_owned()))
 }
 
 fn resolve_rel(base_dir: &str, href: &str) -> String {
@@ -110,7 +110,7 @@ fn find_opf(zip: &mut ZipArchive<File>) -> anyhow::Result<String> {
         }
     }
     (0..zip.len())
-        .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string()))
+        .filter_map(|i| zip.by_index(i).ok().and_then(|f| f.name().ok().map(|n| n.into_owned())))
         .find(|n| n.to_ascii_lowercase().ends_with(".opf"))
         .ok_or_else(|| anyhow!("no OPF found"))
 }
@@ -126,17 +126,14 @@ fn parse_spine(zip: &mut ZipArchive<File>) -> anyhow::Result<(String, Vec<SpineE
     let mut in_title = false;
 
     let mut reader = Reader::from_reader(opf.as_slice());
-    reader.config_mut().trim_text(true);
     let mut buf = Vec::new();
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) if e.local_name().as_ref() == b"title" && title.is_empty() => {
                 in_title = true;
             }
-            Ok(Event::Text(t)) if in_title => {
-                if let Ok(s) = t.unescape() {
-                    title.push_str(&s);
-                }
+            Ok(ev @ (Event::Text(_) | Event::CData(_) | Event::GeneralRef(_))) if in_title => {
+                title.push_str(&crate::ebook::xml_text(&ev).unwrap_or_default());
             }
             Ok(Event::End(e)) if e.local_name().as_ref() == b"title" => in_title = false,
             Ok(Event::Empty(e)) | Ok(Event::Start(e)) => match e.local_name().as_ref() {
@@ -169,7 +166,7 @@ fn parse_spine(zip: &mut ZipArchive<File>) -> anyhow::Result<(String, Vec<SpineE
             }
         }
     }
-    Ok((title, entries))
+    Ok((title.trim().to_string(), entries))
 }
 
 fn infer_chapter_title(html: &str, idx: usize) -> String {

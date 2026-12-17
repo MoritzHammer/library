@@ -220,6 +220,14 @@ test.describe('Konto in der Seitenleiste (T74)', () => {
     await expect(page.locator('.settings-detail h1')).toHaveText('Konto');
   });
 
+  test('Scheitert schon die erste Seite beim Start, bleibt der genaue Hinweis stehen', async ({ page }, testInfo) => {
+    await page.route('**/js/settings-pages.js', (r) => r.abort());
+    await page.goto('/app#/settings');
+    await expect(page.getByRole('alert').filter({ hasText: 'konnte nicht geöffnet werden' })).toBeVisible();
+    await expect(page.locator('#boot-retry')).toHaveCount(0);
+    testInfo.pageErrors.length = 0;
+  });
+
   test('Lässt sich eine Seite nicht laden, erscheint ein Hinweis statt nichts', async ({ page }, testInfo) => {
     await page.route('**/js/settings-pages.js', (r) => r.abort());
     await page.goto('/app#/stats');

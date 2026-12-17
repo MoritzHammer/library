@@ -80,7 +80,7 @@ fn attr_val(e: &quick_xml::events::BytesStart, name: &[u8]) -> Option<String> {
     e.attributes()
         .flatten()
         .find(|a| a.key.local_name().as_ref() == name)
-        .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+        .and_then(|a| a.normalized_value(quick_xml::XmlVersion::Implicit1_0).ok().map(|v| v.into_owned()))
 }
 
 fn resolve_rel(base_dir: &str, href: &str) -> String {
@@ -185,7 +185,7 @@ fn extract_epub_combined_html(epub_path: &Path) -> anyhow::Result<String> {
     let opf_path = match opf_path {
         Some(p) => p,
         None => (0..zip.len())
-            .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string()))
+            .filter_map(|i| zip.by_index(i).ok().and_then(|f| f.name().ok().map(|n| n.into_owned())))
             .find(|n| n.to_ascii_lowercase().ends_with(".opf"))
             .ok_or_else(|| anyhow!("EPUB enthält keine OPF-Datei"))?,
     };

@@ -52,7 +52,7 @@ pub async fn load_public_book_detail(
          WHERE u.username = ? COLLATE NOCASE
          GROUP BY u.id"
     );
-    let agg: PublicUserAggregateRow = sqlx::query_as(&user_sql)
+    let agg: PublicUserAggregateRow = sqlx::query_as(sqlx::AssertSqlSafe(user_sql.as_str()))
         .bind(username.trim())
         .fetch_optional(db)
         .await?
@@ -71,7 +71,7 @@ pub async fn load_public_book_detail(
         "{PUBLIC_BOOK_SELECT}
          WHERE b.id = ? AND b.added_by = ? AND COALESCE(rs.is_private, 0) = 0"
     );
-    let row: PublicBookQueryRow = sqlx::query_as(&book_sql)
+    let row: PublicBookQueryRow = sqlx::query_as(sqlx::AssertSqlSafe(book_sql.as_str()))
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
@@ -112,7 +112,7 @@ pub async fn load_public_book_detail(
                AND b.series = ? COLLATE NOCASE
                AND COALESCE(rs.is_private, 0) = 0"
         );
-        let rel_rows: Vec<PublicBookQueryRow> = sqlx::query_as(&series_sql)
+        let rel_rows: Vec<PublicBookQueryRow> = sqlx::query_as(sqlx::AssertSqlSafe(series_sql.as_str()))
             .bind(user_id)
             .bind(user_id)
             .bind(user_id)

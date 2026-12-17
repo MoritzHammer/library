@@ -54,7 +54,7 @@ pub async fn list_quotes(
         ORDER BY {order_by}
         "#
     );
-    let rows = sqlx::query_as::<_, QuoteRow>(&sql)
+    let rows = sqlx::query_as::<_, QuoteRow>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(user_id)
         .bind(book_id)
         .bind(book_id)
@@ -97,7 +97,7 @@ pub async fn list_quote_categories(db: &SqlitePool, user_id: i64) -> AppResult<V
         ORDER BY LOWER(TRIM(q.category)) ASC
         "#
     );
-    let rows: Vec<String> = sqlx::query_scalar(&sql).bind(user_id).fetch_all(db).await?;
+    let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str())).bind(user_id).fetch_all(db).await?;
     Ok(rows)
 }
 
@@ -162,7 +162,7 @@ pub async fn get_quote(db: &SqlitePool, user_id: i64, quote_id: &str) -> AppResu
         WHERE q.user_id = ? AND q.id = ? AND {vis}
         "#
     );
-    let row = sqlx::query_as::<_, QuoteRow>(&sql)
+    let row = sqlx::query_as::<_, QuoteRow>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(user_id)
         .bind(quote_id)
         .fetch_optional(db)

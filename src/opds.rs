@@ -431,27 +431,27 @@ async fn acquisition_feed(
     };
     let books: Vec<OpdsBookRow> = match mode {
         OpdsMode::All => {
-            sqlx::query_as(&format!(
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
                  FROM books b
                  WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id) AND {vis}
                  ORDER BY b.title COLLATE NOCASE LIMIT 250",
-            ))
+            )))
             .fetch_all(&state.db)
             .await?
         }
         OpdsMode::Recent => {
-            sqlx::query_as(&format!(
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
                  FROM books b
                  WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id) AND {vis}
                  ORDER BY b.created_at DESC LIMIT 200",
-            ))
+            )))
             .fetch_all(&state.db)
             .await?
         }
         OpdsMode::Next => {
-            sqlx::query_as(&format!(
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
                  FROM books b
                  JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
@@ -459,32 +459,32 @@ async fn acquisition_feed(
                    AND rs.status NOT IN ('read', 'reading')
                    AND rs.wishlist_rank IS NOT NULL AND {vis}
                  ORDER BY rs.wishlist_rank DESC, b.added_at DESC LIMIT 100",
-            ))
+            )))
             .bind(uid)
             .fetch_all(&state.db)
             .await?
         }
         OpdsMode::Reading => {
-            sqlx::query_as(&format!(
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
                  FROM books b
                  JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
                  WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
                    AND rs.status = 'reading' AND {vis}
                  ORDER BY rs.updated_at DESC LIMIT 100",
-            ))
+            )))
             .bind(uid)
             .fetch_all(&state.db)
             .await?
         }
         OpdsMode::Search(like) => {
-            sqlx::query_as(&format!(
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT b.id, b.title, b.authors, b.description, b.language, b.publisher, b.has_cover, b.updated_at
                  FROM books b
                  WHERE EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = b.id)
                    AND (b.title LIKE ? OR b.authors LIKE ? OR COALESCE(b.isbn13, '') LIKE ?) AND {vis}
                  ORDER BY b.title COLLATE NOCASE LIMIT 200",
-            ))
+            )))
             .bind(&like)
             .bind(&like)
             .bind(&like)

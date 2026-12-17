@@ -137,14 +137,14 @@ pub async fn list_requests(db: &SqlitePool, user_id: i64) -> AppResult<RequestsB
     let outgoing_sql = format!(
         "{REQUEST_SELECT} WHERE ir.requester_id = ? ORDER BY ir.created_at DESC LIMIT 100"
     );
-    let incoming: Vec<InternalRequestView> = sqlx::query_as::<_, RequestRow>(&incoming_sql)
+    let incoming: Vec<InternalRequestView> = sqlx::query_as::<_, RequestRow>(sqlx::AssertSqlSafe(incoming_sql.as_str()))
         .bind(user_id)
         .fetch_all(db)
         .await?
         .into_iter()
         .map(InternalRequestView::from)
         .collect();
-    let outgoing: Vec<InternalRequestView> = sqlx::query_as::<_, RequestRow>(&outgoing_sql)
+    let outgoing: Vec<InternalRequestView> = sqlx::query_as::<_, RequestRow>(sqlx::AssertSqlSafe(outgoing_sql.as_str()))
         .bind(user_id)
         .fetch_all(db)
         .await?
@@ -279,7 +279,7 @@ pub async fn create_request(
     let _ = push_notification(state, owner_id, "request_received", req_id).await;
 
     let sql = format!("{REQUEST_SELECT} WHERE ir.id = ?");
-    let row: RequestRow = sqlx::query_as(&sql).bind(req_id).fetch_one(&state.db).await?;
+    let row: RequestRow = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())).bind(req_id).fetch_one(&state.db).await?;
     Ok(row.into())
 }
 
@@ -417,7 +417,7 @@ pub async fn respond_request(
     }
 
     let sql = format!("{REQUEST_SELECT} WHERE ir.id = ?");
-    let row: RequestRow = sqlx::query_as(&sql).bind(request_id).fetch_one(&state.db).await?;
+    let row: RequestRow = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())).bind(request_id).fetch_one(&state.db).await?;
     Ok(RespondRequestResult {
         request: row.into(),
         cloned_book_id,

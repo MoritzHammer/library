@@ -31,18 +31,31 @@ Bereits vorhanden und nicht als neue Features zu planen: Dublettenprüfung und M
 | F07 | P1        | Reader koppelt Abruf an unbestätigte Fortschrittsspeicherung                                       | Codepfad, nicht offline reproduziert                  | T07      | Erledigt  |
 | F08 | P2        | Mobile Bestandsuche liegt hinter langer Wunschliste                                                | Browsermessung                                        | T08      | Erledigt  |
 | F09 | P2        | Reihenempfehlung berücksichtigt Bandreihenfolge nicht                                              | Browser und Code                                      | T09      | Erledigt  |
-| F10 | P2        | Platzhalter und auffällige Metadaten beeinträchtigen Folgefunktionen                               | Browserbeobachtung                                    | T10      | Offen     |
-| F11 | P2        | Große Frontend-Zentrale und vollständiges Nachladen erschweren Wachstum                            | Code; keine Lastmessung                               | T11, T12 | Offen     |
-| F12 | P2        | Öffentliche Buchlinks haben generische Vorschau-Metadaten                                          | Browser                                               | T13      | Offen     |
-| F13 | P2        | Cloudflare-Skripte werden durch die aktive CSP blockiert                                           | Browserkonsole; Ursache nicht abschließend zugeordnet | T14      | Offen     |
+| F10 | P2        | Platzhalter und auffällige Metadaten beeinträchtigen Folgefunktionen                               | Browserbeobachtung                                    | T10      | Erledigt  |
+| F11 | P2        | Große Frontend-Zentrale und vollständiges Nachladen erschweren Wachstum                            | Code; keine Lastmessung                               | T11, T12 | Erledigt  |
+| F12 | P2        | Öffentliche Buchlinks haben generische Vorschau-Metadaten                                          | Browser                                               | T13      | Erledigt  |
+| F13 | P2        | Cloudflare-Skripte werden durch die aktive CSP blockiert                                           | Browserkonsole; Ursache nicht abschließend zugeordnet | T14      | Erledigt  |
 | F14 | P2        | Architektur- und Betriebsdokumentation weichen vom Implementierungsstand ab                        | Dokumentationsabgleich                                | T15      | Erledigt  |
-| F15 | P2        | Datenfelder haben eine falsche Formattierung. Das muss nach deutschen standards formattiert werden | Dokumentationsabgleich                                | T20      | Teilweise |
-| F16 | P1        | Offene öffentliche Ablage birgt ein Urheberrechtsrisiko                                           | Code und Konfiguration; keine juristische Prüfung     | T31      | Offen     |
-| F17 | P2        | Testabdeckung steht in keinem Verhältnis zum Funktionsumfang                                       | Code                                                  | T32      | Teilweise |
+| F15 | P2        | Datenfelder haben eine falsche Formattierung. Das muss nach deutschen standards formattiert werden | Dokumentationsabgleich                                | T20      | Erledigt  |
+| F16 | P1        | Offene öffentliche Ablage birgt ein Urheberrechtsrisiko                                           | Code und Konfiguration; keine juristische Prüfung     | T31      | Erledigt (Technik); zulässige Inhalte klärt der Betreiber |
+| F17 | P2        | Testabdeckung steht in keinem Verhältnis zum Funktionsumfang                                       | Code                                                  | T32      | Erledigt  |
 | F18 | P2        | Rohbilder unter `web/icons/new/` werden ins Binary eingebettet und öffentlich ausgeliefert         | Code und Repository                                   | T33, T30 | Erledigt  |
 | F19 | P2        | Jeder angemeldete Nutzer kann jedes Buch ändern, zusammenführen und löschen                        | Code; Absicht nicht geklärt                           | T34, T36 | Erledigt  |
 | F20 | P3        | Sehr große Direkt-Commits auf `main` ohne Review-Schritt, Deployment über `latest`                 | Git-Verlauf und Compose                               | T35      | Teilweise |
 
+
+> **Abgleich 17.12.2026:** Der Status in beiden Übersichten folgt den abgehakten Aufgaben in [TODO.md](TODO.md). Die Beschreibungen darunter zeigen den Stand zum Zeitpunkt des Befunds.
+
+### Stand 17.12.2026
+
+| Befund | Status |
+| --- | --- |
+| Neue Nutzer waren ohne Zutun öffentlich (Bibliothek und Wunschliste) | Erledigt: neue Nutzer starten privat, bestehende Einstellungen bleiben |
+| Bekannte Lücken in `quick-xml`, `zip`, `serde_json` und SQLite | Erledigt: Versionen angehoben, wöchentlicher Scan in `.github/workflows/sicherheit.yml` |
+| Kein Branch-Schutz für `main`, Merge auch mit roten Tests möglich | Offen (T35) |
+| Compose nutzt `latest` mit `pull_policy: always` | Offen (T35) |
+| Teilen-Links haben kein Ablaufdatum, nur Widerruf | Offen |
+| Datenbank-Snapshots liegen im selben Volume wie die Daten | Betriebsaufgabe: externe Kopie einrichten (SETUP, Abschnitt 6) |
 
 ## Details und erwartetes Ergebnis
 
@@ -311,25 +324,25 @@ Konsolidierte und deduplizierte Befunde aus drei unabhängigen Prüfungen (Siche
 
 | ID | Priorität / Schwere | Befund | Betroffene Bereiche | Aufgabe | Status |
 | --- | --- | --- | --- | --- | --- |
-| SEC-06 | P1 / CRITICAL | Standard-Bindung `0.0.0.0:8085` und breite `TRUSTED_PROXIES` weichen von Proxy-Doku ab | `docker-compose.yml`, `.env.example`, `SETUP.md` | T40 | Offen |
-| SEC-07 | P1 / HIGH | Fehlende Zugriffsprüfungen (IDOR) in `assign_series`, `backfill_covers`, `POST /api/activity`, `enqueue_job_db` und `/api/inbox/scan` | `src/api/books.rs`, `src/covers.rs`, `src/activity.rs`, `src/jobs.rs`, `src/ingest.rs` | T41 | Offen |
-| SEC-08 | P1 / HIGH | Multi-User-Impersonation und Nutzeranlage über globale Legacy-Tokens (`OPDS_TOKEN` / `KOREADER_SYNC_KEY`) | `src/koreader.rs`, `src/opds.rs` | T42 | Offen |
-| SEC-09 | P1 / HIGH | Public Drops: fehlendes Rate-Limit vor PIN-Prüfung, `X-Forwarded-For`-Spoofing, `?pin=`-URLs und RAM-OOM | `src/public_drops.rs`, `deploy/nginx-authelia.conf`, `web/js/api.js` | T43 | Offen |
-| SEC-10 | P2 / HIGH | EPUB-Reader HTML-Sanitizer umgehbar und ungeschützte `innerHTML`-Injektion ins App-DOM | `src/reader.rs`, `web/js/reader.js` | T47 | Offen |
-| SEC-11 | P2 / MEDIUM | Circle-Datenschutzlecks (`lent_to`, `catalog_mode = 'private'`) und unbegrenzte SSE-Verbindungen ohne Session-Revalidierung | `src/circle.rs`, `src/api/circle.rs` | T48 | Offen |
-| SEC-12 | P2 / MEDIUM | `X-Forwarded-Host`-Poisoning, fehlendes Reservierungs-Rate-Limit und unbegrenztes `suggestion_limiter`-Wachstum | `src/public.rs`, `src/state.rs` | T49 | Offen |
-| SEC-13 | P2 / MEDIUM | Fehlende CSRF-Prüfung (`Origin` / `Sec-Fetch-Site`) auf schreibenden `/api/*`-Routen | `src/api/mod.rs` | T49 | Offen |
-| F21 | P1 / MEDIUM | Service Worker cached geschützte Binaries/SSR-Seiten ohne Nutzerisolation; Dashboard und `#/circle` offline fehlerhaft | `web/sw.js`, `web/js/dashboard.js`, `web/js/circle.js` | T44 | Offen |
-| F22 | P1 / HIGH | Fehlende Atomarität, Dateileichen und Datenverlust-Risiko in `merge_books`, `clone_book` und Importen | `src/books.rs`, `src/circle.rs`, `src/api/search.rs`, `src/quotes.rs` | T45 | Offen |
-| F23 | P1 / HIGH | Mobile 6-Tab-Bottom-Nav bricht im 5er-Grid um; undefinierte CSS-Variablen und fehlende UI-Klassen | `web/css/style.css`, `web/js/app.js`, `web/js/circle.js`, `web/js/modals.js` | T46 | Offen |
-| F24 | P2 / HIGH | Browser-EPUB-Reader ohne „Weiterlesen“, Kapitel-Scroll-Position, Vollbild, saubere Tastatur- und Listener-Steuerung | `web/js/reader.js`, `web/js/dashboard.js` | T47 | Offen |
-| F25 | P2 / HIGH | Widersprüchliche Sharing-UI (`books.shared` vs. `#/circle`), 403-Buttons auf fremden Büchern und Lücken in der Circle-UX | `web/js/book-detail.js`, `web/js/circle.js`, `web/js/tools.js` | T48 | Offen |
-| F26 | P2 / HIGH | Barrierefreiheitslücken (`hidden` File-Inputs, verschachtelte Buttons, Modal-`inert`) und Mobile-Layout-Brüche | `web/js/ui.js`, `web/js/app.js`, `web/js/book-detail.js`, `web/js/add-book.js`, `web/js/quotes.js`, `web/js/modals.js`, `web/css/style.css` | T50 | Offen |
-| F27 | P2 / HIGH | N+1-Queries, `SUMMARY_SELECT`-Subqueries, `O(N^2)`-Dublettensuche, fehlende SQLite-Indizes und synchrones Cover-Backfill | `src/books.rs`, `src/public.rs`, `src/circle.rs`, `src/covers.rs`, `migrations/` | T51 | Offen |
-| F28 | P2 / HIGH | Aggressives `refreshLibrary()`-Voll-Nachladen und Frontend-Race-Conditions in Detailansicht, Circle-SSE und Modals | `web/js/app.js`, `web/js/book-detail.js`, `web/js/circle.js`, `web/js/reader.js`, `web/js/modals.js` | T52 | Offen |
-| F29 | P2 / HIGH | Übergroße Backend-Monolithen und unvollständiger Frontend-Schnitt mit 6-fach duplizierten UI-Helfern | `src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`, `web/js/app.js`, `web/js/ui.js` | T53 | Offen |
-| F30 | P3 / LOW | GitHub Actions Node-20-Abkündigung (`v4`), fehlendes `--locked`, Nginx-`resolver` und fehlendes Container-Hardening | `.github/workflows/docker.yml`, `Dockerfile`, `deploy/nginx-authelia.conf`, `docker-compose.yml` | T54 | Offen |
-| F31 | P3 / LOW | Uneinheitliche deutsche Begriffe, englischer Debug-Footer, fehlende Zitat-Bearbeitung und Leihstatus-Prüfung | `web/index.html`, `web/js/quotes.js`, `web/js/circle.js`, `web/js/app.js` | T55 | Offen |
+| SEC-06 | P1 / CRITICAL | Standard-Bindung `0.0.0.0:8085` und breite `TRUSTED_PROXIES` weichen von Proxy-Doku ab | `docker-compose.yml`, `.env.example`, `SETUP.md` | T40 | Erledigt |
+| SEC-07 | P1 / HIGH | Fehlende Zugriffsprüfungen (IDOR) in `assign_series`, `backfill_covers`, `POST /api/activity`, `enqueue_job_db` und `/api/inbox/scan` | `src/api/books.rs`, `src/covers.rs`, `src/activity.rs`, `src/jobs.rs`, `src/ingest.rs` | T41 | Erledigt |
+| SEC-08 | P1 / HIGH | Multi-User-Impersonation und Nutzeranlage über globale Legacy-Tokens (`OPDS_TOKEN` / `KOREADER_SYNC_KEY`) | `src/koreader.rs`, `src/opds.rs` | T42 | Erledigt |
+| SEC-09 | P1 / HIGH | Public Drops: fehlendes Rate-Limit vor PIN-Prüfung, `X-Forwarded-For`-Spoofing, `?pin=`-URLs und RAM-OOM | `src/public_drops.rs`, `deploy/nginx-authelia.conf`, `web/js/api.js` | T43 | Erledigt |
+| SEC-10 | P2 / HIGH | EPUB-Reader HTML-Sanitizer umgehbar und ungeschützte `innerHTML`-Injektion ins App-DOM | `src/reader.rs`, `web/js/reader.js` | T47 | Erledigt |
+| SEC-11 | P2 / MEDIUM | Circle-Datenschutzlecks (`lent_to`, `catalog_mode = 'private'`) und unbegrenzte SSE-Verbindungen ohne Session-Revalidierung | `src/circle.rs`, `src/api/circle.rs` | T48 | Erledigt |
+| SEC-12 | P2 / MEDIUM | `X-Forwarded-Host`-Poisoning, fehlendes Reservierungs-Rate-Limit und unbegrenztes `suggestion_limiter`-Wachstum | `src/public.rs`, `src/state.rs` | T49 | Erledigt |
+| SEC-13 | P2 / MEDIUM | Fehlende CSRF-Prüfung (`Origin` / `Sec-Fetch-Site`) auf schreibenden `/api/*`-Routen | `src/api/mod.rs` | T49 | Erledigt |
+| F21 | P1 / MEDIUM | Service Worker cached geschützte Binaries/SSR-Seiten ohne Nutzerisolation; Dashboard und `#/circle` offline fehlerhaft | `web/sw.js`, `web/js/dashboard.js`, `web/js/circle.js` | T44 | Erledigt |
+| F22 | P1 / HIGH | Fehlende Atomarität, Dateileichen und Datenverlust-Risiko in `merge_books`, `clone_book` und Importen | `src/books.rs`, `src/circle.rs`, `src/api/search.rs`, `src/quotes.rs` | T45 | Erledigt |
+| F23 | P1 / HIGH | Mobile 6-Tab-Bottom-Nav bricht im 5er-Grid um; undefinierte CSS-Variablen und fehlende UI-Klassen | `web/css/style.css`, `web/js/app.js`, `web/js/circle.js`, `web/js/modals.js` | T46 | Erledigt |
+| F24 | P2 / HIGH | Browser-EPUB-Reader ohne „Weiterlesen“, Kapitel-Scroll-Position, Vollbild, saubere Tastatur- und Listener-Steuerung | `web/js/reader.js`, `web/js/dashboard.js` | T47 | Erledigt |
+| F25 | P2 / HIGH | Widersprüchliche Sharing-UI (`books.shared` vs. `#/circle`), 403-Buttons auf fremden Büchern und Lücken in der Circle-UX | `web/js/book-detail.js`, `web/js/circle.js`, `web/js/tools.js` | T48 | Erledigt |
+| F26 | P2 / HIGH | Barrierefreiheitslücken (`hidden` File-Inputs, verschachtelte Buttons, Modal-`inert`) und Mobile-Layout-Brüche | `web/js/ui.js`, `web/js/app.js`, `web/js/book-detail.js`, `web/js/add-book.js`, `web/js/quotes.js`, `web/js/modals.js`, `web/css/style.css` | T50 | Erledigt |
+| F27 | P2 / HIGH | N+1-Queries, `SUMMARY_SELECT`-Subqueries, `O(N^2)`-Dublettensuche, fehlende SQLite-Indizes und synchrones Cover-Backfill | `src/books.rs`, `src/public.rs`, `src/circle.rs`, `src/covers.rs`, `migrations/` | T51 | Erledigt |
+| F28 | P2 / HIGH | Aggressives `refreshLibrary()`-Voll-Nachladen und Frontend-Race-Conditions in Detailansicht, Circle-SSE und Modals | `web/js/app.js`, `web/js/book-detail.js`, `web/js/circle.js`, `web/js/reader.js`, `web/js/modals.js` | T52 | Erledigt |
+| F29 | P2 / HIGH | Übergroße Backend-Monolithen und unvollständiger Frontend-Schnitt mit 6-fach duplizierten UI-Helfern | `src/books.rs`, `src/circle.rs`, `src/public.rs`, `src/jobs.rs`, `web/js/app.js`, `web/js/ui.js` | T53 | Erledigt |
+| F30 | P3 / LOW | GitHub Actions Node-20-Abkündigung (`v4`), fehlendes `--locked`, Nginx-`resolver` und fehlendes Container-Hardening | `.github/workflows/docker.yml`, `Dockerfile`, `deploy/nginx-authelia.conf`, `docker-compose.yml` | T54 | Erledigt |
+| F31 | P3 / LOW | Uneinheitliche deutsche Begriffe, englischer Debug-Footer, fehlende Zitat-Bearbeitung und Leihstatus-Prüfung | `web/index.html`, `web/js/quotes.js`, `web/js/circle.js`, `web/js/app.js` | T55 | Erledigt |
 
 ### SEC-06: Standard-Bindung `0.0.0.0:8085` und breite `TRUSTED_PROXIES` vs. Dokumentation
 

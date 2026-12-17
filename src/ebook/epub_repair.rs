@@ -55,7 +55,7 @@ const CONTENT_EXT: [&str; 6] = [".xhtml", ".html", ".htm", ".xml", ".ncx", ".opf
 /// Analysiert eine EPUB-Datei. `fallback_language` ist der Sprachcode aus der Bibliothek.
 pub fn analyze(path: &Path, fallback_language: Option<&str>) -> anyhow::Result<RepairReport> {
     let mut zip = ZipArchive::new(File::open(path)?).context("Keine gültige EPUB-Datei (ZIP).")?;
-    let names: Vec<String> = zip.file_names().map(str::to_string).collect();
+    let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
     let mut report = RepairReport::default();
     let mut budget = epub_write::MAX_TOTAL_BYTES;
 
@@ -204,9 +204,9 @@ fn check_language(
                 in_lang = true;
                 found = Some(String::new());
             }
-            Event::Text(t) if in_lang => {
+            Event::Text(_) | Event::CData(_) | Event::GeneralRef(_) if in_lang => {
                 if let Some(f) = found.as_mut() {
-                    f.push_str(&t.unescape().map(|c| c.into_owned()).unwrap_or_default());
+                    f.push_str(&crate::ebook::xml_text(ev).unwrap_or_default());
                 }
             }
             Event::End(e) if e.local_name().as_ref() == b"language" => in_lang = false,
@@ -353,7 +353,7 @@ fn fix_links(bytes: &[u8], doc: &str, names: &HashSet<String>) -> Option<(Vec<u8
         let mut rebuilt = BytesStart::new(String::from_utf8_lossy(e.name().as_ref()).into_owned());
         for a in e.attributes().flatten() {
             let key = String::from_utf8_lossy(a.key.as_ref()).into_owned();
-            let raw = a.unescape_value().map(|v| v.into_owned()).unwrap_or_default();
+            let raw = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(|v| v.into_owned()).unwrap_or_default();
             let mut value = raw.clone();
             if matches!(a.key.local_name().as_ref(), b"href" | b"src") {
                 match resolve_link(&raw, &dir, names) {

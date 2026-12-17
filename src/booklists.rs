@@ -406,7 +406,7 @@ async fn load_owned_books(db: &SqlitePool, user_id: i64) -> AppResult<Vec<OwnedB
         visibility::own("b", user_id)
     );
     let rows: Vec<(String, String, String, Option<String>, Option<String>, String, Option<String>, i64)> =
-        sqlx::query_as(&sql).bind(DEFAULT_WISHLIST_NAME).fetch_all(db).await?;
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())).bind(DEFAULT_WISHLIST_NAME).fetch_all(db).await?;
     Ok(rows
         .into_iter()
         .map(|(id, title, authors, isbn13, isbn10, ownership, work_id, wish)| {

@@ -81,7 +81,7 @@ pub struct Expect {
 /// Liefert einen Grund, wenn die Datei nicht verändert werden darf (DRM, Signatur, Lizenz).
 pub fn protection_reason(path: &Path) -> anyhow::Result<Option<String>> {
     let mut zip = ZipArchive::new(File::open(path)?).context("Keine gültige EPUB-Datei (ZIP).")?;
-    let names: HashSet<String> = zip.file_names().map(str::to_string).collect();
+    let names: HashSet<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
     if names.contains("META-INF/rights.xml") {
         return Ok(Some("Die Datei ist mit DRM geschützt (rights.xml). Sie bleibt unverändert.".into()));
     }
@@ -146,7 +146,7 @@ pub(crate) fn read_index_capped<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>
     let declared = f.size();
     let packed = f.compressed_size().max(1);
     if declared > MAX_ENTRY_BYTES || (declared > 1 << 20 && declared / packed > MAX_RATIO) {
-        bail!("Eintrag „{}“ ist zu groß oder ungewöhnlich stark komprimiert.", f.name());
+        bail!("Eintrag „{}“ ist zu groß oder ungewöhnlich stark komprimiert.", f.name().unwrap_or_default());
     }
     if declared > *budget {
         bail!("Das Archiv ist zu groß zum sicheren Verarbeiten.");
@@ -154,7 +154,7 @@ pub(crate) fn read_index_capped<R: Read + std::io::Seek>(zip: &mut ZipArchive<R>
     let mut buf = Vec::with_capacity(declared as usize);
     let n = (&mut f).take(declared + 1).read_to_end(&mut buf)?;
     if n as u64 != declared {
-        bail!("Eintrag „{}“ hat eine falsche Größe.", f.name());
+        bail!("Eintrag „{}“ hat eine falsche Größe.", f.name().unwrap_or_default());
     }
     *budget -= n as u64;
     Ok(buf)
@@ -172,7 +172,7 @@ pub fn rewrite(src: &Path, dst: &Path, changes: &Changes) -> anyhow::Result<()> 
     let mut names: Vec<String> = Vec::with_capacity(archive.len());
     let mut seen = HashSet::new();
     for i in 0..archive.len() {
-        let name = archive.by_index_raw(i)?.name().to_string();
+        let name = archive.by_index_raw(i)?.name()?.into_owned();
         if !safe_entry_name(&name) {
             bail!("Unsicherer Eintragsname im Archiv.");
         }
@@ -244,7 +244,7 @@ pub fn verify(path: &Path, expect: &Expect) -> anyhow::Result<()> {
     let mut budget = MAX_TOTAL_BYTES;
     {
         let f = zip.by_index_raw(0)?;
-        if f.name() != "mimetype" || f.compression() != CompressionMethod::Stored {
+        if f.name()? != "mimetype" || f.compression() != CompressionMethod::Stored {
             bail!("mimetype ist nicht der erste, unkomprimierte Eintrag.");
         }
     }
@@ -346,7 +346,7 @@ pub fn plan_metadata(src: &Path, patch: &OpfPatch, cover_jpeg: Option<&[u8]>) ->
     let opf_path = find_opf_path(&mut zip)?;
     let opf = read_entry(&mut zip, &opf_path)?;
     let base = opf_path.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
-    let existing: HashSet<String> = zip.file_names().map(str::to_string).collect();
+    let existing: HashSet<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
     let mut changes = Changes::default();
     let mut patch = patch.clone();
     let mut cover_replaced = false;
@@ -405,7 +405,7 @@ pub(crate) fn attr_val(e: &BytesStart, local: &str) -> Option<String> {
     e.attributes()
         .flatten()
         .find(|a| a.key.local_name().as_ref() == local.as_bytes())
-        .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+        .and_then(|a| a.normalized_value(quick_xml::XmlVersion::Implicit1_0).ok().map(|v| v.into_owned()))
 }
 
 /// Ersetzt den Text eines Elements, Start-Tag mit allen Attributen bleibt erhalten.
@@ -436,7 +436,7 @@ fn rebuilt_item(e: &BytesStart, href: &str, media: &str) -> anyhow::Result<Bytes
     for a in e.attributes() {
         let a = a.context("Ungültiges Attribut im Manifest")?;
         let key = String::from_utf8_lossy(a.key.as_ref()).into_owned();
-        let value = a.unescape_value().context("Ungültiger Attributwert")?.into_owned();
+        let value = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).context("Ungültiger Attributwert")?.into_owned();
         match key.as_str() {
             "href" => out.push_attribute(("href", href)),
             "media-type" => out.push_attribute(("media-type", media)),
@@ -486,7 +486,7 @@ fn analyze(events: &[Event<'static>]) -> anyhow::Result<OpfInfo> {
             }
             for a in e.attributes().flatten() {
                 let key = String::from_utf8_lossy(a.key.as_ref()).into_owned();
-                let value = a.unescape_value().map(|v| v.into_owned()).unwrap_or_default();
+                let value = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(|v| v.into_owned()).unwrap_or_default();
                 if let Some(prefix) = key.strip_prefix("xmlns:") {
                     if value == DC_NS && dc.is_none() {
                         dc = Some(prefix.to_string());
@@ -520,7 +520,7 @@ fn analyze(events: &[Event<'static>]) -> anyhow::Result<OpfInfo> {
                 }
                 let scheme_isbn = attr_val(e, "scheme").map(|s| s.eq_ignore_ascii_case("isbn")).unwrap_or(false);
                 let text = match events.get(idx + 1) {
-                    Some(Event::Text(t)) if matches!(ev, Event::Start(_)) => t.unescape().map(|c| c.into_owned()).unwrap_or_default(),
+                    Some(t @ Event::Text(_)) if matches!(ev, Event::Start(_)) => crate::ebook::xml_text(t).unwrap_or_default(),
                     _ => String::new(),
                 };
                 if scheme_isbn || normalize_isbn(&text).is_some() {
@@ -938,10 +938,10 @@ mod tests {
 
         let mut zip = ZipArchive::new(File::open(&dst).unwrap()).unwrap();
         let first = zip.by_index_raw(0).unwrap();
-        assert_eq!(first.name(), "mimetype");
+        assert_eq!(first.name().unwrap(), "mimetype");
         assert_eq!(first.compression(), CompressionMethod::Stored);
         drop(first);
-        let names: Vec<String> = zip.file_names().map(str::to_string).collect();
+        let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
         assert_eq!(names, vec!["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/ch1.xhtml"]);
         let mut back = Vec::new();
         zip.by_name("OEBPS/ch1.xhtml").unwrap().read_to_end(&mut back).unwrap();

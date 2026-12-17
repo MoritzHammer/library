@@ -256,19 +256,19 @@ async fn finalize(db: &SqlitePool, file_id: &str, new: &NewState, mark: Mark) ->
     match mark {
         Mark::Metadata => {
             let sql = format!("{SET}, metadata_written_at = ? WHERE id = ?");
-            sqlx::query(&sql).bind(&new.sha256).bind(new.size).bind(&new.koreader_hash).bind(&ts).bind(file_id).execute(db).await?;
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(&new.sha256).bind(new.size).bind(&new.koreader_hash).bind(&ts).bind(file_id).execute(db).await?;
         }
         Mark::Repair => {
             let sql = format!("{SET}, repaired_at = ? WHERE id = ?");
-            sqlx::query(&sql).bind(&new.sha256).bind(new.size).bind(&new.koreader_hash).bind(&ts).bind(file_id).execute(db).await?;
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(&new.sha256).bind(new.size).bind(&new.koreader_hash).bind(&ts).bind(file_id).execute(db).await?;
         }
         Mark::Keep => {
             let sql = format!("{SET} WHERE id = ?");
-            sqlx::query(&sql).bind(&new.sha256).bind(new.size).bind(&new.koreader_hash).bind(file_id).execute(db).await?;
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(&new.sha256).bind(new.size).bind(&new.koreader_hash).bind(file_id).execute(db).await?;
         }
         Mark::Restore => {
             let sql = format!("{SET}, metadata_written_at = NULL, repaired_at = NULL WHERE id = ?");
-            sqlx::query(&sql).bind(&new.sha256).bind(new.size).bind(&new.koreader_hash).bind(file_id).execute(db).await?;
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(&new.sha256).bind(new.size).bind(&new.koreader_hash).bind(file_id).execute(db).await?;
         }
     }
     sqlx::query("UPDATE books SET updated_at = ? WHERE id = (SELECT book_id FROM book_files WHERE id = ?)")

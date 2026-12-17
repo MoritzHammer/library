@@ -284,7 +284,7 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
          LEFT JOIN reading_states rs ON rs.book_id = b.id AND rs.user_id = ?
          WHERE {own_cond}"
     );
-    let rows: Vec<BookStatRow> = sqlx::query_as(&sql)
+    let rows: Vec<BookStatRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(user_id)
         .fetch_all(db)
         .await?;
@@ -1158,7 +1158,7 @@ pub async fn reading_pace(db: &SqlitePool, user_id: i64) -> AppResult<ReadingPac
            AND rs.started_at IS NOT NULL AND rs.finished_at IS NOT NULL AND {}",
         crate::visibility::own("b", user_id)
     );
-    let finished: Vec<(i64, String, String)> = sqlx::query_as(&finished_sql).bind(user_id).fetch_all(db).await?;
+    let finished: Vec<(i64, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(finished_sql.as_str())).bind(user_id).fetch_all(db).await?;
     let (mut pages_sum, mut days_sum) = (0i64, 0i64);
     for (pages, started, finished) in finished {
         if let (Some(s), Some(f)) = (parse_date(&started), parse_date(&finished)) {

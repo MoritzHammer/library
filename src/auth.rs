@@ -78,8 +78,10 @@ async fn user_id(state: &AppState, username: &str, display_name: Option<&str>, e
     if let Some(id) = state.user_cache.read().await.get(username) {
         return Ok(*id);
     }
+    // Neue Nutzer sind privat: Profil, Wunschliste und Vorschläge schaltet jeder selbst frei.
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO users (username, display_name, email) VALUES (?, ?, ?)
+        "INSERT INTO users (username, display_name, email, public_profile, public_wishlist, accept_suggestions)
+         VALUES (?, ?, ?, 0, 0, 0)
          ON CONFLICT(username) DO UPDATE SET
             display_name = COALESCE(excluded.display_name, users.display_name),
             email = COALESCE(excluded.email, users.email)
@@ -130,6 +132,30 @@ mod tests {
         fn local_addr(&self) -> std::io::Result<Self::Addr> {
             Ok(self.peer)
         }
+    }
+
+    #[tokio::test]
+    async fn new_users_start_private_and_existing_settings_stay() {
+        let (state, _) = crate::test_support::test_state("auth_private").await;
+        let flags = |id: i64| {
+            let db = state.db.clone();
+            async move {
+                sqlx::query_as::<_, (i64, i64, i64, i64)>(
+                    "SELECT public_profile, public_wishlist, accept_suggestions, public_reading FROM users WHERE id = ?",
+                )
+                .bind(id)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+            }
+        };
+        let id = super::user_id(&state, "neu", Some("Neu"), None).await.unwrap();
+        assert_eq!(flags(id).await, (0, 0, 0, 0));
+
+        sqlx::query("UPDATE users SET public_profile = 1 WHERE id = ?").bind(id).execute(&state.db).await.unwrap();
+        state.user_cache.write().await.clear();
+        assert_eq!(super::user_id(&state, "neu", Some("Neuer Name"), None).await.unwrap(), id);
+        assert_eq!(flags(id).await, (1, 0, 0, 0));
     }
 
     async fn authelia_state(tag: &str, proxies: &[&str]) -> AppState {

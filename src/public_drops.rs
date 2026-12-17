@@ -1277,7 +1277,7 @@ mod tests {
         let mut archive = zip::ZipArchive::new(zip_file).unwrap();
         assert_eq!(archive.len(), 2);
         let mut names: Vec<String> = (0..archive.len())
-            .map(|i| archive.by_index(i).unwrap().name().to_string())
+            .map(|i| archive.by_index(i).unwrap().name().unwrap().into_owned())
             .collect();
         names.sort();
         assert_eq!(names, vec!["Der_Schwarm.mobi", "QualityLand.epub"]);
@@ -1288,7 +1288,7 @@ mod tests {
         let streamed = axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
         let mut streamed_archive = zip::ZipArchive::new(std::io::Cursor::new(streamed)).unwrap();
         assert_eq!(streamed_archive.len(), 2);
-        assert_eq!(streamed_archive.by_index(0).unwrap().name().ends_with(".mobi") || streamed_archive.by_index(1).unwrap().name().ends_with(".mobi"), true);
+        assert_eq!(streamed_archive.by_index(0).unwrap().name().unwrap().ends_with(".mobi") || streamed_archive.by_index(1).unwrap().name().unwrap().ends_with(".mobi"), true);
         // Temp ZIP file must be cleaned up automatically after body is dropped.
         let remaining_tmp: Vec<_> = std::fs::read_dir(state.config.tmp_dir())
             .unwrap()
