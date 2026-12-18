@@ -6,7 +6,7 @@ mod admin_tests;
 mod audit_tests;
 #[cfg(test)]
 mod visibility_tests;
-mod books;
+pub(crate) mod books;
 mod circle;
 mod circle_reads;
 mod extra;
@@ -39,6 +39,12 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/me/onboarding", put(crate::onboarding::put_onboarding))
         .route("/me/sync-token/rotate", post(extra::rotate_sync_token))
         .route("/me/widgets", get(crate::widgets::get_my_widgets).put(crate::widgets::put_my_widgets))
+        .route(
+            "/me/quick-key",
+            get(crate::quick::get_quick_key)
+                .post(crate::quick::create_quick_key)
+                .delete(crate::quick::revoke_quick_key),
+        )
         .route(
             "/me/widget-key",
             get(crate::widgets::get_widget_key)
@@ -233,6 +239,9 @@ pub fn router(state: AppState) -> Router<AppState> {
 
     let public_routes = Router::new()
         .route("/widget", get(crate::widgets::api_widget))
+        .route("/quick", get(crate::quick::status))
+        .route("/quick/seiten", post(crate::quick::log_pages))
+        .route("/quick/buch", post(crate::quick::add_book))
         .route("/public/users", get(crate::public::list_public_users))
         .route("/public/users/{username}/library", get(crate::public::get_public_library))
         .route("/public/users/{username}/books/{book_id}", get(crate::public::get_public_book))

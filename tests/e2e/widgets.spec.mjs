@@ -126,6 +126,23 @@ test('Widgets einbinden: Schlüssel erzeugen zeigt ihn einmal und baut den Code'
   await expect(page.locator('#wk-iframe')).toHaveValue(/\/widget\/ziel\?/);
 });
 
+test('Schnellzugriff (Scriptable): Schlüssel erzeugen und Skript mit Schlüssel kopieren', async ({ page, context }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Zwischenablage nur auf dem Desktop-Projekt');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/app#/settings/geraete');
+  const sec = page.locator('#sec-quick');
+  await expect(sec).toContainText('Noch kein Schnellzugriff-Schlüssel');
+  await sec.locator('#qk-create').click();
+  await expect(sec.locator('#qk-key')).toHaveValue(/^qck_b{64}$/);
+  await sec.locator('#qk-copy-script').click();
+  await expect(sec.locator('#qk-copy-script')).toHaveText('Kopiert');
+  const script = await page.evaluate(() => navigator.clipboard.readText());
+  expect(script).toContain(`const START_KEY = 'qck_${'b'.repeat(64)}';`);
+  expect(script).toContain(`const SERVER = '${new URL(page.url()).origin}';`);
+  expect(script).toContain("'/api/quick/seiten'");
+  expect(script).not.toContain('__SCHLUESSEL__');
+});
+
 // Lückenmessung: Die Summe der Kachelflächen (je um den halben Zwischenraum aufgeblasen,
 // am Raster begrenzt) muss mindestens 92 % der Rasterfläche in der Standardanordnung füllen.
 for (const width of [1280, 1920]) {

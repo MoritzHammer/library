@@ -24,5 +24,14 @@ for f in $(find web/js -type f -name '*.js' | sort); do
   fi
 done
 
+# Scriptable-Skripte laufen mit Top-Level-await; als Modul prüfbar.
+for f in $(find web/scriptable -type f -name '*.js' 2>/dev/null | sort); do
+  count=$((count + 1))
+  if ! node --input-type=module --check < "$f"; then
+    echo "Syntaxfehler: $f" >&2
+    status=1
+  fi
+done
+
 echo "JS-Syntaxcheck: $count Dateien geprüft"
 exit $status
