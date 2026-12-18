@@ -1009,11 +1009,15 @@ function quotePool() {
   return favQuotes.length ? favQuotes : (state.quotes || []);
 }
 
+// Ab dieser Länge wird gekürzt; „Mehr“ klappt das ganze Zitat auf.
+const LONG_QUOTE = 160;
+
 function quoteSpotlightHtml() {
   const pool = quotePool();
   const featuredQuote = pool.length ? pool[state.featuredQuoteIdx % pool.length] : null;
   if (!featuredQuote) return '';
   const quotePoolLen = pool.length;
+  const isLong = featuredQuote.quote_text.length > LONG_QUOTE;
   return `
       <aside class="quote-spotlight" aria-label="Lieblingszitat">
         <div class="quote-spotlight-head">
@@ -1023,7 +1027,8 @@ function quoteSpotlightHtml() {
             <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
           </div>
         </div>
-        <blockquote class="quote-spotlight-text">„${esc(featuredQuote.quote_text)}“</blockquote>
+        <blockquote class="quote-spotlight-text${isLong ? ' is-long' : ''}">„${esc(featuredQuote.quote_text)}“</blockquote>
+        ${isLong ? '<button type="button" class="dash-quote-more" id="btn-quote-more" aria-expanded="false" hidden>Ganzes Zitat</button>' : ''}
         <div class="quote-spotlight-meta">
           <a href="#/book/${esc(featuredQuote.book_id)}" style="font-weight:700;text-decoration:underline;text-underline-offset:0.2em;">${esc(featuredQuote.book_title)}</a>
           ${featuredQuote.book_authors?.length ? `<span class="meta-label">${esc(featuredQuote.book_authors.join(', '))}</span>` : ''}
@@ -1036,10 +1041,26 @@ function quoteSpotlightHtml() {
 // Nur das Zitat neu zeichnen, nicht die ganze Übersicht.
 function wireQuoteSpotlight(host) {
   if (!host) return;
+  // Der Knopf erscheint nur, wenn wirklich etwas fehlt.
+  const showMore = () => {
+    const text = $('.quote-spotlight-text', host);
+    const btn = $('#btn-quote-more', host);
+    if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.hidden = text.scrollHeight <= text.clientHeight + 1;
+  };
+  requestAnimationFrame(showMore);
+  new ResizeObserver(showMore).observe(host);
   host.addEventListener('click', (e) => {
+    const more = e.target instanceof Element && e.target.closest('#btn-quote-more');
+    if (more) {
+      const open = $('.quote-spotlight-text', host).classList.toggle('is-open');
+      more.setAttribute('aria-expanded', String(open));
+      more.textContent = open ? 'Weniger' : 'Ganzes Zitat';
+      return;
+    }
     if (!(e.target instanceof Element) || !e.target.closest('#btn-next-quote')) return;
     state.featuredQuoteIdx = (state.featuredQuoteIdx + 1) % Math.max(1, quotePool().length);
     host.innerHTML = quoteSpotlightHtml();
+    showMore();
     $('#btn-next-quote', host)?.focus();
   });
 }
@@ -3319,6 +3340,7 @@ async function renderRoute() {
       },
       onOpenAdd: () => openAddModal('upload'),
       quoteHtml: quoteSpotlightHtml(),
+      quoteLong: quotePool().some((q) => q.quote_text.length > LONG_QUOTE),
       wireQuote: wireQuoteSpotlight,
     });
     if (root === viewRoot) showOnboardingResumeHint();

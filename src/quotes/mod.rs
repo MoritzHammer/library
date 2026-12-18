@@ -1,5 +1,6 @@
 //! Book quotes, favorite quotes ("Lieblingszitate") and Kindle "My Clippings.txt" importer.
 
+mod categories;
 mod clippings;
 mod koreader_highlights;
 mod koreader_lua;
@@ -8,6 +9,7 @@ mod model;
 mod reader_highlights;
 mod review;
 
+pub use categories::*;
 pub use clippings::*;
 pub use koreader_highlights::*;
 pub use koreader_lua::*;

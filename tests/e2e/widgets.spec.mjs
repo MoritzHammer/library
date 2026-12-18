@@ -151,3 +151,25 @@ for (const width of [1280, 1920]) {
     expect(ratio, `Abdeckung ${Math.round(ratio * 1000) / 10} %`).toBeGreaterThanOrEqual(0.92);
   });
 }
+
+test('Lange Titel und Zitate: nichts abgeschnitten, Zitat gekürzt und aufklappbar', async ({ page }) => {
+  const title = 'Ein sehr langer Buchtitel mit Donaudampfschifffahrtsgesellschaft, der über mehrere Zeilen umbricht';
+  const ids = ['next_list', 'activity', 'shelf', 'quote', 'covers', 'streak'];
+  await page.route('**/api/me/widgets', (r) => r.fulfill({ json: { layout: ids.map((id) => ({ id, size: id === 'streak' ? 's' : 'm', ...(id === 'shelf' ? { opt: 's1' } : {}) })), known: [] } }));
+  await page.route('**/api/shelves', (r) => r.fulfill({ json: [{ id: 's1', name: 'Regal', book_count: 8 }] }));
+  await page.route('**/api/books', (r) => r.fulfill({ json: Array.from({ length: 8 }, (_, i) => ({ ...fx.appBooks[0], id: `l${i}`, title: `${title} ${i}`, status: i < 4 ? 'read' : 'want_to_read', ownership: 'owned', wishlist_rank: i, has_cover: false, shelf_ids: ['s1'] })) }));
+  await page.route('**/api/quotes', (r) => r.fulfill({ json: [{ id: 'q1', quote_text: 'Ein langer Satz aus einem Buch. '.repeat(60), is_favorite: true, book_id: 'l1', book_title: title, book_authors: ['Kim Beispiel'], categories: [] }] }));
+  await page.goto('/app#/dashboard');
+  const quote = page.locator('[data-widget-id="quote"]');
+  const more = quote.locator('#btn-quote-more');
+  await expect(more).toBeVisible();
+  const height = () => quote.evaluate((el) => el.getBoundingClientRect().height);
+  expect(await height()).toBeLessThan(480);
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.dash-w-body, .dash-mini-list')]
+    .filter((el) => !el.closest('[data-widget-id="covers"]') && el.scrollHeight > el.clientHeight + 1)
+    .map((el) => el.closest('[data-widget-id]').dataset.widgetId));
+  expect(cut).toEqual([]);
+  await more.click();
+  await expect(more).toHaveText('Weniger');
+  expect(await height()).toBeGreaterThan(480);
+});

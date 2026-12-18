@@ -7,6 +7,12 @@ use crate::{
 
 use super::*;
 
+/// Kategorien als JSON-Liste und ob ein öffentlicher Link aktiv ist.
+const EXTRA_COLUMNS: &str = "(SELECT json_group_array(n.name) FROM (
+                   SELECT c.name FROM quote_category_links l JOIN quote_categories c ON c.id = l.category_id
+                   WHERE l.quote_id = q.id ORDER BY c.name) n) AS categories,
+               EXISTS (SELECT 1 FROM quote_shares s WHERE s.quote_id = q.id AND s.revoked_at IS NULL) AS is_public";
+
 #[allow(clippy::too_many_arguments)]
 pub async fn list_quotes(
     db: &SqlitePool,
@@ -21,18 +27,12 @@ pub async fn list_quotes(
     let vis = crate::visibility::accessible("b", user_id);
     let order_by = match sort.map(str::trim).unwrap_or("") {
         "rating" => "(q.rating IS NULL) ASC, q.rating DESC, q.is_favorite DESC, q.created_at DESC",
-        "category" => "(q.category IS NULL OR TRIM(q.category) = '') ASC, LOWER(q.category) ASC, q.created_at DESC",
+        "category" => "(categories = '[]') ASC, LOWER(categories) ASC, q.created_at DESC",
         "book" => "LOWER(b.title) ASC, q.created_at DESC",
         "newest" => "q.created_at DESC, q.is_favorite DESC",
         _ => "q.is_favorite DESC, q.created_at DESC",
     };
 
-    let cat_trim = category.map(str::trim).filter(|s| !s.is_empty());
-    let (cat_none, cat_exact) = match cat_trim {
-        Some("__none__") => (1i64, None),
-        Some(c) => (0i64, Some(c.to_lowercase())),
-        None => (0i64, None),
-    };
     let min_r = min_rating.filter(|&r| r >= 1);
 
     let sql = format!(
@@ -40,7 +40,7 @@ pub async fn list_quotes(
         SELECT q.id, q.book_id, b.title AS book_title, b.authors AS book_authors,
                b.has_cover, b.cover_version,
                q.quote_text, q.page_ref, q.note, q.is_favorite, q.is_shared,
-               q.category, q.rating, q.source, q.created_at,
+               {EXTRA_COLUMNS}, q.rating, q.source, q.created_at,
                q.file_id, q.chapter_idx, q.color
         FROM book_quotes q
         JOIN books b ON b.id = q.book_id
@@ -48,8 +48,6 @@ pub async fn list_quotes(
           AND {vis}
           AND (? IS NULL OR q.book_id = ?)
           AND (? = 0 OR q.is_favorite = 1)
-          AND (? = 0 OR q.category IS NULL OR TRIM(q.category) = '')
-          AND (? IS NULL OR LOWER(TRIM(q.category)) = ?)
           AND (? IS NULL OR (q.rating IS NOT NULL AND q.rating >= ?))
         ORDER BY {order_by}
         "#
@@ -59,15 +57,20 @@ pub async fn list_quotes(
         .bind(book_id)
         .bind(book_id)
         .bind(if favorites_only { 1 } else { 0 })
-        .bind(cat_none)
-        .bind(&cat_exact)
-        .bind(&cat_exact)
         .bind(min_r)
         .bind(min_r)
         .fetch_all(db)
         .await?;
 
     let mut out: Vec<BookQuote> = rows.into_iter().map(BookQuote::from).collect();
+    match category.map(str::trim).filter(|s| !s.is_empty()) {
+        Some("__none__") => out.retain(|item| item.categories.is_empty()),
+        Some(c) => {
+            let c = c.to_lowercase();
+            out.retain(|item| item.categories.iter().any(|n| n.to_lowercase() == c));
+        }
+        None => {}
+    }
     if let Some(q) = query.and_then(|s| {
         let t = s.trim().to_lowercase();
         if t.is_empty() { None } else { Some(t) }
@@ -77,28 +80,10 @@ pub async fn list_quotes(
                 || item.book_title.to_lowercase().contains(&q)
                 || item.book_authors.iter().any(|a| a.to_lowercase().contains(&q))
                 || item.note.as_deref().unwrap_or("").to_lowercase().contains(&q)
-                || item.category.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                || item.categories.iter().any(|c| c.to_lowercase().contains(&q))
         });
     }
     Ok(out)
-}
-
-pub async fn list_quote_categories(db: &SqlitePool, user_id: i64) -> AppResult<Vec<String>> {
-    let vis = crate::visibility::accessible("b", user_id);
-    let sql = format!(
-        r#"
-        SELECT DISTINCT TRIM(q.category) AS cat
-        FROM book_quotes q
-        JOIN books b ON b.id = q.book_id
-        WHERE q.user_id = ?
-          AND {vis}
-          AND q.category IS NOT NULL
-          AND TRIM(q.category) != ''
-        ORDER BY LOWER(TRIM(q.category)) ASC
-        "#
-    );
-    let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str())).bind(user_id).fetch_all(db).await?;
-    Ok(rows)
 }
 
 pub async fn list_for_book(db: &SqlitePool, user_id: i64, book_id: &str) -> AppResult<Vec<BookQuote>> {
@@ -122,14 +107,14 @@ pub async fn create_quote(
     }
     let page_ref = clean(input.page_ref).map(|s| s.chars().take(64).collect::<String>());
     let note = clean(input.note).map(|s| s.chars().take(1500).collect::<String>());
-    let category = normalize_category(input.category);
     let rating = validate_rating(input.rating)?;
     let id = new_id();
     let now = now_iso();
 
+    let mut tx = db.begin().await?;
     sqlx::query(
-        "INSERT INTO book_quotes (id, user_id, book_id, quote_text, page_ref, note, is_favorite, is_shared, category, rating, source, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?)",
+        "INSERT INTO book_quotes (id, user_id, book_id, quote_text, page_ref, note, is_favorite, is_shared, rating, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?)",
     )
     .bind(&id)
     .bind(user_id)
@@ -139,11 +124,12 @@ pub async fn create_quote(
     .bind(&note)
     .bind(input.is_favorite)
     .bind(input.is_shared)
-    .bind(&category)
     .bind(rating)
     .bind(&now)
-    .execute(db)
+    .execute(&mut *tx)
     .await?;
+    set_quote_categories(&mut tx, user_id, &id, input.categories).await?;
+    tx.commit().await?;
 
     get_quote(db, user_id, &id).await
 }
@@ -155,7 +141,7 @@ pub async fn get_quote(db: &SqlitePool, user_id: i64, quote_id: &str) -> AppResu
         SELECT q.id, q.book_id, b.title AS book_title, b.authors AS book_authors,
                b.has_cover, b.cover_version,
                q.quote_text, q.page_ref, q.note, q.is_favorite, q.is_shared,
-               q.category, q.rating, q.source, q.created_at,
+               {EXTRA_COLUMNS}, q.rating, q.source, q.created_at,
                q.file_id, q.chapter_idx, q.color
         FROM book_quotes q
         JOIN books b ON b.id = q.book_id
@@ -201,10 +187,6 @@ pub async fn update_quote(
     };
     let next_fav = patch.is_favorite.unwrap_or(cur.is_favorite);
     let next_shared = patch.is_shared.unwrap_or(cur.is_shared);
-    let next_category = match patch.category {
-        Some(c) => normalize_category(Some(c)),
-        None => cur.category,
-    };
     let next_rating = match patch.rating {
         Some(r) => validate_rating(r)?,
         None => cur.rating,
@@ -214,9 +196,10 @@ pub async fn update_quote(
         None => cur.color,
     };
 
+    let mut tx = db.begin().await?;
     sqlx::query(
         "UPDATE book_quotes
-         SET quote_text = ?, page_ref = ?, note = ?, is_favorite = ?, is_shared = ?, category = ?, rating = ?, color = ?
+         SET quote_text = ?, page_ref = ?, note = ?, is_favorite = ?, is_shared = ?, rating = ?, color = ?
          WHERE id = ? AND user_id = ?",
     )
     .bind(&next_text)
@@ -224,13 +207,16 @@ pub async fn update_quote(
     .bind(&next_note)
     .bind(next_fav)
     .bind(next_shared)
-    .bind(&next_category)
     .bind(next_rating)
     .bind(&next_color)
     .bind(quote_id)
     .bind(user_id)
-    .execute(db)
+    .execute(&mut *tx)
     .await?;
+    if let Some(names) = patch.categories {
+        set_quote_categories(&mut tx, user_id, quote_id, names).await?;
+    }
+    tx.commit().await?;
 
     get_quote(db, user_id, quote_id).await
 }

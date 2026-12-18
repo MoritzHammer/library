@@ -94,7 +94,7 @@ async fn quote_category_rating_validation_filter_and_sort() {
                 note: None,
                 is_favorite: false,
                 is_shared: false,
-                category: Some("Stil".into()),
+                categories: vec!["Stil".into()],
                 rating: Some(bad),
             },
         )
@@ -112,13 +112,13 @@ async fn quote_category_rating_validation_filter_and_sort() {
             note: None,
             is_favorite: false,
             is_shared: false,
-            category: Some("  Weisheit   pur  ".into()),
+            categories: vec!["  Weisheit   pur  ".into(), "Ärger".into(), "ärger".into()],
             rating: Some(9),
         },
     )
     .await
     .unwrap();
-    assert_eq!(q1.category.as_deref(), Some("Weisheit pur"));
+    assert_eq!(q1.categories, vec!["Weisheit pur", "Ärger"]);
     assert_eq!(q1.rating, Some(9));
     assert_eq!(q1.source.as_deref(), Some("manual"));
 
@@ -132,7 +132,7 @@ async fn quote_category_rating_validation_filter_and_sort() {
             note: None,
             is_favorite: false,
             is_shared: false,
-            category: Some("Humor".into()),
+            categories: vec!["Humor".into()],
             rating: Some(6),
         },
     )
@@ -149,7 +149,7 @@ async fn quote_category_rating_validation_filter_and_sort() {
             note: None,
             is_favorite: false,
             is_shared: false,
-            category: Some("   ".into()),
+            categories: vec!["   ".into()],
             rating: None,
         },
     )
@@ -157,8 +157,14 @@ async fn quote_category_rating_validation_filter_and_sort() {
     .unwrap();
 
     // Distinct categories sorted alphabetically
+    let names = |cats: Vec<QuoteCategory>| cats.into_iter().map(|c| (c.name, c.count)).collect::<Vec<_>>();
     let cats = list_quote_categories(&state.db, uid).await.unwrap();
-    assert_eq!(cats, vec!["Humor".to_string(), "Weisheit pur".to_string()]);
+    let stil_leftover = cats.iter().any(|c| c.name == "Stil");
+    assert!(!stil_leftover, "abgelehntes Zitat legt keine Kategorie an");
+    let id_of = |n: &str| cats.iter().find(|c| c.name == n).unwrap().id;
+    let (pur, aerger) = (id_of("Weisheit pur"), id_of("Ärger"));
+    assert_eq!(names(list_quote_categories(&state.db, uid).await.unwrap()),
+        vec![("Humor".into(), 1), ("Weisheit pur".into(), 1), ("Ärger".into(), 1)]);
 
     // Filter by category
     let by_cat = list_quotes(&state.db, uid, None, false, None, Some("Weisheit pur"), None, None)
@@ -193,10 +199,26 @@ async fn quote_category_rating_validation_filter_and_sort() {
     let bad_patch: QuotePatch = serde_json::from_str(r#"{"rating": 11}"#).unwrap();
     assert!(update_quote(&state.db, uid, &q2.id, bad_patch).await.is_err());
 
-    let clear_patch: QuotePatch = serde_json::from_str(r#"{"category": "", "rating": null}"#).unwrap();
+    let clear_patch: QuotePatch = serde_json::from_str(r#"{"categories": [], "rating": null}"#).unwrap();
     let cleared = update_quote(&state.db, uid, &q2.id, clear_patch).await.unwrap();
-    assert_eq!(cleared.category, None);
+    assert!(cleared.categories.is_empty());
     assert_eq!(cleared.rating, None);
+    // Ohne das Feld bleiben die Kategorien, wie sie sind.
+    let kept = update_quote(&state.db, uid, &q1.id, QuotePatch { is_favorite: Some(true), ..Default::default() }).await.unwrap();
+    assert_eq!(kept.categories.len(), 2);
+
+    // Eigene Liste: mehrere anlegen, umbenennen, zusammenlegen, löschen.
+    add_quote_categories(&state.db, uid, vec!["Trost".into(), "humor".into()]).await.unwrap();
+    rename_quote_category(&state.db, uid, pur, "Klugheit".into()).await.unwrap();
+    assert_eq!(names(list_quote_categories(&state.db, uid).await.unwrap()),
+        vec![("Humor".into(), 0), ("Klugheit".into(), 1), ("Trost".into(), 0), ("Ärger".into(), 1)]);
+    rename_quote_category(&state.db, uid, aerger, "KLUGHEIT".into()).await.unwrap();
+    assert_eq!(get_quote(&state.db, uid, &q1.id).await.unwrap().categories, vec!["Klugheit"]);
+    let other: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('anna') RETURNING id").fetch_one(&state.db).await.unwrap();
+    assert!(rename_quote_category(&state.db, other, pur, "X".into()).await.is_err());
+    assert!(delete_quote_category(&state.db, other, pur).await.is_err());
+    delete_quote_category(&state.db, uid, pur).await.unwrap();
+    assert!(get_quote(&state.db, uid, &q1.id).await.unwrap().categories.is_empty());
 }
 
 #[test]
@@ -293,7 +315,7 @@ async fn sync_koreader_highlights_matches_hash_deduplicates_updates_and_isolates
         pos0: Some("/body/p[1]".into()),
         datetime: Some("2025-03-04 14:05:09".into()),
         external_id: Some("ext-1".into()),
-        category: None,
+        category: Some("Merken".into()),
         rating: None,
     }];
 

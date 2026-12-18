@@ -34,6 +34,7 @@ src/
 ├── transfer.rs             # BookBuddy+/Goodreads CSV- & JSON-Import/Export
 ├── opds.rs                 # OPDS 1.2 Katalog (/opds, /opds/u/{token})
 ├── koreader.rs             # KOSync Progress Server, Multi-Device-Historie & Lesesessions
+├── koreader_plugin.rs       # KOReader-Plugin aus deploy/koreader: ZIP und signiertes Update (/koreader/plugin). Bei Änderungen am Plugin die Version in _meta.lua erhöhen
 ├── public_drops.rs         # Öffentliche Buchanfragen, Admin-E-Book-Ablage (.mobi-Warnung, optionaler PIN) & ZIP-Download
 ├── activity.rs             # Leselogs, vergangenheitskompatible Heatmap & Streaks
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
@@ -43,7 +44,7 @@ src/
 ├── public/                 # Öffentliche Bibliothek, Wunschlisten-Reservierungen & Buchvorschläge (catalog, detail, meta, cover, search, suggestions, settings, wishlist, ratelimit, tests/)
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
 ├── booklists.rs            # Bestenlisten (src/booklists/*.json), Abgleich mit der Bibliothek, Regale der öffentlichen Startseite
-├── shares.rs               # One-Click-Share: Teilen-Links /s/{token} mit Download und QR-Code
+├── shares.rs               # One-Click-Share: Teilen-Links /s/{token} mit Download und QR-Code; Zitate unter /s/q/{token}, Buchseite dazu ohne Download
 ├── qr.rs                   # Eigener QR-Encoder (Byte-Modus, ECC M, Versionen 1-10) als SVG
 ├── circle/                 # Kreis: internes Teilen, Folgen, Anfragen, Feed, Gemeinsam lesen (settings, members, catalog, clone, requests, feed, group_reads, tests/)
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)

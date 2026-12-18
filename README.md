@@ -85,6 +85,7 @@ Bottom-Navigation, Seitenleiste als Menü-Drawer, 44px-Tap-Ziele und Liquid-Glas
 - **Kreis:** Internes Teilen mit Folgen, Anfragen und Feed; eigene Beiträge lassen sich löschen.
 - **Öffentliche Ansicht:** Startseite mit Auswahl der Bibliotheken, freigegebene Profile, Wunschliste mit anonymer Reservierung und Buchvorschläge.
 - **One-Click-Share:** Teilen-Link (`/s/<token>`) mit Buchdetails, Download (falls Datei vorhanden) und QR-Code, jederzeit widerrufbar.
+- **Zitate teilen:** Öffentlicher Link (`/s/q/<token>`) mit Zitat und eigener Seite zum Buch, ohne Notiz und ohne Download, jederzeit widerrufbar.
 - **Optionale Datei-Ablage & Anfragen:** Standardmäßig aus; nur per PIN (`PUBLIC_DROPS_PIN`) oder ausdrücklicher Freigabe, strikt getrennt von der Bibliothek.
 
 ### E-Reader & Apps

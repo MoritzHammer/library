@@ -41,6 +41,10 @@ pub struct KoreaderHighlightsReport {
     pub updated: usize,
     pub skipped: usize,
     pub unmatched: bool,
+    /// Das Buch fehlte und wurde ohne Datei angelegt.
+    pub created: bool,
+    /// Version des Plugins, das dieser Server ausliefert.
+    pub plugin_version: &'static str,
 }
 
 fn format_koreader_page_ref(chapter: Option<&str>, page: Option<&str>) -> Option<String> {
@@ -177,7 +181,8 @@ pub async fn sync_koreader_highlights(
     highlights: &[KoreaderHighlightInput],
 ) -> AppResult<KoreaderHighlightsReport> {
     let mut book_id = find_book_for_koreader(db, user_id, document, title, authors).await?;
-    if book_id.is_none() {
+    let created = book_id.is_none();
+    if created {
         if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty()) {
             let input = crate::books::BookInput {
                 title: t.to_string(),
@@ -197,6 +202,8 @@ pub async fn sync_koreader_highlights(
                 updated: 0,
                 skipped: highlights.len(),
                 unmatched: true,
+                created: false,
+                plugin_version: crate::koreader_plugin::version(),
             });
         }
     }
@@ -255,7 +262,6 @@ pub async fn sync_koreader_highlights(
         let page_ref = format_koreader_page_ref(h.chapter.as_deref(), h.page.as_deref());
         let note = clean(h.note.clone()).map(|s| s.chars().take(1500).collect::<String>());
         let ext_id = clean(h.external_id.clone()).map(|s| s.chars().take(128).collect::<String>());
-        let category = normalize_category(h.category.clone());
         let rating = validate_rating(h.rating)?;
 
         let matched_idx = ext_id
@@ -305,8 +311,8 @@ pub async fn sync_koreader_highlights(
         let created_at = normalize_koreader_datetime(h.datetime.as_deref());
         sqlx::query(
             "INSERT INTO book_quotes
-             (id, user_id, book_id, quote_text, page_ref, note, is_favorite, is_shared, category, rating, source, external_id, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, 'koreader', ?, ?)",
+             (id, user_id, book_id, quote_text, page_ref, note, is_favorite, is_shared, rating, source, external_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, 'koreader', ?, ?)",
         )
         .bind(&qid)
         .bind(user_id)
@@ -314,7 +320,6 @@ pub async fn sync_koreader_highlights(
         .bind(&text)
         .bind(&page_ref)
         .bind(&note)
-        .bind(&category)
         .bind(rating)
         .bind(&ext_id)
         .bind(&created_at)
@@ -329,6 +334,9 @@ pub async fn sync_koreader_highlights(
             by_text.entry(tkey).or_insert(idx);
         }
         records.push((qid, text, page_ref, note, ext_id));
+        if let Some(category) = h.category.clone() {
+            set_quote_categories(&mut tx, user_id, &records[idx].0, vec![category]).await?;
+        }
         imported += 1;
     }
     tx.commit().await?;
@@ -340,6 +348,8 @@ pub async fn sync_koreader_highlights(
         updated,
         skipped,
         unmatched: false,
+        created,
+        plugin_version: crate::koreader_plugin::version(),
     })
 }
 

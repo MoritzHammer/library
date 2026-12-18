@@ -1,6 +1,7 @@
 // Teil „Zitate“ der Buchseite: erst die Liste, „Zitat hinzufügen“ klappt das Formular auf.
 
 import { api } from './api.js';
+import { mountCategoryPicker, quoteCats, quoteShareButtonHtml, shareQuote } from './quote-tools.js';
 import { esc, $, fmtDateDe, toast } from './ui.js';
 
 export function renderQuotesHtml(book, ctx) {
@@ -15,10 +16,10 @@ export function renderQuotesHtml(book, ctx) {
         <div class="detail-quotes-list">
           ${quotes.map((q) => `
             <article class="quote-card${q.is_favorite ? ' is-favorite' : ''}">
-              ${(q.category || q.rating != null) ? `
+              ${(quoteCats(q).length || q.rating != null) ? `
                 <div class="quote-meta-badges">
                   ${q.rating != null ? `<span class="quote-rating-badge" title="Bewertung ${q.rating} von 10">${q.rating}/10</span>` : ''}
-                  ${q.category ? `<span class="quote-cat-chip">${esc(q.category)}</span>` : ''}
+                  ${quoteCats(q).map((c) => `<span class="quote-cat-chip">${esc(c)}</span>`).join('')}
                 </div>
               ` : ''}
               <blockquote class="quote-blockquote">„${esc(q.quote_text)}“</blockquote>
@@ -29,6 +30,7 @@ export function renderQuotesHtml(book, ctx) {
                   <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-detail-fav-quote="${esc(q.id)}" data-cur-fav="${q.is_favorite ? '1' : '0'}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
                     <span aria-hidden="true">${q.is_favorite ? '★' : '☆'}</span> ${q.is_favorite ? 'Lieblingszitat' : 'Favorit'}
                   </button>
+                  ${quoteShareButtonHtml(q)}
                   <button type="button" class="btn btn--danger btn--sm" data-detail-del-quote="${esc(q.id)}" title="Zitat dauerhaft löschen">Löschen</button>
                 </div>
               </div>
@@ -51,25 +53,16 @@ export function renderQuotesHtml(book, ctx) {
             <input type="text" id="dq-page" class="input" placeholder="z. B. S. 84" maxlength="64" />
           </div>
           <div class="field">
-            <label for="dq-category">Kategorie (optional)</label>
-            <input type="text" id="dq-category" class="input" list="dq-category-list" placeholder="z. B. Weisheit, Stil …" maxlength="48" />
-            <datalist id="dq-category-list">
-              <option value="Weisheit"></option>
-              <option value="Stil"></option>
-              <option value="Charakter"></option>
-              <option value="Weltbau"></option>
-              <option value="Humor"></option>
-              <option value="Merksatz"></option>
-              <option value="Kritik"></option>
-            </datalist>
-          </div>
-          <div class="field">
             <label for="dq-rating">Bewertung (1 bis 10)</label>
             <select id="dq-rating" class="select" style="width:100%;">
               <option value="">Keine Bewertung</option>
               ${[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((v) => `<option value="${v}">${v}/10</option>`).join('')}
             </select>
           </div>
+        </div>
+        <div class="field">
+          <label for="dq-category">Kategorien (optional)</label>
+          <div id="dq-categories"></div>
         </div>
         <div class="form-grid" style="align-items:end;">
           <div class="field">
@@ -93,6 +86,26 @@ export function bindQuotes(ctx) {
   const root = ctx.viewRoot;
   const isMounted = ctx.isMounted;
 
+  const picker = mountCategoryPicker($('#dq-categories', root), { inputId: 'dq-category' });
+  $('#detail-quote-add', root)?.addEventListener('toggle', async (e) => {
+    if (!e.target.open) return;
+    const cats = await api.listQuoteCategories().catch(() => []);
+    picker.setAll(cats.map((c) => c.name));
+  }, { once: true });
+
+  root.querySelectorAll('[data-public-quote]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const q = (book.quotes || []).find((x) => x.id === btn.dataset.publicQuote);
+      if (!q) return;
+      shareQuote(q, async (isPublic) => {
+        q.is_public = isPublic;
+        const inList = (state.quotes || []).find((x) => x.id === q.id);
+        if (inList) inList.is_public = isPublic;
+        if (isMounted()) await ctx.rerender();
+      });
+    });
+  });
+
   $('#detail-quote-form', root)?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const txt = $('#dq-text', root).value.trim();
@@ -104,7 +117,7 @@ export function bindQuotes(ctx) {
         quote_text: txt,
         page_ref: $('#dq-page', root).value.trim() || null,
         note: $('#dq-note', root).value.trim() || null,
-        category: $('#dq-category', root)?.value.trim() || null,
+        categories: picker.get(),
         rating: Number.isInteger(ratingNum) && ratingNum >= 1 && ratingNum <= 10 ? ratingNum : null,
         is_favorite: $('#dq-fav', root).checked,
       });

@@ -27,16 +27,6 @@ where
     })
 }
 
-pub fn normalize_category(raw: Option<String>) -> Option<String> {
-    let s = raw?;
-    let collapsed = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if collapsed.is_empty() {
-        None
-    } else {
-        Some(collapsed.chars().take(48).collect())
-    }
-}
-
 pub const HIGHLIGHT_COLORS: &[&str] = &["yellow", "green", "blue", "pink"];
 
 pub fn validate_color(raw: Option<String>) -> AppResult<Option<String>> {
@@ -68,7 +58,9 @@ pub struct BookQuote {
     pub note: Option<String>,
     pub is_favorite: bool,
     pub is_shared: bool,
-    pub category: Option<String>,
+    /// Hat einen aktiven öffentlichen Link (siehe `shares.rs`).
+    pub is_public: bool,
+    pub categories: Vec<String>,
     pub rating: Option<i64>,
     pub source: Option<String>,
     pub created_at: String,
@@ -91,7 +83,8 @@ pub(super) struct QuoteRow {
     note: Option<String>,
     is_favorite: bool,
     is_shared: bool,
-    category: Option<String>,
+    is_public: bool,
+    categories: String,
     rating: Option<i64>,
     source: Option<String>,
     created_at: String,
@@ -115,7 +108,8 @@ impl From<QuoteRow> for BookQuote {
             note: r.note,
             is_favorite: r.is_favorite,
             is_shared: r.is_shared,
-            category: r.category,
+            is_public: r.is_public,
+            categories: serde_json::from_str(&r.categories).unwrap_or_default(),
             rating: r.rating,
             source: r.source,
             created_at: r.created_at,
@@ -138,7 +132,7 @@ pub struct QuoteInput {
     #[serde(default)]
     pub is_shared: bool,
     #[serde(default)]
-    pub category: Option<String>,
+    pub categories: Vec<String>,
     #[serde(default)]
     pub rating: Option<i64>,
 }
@@ -156,7 +150,7 @@ pub struct QuotePatch {
     #[serde(default)]
     pub is_shared: Option<bool>,
     #[serde(default)]
-    pub category: Option<String>,
+    pub categories: Option<Vec<String>>,
     #[serde(default, deserialize_with = "deserialize_opt_opt")]
     pub rating: Option<Option<i64>>,
     #[serde(default, deserialize_with = "deserialize_opt_opt")]

@@ -1,15 +1,22 @@
-# Bibliothek Highlight-Sync (KOReader Plugin)
+# Bibliothek für KOReader
 
-Synchronisiert deine KOReader-Markierungen und Notizen automatisch als Zitate in deine selbst gehostete Bibliothek.
+Sendet deine KOReader-Markierungen und Notizen als Zitate an deine selbst gehostete Bibliothek.
 
-## Installation (3 Schritte)
+## Installation
 
-1. Lade `library-highlights.koplugin.zip` in der Bibliothek unter **Tools -> E-Reader Sync** herunter und entpacke das Archiv.
-2. Kopiere den Ordner `library-highlights.koplugin` auf deinen E-Reader in das Verzeichnis `koreader/plugins/`.
-3. Starte KOReader neu.
+1. `library-highlights.koplugin.zip` in der Bibliothek unter **Einstellungen > Geräte** herunterladen und entpacken.
+2. Den Ordner `library-highlights.koplugin` auf dem E-Reader nach `koreader/plugins/` kopieren.
+3. KOReader neu starten.
+
+Das ist nur einmal nötig. Spätere Versionen installierst du auf dem Gerät unter **Werkzeuge > Bibliothek > Nach Plugin-Update suchen**.
 
 ## Nutzung
 
-- **Keine Extra-Konfiguration noetig:** Das Plugin nutzt automatisch deinen bereits in KOReader eingerichteten **KOSync-Server**, Benutzernamen und Sync-Key.
-- **Automatischer Sync:** Beim Fortschritts-Sync, Speichern oder Schliessen eines Buches werden geaenderte Markierungen im Hintergrund uebertragen.
-- **Manueller Sync:** Im KOReader-Menue unter **Werkzeuge -> Markierungen jetzt an Bibliothek senden**.
+- **Anmeldung:** Das Plugin nutzt deine Anmeldung aus der KOReader-Fortschrittssynchronisation.
+- **Automatisch:** Geänderte Markierungen werden beim Schließen eines Buchs und beim Speichern der Einstellungen gesendet. Ohne WLAN merkt sich das Plugin das Buch und sendet es beim nächsten Kontakt.
+- **Von Hand:** Unter **Werkzeuge > Bibliothek** für das offene Buch oder für alle Bücher aus dem Verlauf.
+- **Status:** Zeigt, wann zuletzt gesendet wurde, was offen ist und den letzten Fehler.
+
+## Updates und Sicherheit
+
+KOReader prüft keine HTTPS-Zertifikate. Der Server signiert Updates deshalb mit deinem persönlichen Sync-Schlüssel (HMAC-SHA256). Passt die Signatur nicht, wird nichts installiert. Installiert wird nur nach deiner Bestätigung, die vorige Version bleibt als `.bak` im Ordner.

@@ -38,7 +38,6 @@ fn input(file_id: &str, chapter_idx: i64, text: &str, offset: i64, color: Option
         after: Some(" am Ende".into()),
         color: color.map(str::to_string),
         note: None,
-        category: None,
         range_start: None,
         range_end: None,
     }

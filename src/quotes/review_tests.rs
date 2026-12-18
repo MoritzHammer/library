@@ -38,7 +38,7 @@ async fn quote_for(state: &crate::state::AppState, uid: i64, title: &str, text: 
             note: None,
             is_favorite: false,
             is_shared: false,
-            category: None,
+            categories: vec![],
             rating: None,
         },
     )

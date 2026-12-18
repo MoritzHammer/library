@@ -12,7 +12,7 @@ const cmd = process.env.REAL_BIN || 'cargo run --locked --quiet --manifest-path 
 
 export default defineConfig({
   testDir: '.',
-  testMatch: /reader-text-real\.spec\.mjs/,
+  testMatch: /-real\.spec\.mjs$/,
   timeout: 30_000,
   workers: 1, // geteilter Server und geteilte Datenbank
   use: {

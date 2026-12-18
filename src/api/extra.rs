@@ -651,9 +651,46 @@ pub async fn record_quote_review(
 pub async fn list_quote_categories(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
-) -> AppResult<Json<Vec<String>>> {
-    let cats = crate::quotes::list_quote_categories(&state.db, user.id).await?;
-    Ok(Json(cats))
+) -> AppResult<Json<Vec<crate::quotes::QuoteCategory>>> {
+    Ok(Json(crate::quotes::list_quote_categories(&state.db, user.id).await?))
+}
+
+#[derive(Deserialize)]
+pub struct NewQuoteCategories {
+    pub names: Vec<String>,
+}
+
+pub async fn add_quote_categories(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Json(input): Json<NewQuoteCategories>,
+) -> AppResult<Json<Vec<crate::quotes::QuoteCategory>>> {
+    crate::quotes::add_quote_categories(&state.db, user.id, input.names).await?;
+    Ok(Json(crate::quotes::list_quote_categories(&state.db, user.id).await?))
+}
+
+#[derive(Deserialize)]
+pub struct RenameQuoteCategory {
+    pub name: String,
+}
+
+pub async fn rename_quote_category(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    Json(input): Json<RenameQuoteCategory>,
+) -> AppResult<Json<Vec<crate::quotes::QuoteCategory>>> {
+    crate::quotes::rename_quote_category(&state.db, user.id, id, input.name).await?;
+    Ok(Json(crate::quotes::list_quote_categories(&state.db, user.id).await?))
+}
+
+pub async fn delete_quote_category(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+) -> AppResult<Json<Vec<crate::quotes::QuoteCategory>>> {
+    crate::quotes::delete_quote_category(&state.db, user.id, id).await?;
+    Ok(Json(crate::quotes::list_quote_categories(&state.db, user.id).await?))
 }
 
 pub async fn create_quote(
@@ -792,19 +829,11 @@ pub async fn download_koreader_plugin_zip() -> AppResult<Response> {
     use std::io::{Cursor, Write};
     use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
 
-    const META_LUA: &str = include_str!("../../deploy/koreader/library-highlights.koplugin/_meta.lua");
-    const MAIN_LUA: &str = include_str!("../../deploy/koreader/library-highlights.koplugin/main.lua");
-    const README_MD: &str = include_str!("../../deploy/koreader/library-highlights.koplugin/README.md");
-
     let mut cursor = Cursor::new(Vec::new());
     {
         let mut zip = ZipWriter::new(&mut cursor);
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-        for (path, content) in [
-            ("library-highlights.koplugin/_meta.lua", META_LUA),
-            ("library-highlights.koplugin/main.lua", MAIN_LUA),
-            ("library-highlights.koplugin/README.md", README_MD),
-        ] {
+        for (path, content) in crate::koreader_plugin::ZIP_FILES {
             zip.start_file(path, opts)
                 .map_err(|e| AppError::Internal(anyhow::anyhow!("ZIP-Erstellung fehlgeschlagen: {e}")))?;
             zip.write_all(content.as_bytes())

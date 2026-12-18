@@ -17,6 +17,7 @@ mod error;
 mod ingest;
 mod jobs;
 mod koreader;
+mod koreader_plugin;
 mod net;
 mod onboarding;
 mod opds;
@@ -161,6 +162,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/s/{token}/cover", axum::routing::get(shares::share_cover))
         .route("/s/{token}/download", axum::routing::get(shares::share_download))
         .route("/s/{token}/qr.svg", axum::routing::get(shares::share_qr_svg))
+        .route("/s/q/{token}", axum::routing::get(shares::serve_quote_page))
+        .route("/s/q/{token}/buch", axum::routing::get(shares::serve_quote_book_page))
+        .route("/s/q/{token}/cover", axum::routing::get(shares::quote_cover))
+        .route("/s/q/{token}/qr.svg", axum::routing::get(shares::quote_qr_svg))
         .fallback(assets::serve)
         .layer(middleware::from_fn(security_headers))
         .layer(CompressionLayer::new())

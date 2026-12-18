@@ -1,7 +1,7 @@
 local _ = require("gettext")
 
 return {
-    name = "libraryhighlights",
-    fullname = _("Bibliothek Highlight-Sync"),
-    description = _("Synchronisiert KOReader-Markierungen und Notizen automatisch mit deiner Bibliothek ueber die bestehende KOSync-Verbindung."),
+    fullname = _("Bibliothek"),
+    description = _("Sendet Markierungen und Notizen an deine Bibliothek und hält sich selbst aktuell. Nutzt die bestehende KOSync-Verbindung."),
+    version = "2.0.0",
 }

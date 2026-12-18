@@ -1,6 +1,7 @@
 //! One-Click-Share (T69): unratbarer Link auf eine Buchseite ohne Anmeldung.
 //!
 //! Die Seite zeigt nur Buchdaten, Cover, optional Download und den QR-Code der Seiten-URL.
+//! Geteilte Zitate liegen unter `/s/q/{token}` mit eigener Buchseite, immer ohne Download.
 //! Keine Nutzer-, Lese- oder Notizdaten. Widerruf setzt `revoked_at`; widerrufene Links sind 404.
 
 use axum::{
@@ -119,6 +120,51 @@ pub async fn revoke_share(
     Ok(Json(serde_json::json!({ "revoked": revoked })))
 }
 
+/// Aktiver Link des eigenen Zitats oder ein neuer. Das Buch muss für den Nutzer sichtbar sein.
+pub async fn create_quote_share_db(state: &AppState, user: &CurrentUser, quote_id: &str) -> AppResult<String> {
+    crate::quotes::get_quote(&state.db, user.id, quote_id).await?;
+    let existing: Option<String> =
+        sqlx::query_scalar("SELECT token FROM quote_shares WHERE quote_id = ? AND revoked_at IS NULL LIMIT 1")
+            .bind(quote_id)
+            .fetch_optional(&state.db)
+            .await?;
+    if let Some(token) = existing {
+        return Ok(token);
+    }
+    let token = new_token();
+    sqlx::query("INSERT INTO quote_shares (token, quote_id, user_id, created_at) VALUES (?, ?, ?, ?)")
+        .bind(&token)
+        .bind(quote_id)
+        .bind(user.id)
+        .bind(now_iso())
+        .execute(&state.db)
+        .await?;
+    Ok(token)
+}
+
+pub async fn create_quote_share(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(quote_id): Path<String>,
+) -> AppResult<Json<ShareOut>> {
+    let token = create_quote_share_db(&state, &user, &quote_id).await?;
+    Ok(Json(ShareOut { path: format!("/s/q/{token}"), token }))
+}
+
+pub async fn revoke_quote_share(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(quote_id): Path<String>,
+) -> AppResult<Json<serde_json::Value>> {
+    let res = sqlx::query("UPDATE quote_shares SET revoked_at = ? WHERE quote_id = ? AND user_id = ? AND revoked_at IS NULL")
+        .bind(now_iso())
+        .bind(&quote_id)
+        .bind(user.id)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(serde_json::json!({ "revoked": res.rows_affected() })))
+}
+
 // ─── ÖFFENTLICHE SEITE ───
 
 /// Nur die Felder, die die Seite zeigt.
@@ -138,32 +184,30 @@ pub struct SharedBook {
 
 /// Löst den Link auf. Unbekannt oder widerrufen ergibt `NotFound`.
 pub async fn load_shared(db: &SqlitePool, state: &AppState, token: &str) -> AppResult<SharedBook> {
-    let row: Option<(String, String, String, Option<String>, Option<f64>, Option<String>, Option<i64>, Option<String>, i64)> =
-        sqlx::query_as(
-            "SELECT b.id, b.title, b.authors, b.series, b.series_index, b.published_date, b.page_count,
-                    b.description, b.has_cover
-             FROM book_shares s JOIN books b ON b.id = s.book_id
-             WHERE s.token = ? AND s.revoked_at IS NULL",
-        )
-        .bind(token)
-        .fetch_optional(db)
-        .await?;
-    let (book_id, title, authors, series, series_index, published_date, page_count, description, has_cover) =
-        row.ok_or(AppError::NotFound)?;
+    let book_id: String =
+        sqlx::query_scalar("SELECT book_id FROM book_shares WHERE token = ? AND revoked_at IS NULL")
+            .bind(token)
+            .fetch_optional(db)
+            .await?
+            .ok_or(AppError::NotFound)?;
+    let mut book = load_book(db, book_id).await?;
+    book.file = load_file(db, state, &book.book_id).await?;
+    Ok(book)
+}
 
-    let file_row: Option<(String, String, String)> = sqlx::query_as(
-        "SELECT file_path, format, original_name FROM book_files WHERE book_id = ? ORDER BY rowid LIMIT 1",
+type BookRow = (String, String, Option<String>, Option<f64>, Option<String>, Option<i64>, Option<String>, i64);
+
+/// Buchdaten ohne Datei.
+async fn load_book(db: &SqlitePool, book_id: String) -> AppResult<SharedBook> {
+    let row: Option<BookRow> = sqlx::query_as(
+        "SELECT title, authors, series, series_index, published_date, page_count, description, has_cover
+         FROM books WHERE id = ?",
     )
     .bind(&book_id)
     .fetch_optional(db)
     .await?;
-    let mut file = None;
-    if let Some((path, format, original)) = file_row {
-        if tokio::fs::try_exists(state.config.books_dir().join(&path)).await.unwrap_or(false) {
-            file = Some((path, format, original));
-        }
-    }
-
+    let (title, authors, series, series_index, published_date, page_count, description, has_cover) =
+        row.ok_or(AppError::NotFound)?;
     Ok(SharedBook {
         book_id,
         title,
@@ -174,8 +218,44 @@ pub async fn load_shared(db: &SqlitePool, state: &AppState, token: &str) -> AppR
         page_count,
         description,
         has_cover: has_cover != 0,
-        file,
+        file: None,
     })
+}
+
+async fn load_file(db: &SqlitePool, state: &AppState, book_id: &str) -> AppResult<Option<(String, String, String)>> {
+    let file_row: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT file_path, format, original_name FROM book_files WHERE book_id = ? ORDER BY rowid LIMIT 1",
+    )
+    .bind(book_id)
+    .fetch_optional(db)
+    .await?;
+    if let Some((path, format, original)) = file_row {
+        if tokio::fs::try_exists(state.config.books_dir().join(&path)).await.unwrap_or(false) {
+            return Ok(Some((path, format, original)));
+        }
+    }
+
+    Ok(None)
+}
+
+/// Öffentlich gezeigtes Zitat. Notiz, Bewertung und Kategorien bleiben privat.
+pub struct SharedQuote {
+    pub text: String,
+    pub page_ref: Option<String>,
+    /// Buchdaten ohne Datei: ein geteiltes Zitat gibt nie einen Download frei.
+    pub book: SharedBook,
+}
+
+/// Wie `load_shared`. Sieht der Besitzer das Buch selbst nicht mehr, ist auch der Link ungültig.
+pub async fn load_shared_quote(db: &SqlitePool, token: &str) -> AppResult<SharedQuote> {
+    let row: Option<(String, i64)> =
+        sqlx::query_as("SELECT quote_id, user_id FROM quote_shares WHERE token = ? AND revoked_at IS NULL")
+            .bind(token)
+            .fetch_optional(db)
+            .await?;
+    let (quote_id, user_id) = row.ok_or(AppError::NotFound)?;
+    let quote = crate::quotes::get_quote(db, user_id, &quote_id).await?;
+    Ok(SharedQuote { text: quote.quote_text, page_ref: quote.page_ref, book: load_book(db, quote.book_id).await? })
 }
 
 fn escape(raw: &str) -> String {
@@ -206,11 +286,18 @@ fn not_found_page() -> Response {
 }
 
 /// Seiten-HTML: Bauhaus-Layout aus der vorhandenen Stylesheet-Datei, keine Skripte, keine Drittanbieter.
-pub fn render_share_page(book: &SharedBook, token: &str, origin: &str) -> String {
-    let page_url = format!("{origin}/s/{token}");
+///
+/// `base` ist der Pfad des Links, `page` der Pfad dieser Seite (beim Zitat liegt die Buchseite darunter).
+pub fn render_share_page(book: &SharedBook, base: &str, page: &str, origin: &str) -> String {
+    let page_url = format!("{origin}{page}");
     let qr_svg = qr::encode(page_url.as_bytes())
         .map(|code| qr::to_svg(&code, "QR-Code zur Buchseite"))
         .unwrap_or_default();
+    let back = if page == base {
+        String::new()
+    } else {
+        format!(r#"<a class="btn btn--outline" href="{base}" title="Zurück zum geteilten Zitat">Zum Zitat</a>"#)
+    };
     let title = escape(&book.title);
     let authors = if book.authors.is_empty() {
         "Unbekannt".to_string()
@@ -220,7 +307,7 @@ pub fn render_share_page(book: &SharedBook, token: &str, origin: &str) -> String
 
     let cover = if book.has_cover {
         format!(
-            r#"<img class="share-cover-img" src="/s/{token}/cover" alt="Cover von {title}" width="300" height="450" loading="lazy" decoding="async" />"#
+            r#"<img class="share-cover-img" src="{base}/cover" alt="Cover von {title}" width="300" height="450" loading="lazy" decoding="async" />"#
         )
     } else {
         format!(r#"<div class="cover-fallback share-cover-fallback"><span class="cover-fallback-title">{title}</span></div>"#)
@@ -253,7 +340,7 @@ pub fn render_share_page(book: &SharedBook, token: &str, origin: &str) -> String
 
     let download = match &book.file {
         Some((_, format, original)) => format!(
-            r#"<a class="btn btn--primary" href="/s/{token}/download" download="{}" title="{} herunterladen">{} herunterladen</a>"#,
+            r#"<a class="btn btn--primary" href="{base}/download" download="{}" title="{} herunterladen">{} herunterladen</a>"#,
             escape(original),
             escape(format),
             escape(&format.to_uppercase())
@@ -271,7 +358,7 @@ pub fn render_share_page(book: &SharedBook, token: &str, origin: &str) -> String
 <title>{title} · Bibliothek</title>
 <link rel="stylesheet" href="/css/style.css">
 <style>
-.share-page {{ max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }}
+.share-page {{ box-sizing: border-box; width: 100%; max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }}
 .share-head {{ display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }}
 .share-head .meta-label {{ margin: 0; }}
 .share-grid {{ display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 28px; align-items: start; }}
@@ -302,7 +389,7 @@ pub fn render_share_page(book: &SharedBook, token: &str, origin: &str) -> String
       <p class="share-authors">{authors}</p>
       {facts}
       {description}
-      <div class="share-actions">{download}</div>
+      <div class="share-actions">{download}{back}</div>
       <figure class="share-qr" style="margin:0">{qr_svg}<figcaption class="meta-label">QR-Code zu dieser Seite</figcaption></figure>
     </article>
   </div>
@@ -321,15 +408,139 @@ pub async fn serve_share_page(
         return not_found_page();
     };
     let origin = derive_origin(&headers).unwrap_or_default();
-    html_response(StatusCode::OK, render_share_page(&book, &token, &origin))
+    let base = format!("/s/{token}");
+    html_response(StatusCode::OK, render_share_page(&book, &base, &base, &origin))
+}
+
+/// Seite des geteilten Zitats, mit Link auf die Buchseite darunter.
+pub fn render_quote_page(quote: &SharedQuote, token: &str, origin: &str) -> String {
+    let base = format!("/s/q/{token}");
+    let qr_svg = qr::encode(format!("{origin}{base}").as_bytes())
+        .map(|code| qr::to_svg(&code, "QR-Code zum Zitat"))
+        .unwrap_or_default();
+    let title = escape(&quote.book.title);
+    let authors = if quote.book.authors.is_empty() { "Unbekannt".to_string() } else { escape(&quote.book.authors.join(", ")) };
+    let text = escape(quote.text.trim()).replace('\n', "<br>");
+    let page_ref = quote
+        .page_ref
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| format!(r#"<p class="meta-label">{}</p>"#, escape(p)))
+        .unwrap_or_default();
+    let cover = if quote.book.has_cover {
+        format!(r#"<img class="sq-cover" src="{base}/cover" alt="" width="96" height="144" decoding="async" />"#)
+    } else {
+        String::new()
+    };
+    // Vorschau in Messengern.
+    let mut excerpt: String = quote.text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(201).collect();
+    if excerpt.chars().count() > 200 {
+        excerpt.pop();
+        excerpt.push('…');
+    }
+    let og_image = if quote.book.has_cover && !origin.is_empty() {
+        format!(r#"<meta property="og:image" content="{}{base}/cover">"#, escape(origin))
+    } else {
+        String::new()
+    };
+    let size = match quote.text.chars().count() {
+        0..=160 => "clamp(30px, 6vw, 46px)",
+        161..=500 => "clamp(24px, 4.5vw, 34px)",
+        _ => "clamp(19px, 3vw, 23px)",
+    };
+
+    format!(
+        r#"<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Zitat aus {title} · Bibliothek</title>
+<meta property="og:title" content="{title}, {authors}">
+<meta property="og:description" content="„{excerpt}“">
+{og_image}
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.sq-page {{ box-sizing: border-box; width: 100%; max-width: 820px; margin: 0 auto; padding: 24px 16px 48px; }}
+.sq-text {{ font-family: "Instrument Serif", serif; font-weight: 400; font-size: {size}; line-height: 1.3; color: var(--ink); margin: 28px 0 12px; padding: 0; border: 0; overflow-wrap: anywhere; }}
+.sq-book {{ display: flex; gap: 16px; align-items: center; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }}
+.sq-cover {{ width: 96px; height: 144px; object-fit: cover; border-radius: var(--radius-sm); flex: none; background: var(--surface); }}
+.sq-title {{ font-weight: 700; font-size: 18px; margin: 0 0 4px; color: var(--ink); overflow-wrap: anywhere; }}
+.sq-authors {{ margin: 0 0 12px; color: var(--ink-2); }}
+.sq-book .btn {{ min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; text-decoration: none; }}
+.sq-qr {{ margin: 32px 0 0; display: inline-flex; flex-direction: column; gap: 8px; }}
+.sq-qr svg {{ width: 150px; height: 150px; display: block; border-radius: var(--radius-sm); }}
+</style>
+</head>
+<body>
+<main class="sq-page">
+  <p class="meta-label">Bibliothek · Geteiltes Zitat</p>
+  <h1 class="visually-hidden" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);">Zitat aus {title}</h1>
+  <blockquote class="sq-text">„{text}“</blockquote>
+  {page_ref}
+  <div class="sq-book">
+    {cover}
+    <div>
+      <p class="sq-title">{title}</p>
+      <p class="sq-authors">{authors}</p>
+      <a class="btn btn--primary" href="{base}/buch" title="Seite zum Buch öffnen">Zum Buch</a>
+    </div>
+  </div>
+  <figure class="sq-qr">{qr_svg}<figcaption class="meta-label">QR-Code zu diesem Zitat</figcaption></figure>
+</main>
+</body>
+</html>"#,
+        excerpt = escape(&excerpt),
+    )
+}
+
+pub async fn serve_quote_page(State(state): State<AppState>, Path(token): Path<String>, headers: HeaderMap) -> Response {
+    let Ok(quote) = load_shared_quote(&state.db, &token).await else {
+        return not_found_page();
+    };
+    let origin = derive_origin(&headers).unwrap_or_default();
+    html_response(StatusCode::OK, render_quote_page(&quote, &token, &origin))
+}
+
+pub async fn serve_quote_book_page(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let Ok(quote) = load_shared_quote(&state.db, &token).await else {
+        return not_found_page();
+    };
+    let origin = derive_origin(&headers).unwrap_or_default();
+    let base = format!("/s/q/{token}");
+    html_response(StatusCode::OK, render_share_page(&quote.book, &base, &format!("{base}/buch"), &origin))
+}
+
+pub async fn quote_cover(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
+    let quote = load_shared_quote(&state.db, &token).await?;
+    cover_response(&state, &quote.book).await
+}
+
+pub async fn quote_qr_svg(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    headers: HeaderMap,
+) -> AppResult<Response> {
+    load_shared_quote(&state.db, &token).await?;
+    qr_response(&headers, &format!("/s/q/{token}"), "QR-Code zum Zitat")
 }
 
 pub async fn share_cover(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
     let book = load_shared(&state.db, &state, &token).await?;
+    cover_response(&state, &book).await
+}
+
+async fn cover_response(state: &AppState, book: &SharedBook) -> AppResult<Response> {
     if !book.has_cover {
         return Err(AppError::NotFound);
     }
-    let bytes = covers::read_cover_bytes(&state, &book.book_id, false).await?;
+    let bytes = covers::read_cover_bytes(state, &book.book_id, false).await?;
     Ok((
         [
             (header::CONTENT_TYPE, "image/jpeg"),
@@ -380,9 +591,13 @@ pub async fn share_qr_svg(
     headers: HeaderMap,
 ) -> AppResult<Response> {
     load_shared(&state.db, &state, &token).await?;
-    let origin = derive_origin(&headers).ok_or_else(|| AppError::bad("Die Adresse des Servers ist unbekannt."))?;
-    let code = qr::encode(format!("{origin}/s/{token}").as_bytes()).map_err(AppError::bad)?;
-    let svg = qr::to_svg(&code, "QR-Code zur Buchseite");
+    qr_response(&headers, &format!("/s/{token}"), "QR-Code zur Buchseite")
+}
+
+fn qr_response(headers: &HeaderMap, path: &str, label: &str) -> AppResult<Response> {
+    let origin = derive_origin(headers).ok_or_else(|| AppError::bad("Die Adresse des Servers ist unbekannt."))?;
+    let code = qr::encode(format!("{origin}{path}").as_bytes()).map_err(AppError::bad)?;
+    let svg = qr::to_svg(&code, label);
     Ok((
         [
             (header::CONTENT_TYPE, "image/svg+xml"),
@@ -512,13 +727,67 @@ mod tests {
         insert_book(&state, "bk_page", owner, None).await;
         let token = create_share_db(&state, &user(owner, "moritz"), "bk_page").await.unwrap();
         let book = load_shared(&state.db, &state, &token).await.unwrap();
-        let html = render_share_page(&book, &token, "https://bib.example.org");
+        let html = render_share_page(&book, &format!("/s/{token}"), &format!("/s/{token}"), "https://bib.example.org");
         assert!(html.contains("noindex"));
         assert!(html.contains("Testbuch Teilen"));
         assert!(html.contains("<svg "), "QR-Code als Inline-SVG");
         assert!(!html.contains("<script"));
         assert!(!html.contains("moritz"), "keine Nutzerdaten auf der Seite");
         assert!(!html.contains("<b>"), "Beschreibung wird als Text ausgegeben");
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn shared_quote_page_hides_private_data_and_never_offers_the_file() {
+        let (state, owner) = test_state("share_quote").await;
+        insert_book(&state, "bk_q", owner, Some("bk_q/f.epub")).await;
+        let me = user(owner, "moritz");
+        let anna: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('anna') RETURNING id")
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        let quote = crate::quotes::create_quote(
+            &state.db,
+            owner,
+            "bk_q",
+            crate::quotes::QuoteInput {
+                quote_text: "Ein <script>alert(1)</script> Satz".into(),
+                page_ref: Some("S. 7".into()),
+                note: Some("meine geheime Notiz".into()),
+                is_favorite: false,
+                is_shared: false,
+                categories: vec!["Privatkram".into()],
+                rating: Some(3),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!quote.is_public);
+        assert!(create_quote_share_db(&state, &user(anna, "anna"), &quote.id).await.is_err());
+
+        let token = create_quote_share_db(&state, &me, &quote.id).await.unwrap();
+        assert_eq!(token, create_quote_share_db(&state, &me, &quote.id).await.unwrap());
+        assert!(crate::quotes::get_quote(&state.db, owner, &quote.id).await.unwrap().is_public);
+        let shared = load_shared_quote(&state.db, &token).await.unwrap();
+        let base = format!("/s/q/{token}");
+        let page = render_quote_page(&shared, &token, "https://bib.example.org");
+        let book = render_share_page(&shared.book, &base, &format!("{base}/buch"), "https://bib.example.org");
+        assert!(page.contains("Testbuch Teilen") && page.contains("S. 7") && page.contains(&format!("{base}/buch")));
+        assert!(book.contains("Zum Zitat"));
+        for html in [&page, &book] {
+            for private in ["<script", "Notiz", "Privatkram", "moritz", "herunterladen", "/download"] {
+                assert!(!html.contains(private), "{private} steht auf der Seite");
+            }
+        }
+        // Das Zitat macht das Buch nicht über den Buchlink erreichbar.
+        assert!(load_shared(&state.db, &state, &token).await.is_err());
+
+        let _ = revoke_quote_share(State(state.clone()), Extension(me.clone()), Path(quote.id.clone())).await.unwrap();
+        assert!(load_shared_quote(&state.db, &token).await.is_err());
+        let fresh = create_quote_share_db(&state, &me, &quote.id).await.unwrap();
+        assert_ne!(fresh, token);
+        crate::quotes::delete_quote(&state.db, owner, &quote.id).await.unwrap();
+        assert!(load_shared_quote(&state.db, &fresh).await.is_err());
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 }
