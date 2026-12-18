@@ -225,6 +225,24 @@ export function initGlobalSearch({ root, state, go, ensureVisible }) {
   });
   input.addEventListener('blur', () => { setTimeout(close, 120); });
 
+  // Fokussiert die Suche. Auf dem Handy gibt es keine Seitenleiste: die Suchseite übernimmt.
+  const focusSearch = () => {
+    if (window.matchMedia('(max-width: 960px)').matches) {
+      go('#/suche');
+      return;
+    }
+    ensureVisible?.();
+    input.focus();
+    input.select();
+  };
+
+  // Lupe in der Kopfzeile.
+  const headerBtn = document.getElementById('btn-header-search');
+  if (headerBtn) {
+    headerBtn.addEventListener('click', focusSearch);
+    headerBtn.hidden = false;
+  }
+
   // `/` und Strg+K (Cmd+K) fokussieren die Suche, außer man tippt schon in einem Feld.
   document.addEventListener('keydown', (e) => {
     if (document.body.classList.contains('is-guided')) return;
@@ -235,14 +253,7 @@ export function initGlobalSearch({ root, state, go, ensureVisible }) {
       const modalOpen = !document.getElementById('modal-backdrop')?.hidden;
       if (modalOpen) return;
       e.preventDefault();
-      // Auf dem Handy gibt es keine Seitenleiste: die Suchseite übernimmt.
-      if (window.matchMedia('(max-width: 960px)').matches) {
-        go('#/suche');
-        return;
-      }
-      ensureVisible?.();
-      input.focus();
-      input.select();
+      focusSearch();
     }
   });
 }

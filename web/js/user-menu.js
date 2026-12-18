@@ -49,6 +49,7 @@ export function mountUserMenus(me) {
   document.querySelectorAll('[data-user-menu-slot]').forEach((slot) => {
     slot.innerHTML = `
       <button type="button" class="user-pill" data-um-open title="Kontoeinstellungen öffnen">
+        <span class="user-avatar" data-um-initial aria-hidden="true">${esc(initialOf(name))}</span>
         <span class="user-pill-name" data-um-name>${esc(name)}</span>
       </button>`;
     slot.hidden = false;
@@ -57,8 +58,15 @@ export function mountUserMenus(me) {
   syncModeButtons();
 }
 
+// Erster Buchstabe des Namens für das Profilbild-Quadrat (Emoji und Umlaute bleiben ganz).
+function initialOf(name) {
+  const first = Array.from(String(name || '').trim())[0] || '?';
+  return first.toLocaleUpperCase('de-DE');
+}
+
 export function setUserMenuLabel(label) {
   document.querySelectorAll('[data-um-name]').forEach((el) => { el.textContent = label || ''; });
+  document.querySelectorAll('[data-um-initial]').forEach((el) => { el.textContent = initialOf(label); });
 }
 
 export function initUserMenus({ onOpen } = {}) {

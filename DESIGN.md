@@ -364,8 +364,9 @@ Der Seitengrund ist ein `position: fixed`-Pseudo-Element auf `body::before` (kei
       <nav class="nav-tabs">…Hauptziele…</nav>   <!-- nur Desktop -->
       <div class="nav-actions">
         <button class="btn btn--accent btn--sm">+ Buch</button>   <!-- die eine Hauptaktion -->
-        <div class="user-menu-slot"></div>
-        <button id="btn-sidebar-toggle" class="btn btn--outline btn--sm btn-icon-only">☰</button>
+        <button id="btn-header-search" class="btn btn--outline btn--sm btn-icon-only">Lupe</button>  <!-- fokussiert die Suche, Handy: #/suche -->
+        <div class="user-menu-slot"></div>     <!-- .user-pill: .user-avatar (Initiale, blaues Quadrat 28 px) + Name, ohne Rahmen -->
+        <button id="btn-sidebar-toggle" class="btn btn--outline btn--sm btn-icon-only">Panel-Symbol</button>  <!-- Rechteck mit Trennlinie links -->
       </div>
     </div>
   </header>
