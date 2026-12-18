@@ -87,6 +87,16 @@ pub async fn merge_books(
     .execute(&mut *tx)
     .await?;
 
+    // Leseliste zum Jahresziel wandert mit (Position und Jahr bleiben erhalten).
+    sqlx::query(
+        "INSERT OR IGNORE INTO reading_goal_books (user_id, year, book_id, position, added_at)
+         SELECT user_id, year, ?, position, added_at FROM reading_goal_books WHERE book_id = ?",
+    )
+    .bind(keep_id)
+    .bind(drop_id)
+    .execute(&mut *tx)
+    .await?;
+
     // Eigene Tags des Nutzers wandern mit (fremde Tags bleiben beim Nutzer der Zuordnung).
     sqlx::query(
         "INSERT OR IGNORE INTO book_tags (book_id, tag_id)

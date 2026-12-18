@@ -184,6 +184,12 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/shelves/{id}", delete(extra::delete_shelf))
         .route("/shelves/{id}/pin", put(extra::pin_shelf))
         .route("/goals/{year}", put(extra::put_goal))
+        .route(
+            "/goals/{year}/books",
+            get(crate::goal_books::list_handler).post(crate::goal_books::add_handler),
+        )
+        .route("/goals/{year}/books/{book_id}", delete(crate::goal_books::remove_handler))
+        .route("/books/{id}/goal-years", get(crate::goal_books::book_years_handler))
         .route("/stats", get(stats::get_stats))
         .route("/stats/enrich-continents", post(stats::enrich_continents))
         .route("/discover/recommendations", get(extra::discover_recommendations))

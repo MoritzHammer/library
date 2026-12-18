@@ -32,6 +32,8 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
     shares: {},
     // Lese-Timer: ein laufender Timer oder null; `timerStops` sammelt die Stopp-Anfragen.
     timer: null, timerStops: [],
+    // Leseliste zum Jahresziel: Jahr -> Buch-IDs in Reihenfolge.
+    goalBooks: {},
   };
   const blSummary = (l) => ({
     id: l.id, title: l.title, source_label: l.source_label, source_url: l.source_url, language: l.language,
@@ -59,6 +61,14 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
   const bookTagsOut = (bookId) => store.tags
     .filter((t) => (store.bookTags[bookId] || []).includes(t.id))
     .map((t) => ({ id: t.id, name: t.name, color: t.color }));
+  const goalBooksOut = (y) => (store.goalBooks[y] || [])
+    .map((id) => fx.appBooks.find((b) => b.id === id))
+    .filter(Boolean)
+    .map((b) => ({
+      book_id: b.id, title: b.title, authors: b.authors, page_count: b.page_count,
+      has_cover: false, cover_version: 0, status: b.status, finished_at: b.finished_at,
+      done: b.status === 'read' && String(b.finished_at || '').startsWith(String(y)),
+    }));
   const validName = (raw) => String(raw || '').trim();
   const validColor = (raw) => /^#[0-9a-fA-F]{6}$/.test(String(raw || ''));
 
@@ -348,7 +358,28 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
     if (/^\/api\/quotes\/[^/]+\/review$/.test(p) && route.request().method() === 'POST') {
       return json(route, { stage: 1, due_on: '2026-12-20' });
     }
-    if (p === '/api/stats') return json(route, fx.statsFor(url.searchParams.get('year')));
+    if (p === '/api/stats') {
+      const s = fx.statsFor(url.searchParams.get('year'));
+      return json(route, { ...s, goal_books: goalBooksOut(s.goal_progress.year) });
+    }
+    m = p.match(/^\/api\/goals\/(\d+)\/books(?:\/([^/]+))?$/);
+    if (m) {
+      const y = Number(m[1]);
+      const ids = store.goalBooks[y] || (store.goalBooks[y] = []);
+      if (method === 'POST' && !m[2]) {
+        const id = route.request().postDataJSON().book_id;
+        if (!fx.appBooks.some((b) => b.id === id)) return json(route, { message: 'nicht gefunden' }, 404);
+        if (!ids.includes(id)) ids.push(id);
+      } else if (method === 'DELETE' && m[2]) {
+        store.goalBooks[y] = ids.filter((id) => id !== decodeURIComponent(m[2]));
+      }
+      return json(route, goalBooksOut(y));
+    }
+    m = p.match(/^\/api\/books\/([^/]+)\/goal-years$/);
+    if (m) {
+      const id = decodeURIComponent(m[1]);
+      return json(route, Object.keys(store.goalBooks).map(Number).filter((y) => store.goalBooks[y].includes(id)).sort());
+    }
     if (p === '/api/activity') return json(route, fx.activityFor());
     m = p.match(/^\/api\/books\/([^/]+)$/);
     if (m && route.request().method() === 'GET') {

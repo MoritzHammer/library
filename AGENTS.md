@@ -38,6 +38,7 @@ src/
 ├── public_drops.rs         # Öffentliche Buchanfragen, Admin-E-Book-Ablage (.mobi-Warnung, optionaler PIN) & ZIP-Download
 ├── activity.rs             # Leselogs, vergangenheitskompatible Heatmap & Streaks
 ├── stats.rs                # Multi-Ziele, Kontinente (Wikidata), Backlog & Reading DNA
+├── goal_books.rs           # Leseliste zum Jahresziel: konkrete Bücher je Jahr, erledigt bei Abschluss im Zieljahr (Migration 0045)
 ├── discover.rs             # Deterministische Empfehlungen (ohne ML) & Buchuniversum-Graph
 ├── surprise.rs             # Überraschungsbuch: zieht ein Buch aus NPR, Five Books oder Buchpreisen (Wikidata), nur auf Knopfdruck
 ├── quotes/                 # Kindle My Clippings.txt Parser & Zitate (model, list, reader_highlights, clippings, koreader_highlights, koreader_lua, review, tests)
@@ -93,6 +94,7 @@ web/
     ├── fulltext-admin.js   # Admin-Block "Textsuche in Büchern" (Schalter, Status, Index neu aufbauen)
     ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte
     ├── goals.js            # Jahresziel-Fortschritt (Dashboard + Statistik)
+    ├── goal-list.js        # Leseliste zum Jahresziel (Statistik): Jahr wählen, Bücher suchen, hinzufügen, entfernen
     ├── dates.js            # Einheitliches Datumsformat TT/MM/JJJJ
     ├── onboarding.js       # Einrichtungs-Assistent (Später lokal, Nicht mehr anzeigen am Server), Hinweis auf der Übersicht (dynamisch geladen)
     ├── tour.js             # Funktions-Tour mit Hervorhebung am echten Element (dynamisch geladen)
