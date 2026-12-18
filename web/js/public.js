@@ -616,7 +616,7 @@ export async function bootPublicView({ viewRoot, toast }) {
     }
   }
 
-  const DEFAULT_PUBLIC_TITLE = 'Bibliothek · E-Book-Archiv & Lesestatistik';
+  const DEFAULT_PUBLIC_TITLE = 'Bibliothek';
 
   function renderUserPicker() {
     document.title = DEFAULT_PUBLIC_TITLE;
