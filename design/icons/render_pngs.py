@@ -11,17 +11,28 @@ ROOT = Path(__file__).resolve().parents[2]
 ICONS = ROOT / "web" / "icons"
 SVG = (ICONS / "icon-dark.svg").read_text(encoding="utf-8")
 
+BG = '<rect width="512" height="512" fill="#131416"/>'
+
+
+def scaled(factor: float) -> str:
+    """Verkleinert das Zeichen um die Mitte, der Hintergrund bleibt vollflächig."""
+    return SVG.replace(
+        BG,
+        BG + f'<g transform="translate(256 256) scale({factor}) translate(-256 -256)">',
+    ).replace("</svg>", "</g></svg>")
+
+
+# App-Icons (Startbildschirm): Abstand nach außen wie beim Habits-Icon.
+# Dort reicht das Zeichen von 100 bis 412 px (312 von 512), hier von 52 bis 460 px (408 von 512).
+PADDED = scaled(312 / 408)
 # Maskable: Inhalt in die sichere Zone (Kreis mit 40 % Radius) verkleinern.
-MASKABLE = SVG.replace(
-    '<rect width="512" height="512" fill="#131416"/>',
-    '<rect width="512" height="512" fill="#131416"/><g transform="translate(256 256) scale(0.66) translate(-256 -256)">',
-).replace("</svg>", "</g></svg>")
+MASKABLE = scaled(0.66)
 
 TARGETS = [
-    ("icon-192.png", SVG, 192),
-    ("icon-512.png", SVG, 512),
+    ("icon-192.png", PADDED, 192),
+    ("icon-512.png", PADDED, 512),
     ("icon-maskable-512.png", MASKABLE, 512),
-    ("apple-touch-icon.png", SVG, 180),
+    ("apple-touch-icon.png", PADDED, 180),
 ]
 
 
