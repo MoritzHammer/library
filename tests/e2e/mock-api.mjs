@@ -34,6 +34,7 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
     timer: null, timerStops: [],
     // Leseliste zum Jahresziel: Jahr -> Buch-IDs in Reihenfolge.
     goalBooks: {},
+    quickKey: null,
   };
   const blSummary = (l) => ({
     id: l.id, title: l.title, source_label: l.source_label, source_url: l.source_url, language: l.language,
@@ -288,6 +289,17 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
         return json(route, { layout: body.layout });
       }
       return json(route, { layout: store.widgetLayout, known: [] });
+    }
+    if (p === '/api/me/quick-key') {
+      if (method === 'POST') {
+        store.quickKey = `qck_${'b'.repeat(64)}`;
+        return json(route, { active: true, key: store.quickKey });
+      }
+      if (method === 'DELETE') {
+        store.quickKey = null;
+        return json(route, { active: false });
+      }
+      return json(route, store.quickKey ? { active: true, created_at: '2026-01-01T10:00:00Z', last_used_at: null } : { active: false });
     }
     if (p === '/api/me/widget-key') {
       if (route.request().method() === 'POST') {

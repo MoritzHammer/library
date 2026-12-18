@@ -124,6 +124,18 @@ Lesewerte lassen sich auf anderen Seiten anzeigen, etwa auf einer Homepage. Das 
 - **Einbettung:** `/widget/*` darf standardmäßig nur von der eigenen Domain eingebettet werden (`frame-ancestors 'self'`). Für eine Homepage auf einer anderen Domain setzt du im Container `WIDGET_FRAME_ANCESTORS="'self' https://home.example.org"`. Erlaubt sind `'self'`, `'none'` sowie Origins im Format `https://host[:port]`, ohne Platzhalter. Ungültige Werte verhindern den Start. Alle anderen Seiten behalten ihre Einstellung.
 - **Logs:** Der Schlüssel steht im Query-String des iframe-Codes. Der Server protokolliert nur den Pfad, Reverse-Proxy-Zugriffslogs können aber den vollständigen Pfad mit `?key=` enthalten. Diese Logs ggf. kürzen.
 
+### Schnellzugriff fürs iPhone (Scriptable)
+Ein Scriptable-Widget mit zwei Knöpfen: **+15 Seiten** trägt für heute 15 Seiten ein, ohne Buch, und **Schnell hinzufügen** legt ein Buch per Titel oder ISBN an (gedruckt, E-Book oder Wunschliste). Ein kleines Widget öffnet beim Tippen ein Menü mit beiden Aktionen.
+
+1. Unter **Profil -> Geräte -> Schnellzugriff (Scriptable)** einen Schlüssel erzeugen und **Skript mit Schlüssel kopieren** wählen.
+2. In [Scriptable](https://scriptable.app) ein neues Skript anlegen, einfügen und einmal starten. Der Schlüssel wandert dabei in den iOS-Schlüsselbund.
+3. Ein mittleres Scriptable-Widget auf den Home-Bildschirm legen und das Skript auswählen.
+
+- Der **Schnellzugriff-Schlüssel** (`qck_…`) ist vom Widget-Schlüssel getrennt. Er kann nur `GET /api/quick` (Widget-Werte plus heute gelesene Seiten), `POST /api/quick/seiten` und `POST /api/quick/buch` und wird nur im Header `Authorization: Bearer` angenommen, nie im Query-String.
+- Diese drei Pfade müssen Authelia umgehen, siehe Abschnitt 5c in `deploy/nginx-authelia.conf`. `/api/me/quick-key` bleibt dahinter.
+- Bei Tippen öffnet iOS kurz die Scriptable-App, weil Scriptable-Widgets keinen Code direkt im Widget ausführen. Die Zahl im Widget aktualisiert sich beim nächsten Widget-Refresh.
+- Fehlversuche je IP und Schreibaktionen je Nutzer sind begrenzt (429).
+
 ### C. BookDrop (`/data/inbox`)
 Optional einen Bind-Mount auf `/data/inbox` setzen; abgelegte `.epub`-, `.mobi`- und `.azw3`-Dateien werden im Intervall `INGEST_INTERVAL_SECS` automatisch importiert.
 

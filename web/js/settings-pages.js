@@ -9,6 +9,7 @@ import { createSettingsSections } from './tools.js';
 import { renderBackgroundBlock, renderSidebarBlock, renderPageWidthBlock } from './ui-prefs.js';
 import { renderShortcutsBlock } from './shortcuts.js';
 import { renderWidgetEmbedBlock } from './widget-embed.js';
+import { renderQuickAccessBlock } from './quick-access.js';
 
 const DESKTOP_QUERY = '(min-width: 961px)';
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
@@ -196,6 +197,7 @@ function renderBibliothek(host, ctx) {
 function renderGeraete(host, ctx) {
   ctx.S.renderSyncBlock(addBlock(host));
   renderWidgetEmbedBlock(addBlock(host), null);
+  renderQuickAccessBlock(addBlock(host), ctx.toast || null);
 }
 
 function renderHilfe(host, ctx) {

@@ -23,6 +23,7 @@ mod net;
 mod onboarding;
 mod opds;
 mod providers;
+mod quick;
 mod public;
 mod public_drops;
 mod quality;

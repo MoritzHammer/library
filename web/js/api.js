@@ -78,6 +78,9 @@ export const api = {
   getWidgetKey: () => request('/api/me/widget-key'),
   createWidgetKey: () => request('/api/me/widget-key', { method: 'POST' }),
   revokeWidgetKey: () => request('/api/me/widget-key', { method: 'DELETE' }),
+  getQuickKey: () => request('/api/me/quick-key'),
+  createQuickKey: () => request('/api/me/quick-key', { method: 'POST' }),
+  revokeQuickKey: () => request('/api/me/quick-key', { method: 'DELETE' }),
   getTimer: () => request('/api/me/timer'),
   startTimer: (bookId) => request('/api/me/timer', {
     method: 'POST',
