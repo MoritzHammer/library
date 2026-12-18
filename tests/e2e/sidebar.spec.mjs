@@ -32,6 +32,18 @@ test.describe('Seitenleiste (T75)', () => {
     await expect(sidebar).toBeVisible();
   });
 
+  test('Kopfzeile: Lupe fokussiert die Suche, Profil zeigt Initiale', async ({ page }, testInfo) => {
+    test.skip(isMobile(testInfo), 'Desktop-Header');
+    await page.goto('/app#/');
+    const name = (await page.locator('.user-menu-slot--desk [data-um-name]').textContent()).trim();
+    await expect(page.locator('.user-menu-slot--desk .user-avatar')).toHaveText(name[0].toUpperCase());
+    await page.locator('#btn-sidebar-toggle').click();
+    await expect(page.locator('#app-sidebar')).toBeHidden();
+    await page.locator('#btn-header-search').click();
+    await expect(page.locator('#app-sidebar')).toBeVisible();
+    await expect(page.locator('#gs-input')).toBeFocused();
+  });
+
   test('Suche: / fokussiert, Bücher per Tastatur öffnen', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Spalte');
     await page.goto('/app#/');

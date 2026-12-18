@@ -314,7 +314,7 @@ async fn public_book_page_hides_private_unshared_and_cross_user_books() {
     assert!(!html_priv.contains("Geheime Beschreibung"));
     assert!(!html_priv.contains(&b_priv));
     assert!(!html_priv.contains("og:image"));
-    assert!(html_priv.contains("<title>Bibliothek · E-Book-Archiv & Lesestatistik</title>"));
+    assert!(html_priv.contains("<title>Bibliothek</title>"));
 
     // Cross-user access: u2's book under u1's URL -> generic HTML, zero leak.
     let html_cross = response_html(

@@ -387,19 +387,23 @@ body.is-night .btn--accent { border-color: var(--yellow); }
   box-shadow: inset 0 -2px 0 var(--yellow);
 }
 
+/* Profil in der Kopfzeile: Initiale im blauen Quadrat, daneben der Name, ohne Rahmen. */
 .user-pill {
-  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px;
-  font-size: 0.8125rem; font-weight: 700;
-  border: 1px solid var(--line-strong); border-radius: var(--radius-md);
-  background: var(--surface); color: var(--ink);
+  display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 6px;
+  font-size: 0.9375rem; font-weight: 700;
+  border: 1px solid transparent; border-radius: var(--radius-md);
+  background: transparent; color: var(--ink);
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
-.user-pill::before {
-  content: ""; width: 8px; height: 8px; border-radius: 50%;
-  background: var(--green); flex-shrink: 0;
+.user-avatar {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 28px; height: 28px; border-radius: var(--radius-sm);
+  background: #7A9EF5; color: #FFFFFF;
+  font-family: var(--font-display); font-size: 1.125rem; font-weight: 800; line-height: 1;
 }
+.user-pill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) {
-  .user-pill:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .user-pill:hover { background: var(--surface-2); border-color: var(--line-strong); }
 }
 
 .menu-btn {
@@ -1932,13 +1936,8 @@ body.is-night .quote-rating-picker button[aria-pressed="true"] {
   .nav-actions #btn-open-add { min-width: 44px; padding: 0 12px; }
   .nav-actions .mode-switch .mode-ico { display: inline-block; }
   .nav-actions .mode-switch button { min-width: 44px; padding: 0 8px; }
-  .nav-actions .user-pill {
-    max-width: 124px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    padding: 0 10px;
-  }
+  .nav-actions .user-pill { max-width: 150px; }
+  .nav-actions .user-pill-name { min-width: 0; }
 }
 
 @media (max-width: 960px) {
@@ -5239,7 +5238,8 @@ body.has-app-sidebar .app-sidebar { display: block; background: var(--surface); 
 
 /* Handy (<= 960 px): keine Seitenleiste mehr. Ihre Inhalte liegen auf „Suche“, „Mehr“ und im Filter-Blatt. */
 @media (max-width: 960px) {
-  #btn-sidebar-toggle { display: none !important; }
+  #btn-sidebar-toggle,
+  #btn-header-search { display: none !important; }
   #btn-direct-upload { display: none !important; }
   body.has-app-sidebar .app-sidebar { display: none !important; }
 }
