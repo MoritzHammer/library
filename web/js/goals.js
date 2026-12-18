@@ -22,6 +22,9 @@ export function goalProgress(stats, fallbackYear = new Date().getFullYear()) {
   const seriesCompleted = Number(p.series_completed) || 0;
   const backlogCleared = Number(p.backlog_cleared) || 0;
   const highRatedRead = Number(p.high_rated_read) || 0;
+  const list = Array.isArray(stats?.goal_books) ? stats.goal_books : [];
+  const listTotal = list.length;
+  const listDone = list.filter((i) => i.done).length;
   const pct = (current, target) => (target > 0 ? Math.min(100, Math.round((current / target) * 100)) : null);
   return {
     year: Number(p.year) || fallbackYear,
@@ -50,5 +53,8 @@ export function goalProgress(stats, fallbackYear = new Date().getFullYear()) {
     seriesPct: pct(seriesCompleted, targetSeries),
     backlogPct: pct(backlogCleared, targetBacklog),
     highRatedPct: pct(highRatedRead, targetHighRated),
+    listTotal,
+    listDone,
+    listPct: pct(listDone, listTotal),
   };
 }

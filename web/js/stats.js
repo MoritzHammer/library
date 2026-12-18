@@ -5,6 +5,7 @@ import { goalProgress } from './goals.js';
 import { formatDate } from './dates.js';
 import { openModal } from './ui.js';
 import { mountTierlist } from './tierlist.js';
+import { goalListHtml, mountGoalList } from './goal-list.js';
 
 const MONTHS_DE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -426,6 +427,8 @@ function renderGoalSection(data, selectedYear) {
           }).join('')}
         </div>
       ` : '<p class="body-copy">Setze dir Ziele für Bücher, Seiten (Jahr/Monat/Tag), Lesestreak, Serien, Backlog, Bücher über 4 Sterne, Autoren, Genres oder Kontinente.</p>'}
+
+      ${goalListHtml()}
 
       ${continents.length ? `
         <div class="continent-chips" aria-label="Gelesene Kontinente">
@@ -883,6 +886,11 @@ export function renderStatsView(
   });
   container.querySelector('#btn-tierlist')?.addEventListener('click', () => {
     openModal(`Tierliste ${goalYear}`, (body) => { mountTierlist(body, books || [], goalYear); }, { full: true });
+  });
+  mountGoalList(container.querySelector('#goal-list'), {
+    year: goalYear,
+    books,
+    initial: Array.isArray(data.goal_books) ? data.goal_books : null,
   });
   container.querySelector('#btn-edit-goal')?.addEventListener('click', () => {
     if (onEditGoal) onEditGoal(goalYear, data.goal);

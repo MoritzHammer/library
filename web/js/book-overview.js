@@ -9,6 +9,61 @@ import { syncBookInState } from './book-state.js';
 
 const DESC_SHORT = 360;
 
+/** Jahre, für die das Buch auf die Leseliste gesetzt werden kann: dieses und nächstes. */
+function goalListYears() {
+  const now = new Date().getFullYear();
+  return [now, now + 1];
+}
+
+function goalYearTogglesHtml(bookId) {
+  return `
+    <div class="goal-year-toggles" id="book-goal-years" data-book="${esc(bookId)}">
+      <span class="meta-label">Leseliste</span>
+      <div class="shelf-chip-group">
+        ${goalListYears().map((y) => `
+          <button type="button" class="shelf-toggle" data-goal-year="${y}" aria-pressed="false" disabled title="Für ${y} zum Lesen vormerken oder entfernen">${y}</button>
+        `).join('')}
+      </div>
+    </div>`;
+}
+
+async function bindGoalYearToggles(root, bookId, isMounted) {
+  const wrap = root.querySelector(`#book-goal-years[data-book="${CSS.escape(bookId)}"]`);
+  if (!wrap) return;
+  const buttons = [...wrap.querySelectorAll('[data-goal-year]')];
+  let years = new Set();
+  try {
+    years = new Set(await api.bookGoalYears(bookId));
+  } catch {
+    // Ohne Antwort bleiben die Knöpfe aus.
+    return;
+  }
+  if (!isMounted()) return;
+  const sync = () => buttons.forEach((b) => {
+    b.setAttribute('aria-pressed', String(years.has(Number(b.dataset.goalYear))));
+  });
+  sync();
+  buttons.forEach((btn) => {
+    btn.disabled = false;
+    btn.addEventListener('click', async () => {
+      const y = Number(btn.dataset.goalYear);
+      const on = !years.has(y);
+      btn.disabled = true;
+      try {
+        if (on) await api.addGoalBook(y, bookId);
+        else await api.removeGoalBook(y, bookId);
+        if (on) years.add(y); else years.delete(y);
+        sync();
+        toast(on ? `Auf der Leseliste ${y}.` : `Von der Leseliste ${y} entfernt.`, 'ok');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
 /** „In Bestenlisten: …“ nur bei Treffern; Modul und Daten werden erst hier geladen. */
 async function loadBookListsInto(root, bookId) {
   try {
@@ -118,6 +173,7 @@ export function renderOverviewHtml(book, ctx) {
           `).join('')}
         </div>
       ` : '<p class="meta-label">Noch keine eigenen Regale angelegt.</p>'}
+      ${goalYearTogglesHtml(book.id)}
     </section>`);
 
   blocks.push(`
@@ -235,6 +291,7 @@ export function bindOverview(ctx) {
   });
 
   $('#btn-new-shelf-inline', root)?.addEventListener('click', () => ctx.openShelvesModal(() => ctx.rerender()));
+  bindGoalYearToggles(root, book.id, isMounted);
 
   // ─── Regale ───
   root.querySelectorAll('[data-sid]').forEach((btn) => {

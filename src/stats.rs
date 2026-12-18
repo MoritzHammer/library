@@ -33,6 +33,8 @@ pub struct StatsResponse {
     /// Fortschritt für das Zieljahr (gewähltes Jahr oder aktuelles Jahr bei "Gesamt").
     /// Einzige Quelle für Dashboard und Statistik.
     pub goal_progress: GoalProgress,
+    /// Leseliste zum Jahresziel (konkrete Bücher für das Zieljahr).
+    pub goal_books: Vec<crate::goal_books::GoalBook>,
     pub totals: Totals,
     pub monthly: Vec<MonthlyPoint>,
     pub genres: Vec<GenreStat>,
@@ -662,6 +664,7 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
 
     let goal_year = year.unwrap_or(current_year);
     let goal = crate::shelves::get_goal(db, user_id, goal_year).await?;
+    let goal_books = crate::goal_books::list(db, user_id, goal_year).await?;
     let mut goal_progress = goal_progress_for(
         rows.iter()
             .map(|r| (r.status.as_str(), r.finished_at.as_deref(), r.page_count)),
@@ -704,6 +707,7 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
         available_years,
         goal,
         goal_progress,
+        goal_books,
         totals,
         monthly,
         genres,

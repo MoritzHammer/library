@@ -184,12 +184,15 @@ export const WIDGETS = {
     title: 'Jahresziel', sizes: ['s', 'm'], def: 's', tone: 'yellow',
     render(ctx) {
       const g = need(ctx, 'goal');
+      const listLine = g.listTotal > 0
+        ? `<span class="meta-label">Leseliste: ${g.listDone} / ${g.listTotal}</span>`
+        : '';
       if (!(g.targetBooks > 0)) {
         return `<span class="dash-w-big">${g.booksRead}</span><span class="meta-label">Bücher ${g.year}</span>
-          <a href="#/stats" class="dash-inline-link">Ziel setzen</a>`;
+          ${listLine || '<a href="#/stats" class="dash-inline-link">Ziel setzen</a>'}`;
       }
       return `<div class="dash-figure">${ring(g.booksPct, g.booksRead, `von ${g.targetBooks}`)}
-        <span class="meta-label">${g.booksPct} % geschafft</span></div>`;
+        <span class="meta-label">${g.booksPct} % geschafft</span>${listLine}</div>`;
     },
   },
   pages_year: {

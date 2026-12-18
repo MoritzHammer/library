@@ -167,6 +167,17 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  getGoalBooks: (year) => request(`/api/goals/${encodeURIComponent(year)}/books`),
+  addGoalBook: (year, bookId) => request(`/api/goals/${encodeURIComponent(year)}/books`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_id: bookId }),
+  }),
+  removeGoalBook: (year, bookId) => request(
+    `/api/goals/${encodeURIComponent(year)}/books/${encodeURIComponent(bookId)}`,
+    { method: 'DELETE' },
+  ),
+  bookGoalYears: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/goal-years`),
   uploadBooks: async (files, bookId = null, onProgress = null, opts = {}) => {
     const baseUrl = bookId ? `/api/books/${encodeURIComponent(bookId)}/files` : '/api/books/upload';
     const buildUrl = (shelf) => (!bookId && shelf)

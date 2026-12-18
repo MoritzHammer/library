@@ -6,6 +6,7 @@ mod auth;
 mod backup_verify;
 mod file_writeback;
 mod fulltext;
+mod goal_books;
 mod booklists;
 mod books;
 mod circle;
