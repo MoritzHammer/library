@@ -26,8 +26,11 @@ const FARBE = {
 // ─── Schlüssel ───
 
 function schluessel() {
-  if (START_KEY.startsWith('qck_') && !Keychain.contains(KEYCHAIN)) {
+  // Ein neu eingebauter Schlüssel ersetzt den alten im Schlüsselbund.
+  const letzter = Keychain.contains(KEYCHAIN + '-start') ? Keychain.get(KEYCHAIN + '-start') : null;
+  if (START_KEY.startsWith('qck_') && (!Keychain.contains(KEYCHAIN) || letzter !== START_KEY)) {
     Keychain.set(KEYCHAIN, START_KEY);
+    Keychain.set(KEYCHAIN + '-start', START_KEY);
   }
   return Keychain.contains(KEYCHAIN) ? Keychain.get(KEYCHAIN) : null;
 }
@@ -54,11 +57,14 @@ async function anfrage(pfad, methode = 'GET', daten = null) {
   const req = new Request(SERVER.replace(/\/$/, '') + pfad);
   req.method = methode;
   req.timeoutInterval = 20;
-  req.headers = { Authorization: `Bearer ${key}`, Accept: 'application/json' };
+  // Kopfzeilen erst vollständig bauen, dann zuweisen: Scriptable übernimmt spätere
+  // Änderungen an req.headers nicht (sonst fehlt Content-Type und der Server antwortet 415).
+  const kopf = { Authorization: `Bearer ${key}`, Accept: 'application/json' };
   if (daten) {
-    req.headers['Content-Type'] = 'application/json';
+    kopf['Content-Type'] = 'application/json';
     req.body = JSON.stringify(daten);
   }
+  req.headers = kopf;
   let json = null;
   try {
     json = await req.loadJSON();
