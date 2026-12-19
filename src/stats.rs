@@ -337,9 +337,9 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
             }
         }
     }
-    if years_set.is_empty() {
-        years_set.insert(current_year, ());
-    }
+    // Aktuelles und nächstes Jahr sind immer wählbar, damit Leseziele vorab geplant werden können.
+    years_set.insert(current_year, ());
+    years_set.insert(current_year + 1, ());
     let mut available_years: Vec<i32> = years_set.keys().copied().collect();
     available_years.sort_by(|a, b| b.cmp(a));
 

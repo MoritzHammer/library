@@ -408,6 +408,7 @@ function renderGoalSection(data, selectedYear) {
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${uncached > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-enrich-continents" title="Fragt Herkunft von bis zu 15 Autoren per Wikidata ab">Kontinente prüfen (${uncached})</button>` : ''}
           <button type="button" class="btn btn--outline btn--sm" id="btn-edit-goal" title="Jährliche Leseziele bearbeiten">Ziele bearbeiten</button>
+          ${goalYear === nowYear ? `<button type="button" class="btn btn--outline btn--sm" id="btn-plan-next-year" title="Leseziele für ${nowYear + 1} festlegen">Ziele ${nowYear + 1}</button>` : ''}
         </div>
       </div>
 
@@ -894,6 +895,9 @@ export function renderStatsView(
   });
   container.querySelector('#btn-edit-goal')?.addEventListener('click', () => {
     if (onEditGoal) onEditGoal(goalYear, data.goal);
+  });
+  container.querySelector('#btn-plan-next-year')?.addEventListener('click', () => {
+    onFilterChange({ year: String(new Date().getFullYear() + 1), mode });
   });
 
   // Backdate form toggle & click-on-heatmap-day shortcut

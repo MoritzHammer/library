@@ -5,7 +5,6 @@
 import { api } from './api.js';
 import { openModal, closeModal, toast } from './ui.js';
 
-const MAX_RESULTS = 30;
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -145,11 +144,12 @@ export function openGoalBookPicker({ year, books, exclude, onAdded }) {
         <label for="gl-search">Buch suchen</label>
         <input type="search" id="gl-search" class="input" placeholder="Titel oder Autor" autocomplete="off" />
       </div>
-      <p class="meta-label">Auch Bücher von der Wunschliste lassen sich wählen.</p>
+      <p class="meta-label">Auch Bücher von der Wunschliste lassen sich wählen. <span id="gl-count"></span></p>
       <ul class="goal-pick-list" id="gl-results"></ul>
     `;
     const input = body.querySelector('#gl-search');
     const results = body.querySelector('#gl-results');
+    const count = body.querySelector('#gl-count');
     const show = () => {
       const q = input.value.trim().toLowerCase();
       const hits = books
@@ -162,8 +162,8 @@ export function openGoalBookPicker({ year, books, exclude, onAdded }) {
           const ra = a.status === 'read' ? 1 : 0;
           const rb = b.status === 'read' ? 1 : 0;
           return ra - rb || String(a.title).localeCompare(String(b.title), 'de');
-        })
-        .slice(0, MAX_RESULTS);
+        });
+      count.textContent = `${hits.length} ${hits.length === 1 ? 'Buch' : 'Bücher'}`;
       results.innerHTML = hits.length ? hits.map((b) => `
         <li>
           <button type="button" class="goal-pick" data-gl-add="${esc(b.id)}">
