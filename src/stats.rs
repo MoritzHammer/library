@@ -237,15 +237,19 @@ fn extract_year_from_pub(raw: Option<&str>) -> Option<i32> {
 }
 
 fn compute_book_goal_metrics(rows: &[BookStatRow], goal_year: i32) -> (i64, i64, i64) {
-    let mut series_status: HashMap<String, bool> = HashMap::new();
+    // Serie -> (alle Bände gelesen, Jahr des zuletzt beendeten Bandes).
+    let mut series_status: HashMap<String, (bool, Option<i32>)> = HashMap::new();
     let mut backlog_cleared = 0i64;
     let mut high_rated_read = 0i64;
 
     for r in rows {
         if let Some(ser) = r.series.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let entry = series_status.entry(ser.to_lowercase()).or_insert(true);
+            let entry = series_status.entry(ser.to_lowercase()).or_insert((true, None));
             if r.status != "read" {
-                *entry = false;
+                entry.0 = false;
+            } else {
+                let finished = r.finished_at.as_deref().and_then(parse_date).map(|d| d.year());
+                entry.1 = entry.1.max(finished);
             }
         }
 
@@ -268,7 +272,11 @@ fn compute_book_goal_metrics(rows: &[BookStatRow], goal_year: i32) -> (i64, i64,
         }
     }
 
-    let series_completed = series_status.values().filter(|&&all_read| all_read).count() as i64;
+    // Eine Serie zählt nur für das Jahr, in dem ihr letzter Band beendet wurde.
+    let series_completed = series_status
+        .values()
+        .filter(|(all_read, last_year)| *all_read && *last_year == Some(goal_year))
+        .count() as i64;
     (series_completed, backlog_cleared, high_rated_read)
 }
 
@@ -690,9 +698,11 @@ pub async fn compute(db: &SqlitePool, user_id: i64, year: Option<i32>, mode: Pag
     let activity = crate::activity::get_summary(db, user_id, 365, None).await?;
     let (series_completed, backlog_cleared, high_rated_read) =
         compute_book_goal_metrics(&rows, goal_year);
-    goal_progress.pages_today = pages_today;
-    goal_progress.pages_this_month = pages_this_month;
-    goal_progress.current_streak = activity.current_streak;
+    // Seiten heute, Seiten im Monat und laufende Serie gelten nur im laufenden Jahr.
+    let is_current_goal_year = goal_year == current_year;
+    goal_progress.pages_today = if is_current_goal_year { pages_today } else { 0 };
+    goal_progress.pages_this_month = if is_current_goal_year { pages_this_month } else { 0 };
+    goal_progress.current_streak = if is_current_goal_year { activity.current_streak } else { 0 };
     goal_progress.max_streak = activity.longest_streak;
     goal_progress.series_completed = series_completed;
     goal_progress.backlog_cleared = backlog_cleared;
@@ -1597,8 +1607,9 @@ mod tests {
             }
         }
 
-        let res = compute(&db, u1, Some(2026), PageMode::Finished).await.unwrap();
-        let gp = &res.goal_progress;
+        // Seiten und laufende Serie gelten nur im laufenden Jahr.
+        let res_now = compute(&db, u1, Some(today_date.year()), PageMode::Finished).await.unwrap();
+        let gp = &res_now.goal_progress;
 
         // pages_today: 25 + 15 = 40
         assert_eq!(gp.pages_today, 40);
@@ -1618,11 +1629,28 @@ mod tests {
 
         assert_eq!(gp.current_streak, 3);
         assert_eq!(gp.max_streak, 4);
+
+        // Zukünftiges Jahr: noch kein Fortschritt aus dem laufenden Jahr.
+        let res_next = compute(&db, u1, Some(today_date.year() + 1), PageMode::Finished).await.unwrap();
+        let gn = &res_next.goal_progress;
+        assert_eq!(gn.pages_today, 0);
+        assert_eq!(gn.pages_this_month, 0);
+        assert_eq!(gn.current_streak, 0);
+        assert_eq!(gn.series_completed, 0);
+        assert_eq!(gn.backlog_cleared, 0);
+        assert_eq!(gn.high_rated_read, 0);
+
+        let res = compute(&db, u1, Some(2026), PageMode::Finished).await.unwrap();
+        let gp = &res.goal_progress;
         // Alpha and Gamma completed
         assert_eq!(gp.series_completed, 2);
         // s1 (added 2024, finished 2026) and s3 (added 2025, finished 2026)
         assert_eq!(gp.backlog_cleared, 2);
         // s1 (rating 9) and s3 (rating 10); s2 has rating 8 (4.0 stars, not > 8)
         assert_eq!(gp.high_rated_read, 2);
+
+        // Abgeschlossene Serien zählen nur im Jahr des letzten Bandes.
+        let res_2025 = compute(&db, u1, Some(2025), PageMode::Finished).await.unwrap();
+        assert_eq!(res_2025.goal_progress.series_completed, 0);
     }
 }
