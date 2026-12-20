@@ -122,16 +122,22 @@ pub async fn create(
     }
 
     let preferred: Vec<String> = cover_url.into_iter().collect();
-    let first_author = input.authors.first().map(String::as_str);
-    let _ = covers::resolve_and_store_cover(
-        &state,
-        &id,
-        &preferred,
-        &input.title,
-        first_author,
-        input.isbn13.as_deref().or(input.isbn10.as_deref()),
-    )
-    .await;
+    let first_author = input.authors.first().cloned();
+    let cover_state = state.clone();
+    let cover_id = id.clone();
+    let cover_title = input.title.clone();
+    let cover_isbn = input.isbn13.clone().or_else(|| input.isbn10.clone());
+    tokio::spawn(async move {
+        let _ = covers::resolve_and_store_cover(
+            &cover_state,
+            &cover_id,
+            &preferred,
+            &cover_title,
+            first_author.as_deref(),
+            cover_isbn.as_deref(),
+        )
+        .await;
+    });
 
     let detail = detail_with_time(&state, user.id, &id).await?;
     let _ = crate::circle::record_event(
@@ -306,10 +312,11 @@ pub async fn update_plan(
 #[derive(Deserialize)]
 pub struct BulkActionBody {
     pub book_ids: Vec<String>,
-    pub action: String, // "status" | "ownership" | "shelf" | "private" | "delete"
+    pub action: String, // "status" | "ownership" | "shelf" | "tag_add" | "tag_remove" | "private" | "delete"
     pub status: Option<String>,
     pub ownership: Option<String>,
     pub shelf_id: Option<String>,
+    pub tag_id: Option<String>,
     pub is_private: Option<bool>,
 }
 
@@ -480,13 +487,53 @@ pub async fn bulk_action(
                 undo_group_id = Some(gid);
             }
         }
+        "tag_add" | "tag_remove" => {
+            let tid = body
+                .tag_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| AppError::bad("Tag-ID fehlt."))?;
+            let owns_tag: Option<i64> = sqlx::query_scalar("SELECT 1 FROM tags WHERE id = ? AND user_id = ?")
+                .bind(tid)
+                .bind(user.id)
+                .fetch_optional(&state.db)
+                .await?;
+            if owns_tag.is_none() {
+                return Err(AppError::NotFound);
+            }
+            for bid in &book_ids {
+                let res = if body.action == "tag_add" {
+                    sqlx::query("INSERT OR IGNORE INTO book_tags (book_id, tag_id, added_at) VALUES (?, ?, ?)")
+                        .bind(bid)
+                        .bind(tid)
+                        .bind(now_iso())
+                        .execute(&state.db)
+                        .await?
+                } else {
+                    sqlx::query("DELETE FROM book_tags WHERE book_id = ? AND tag_id = ?")
+                        .bind(bid)
+                        .bind(tid)
+                        .execute(&state.db)
+                        .await?
+                };
+                if res.rows_affected() > 0 {
+                    affected += 1;
+                }
+            }
+        }
         "delete" => {
             for bid in &book_ids {
-                // Löschen darf nur der Besitzer; fremde und nicht vorhandene IDs zählen nicht.
+                // Löschen darf nur der Besitzer oder der Admin bei geteilten Büchern ohne Besitzer.
+                if visibility::ensure_owner(&state.db, &state.config, &user, bid)
+                    .await
+                    .is_err()
+                {
+                    continue;
+                }
                 let title = crate::audit::book_title(&state.db, bid).await;
-                let res = sqlx::query("DELETE FROM books WHERE id = ? AND added_by = ?")
+                let res = sqlx::query("DELETE FROM books WHERE id = ?")
                     .bind(bid)
-                    .bind(user.id)
                     .execute(&state.db)
                     .await?;
                 if res.rows_affected() > 0 {

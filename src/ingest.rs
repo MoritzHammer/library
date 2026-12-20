@@ -100,20 +100,17 @@ async fn repair_on_import(state: &AppState, user_id: i64, tmp_path: &Path, origi
         .ok()
         .flatten()
         .unwrap_or(false);
-    eprintln!("DBG enabled={enabled}");
     if !enabled {
         return None;
     }
     let (src, name) = (tmp_path.to_path_buf(), original_name.to_string());
     let outcome = tokio::task::spawn_blocking(move || -> anyhow::Result<Option<PathBuf>> {
-        eprintln!("DBG detect={:?}", ebook::detect(&src, &name));
         if ebook::detect(&src, &name) != Some(ebook::Format::Epub) {
             return Ok(None);
         }
         let out = src.with_file_name(format!("{}.repair", src.file_name().unwrap_or_default().to_string_lossy()));
         let bak = src.with_file_name(format!("{}.orig", src.file_name().unwrap_or_default().to_string_lossy()));
         let dbg = crate::file_writeback::repair_import_file(&src, &out, None);
-        eprintln!("DBG result={:?}", dbg.as_ref().map(|o| o.is_some()).map_err(|e| e.to_string()));
         match dbg {
             Ok(None) => {
                 let _ = std::fs::remove_file(&out);

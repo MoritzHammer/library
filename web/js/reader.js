@@ -10,17 +10,16 @@ import {
 import {
   flushPending, onProgressStatus, pendingFor, queueProgress, resolveConflict,
 } from './progress-sync.js';
-import { fmtSize } from './ui.js';
+import { esc, fmtSize } from './ui.js';
 import { mountTextView, openHighlightList } from './reader-text.js';
 import { mountTimerButton } from './reading-timer.js';
 
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
-
-function buildChapterSrcdoc(html, fontSize, night) {
+function buildChapterSrcdoc(html, fontSize, night, typo = {}) {
+  const fontStack = typo.family === 'sans'
+    ? '"Instrument Sans", system-ui, -apple-system, sans-serif'
+    : '"Instrument Serif", Georgia, "Times New Roman", serif';
+  const lineHeight = typo.lineHeight || '1.72';
+  const measure = typo.measure || '68ch';
   const palette = night
     ? {
         scheme: 'dark',
@@ -58,14 +57,14 @@ function buildChapterSrcdoc(html, fontSize, night) {
     color: ${palette.ink};
   }
   body {
-    font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+    font-family: ${fontStack};
     font-size: ${fontSize}px;
-    line-height: 1.72;
+    line-height: ${lineHeight};
     padding: clamp(18px, 4vw, 44px);
     -webkit-font-smoothing: antialiased;
   }
   .reader-doc {
-    max-width: 68ch;
+    max-width: ${measure};
     margin-inline: auto;
     overflow-wrap: break-word;
   }
@@ -245,6 +244,9 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
             <button type="button" class="btn btn--outline btn--sm" id="reader-timer-btn" title="Lesezeit mit Timer erfassen">Lesen starten</button>
             <button type="button" class="btn btn--outline btn--sm" id="reader-text-toggle" aria-pressed="${textMode ? 'true' : 'false'}" title="Textansicht zum Markieren öffnen (Taste M)">${textMode ? 'Fertig' : 'Markieren'}</button>
             <button type="button" class="icon-btn" id="reader-hl-list" aria-label="Markierungen" title="Markierungen und Notizen anzeigen"><span aria-hidden="true">☰</span></button>
+            <button type="button" class="icon-btn" id="reader-ff" aria-label="Schriftart wechseln" title="Schriftart (Serif / Sans) wechseln"><span aria-hidden="true">Aa</span></button>
+            <button type="button" class="icon-btn" id="reader-lh" aria-label="Zeilenabstand wechseln" title="Zeilenabstand wechseln"><span aria-hidden="true">↕</span></button>
+            <button type="button" class="icon-btn" id="reader-w" aria-label="Textbreite wechseln" title="Textbreite wechseln"><span aria-hidden="true">↔</span></button>
             <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern" title="Schriftgröße verkleinern"><span aria-hidden="true">A−</span></button>
             <button type="button" class="icon-btn" id="reader-fs-inc" aria-label="Schrift vergrößern" title="Schriftgröße vergrößern"><span aria-hidden="true">A+</span></button>
           </div>
@@ -288,10 +290,16 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       return document.body.classList.contains('is-night');
     }
 
+    let typo = {
+      family: (() => { try { return localStorage.getItem('mh_reader_ff') || 'serif'; } catch { return 'serif'; } })(),
+      lineHeight: (() => { try { return localStorage.getItem('mh_reader_lh') || '1.72'; } catch { return '1.72'; } })(),
+      measure: (() => { try { return localStorage.getItem('mh_reader_w') || '68ch'; } catch { return '68ch'; } })(),
+    };
+
     function renderChapterFrame() {
       textHost.style.setProperty('--reader-fs', `${fontSize}px`);
       if (!frameEl || frameEl.hidden) return;
-      frameEl.srcdoc = buildChapterSrcdoc(currentChapterHtml, fontSize, isNightMode());
+      frameEl.srcdoc = buildChapterSrcdoc(currentChapterHtml, fontSize, isNightMode(), typo);
     }
 
     function saveCurrentScroll() {
@@ -520,6 +528,23 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       });
     });
 
+    container.querySelector('#reader-ff')?.addEventListener('click', () => {
+      typo.family = typo.family === 'serif' ? 'sans' : 'serif';
+      try { localStorage.setItem('mh_reader_ff', typo.family); } catch {}
+      renderChapterFrame();
+    });
+    container.querySelector('#reader-lh')?.addEventListener('click', () => {
+      const steps = ['1.45', '1.72', '1.95'];
+      typo.lineHeight = steps[(steps.indexOf(typo.lineHeight) + 1) % steps.length];
+      try { localStorage.setItem('mh_reader_lh', typo.lineHeight); } catch {}
+      renderChapterFrame();
+    });
+    container.querySelector('#reader-w')?.addEventListener('click', () => {
+      const steps = ['56ch', '68ch', '82ch'];
+      typo.measure = steps[(steps.indexOf(typo.measure) + 1) % steps.length];
+      try { localStorage.setItem('mh_reader_w', typo.measure); } catch {}
+      renderChapterFrame();
+    });
     container.querySelector('#reader-fs-dec').addEventListener('click', () => {
       fontSize = Math.max(14, fontSize - 2);
       try { localStorage.setItem('mh_reader_fs', String(fontSize)); } catch {}

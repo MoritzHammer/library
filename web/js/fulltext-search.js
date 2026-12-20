@@ -1,14 +1,9 @@
 // Textsuche in den eigenen EPUBs (#/textsuche?q=...): Treffer nach Buch, Ausschnitte mit Hervorhebung.
 import { api } from './api.js';
+import { esc } from './ui.js';
 
 const MIN_CHARS = 3;
 const PAGE = 10;
-
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
 
 // Baut den Ausschnitt aus Klartext und Zeichenpositionen. Kein HTML vom Server, alles wird escaped.
 export function snippetHtml(text, marks) {

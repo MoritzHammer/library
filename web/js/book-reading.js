@@ -73,21 +73,20 @@ export function renderReadingHtml(book, ctx) {
     </section>
 
     <section class="panel book-block" id="detail-plan-panel" aria-label="Leseplan" ${d.status === 'unread' || d.status === 'reading' ? '' : 'hidden'}>
-      <div class="panel-head">
-        <h2 class="panel-title">Leseplan</h2>
-        <span id="detail-plan-badge"></span>
-      </div>
-      <div class="reading-grid" style="align-items:end;margin-bottom:10px;">
-        <div class="field">
-          <label for="input-plan-target">Zieldatum</label>
-          <input type="date" id="input-plan-target" class="input" value="${esc(d.planTargetDate)}" />
+      <details class="book-fold" ${d.planTargetDate ? 'open' : ''}>
+        <summary>Leseplan <span id="detail-plan-badge" style="margin-left:8px;"></span></summary>
+        <div class="reading-grid" style="align-items:end;margin:10px 0;">
+          <div class="field">
+            <label for="input-plan-target">Zieldatum</label>
+            <input type="date" id="input-plan-target" class="input" value="${esc(d.planTargetDate)}" />
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <button type="button" class="btn btn--outline btn--sm" id="btn-plan-pause" aria-pressed="${d.planPaused ? 'true' : 'false'}" title="${d.planPaused ? 'Pausierten Leseplan fortsetzen' : 'Leseplan pausieren'}" ${d.planTargetDate ? '' : 'hidden'}>${d.planPaused ? 'Fortsetzen' : 'Pausieren'}</button>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-plan-remove" title="Leseplan für dieses Buch entfernen" ${d.planTargetDate ? '' : 'hidden'}>Plan entfernen</button>
+          </div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          <button type="button" class="btn btn--outline btn--sm" id="btn-plan-pause" aria-pressed="${d.planPaused ? 'true' : 'false'}" title="${d.planPaused ? 'Pausierten Leseplan fortsetzen' : 'Leseplan pausieren'}" ${d.planTargetDate ? '' : 'hidden'}>${d.planPaused ? 'Fortsetzen' : 'Pausieren'}</button>
-          <button type="button" class="btn btn--outline btn--sm" id="btn-plan-remove" title="Leseplan für dieses Buch entfernen" ${d.planTargetDate ? '' : 'hidden'}>Plan entfernen</button>
-        </div>
-      </div>
-      <p class="hint" id="detail-plan-summary" ${d.planTargetDate ? '' : 'hidden'}></p>
+        <p class="hint" id="detail-plan-summary" ${d.planTargetDate ? '' : 'hidden'}></p>
+      </details>
     </section>
 
     <section class="panel book-block" aria-label="Lesedurchgänge">

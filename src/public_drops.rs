@@ -50,27 +50,7 @@ const RATE_MAX_PIN_FAILS: usize = 8;
 const DROPS_COOKIE_NAME: &str = "lib_drops_token";
 static DROPS_COOKIE_SECRET: OnceLock<String> = OnceLock::new();
 
-struct TempPathGuard {
-    path: Option<PathBuf>,
-}
-
-impl TempPathGuard {
-    fn new(path: PathBuf) -> Self {
-        Self { path: Some(path) }
-    }
-
-    fn disarm(&mut self) {
-        self.path = None;
-    }
-}
-
-impl Drop for TempPathGuard {
-    fn drop(&mut self) {
-        if let Some(p) = self.path.take() {
-            let _ = std::fs::remove_file(p);
-        }
-    }
-}
+use crate::util::TempPathGuard;
 
 struct TempFileReader {
     file: tokio::fs::File,
@@ -149,10 +129,7 @@ pub struct UpdateRequestBody {
 }
 
 fn require_admin(state: &AppState, user: &CurrentUser) -> AppResult<()> {
-    if !state.config.is_admin(&user.username) {
-        return Err(AppError::Forbidden("Nur für den Admin erlaubt.".into()));
-    }
-    Ok(())
+    crate::auth::require_admin(state, user, "Nur für den Admin erlaubt.")
 }
 
 async fn check_rate_limit_bucket(state: &AppState, key: &str, max_reqs: usize) -> AppResult<()> {
@@ -607,14 +584,32 @@ pub struct UnlockDropsBody {
     pub pin: Option<String>,
 }
 
-fn drops_cookie_secret() -> &'static str {
-    DROPS_COOKIE_SECRET.get_or_init(|| format!("{}{}", new_id(), new_id()))
+fn drops_cookie_secret(data_dir: &Path) -> &'static str {
+    DROPS_COOKIE_SECRET.get_or_init(|| {
+        let secret_path = data_dir.join(".drops_cookie_secret");
+        if let Ok(existing) = std::fs::read_to_string(&secret_path) {
+            let trimmed = existing.trim();
+            if trimmed.len() >= 32 {
+                return trimmed.to_string();
+            }
+        }
+        let generated = format!("{}{}", new_id(), new_id());
+        let _ = std::fs::create_dir_all(data_dir);
+        if std::fs::write(&secret_path, &generated).is_ok() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&secret_path, std::fs::Permissions::from_mode(0o600));
+            }
+        }
+        generated
+    })
 }
 
-fn drops_cookie_token(expected_pin: &str) -> String {
+fn drops_cookie_token(data_dir: &Path, expected_pin: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"bibliothek-drops-v1:");
-    hasher.update(drops_cookie_secret().as_bytes());
+    hasher.update(drops_cookie_secret(data_dir).as_bytes());
     hasher.update(b":");
     hasher.update(expected_pin.as_bytes());
     hex::encode(hasher.finalize())
@@ -653,7 +648,7 @@ fn has_pin_attempt(headers: &HeaderMap, query_pin: Option<&str>) -> bool {
 fn is_drops_pin_valid(state: &AppState, headers: &HeaderMap, query_pin: Option<&str>) -> bool {
     if let Some(expected) = state.config.public_drops_pin.as_deref() {
         if let Some(cookie_tok) = extract_cookie(headers, DROPS_COOKIE_NAME) {
-            let expected_tok = drops_cookie_token(expected);
+            let expected_tok = drops_cookie_token(&state.config.data_dir, expected);
             if constant_time_eq(cookie_tok.as_bytes(), expected_tok.as_bytes()) {
                 return true;
             }
@@ -794,13 +789,14 @@ pub async fn unlock_public_drops(
         ));
     }
 
-    let token = drops_cookie_token(expected);
-    let is_https = headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(str::trim)
-        .is_some_and(|p| p.eq_ignore_ascii_case("https"));
+    let token = drops_cookie_token(&state.config.data_dir, expected);
+    let is_https = crate::net::trusts_forwarded_headers(&state, peer)
+        && headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split(',').next())
+            .map(str::trim)
+            .is_some_and(|p| p.eq_ignore_ascii_case("https"));
     let cookie = if is_https {
         format!(
             "{DROPS_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/api/public/drops; Max-Age=3600; Secure"

@@ -139,6 +139,12 @@ fn ensure_space(dir: &Path, file_size: i64) -> AppResult<()> {
     }
 }
 
+async fn ensure_space_async(dir: PathBuf, file_size: i64) -> AppResult<()> {
+    tokio::task::spawn_blocking(move || ensure_space(&dir, file_size))
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?
+}
+
 fn sha256_bytes_file(path: &Path) -> anyhow::Result<(String, i64)> {
     let mut f = File::open(path)?;
     let mut h = Sha256::new();
@@ -160,6 +166,10 @@ fn fsync_dir(dir: &Path) {
     if let Ok(f) = File::open(dir) {
         let _ = f.sync_all();
     }
+}
+
+async fn fsync_dir_async(dir: PathBuf) {
+    let _ = tokio::task::spawn_blocking(move || fsync_dir(&dir)).await;
 }
 
 /// Sichert das Original einmalig. Gibt (Pfad relativ zu books, sha256, Größe) zurück.
@@ -191,7 +201,7 @@ async fn ensure_original(state: &AppState, row: &EpubRow) -> AppResult<(String, 
             return Err(AppError::Internal(anyhow::anyhow!("Sicherung stimmt nicht mit dem Original überein.")));
         }
         tokio::fs::rename(&tmp, &dest).await?;
-        fsync_dir(&parent);
+        fsync_dir_async(parent.to_path_buf()).await;
     }
     let (sha, size) = {
         let d = dest.clone();
@@ -244,7 +254,7 @@ async fn commit_replacement(state: &AppState, row: &EpubRow, tmp: &Path, new: &N
             .await;
         return Err(AppError::Internal(err.into()));
     }
-    fsync_dir(&dir_of(&dest));
+    fsync_dir_async(dir_of(&dest)).await;
     finalize(&state.db, &row.id, new, mark).await
 }
 
@@ -310,7 +320,7 @@ pub async fn write_metadata(state: &AppState, row: &EpubRow) -> AppResult<WriteR
     let patch = build_patch(state, &row.book_id).await?;
     let cover = covers::cover_path(state, &row.book_id, false);
     let cover_bytes = tokio::fs::read(&cover).await.ok();
-    ensure_space(&books_dir(state), row.file_size)?;
+    ensure_space_async(books_dir(state), row.file_size).await?;
     let (_rel, _sha, _size) = ensure_original(state, row).await?;
 
     let tmp = dir_of(&src).join(format!(".wr-{}.epub", new_id()));
@@ -459,7 +469,7 @@ pub async fn repair_apply(state: &AppState, row: &EpubRow) -> AppResult<(usize, 
     if !report.needs_write() {
         return Ok((0, report));
     }
-    ensure_space(&books_dir(state), row.file_size)?;
+    ensure_space_async(books_dir(state), row.file_size).await?;
     ensure_original(state, row).await?;
     let tmp = dir_of(&src).join(format!(".wr-{}.epub", new_id()));
     let (src_b, tmp_b) = (src.clone(), tmp.clone());

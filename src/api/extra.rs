@@ -259,19 +259,29 @@ pub async fn list_reader_highlights(
     Path(book_id): Path<String>,
     axum::extract::Query(q): axum::extract::Query<ReaderHighlightsQuery>,
 ) -> AppResult<Json<Vec<serde_json::Value>>> {
+    crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
     let path = resolve_epub_path(&state, &book_id, &q.file_id).await?;
     let rows = crate::quotes::reader_anchor_list(&state.db, user.id, &book_id, &q.file_id).await?;
-    let mut texts: std::collections::HashMap<i64, Vec<char>> = std::collections::HashMap::new();
+    let mut unique_chapters: Vec<i64> = rows.iter().map(|r| r.chapter_idx).collect();
+    unique_chapters.sort_unstable();
+    unique_chapters.dedup();
+    let p = path.clone();
+    let texts: std::collections::HashMap<i64, Vec<char>> = if unique_chapters.is_empty() {
+        std::collections::HashMap::new()
+    } else {
+        tokio::task::spawn_blocking(move || {
+            let mut map = std::collections::HashMap::with_capacity(unique_chapters.len());
+            for ch in unique_chapters {
+                let idx = usize::try_from(ch).unwrap_or(0);
+                let t = reader::chapter_text(&p, idx).unwrap_or_default();
+                map.insert(ch, t);
+            }
+            map
+        })
+        .await?
+    };
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
-        if !texts.contains_key(&r.chapter_idx) {
-            let p = path.clone();
-            let idx = usize::try_from(r.chapter_idx).unwrap_or(0);
-            let t = tokio::task::spawn_blocking(move || reader::chapter_text(&p, idx))
-                .await?
-                .unwrap_or_default();
-            texts.insert(r.chapter_idx, t);
-        }
         let text = &texts[&r.chapter_idx];
         let quote = reader::normalize_match_text(&r.quote_text);
         let before: Vec<char> = r.before.clone().unwrap_or_default().chars().collect();
@@ -518,11 +528,7 @@ pub async fn scan_inbox(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
 ) -> AppResult<Json<InboxScanReport>> {
-    if !state.config.is_admin(&user.username) {
-        return Err(AppError::Forbidden(
-            "Nur der Administrator darf die gemeinsame Inbox scannen.".into(),
-        ));
-    }
+    crate::auth::require_admin(&state, &user, "Nur der Administrator darf die gemeinsame Inbox scannen.")?;
     Ok(Json(ingest::scan_inbox(&state, user.id).await?))
 }
 
@@ -535,15 +541,20 @@ pub async fn download_due_ics(
 ) -> AppResult<Response> {
     let detail = crate::books::detail(&state.db, user.id, &book_id).await?;
     let ics = crate::books::build_due_ics(&detail)?;
-    Ok(Response::builder()
+    let safe_id: String = book_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let filename = if safe_id.is_empty() { "buch".to_string() } else { safe_id };
+    Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "text/calendar; charset=utf-8")
         .header(
             header::CONTENT_DISPOSITION,
-            format!("attachment; filename=\"leihfrist-{book_id}.ics\""),
+            format!("attachment; filename=\"leihfrist-{filename}.ics\""),
         )
         .body(Body::from(ics))
-        .unwrap())
+        .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))
 }
 
 // ─── RE-READ SESSIONS (LESEDURCHGÄNGE) ───

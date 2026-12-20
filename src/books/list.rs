@@ -43,6 +43,7 @@ struct SummaryRow {
     read_count: i64,
     genres: Option<String>,
     formats: Option<String>,
+    epub_file_id: Option<String>,
     shelf_ids: Option<String>,
     tags: Option<String>,
 }
@@ -86,6 +87,7 @@ impl SummaryRow {
             cover_version: self.cover_version,
             genres: self.genres.map(|g| g.split(LIST_SEP).map(str::to_string).collect()).unwrap_or_default(),
             formats,
+            epub_file_id: self.epub_file_id,
             shelf_ids,
             tags: self
                 .tags
@@ -162,6 +164,7 @@ const SUMMARY_SELECT: &str = "
            (SELECT group_concat(g.name, char(31)) FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
              WHERE bg.book_id = b.id) AS genres,
            (SELECT group_concat(f.format) FROM book_files f WHERE f.book_id = b.id) AS formats,
+           (SELECT f.id FROM book_files f WHERE f.book_id = b.id AND LOWER(f.format) = 'epub' ORDER BY f.id ASC LIMIT 1) AS epub_file_id,
            (SELECT group_concat(sb.shelf_id, char(31)) FROM shelf_books sb
               JOIN shelves s ON s.id = sb.shelf_id
              WHERE sb.book_id = b.id AND s.user_id = ?) AS shelf_ids,

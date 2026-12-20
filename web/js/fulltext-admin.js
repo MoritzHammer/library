@@ -1,11 +1,6 @@
 // Admin-Block "Textsuche in Büchern" in den Einstellungen: Schalter, Status, Index neu aufbauen.
 import { api } from './api.js';
-
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
+import { esc } from './ui.js';
 
 function sizeText(bytes) {
   const n = Number(bytes) || 0;

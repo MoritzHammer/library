@@ -3,17 +3,11 @@
 
 import { goalProgress } from './goals.js';
 import { formatDate } from './dates.js';
-import { openModal } from './ui.js';
+import { esc, openModal } from './ui.js';
 import { mountTierlist } from './tierlist.js';
 import { goalListHtml, mountGoalList } from './goal-list.js';
 
 const MONTHS_DE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
 
 function fmtInt(n) {
   return new Intl.NumberFormat('de-DE').format(Math.round(n || 0));
@@ -683,17 +677,24 @@ export function renderStatsView(
       </div>
     </div>
 
+    <nav class="tag-bar" aria-label="Bereiche" style="margin-bottom:16px;">
+      <button type="button" class="tag-chip" data-stats-jump="stats-sec-goals">Ziele</button>
+      <button type="button" class="tag-chip" data-stats-jump="stats-sec-dna">Leseprofil</button>
+      <button type="button" class="tag-chip" data-stats-jump="stats-sec-kpi">Kennzahlen</button>
+      <button type="button" class="tag-chip" data-stats-jump="stats-sec-charts">Monate</button>
+    </nav>
+
     ${renderWrappedSection(wrapped)}
 
     ${renderHeatmapSection(activity, books, year)}
 
-    ${renderGoalSection(data, year)}
+    <div id="stats-sec-goals">${renderGoalSection(data, year)}</div>
 
-    ${renderReadingDnaSection(data.reading_dna)}
+    <div id="stats-sec-dna">${renderReadingDnaSection(data.reading_dna)}</div>
 
     ${renderBacklogSection(data.backlog, t)}
 
-    <section class="kpi-grid" aria-label="Kennzahlen">
+    <section class="kpi-grid" id="stats-sec-kpi" aria-label="Kennzahlen">
       <div class="kpi-card kpi-card--red">
         <span class="meta-label">Gelesen (${year && year !== 'all' ? esc(year) : 'Gesamt'})</span>
         <span class="kpi-value">${fmtInt(t.period_books_read)}</span>
@@ -721,7 +722,7 @@ export function renderStatsView(
       </div>
     </section>
 
-    <section class="charts-grid" aria-label="Monatsdiagramme">
+    <section class="charts-grid" id="stats-sec-charts" aria-label="Monatsdiagramme">
       <article class="panel">
         <div class="panel-head">
           <h2 class="shelf-title">Bücher pro Monat</h2>
@@ -856,6 +857,12 @@ export function renderStatsView(
       ` : '<p class="body-copy">Markiere ein Buch als „Gelesen“, damit es in der Statistik auftaucht.</p>'}
     </section>
   `;
+
+  container.querySelectorAll('[data-stats-jump]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      container.querySelector(`#${btn.dataset.statsJump}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
 
   container.querySelector('#stats-year').addEventListener('change', (e) => {
     onFilterChange({ year: e.target.value, mode });

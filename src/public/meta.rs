@@ -35,21 +35,25 @@ fn valid_host(raw: &str) -> Option<&str> {
     Some(host)
 }
 
-pub(crate) fn derive_origin(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn derive_origin_with_trust(headers: &HeaderMap, trust_forwarded: bool) -> Option<String> {
     let raw_host = if let Some(host_hdr) = headers.get(header::HOST) {
         host_hdr.to_str().ok()?
-    } else if let Some(xfh) = headers.get("x-forwarded-host") {
-        xfh.to_str().ok()?
+    } else if trust_forwarded {
+        headers.get("x-forwarded-host")?.to_str().ok()?
     } else {
         return None;
     };
     let host = valid_host(raw_host)?;
-    let proto = headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(str::trim)
-        .map(str::to_ascii_lowercase);
+    let proto = if trust_forwarded {
+        headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split(',').next())
+            .map(str::trim)
+            .map(str::to_ascii_lowercase)
+    } else {
+        None
+    };
     let scheme = match proto.as_deref() {
         Some("https") => "https",
         _ => "http",
@@ -57,20 +61,23 @@ pub(crate) fn derive_origin(headers: &HeaderMap) -> Option<String> {
     Some(format!("{scheme}://{host}"))
 }
 
-fn escape_html(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for c in raw.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(c),
-        }
-    }
-    out
+pub(crate) fn derive_origin_trusted(
+    state: &AppState,
+    peer: Option<std::net::SocketAddr>,
+    headers: &HeaderMap,
+) -> Option<String> {
+    let trust = match peer {
+        Some(addr) => crate::net::trusts_forwarded_headers(state, addr),
+        None => state.config.trusted_proxies.is_empty(),
+    };
+    derive_origin_with_trust(headers, trust)
 }
+
+pub(crate) fn derive_origin(headers: &HeaderMap) -> Option<String> {
+    derive_origin_with_trust(headers, true)
+}
+
+use crate::util::escape_html;
 
 fn encode_path_segment(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());

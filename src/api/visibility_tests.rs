@@ -177,6 +177,7 @@ async fn only_the_owner_may_change_share_or_delete() {
         status: None,
         ownership: None,
         shelf_id: None,
+        tag_id: None,
         is_private: None,
     };
     let Json(out) = api_books::bulk_action(State(d.state.clone()), ext(&d.ben), Json(body)).await.unwrap();
@@ -204,6 +205,7 @@ async fn bulk_status_ignores_invisible_books() {
         status: Some("read".into()),
         ownership: None,
         shelf_id: None,
+        tag_id: None,
         is_private: None,
     };
     let Json(out) = api_books::bulk_action(State(d.state.clone()), ext(&d.ben), Json(body)).await.unwrap();
