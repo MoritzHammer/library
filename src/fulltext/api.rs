@@ -59,10 +59,7 @@ pub async fn search(
 }
 
 fn require_admin(state: &AppState, user: &CurrentUser) -> AppResult<()> {
-    if !state.config.is_admin(&user.username) {
-        return Err(AppError::Forbidden("Nur für den Admin erlaubt.".into()));
-    }
-    Ok(())
+    crate::auth::require_admin(state, user, "Nur für den Admin erlaubt.")
 }
 
 /// Status für den Admin (Einstellungen).

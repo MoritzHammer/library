@@ -3,14 +3,7 @@
 // Eintrag, wenn das Buch im Zieljahr beendet wurde (Server liefert `done`).
 
 import { api } from './api.js';
-import { openModal, closeModal, toast } from './ui.js';
-
-
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
+import { esc, openModal, closeModal, toast } from './ui.js';
 
 function authorsText(authors) {
   if (Array.isArray(authors)) return authors.join(', ');

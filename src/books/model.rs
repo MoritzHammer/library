@@ -23,6 +23,8 @@ pub struct BookSummary {
     pub cover_version: i64,
     pub genres: Vec<String>,
     pub formats: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epub_file_id: Option<String>,
     pub shelf_ids: Vec<String>,
     /// Tags des anfragenden Nutzers (fremde Tags sind nie enthalten).
     pub tags: Vec<crate::tags::BookTag>,

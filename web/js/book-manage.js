@@ -119,18 +119,24 @@ export function renderManageHtml(book, ctx) {
     </section>
 
     <section class="panel book-block" aria-label="Teilen">
-      <div class="panel-head"><h2 class="panel-title">Teilen</h2></div>
-      <div class="manage-list">
-        <button type="button" class="manage-row" id="btn-share-book"><span class="manage-row-label">Link teilen</span><span class="manage-row-hint">Öffentliche Buchseite als Link</span></button>
-        <button type="button" class="manage-row" id="btn-share-qr"><span class="manage-row-label">QR-Code anzeigen</span><span class="manage-row-hint">Zum Scannen, mit Widerruf</span></button>
-      </div>
+      <details class="book-fold" open>
+        <summary>Teilen &amp; QR-Code</summary>
+        <div class="manage-list" style="margin-top:10px;">
+          <button type="button" class="manage-row" id="btn-share-book"><span class="manage-row-label">Link teilen</span><span class="manage-row-hint">Öffentliche Buchseite als Link</span></button>
+          <button type="button" class="manage-row" id="btn-share-qr"><span class="manage-row-label">QR-Code anzeigen</span><span class="manage-row-hint">Zum Scannen, mit Widerruf</span></button>
+        </div>
+      </details>
     </section>` : ''}
 
     ${auth ? `
     <section class="panel book-block" aria-label="Gemeinsam lesen">
-      <div class="panel-head"><h2 class="panel-title">Gemeinsam lesen</h2></div>
-      <div id="detail-circle-peers" class="circle-peers-row" hidden></div>
-      <div id="detail-group-read" class="group-read-entry" hidden></div>
+      <details class="book-fold" open>
+        <summary>Gemeinsam lesen</summary>
+        <div style="margin-top:10px;">
+          <div id="detail-circle-peers" class="circle-peers-row" hidden></div>
+          <div id="detail-group-read" class="group-read-entry" hidden></div>
+        </div>
+      </details>
     </section>` : ''}
 
     <section class="panel book-block" aria-label="E-Book-Dateien">

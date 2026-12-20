@@ -958,6 +958,7 @@ mod tests {
             current_chapter: None,
             genres: vec![],
             formats: vec![],
+            epub_file_id: None,
             shelf_ids: vec![],
             tags: vec![],
         }

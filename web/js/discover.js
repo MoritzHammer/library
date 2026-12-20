@@ -1,12 +1,6 @@
-import { accentFor, coverFallbackHtml } from './ui.js';
+import { accentFor, coverFallbackHtml, esc } from './ui.js';
 
 // Discover Tab (Paket 5): Deterministic Recommendation Engine (zero AI/ML) & Book Universe Map.
-
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
 
 const MOODS = [
   { id: 'all', label: 'Alle', title: 'Empfehlungen für alle Stimmungen anzeigen' },

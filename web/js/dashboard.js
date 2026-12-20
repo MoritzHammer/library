@@ -11,7 +11,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 // Handy (<= 960 px): Lese-Panel startet eingeklappt, damit die Widgets ohne Scrollen sichtbar sind.
 const isMobileLayout = () => window.matchMedia('(max-width: 960px)').matches;
 
-export async function renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml = '', quoteLong = false, wireQuote = null }) {
+export async function renderDashboardView({ viewRoot, books, me, shelves = null, tags = null, toast, onRefresh, onOpenAdd, quoteHtml = '', quoteLong = false, wireQuote = null }) {
   viewRoot.innerHTML = `
     <div class="page-head">
       <div>
@@ -42,9 +42,9 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     soft(api.getWidgets()),
     soft(api.getActivity(365)),
     soft(api.getStats(year, 'finished')),
-    soft(api.me()),
-    soft(api.listShelves()),
-    soft(api.listTags()),
+    me ? Promise.resolve(me) : soft(api.me()),
+    Array.isArray(shelves) ? Promise.resolve(shelves) : soft(api.listShelves()),
+    Array.isArray(tags) ? Promise.resolve(tags) : soft(api.listTags()),
     ...needDetailIds.map((id) => soft(api.getBook(id))),
   ]);
 
@@ -111,12 +111,13 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
       <form id="dash-log-form" style="display:flex;flex-direction:column;gap:12px;">
         <div class="form-grid">
           <div class="field">
-            <label for="dl-book">Buch</label>
-            <select id="dl-book" class="select" style="width:100%;">
-              <option value="">Allgemeines Lesen</option>
-              ${reading.map((b) => `<option value="${esc(b.id)}">[Liest] ${esc(b.title)}</option>`).join('')}
-              ${books.filter((b) => b.status !== 'reading').map((b) => `<option value="${esc(b.id)}">${esc(b.title)}</option>`).join('')}
-            </select>
+            <label for="dl-book-search">Buch</label>
+            <input type="search" id="dl-book-search" class="input" list="dl-book-list" placeholder="Allgemeines Lesen (oder Buch suchen …)" autocomplete="off" style="width:100%;" />
+            <input type="hidden" id="dl-book" value="" />
+            <datalist id="dl-book-list">
+              ${reading.map((b) => `<option value="[Liest] ${esc(b.title)}" data-id="${esc(b.id)}"></option>`).join('')}
+              ${books.filter((b) => b.status !== 'reading').map((b) => `<option value="${esc(b.title)}" data-id="${esc(b.id)}"></option>`).join('')}
+            </datalist>
           </div>
           <div class="field">
             <label for="dl-pages">Seiten</label>
@@ -434,11 +435,28 @@ export async function renderDashboardView({ viewRoot, books, me, toast, onRefres
     });
   });
 
+  const dlBookMap = new Map();
+  for (const b of reading) dlBookMap.set(`[Liest] ${b.title}`, b.id);
+  for (const b of books) {
+    if (b.status !== 'reading' && !dlBookMap.has(b.title)) dlBookMap.set(b.title, b.id);
+    if (!dlBookMap.has(b.title)) dlBookMap.set(b.title, b.id);
+  }
+  const dlSearch = $('#dl-book-search', viewRoot);
+  const dlHidden = $('#dl-book', viewRoot);
+  dlSearch?.addEventListener('input', () => {
+    if (dlHidden) dlHidden.value = dlBookMap.get(dlSearch.value.trim()) || '';
+  });
+
   $('#dash-log-form', viewRoot)?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const pages = Number($('#dl-pages', viewRoot).value || 0);
     const minutes = Number($('#dl-minutes', viewRoot).value || 0);
-    const bookId = $('#dl-book', viewRoot).value || null;
+    const rawSearch = dlSearch?.value.trim() || '';
+    const bookId = (dlHidden?.value || dlBookMap.get(rawSearch)) || null;
+    if (rawSearch && !bookId) {
+      toast('Bitte ein Buch aus der Liste auswählen oder Feld leer lassen.', 'error');
+      return;
+    }
     const logDate = $('#dl-date', viewRoot).value || ctxBase.todayStr;
     if (pages <= 0 && minutes <= 0) {
       toast('Bitte Seiten oder Minuten eingeben.', 'error');

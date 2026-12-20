@@ -21,6 +21,13 @@ pub struct CurrentUser {
     pub display_name: Option<String>,
 }
 
+pub fn require_admin(state: &AppState, user: &CurrentUser, msg: &str) -> AppResult<()> {
+    if !state.config.is_admin(&user.username) {
+        return Err(AppError::Forbidden(msg.to_string()));
+    }
+    Ok(())
+}
+
 fn header_value(headers: &HeaderMap, name: &axum::http::HeaderName) -> Option<String> {
     headers
         .get(name)

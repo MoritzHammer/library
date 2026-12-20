@@ -1,7 +1,7 @@
 // Service Worker for Offline-PWA support (App Shell + Covers + Read-Only API Cache).
-const SHELL_CACHE = 'bibliothek-shell-v79';
-const DATA_CACHE = 'bibliothek-data-v70';
-const COVER_CACHE = 'bibliothek-covers-v61';
+const SHELL_CACHE = 'bibliothek-shell-v80';
+const DATA_CACHE = 'bibliothek-data-v71';
+const COVER_CACHE = 'bibliothek-covers-v62';
 
 const SHELL_URLS = [
   '/app',
@@ -165,9 +165,12 @@ self.addEventListener('fetch', (event) => {
       '/api/me',
       '/api/books',
       '/api/shelves',
+      '/api/tags',
       '/api/quotes',
       '/api/stats',
       '/api/activity',
+      '/api/goals',
+      '/api/discover',
       '/api/public/',
     ].some((prefix) => url.pathname === prefix || url.pathname.startsWith(prefix));
 

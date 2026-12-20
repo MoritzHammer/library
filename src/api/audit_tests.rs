@@ -105,6 +105,7 @@ async fn bulk_delete_logs_only_existing_books() {
         status: None,
         ownership: None,
         shelf_id: None,
+        tag_id: None,
         is_private: None,
     };
     let Json(res) = api_books::bulk_action(State(state.clone()), Extension(user(uid, "moritz")), Json(body))

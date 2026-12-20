@@ -3,11 +3,7 @@
 // DOM wird je Ansicht in einem Rutsch geschrieben, Ereignisse laufen über Delegation.
 
 import { api } from './api.js';
-import { accentFor, coverFallbackHtml } from './ui.js';
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
-  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-));
+import { accentFor, coverFallbackHtml, esc } from './ui.js';
 
 const SHORT_TITLES = {
   'dw-100': '100 gute Bücher',

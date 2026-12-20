@@ -493,9 +493,19 @@ async fn acquisition_feed(
         }
     };
 
-    let files: Vec<OpdsFileRow> = sqlx::query_as("SELECT id, book_id, format FROM book_files")
-        .fetch_all(&state.db)
-        .await?;
+    let mut files_by_book: std::collections::HashMap<String, Vec<OpdsFileRow>> =
+        std::collections::HashMap::new();
+    if !books.is_empty() {
+        let placeholders = vec!["?"; books.len()].join(", ");
+        let sql = format!("SELECT id, book_id, format FROM book_files WHERE book_id IN ({placeholders})");
+        let mut q = sqlx::query_as::<_, OpdsFileRow>(sqlx::AssertSqlSafe(sql.as_str()));
+        for b in &books {
+            q = q.bind(&b.id);
+        }
+        for f in q.fetch_all(&state.db).await? {
+            files_by_book.entry(f.book_id.clone()).or_default().push(f);
+        }
+    }
 
     let updated = now_iso();
     let mut xml = format!(
@@ -542,7 +552,8 @@ async fn acquisition_feed(
                 xml_esc(&thumb)
             ));
         }
-        for f in files.iter().filter(|f| f.book_id == b.id) {
+        if let Some(book_files) = files_by_book.get(&b.id) {
+            for f in book_files {
             let mime = match f.format.as_str() {
                 "epub" => Format::Epub.mime(),
                 "mobi" => Format::Mobi.mime(),
@@ -551,11 +562,12 @@ async fn acquisition_feed(
             };
             let fname = ensure_filename_ext(&b.title, &f.format);
             let dl = ctx.href(&format!("/download/{}/{}/{}", b.id, f.id, encode_rfc5987(&fname)));
-            xml.push_str(&format!(
-                "    <link rel=\"http://opds-spec.org/acquisition\" href=\"{}\" type=\"{}\"/>\n",
-                xml_esc(&dl),
-                mime
-            ));
+                xml.push_str(&format!(
+                    "    <link rel=\"http://opds-spec.org/acquisition\" href=\"{}\" type=\"{}\"/>\n",
+                    xml_esc(&dl),
+                    mime
+                ));
+            }
         }
         xml.push_str("  </entry>\n");
     }

@@ -1294,6 +1294,12 @@ function renderOverview() {
               ${state.shelves.filter((s) => !s.filter_rule).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
             </select>
           ` : ''}
+          ${state.tags.length ? `
+            <select id="bulk-tag-sel" class="select" aria-label="Tag zuweisen" ${selCount ? '' : 'disabled'}>
+              <option value="">Tag zuweisen …</option>
+              ${state.tags.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}
+            </select>
+          ` : ''}
           <button type="button" class="btn btn--danger btn--sm" id="bulk-delete" title="Ausgewählte Bücher endgültig löschen" ${selCount ? '' : 'disabled'}>Löschen</button>
         </div>
       </div>
@@ -1729,6 +1735,21 @@ function renderOverview() {
         toast(err.message, 'error');
       }
     });
+    $('#bulk-tag-sel')?.addEventListener('change', async (e) => {
+      const tid = e.target.value;
+      const ids = [...state.selectedIds];
+      if (!tid || !ids.length) return;
+      try {
+        const res = await api.bulkBooks({ book_ids: ids, action: 'tag_add', tag_id: tid });
+        state.selectedIds.clear();
+        state.bulkMode = false;
+        if (res.affected > 0) await refreshLibrary();
+        renderOverview();
+        showBulkResultToast(`Tag bei ${res.affected} Büchern gesetzt.`, res, ids.length);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
     $('#bulk-delete')?.addEventListener('click', async () => {
       const ids = [...state.selectedIds];
       if (!ids.length) return;
@@ -1751,10 +1772,14 @@ function renderOverview() {
   }
 
   const qInput = $('#filter-q');
+  let filterTimer = null;
   qInput.addEventListener('input', (e) => {
     state.filter.q = e.target.value;
-    resetGridLimit();
-    updateOverviewContent();
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(() => {
+      resetGridLimit();
+      updateOverviewContent();
+    }, 150);
   });
   viewRoot.querySelectorAll('[data-status]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3160,16 +3185,26 @@ async function renderStatsRoute(root = viewRoot) {
 
 // ─── ROUTER & BOOTSTRAP ───
 async function refreshLibrary() {
+  let partialErr = false;
   const [books, shelves, quotes, tags] = await Promise.all([
     api.listBooks({ scope: state.filter.scope, owner: state.filter.owner }),
     api.listShelves(),
-    api.listQuotes().catch(() => []),
-    api.listTags().catch(() => []),
+    api.listQuotes().catch(() => {
+      partialErr = true;
+      return state.quotes;
+    }),
+    api.listTags().catch(() => {
+      partialErr = true;
+      return state.tags;
+    }),
   ]);
   state.books = books;
   state.shelves = shelves;
   state.quotes = quotes;
   setTagState(tags);
+  if (partialErr) {
+    toast('Zitate oder Tags konnten nicht aktualisiert werden.', 'error');
+  }
 }
 
 function updateCircleBadges(count) {
@@ -3333,6 +3368,8 @@ async function renderRoute() {
       viewRoot,
       books: state.books,
       me: state.me,
+      shelves: state.shelves,
+      tags: state.tags,
       toast,
       onRefresh: async () => {
         await refreshLibrary();
