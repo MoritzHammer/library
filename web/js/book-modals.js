@@ -35,6 +35,8 @@ export async function showShareQr(book) {
       path: res.path,
       title: book.title,
       alt: `QR-Code zur Buchseite von ${book.title}`,
+      expiresAt: res.expires_at || null,
+      setExpiry: (days) => api.createBookShare(book.id, days),
       revoke: () => api.revokeBookShare(book.id),
     });
   } catch (err) {

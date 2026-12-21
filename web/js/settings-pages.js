@@ -10,6 +10,7 @@ import { renderBackgroundBlock, renderSidebarBlock, renderPageWidthBlock } from 
 import { renderShortcutsBlock } from './shortcuts.js';
 import { renderWidgetEmbedBlock } from './widget-embed.js';
 import { renderQuickAccessBlock } from './quick-access.js';
+import { renderNotifySettingsBlock } from './notify-settings.js';
 
 const DESKTOP_QUERY = '(min-width: 961px)';
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
@@ -18,6 +19,7 @@ const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
 const SECTION_PAGE = {
   'sec-profil': 'konto',
   'sec-kreis': 'konto',
+  'sec-benachrichtigungen': 'konto',
   'sec-darstellung': 'darstellung',
   'sec-hintergrund': 'darstellung',
   'sec-seitenbreite': 'darstellung',
@@ -164,6 +166,7 @@ function addBlock(host) {
 
 function renderKonto(host, ctx) {
   ctx.S.renderProfileBlock(addBlock(host), { open: true });
+  renderNotifySettingsBlock(addBlock(host), Boolean(ctx.state.me?.is_admin), ctx.toast || null);
   renderLogout(addBlock(host), ctx.state);
 }
 

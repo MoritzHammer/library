@@ -754,6 +754,14 @@ pub async fn scan_inbox(state: &AppState, user_id: i64) -> AppResult<InboxScanRe
             }
         }
     }
+    if report.imported > 0 {
+        let msg = if report.imported == 1 {
+            "1 neues Buch wurde aus der Inbox importiert.".to_string()
+        } else {
+            format!("{} neue Bücher wurden aus der Inbox importiert.", report.imported)
+        };
+        crate::notify::notify_user(state, user_id, crate::notify::NotifyEvent::InboxImport, "Inbox-Import", msg);
+    }
     Ok(report)
 }
 

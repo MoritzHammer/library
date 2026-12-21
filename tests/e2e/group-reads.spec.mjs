@@ -109,8 +109,8 @@ test.describe('Gemeinsam lesen im Lesekreis', () => {
     fake.setViewer({ id: 2, username: 'anna', display_name: 'Anna' });
     await page.reload();
     await expect(page.locator('h1.section-title')).toHaveText('Dune');
-    page.once('dialog', (d) => d.accept());
     await page.getByRole('button', { name: 'Runde verlassen' }).click();
+    await page.locator('.confirm-dialog .confirm-ok').click();
     await expect(page).toHaveURL(/#\/circle$/);
   });
 

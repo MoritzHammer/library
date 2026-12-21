@@ -20,6 +20,7 @@ mod jobs;
 mod koreader;
 mod koreader_plugin;
 mod net;
+mod notify;
 mod onboarding;
 mod opds;
 mod providers;

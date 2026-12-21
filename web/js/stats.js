@@ -116,6 +116,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
   const monthLabels = [];
   let lastMonth = -1;
   let colIdx = 0;
+  let cellCount = 0;
   const cursor = new Date(start);
 
   while (cursor <= end || (cursor.getDay() + 6) % 7 !== 0) {
@@ -144,7 +145,8 @@ function renderHeatmapSection(activity, books, selectedYear) {
       const tip = info
         ? `${fmtDateDe(iso)}: ${fmtInt(info.pages)} Seiten${info.minutes ? `, ${fmtInt(info.minutes)} Min.` : ''}${info.estimated ? ' (aus Lesezeitraum)' : ''}`
         : `${fmtDateDe(iso)}: keine Leseaktivität`;
-      cells.push(`<button type="button" class="hm-cell hm-cell--${lvl}" style="padding:0;" title="${esc(tip)}" aria-label="${esc(tip)}" data-hm-date="${esc(iso)}"></button>`);
+      cells.push(`<button type="button" class="hm-cell hm-cell--${lvl}" style="padding:0;" tabindex="-1" title="${esc(tip)}" aria-label="${esc(tip)}" data-hm-date="${esc(iso)}" data-hm-idx="${cellCount}"></button>`);
+      cellCount += 1;
     }
     cursor.setDate(cursor.getDate() + 1);
   }
@@ -204,13 +206,15 @@ function renderHeatmapSection(activity, books, selectedYear) {
         <button type="submit" class="btn btn--primary btn--sm" title="Lesetag speichern">Speichern</button>
       </form>
 
+      <div class="hm-mobile-calendar" id="hm-mobile-cal" aria-label="Monatskalender der Lesetage"></div>
+
       <div class="heatmap-scroll">
         <div class="heatmap-inner">
           <div class="heatmap-months" aria-hidden="true">${monthCells}</div>
           <div class="heatmap-days-axis" aria-hidden="true">
             <span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span>
           </div>
-          <div class="heatmap-grid" role="group" aria-label="Aktivitäts-Heatmap">
+          <div class="heatmap-grid" id="hm-year-grid" role="grid" aria-label="Aktivitäts-Heatmap (Pfeiltasten zum Wechseln)">
             ${cells.join('')}
           </div>
         </div>
@@ -910,19 +914,153 @@ export function renderStatsView(
   // Backdate form toggle & click-on-heatmap-day shortcut
   const backdateForm = container.querySelector('#hm-backdate-form');
   const dateInput = container.querySelector('#hm-date');
+  const openBackdateFor = (iso) => {
+    if (!backdateForm || !dateInput) return;
+    dateInput.value = iso;
+    backdateForm.hidden = false;
+    container.querySelector('#hm-pages')?.focus();
+  };
   container.querySelector('#btn-toggle-backdate')?.addEventListener('click', () => {
     if (!backdateForm) return;
     backdateForm.hidden = !backdateForm.hidden;
     if (!backdateForm.hidden) container.querySelector('#hm-pages')?.focus();
   });
-  container.querySelectorAll('[data-hm-date]').forEach((cell) => {
-    cell.addEventListener('click', () => {
-      if (!backdateForm || !dateInput) return;
-      dateInput.value = cell.dataset.hmDate;
-      backdateForm.hidden = false;
-      container.querySelector('#hm-pages')?.focus();
-    });
-  });
+
+  // T96: Ein Tab-Stopp mit Pfeiltasten für die Jahres-Heatmap (Desktop)
+  const yearGrid = container.querySelector('#hm-year-grid');
+  if (yearGrid) {
+    const hmCells = [...yearGrid.querySelectorAll('button[data-hm-date]')];
+    const isMobileCal = window.matchMedia('(max-width: 720px)').matches;
+    if (hmCells.length) {
+      const todayStr = todayIso();
+      let activeIdx = hmCells.findIndex((c) => c.dataset.hmDate === todayStr);
+      if (activeIdx < 0) activeIdx = hmCells.length - 1;
+      if (!isMobileCal) hmCells[activeIdx].tabIndex = 0;
+
+      const setActive = (nextIdx, focus = true) => {
+        const clamped = Math.max(0, Math.min(hmCells.length - 1, nextIdx));
+        hmCells[activeIdx].tabIndex = -1;
+        activeIdx = clamped;
+        hmCells[activeIdx].tabIndex = 0;
+        if (focus) hmCells[activeIdx].focus();
+      };
+
+      hmCells.forEach((cell, idx) => {
+        cell.addEventListener('click', () => {
+          setActive(idx, false);
+          openBackdateFor(cell.dataset.hmDate);
+        });
+      });
+
+      yearGrid.addEventListener('keydown', (e) => {
+        if (isMobileCal) return;
+        let delta = 0;
+        if (e.key === 'ArrowDown') delta = 1;
+        else if (e.key === 'ArrowUp') delta = -1;
+        else if (e.key === 'ArrowRight') delta = 7;
+        else if (e.key === 'ArrowLeft') delta = -7;
+        else if (e.key === 'Home') { e.preventDefault(); setActive(0); return; }
+        else if (e.key === 'End') { e.preventDefault(); setActive(hmCells.length - 1); return; }
+        else return;
+        e.preventDefault();
+        setActive(activeIdx + delta);
+      });
+    }
+  }
+
+  // T96: Mobiler Monatskalender (>= 40 px Tage, 1 Tab-Stopp mit Pfeiltasten)
+  const mobileCal = container.querySelector('#hm-mobile-cal');
+  if (mobileCal) {
+    const dailyMap = new Map();
+    for (const d of (activity?.daily || [])) dailyMap.set(d.date, d);
+    const todayStr = todayIso();
+    const now = new Date();
+    const parsedYear = year && year !== 'all' ? Number(year) : null;
+    let calYear = parsedYear && parsedYear >= 1900 && parsedYear <= 2200 ? parsedYear : now.getFullYear();
+    let calMonth = (parsedYear && parsedYear !== now.getFullYear()) ? 11 : now.getMonth();
+
+    const renderMonthCal = () => {
+      const first = new Date(calYear, calMonth, 1, 12, 0, 0);
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+      const leadEmpty = (first.getDay() + 6) % 7;
+      const monthLabel = `${MONTHS_DE[calMonth]} ${calYear}`;
+      const dayButtons = [];
+      for (let i = 0; i < leadEmpty; i += 1) {
+        dayButtons.push('<span class="hm-cal-day hm-cal-day--pad" aria-hidden="true"></span>');
+      }
+      for (let d = 1; d <= daysInMonth; d += 1) {
+        const mStr = String(calMonth + 1).padStart(2, '0');
+        const dStr = String(d).padStart(2, '0');
+        const iso = `${calYear}-${mStr}-${dStr}`;
+        const info = dailyMap.get(iso);
+        const lvl = info ? Math.min(4, Math.max(0, info.level || 0)) : 0;
+        const tip = info
+          ? `${fmtDateDe(iso)}: ${fmtInt(info.pages)} Seiten${info.minutes ? `, ${fmtInt(info.minutes)} Min.` : ''}`
+          : `${fmtDateDe(iso)}: keine Leseaktivität`;
+        const todayCls = iso === todayStr ? ' is-today' : '';
+        dayButtons.push(`<button type="button" class="hm-cal-day hm-cell--${lvl}${todayCls}" tabindex="-1" data-cal-date="${esc(iso)}" aria-label="${esc(tip)}" title="${esc(tip)}">${d}</button>`);
+      }
+
+      mobileCal.innerHTML = `
+        <div class="hm-cal-head">
+          <button type="button" class="btn btn--outline btn--sm" id="hm-cal-prev" aria-label="Vorheriger Monat">‹</button>
+          <span class="hm-cal-title">${esc(monthLabel)}</span>
+          <button type="button" class="btn btn--outline btn--sm" id="hm-cal-next" aria-label="Nächster Monat">›</button>
+        </div>
+        <div class="hm-cal-weekdays" aria-hidden="true">
+          <span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>
+        </div>
+        <div class="hm-cal-days" role="grid" aria-label="Lesekalender ${esc(monthLabel)}">${dayButtons.join('')}</div>
+      `;
+
+      mobileCal.querySelector('#hm-cal-prev')?.addEventListener('click', () => {
+        calMonth -= 1;
+        if (calMonth < 0) { calMonth = 11; calYear -= 1; }
+        renderMonthCal();
+      });
+      mobileCal.querySelector('#hm-cal-next')?.addEventListener('click', () => {
+        calMonth += 1;
+        if (calMonth > 11) { calMonth = 0; calYear += 1; }
+        renderMonthCal();
+      });
+
+      const dayBtns = [...mobileCal.querySelectorAll('button[data-cal-date]')];
+      if (dayBtns.length) {
+        let curIdx = dayBtns.findIndex((b) => b.dataset.calDate === todayStr);
+        if (curIdx < 0) curIdx = 0;
+        dayBtns[curIdx].tabIndex = 0;
+
+        const moveFocus = (nextIdx, focus = true) => {
+          const clamped = Math.max(0, Math.min(dayBtns.length - 1, nextIdx));
+          dayBtns[curIdx].tabIndex = -1;
+          curIdx = clamped;
+          dayBtns[curIdx].tabIndex = 0;
+          if (focus) dayBtns[curIdx].focus();
+        };
+
+        dayBtns.forEach((btn, idx) => {
+          btn.addEventListener('click', () => {
+            moveFocus(idx, false);
+            openBackdateFor(btn.dataset.calDate);
+          });
+        });
+
+        mobileCal.querySelector('.hm-cal-days')?.addEventListener('keydown', (e) => {
+          let delta = 0;
+          if (e.key === 'ArrowRight') delta = 1;
+          else if (e.key === 'ArrowLeft') delta = -1;
+          else if (e.key === 'ArrowDown') delta = 7;
+          else if (e.key === 'ArrowUp') delta = -7;
+          else if (e.key === 'Home') { e.preventDefault(); moveFocus(0); return; }
+          else if (e.key === 'End') { e.preventDefault(); moveFocus(dayBtns.length - 1); return; }
+          else return;
+          e.preventDefault();
+          moveFocus(curIdx + delta);
+        });
+      }
+    };
+    renderMonthCal();
+  }
   backdateForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!onLogActivity) return;

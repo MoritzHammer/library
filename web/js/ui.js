@@ -199,6 +199,148 @@ export function closeModal(restoreFocus = true) {
   }
 }
 
+// ─── ACCESSIBLE CONFIRM & PROMPT DIALOGS (T95) ───
+
+function openStackedDialog({
+  title,
+  message = '',
+  confirmLabel = 'Bestätigen',
+  cancelLabel = 'Abbrechen',
+  danger = false,
+  input = null,
+}) {
+  return new Promise((resolve) => {
+    const prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop confirm-backdrop';
+    const uid = `cdlg-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+    const paragraphs = String(message || '')
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => `<p class="body-copy">${esc(p).replace(/\n/g, '<br>')}</p>`)
+      .join('');
+    const inputHtml = input
+      ? `<div class="field" style="margin-top:12px;">
+          ${input.label ? `<label class="meta-label" for="${uid}-input">${esc(input.label)}</label>` : ''}
+          <input type="text" id="${uid}-input" class="input" value="${esc(input.defaultValue || '')}" placeholder="${esc(input.placeholder || '')}" ${input.readOnly ? 'readonly' : ''} />
+        </div>`
+      : '';
+
+    backdrop.innerHTML = `
+      <div class="modal-dialog confirm-dialog" role="${danger ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="${uid}-title" ${paragraphs ? `aria-describedby="${uid}-desc"` : ''}>
+        <div class="modal-head">
+          <h2 id="${uid}-title">${esc(title)}</h2>
+          <button type="button" class="icon-btn confirm-close" aria-label="Dialog schließen" title="Schließen"><span aria-hidden="true">✕</span></button>
+        </div>
+        <div class="modal-body">
+          ${paragraphs ? `<div id="${uid}-desc">${paragraphs}</div>` : ''}
+          ${inputHtml}
+          <div class="form-actions confirm-actions">
+            ${cancelLabel ? `<button type="button" class="btn btn--outline confirm-cancel">${esc(cancelLabel)}</button>` : ''}
+            <button type="button" class="btn ${danger ? 'btn--danger' : 'btn--primary'} confirm-ok">${esc(confirmLabel)}</button>
+          </div>
+        </div>
+      </div>`;
+
+    document.body.appendChild(backdrop);
+    const dialogEl = backdrop.querySelector('.confirm-dialog');
+    const inputEl = input ? backdrop.querySelector(`#${uid}-input`) : null;
+    const cancelBtn = backdrop.querySelector('.confirm-cancel');
+    const okBtn = backdrop.querySelector('.confirm-ok');
+    const closeBtn = backdrop.querySelector('.confirm-close');
+
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener('keydown', onKeyDown, true);
+      backdrop.remove();
+      if (prevFocused && document.contains(prevFocused)) {
+        prevFocused.focus();
+      }
+      resolve(value);
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        finish(input ? null : false);
+        return;
+      }
+      if (e.key === 'Enter' && inputEl && document.activeElement === inputEl) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        finish(inputEl.value);
+        return;
+      }
+      if (e.key === 'Tab') {
+        const items = [...dialogEl.querySelectorAll(FOCUSABLE_SEL)].filter((el) => el.offsetParent !== null);
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown, true);
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) finish(input ? null : false);
+    });
+    closeBtn?.addEventListener('click', () => finish(input ? null : false));
+    cancelBtn?.addEventListener('click', () => finish(input ? null : false));
+    okBtn?.addEventListener('click', () => finish(input ? (inputEl?.value ?? '') : true));
+
+    if (inputEl) {
+      inputEl.focus();
+      inputEl.select();
+    } else if (danger && cancelBtn) {
+      cancelBtn.focus();
+    } else {
+      (okBtn || cancelBtn || closeBtn)?.focus();
+    }
+  });
+}
+
+/** Eigener Bestätigungsdialog im App-Design (ersetzt window.confirm). */
+export function confirmDialog({
+  title = 'Bestätigen',
+  message = '',
+  confirmLabel = 'Bestätigen',
+  cancelLabel = 'Abbrechen',
+  danger = false,
+} = {}) {
+  return openStackedDialog({ title, message, confirmLabel, cancelLabel, danger });
+}
+
+/** Eigener Eingabedialog im App-Design (ersetzt window.prompt). */
+export function promptDialog({
+  title = 'Eingabe',
+  message = '',
+  label = '',
+  defaultValue = '',
+  placeholder = '',
+  confirmLabel = 'Übernehmen',
+  cancelLabel = 'Abbrechen',
+  readOnly = false,
+} = {}) {
+  return openStackedDialog({
+    title,
+    message,
+    confirmLabel,
+    cancelLabel,
+    danger: false,
+    input: { label, defaultValue, placeholder, readOnly },
+  });
+}
+
 // ─── BOOK CARD & PRIORITY HELPERS ───
 // Platzhalter-Cover (T71): Stil aus den Cover-Einstellungen. Echte Cover werden nur bei aktiver Vorschau-Option ersetzt.
 export function coverFallbackHtml({ id, title, author, accent }) {

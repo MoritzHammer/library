@@ -4,7 +4,7 @@
 
 import { api } from './api.js';
 import { formatDate } from './dates.js';
-import { $, closeModal, esc, openModal } from './ui.js';
+import { $, closeModal, confirmDialog, esc, openModal } from './ui.js';
 
 // Aufgedeckte Kommentare (nur für diese Sitzung, nicht gespeichert): commentId -> Text.
 const revealed = new Map();
@@ -556,8 +556,14 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
         });
       });
     });
-    $('#read-decline', viewRoot)?.addEventListener('click', () => {
-      if (!confirm('Einladung ablehnen?')) return;
+    $('#read-decline', viewRoot)?.addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: 'Einladung ablehnen',
+        message: 'Möchtest du diese Einladung wirklich ablehnen?',
+        confirmLabel: 'Einladung ablehnen',
+        danger: true,
+      });
+      if (!ok) return;
       act(() => api.circleReadLeave(readId), 'Einladung abgelehnt.', { leave: true });
     });
 
@@ -580,8 +586,14 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
       await act(() => api.circleReadProgress(readId, payload), 'Fortschritt gespeichert.');
     });
 
-    $('#read-leave', viewRoot)?.addEventListener('click', () => {
-      if (!confirm('Runde verlassen? Dein Fortschritt wird sofort entfernt.')) return;
+    $('#read-leave', viewRoot)?.addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: 'Runde verlassen',
+        message: 'Dein Fortschritt wird sofort entfernt.',
+        confirmLabel: 'Runde verlassen',
+        danger: true,
+      });
+      if (!ok) return;
       act(() => api.circleReadLeave(readId), 'Du hast die Runde verlassen.', { leave: true });
     });
 
@@ -639,8 +651,14 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
     });
 
     viewRoot.querySelectorAll('[data-read-comment-del]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (!confirm('Diesen Kommentar löschen?')) return;
+      btn.addEventListener('click', async () => {
+        const ok = await confirmDialog({
+          title: 'Kommentar löschen',
+          message: 'Diesen Kommentar dauerhaft entfernen?',
+          confirmLabel: 'Kommentar löschen',
+          danger: true,
+        });
+        if (!ok) return;
         const cid = Number(btn.dataset.readCommentDel);
         revealed.delete(cid);
         act(() => api.circleReadCommentDelete(readId, cid), 'Kommentar gelöscht.');
@@ -670,12 +688,24 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
         });
       });
     });
-    $('#read-end', viewRoot)?.addEventListener('click', () => {
-      if (!confirm('Runde beenden? Danach kann niemand mehr kommentieren oder einladen.')) return;
+    $('#read-end', viewRoot)?.addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: 'Runde beenden',
+        message: 'Danach kann niemand mehr kommentieren oder einladen.',
+        confirmLabel: 'Runde beenden',
+        danger: true,
+      });
+      if (!ok) return;
       act(() => api.circleReadEnd(readId), 'Runde beendet.');
     });
-    $('#read-delete', viewRoot)?.addEventListener('click', () => {
-      if (!confirm('Runde endgültig löschen? Alle Kommentare gehen verloren.')) return;
+    $('#read-delete', viewRoot)?.addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: 'Runde löschen',
+        message: 'Die Runde wird endgültig gelöscht. Alle Kommentare gehen verloren.',
+        confirmLabel: 'Runde löschen',
+        danger: true,
+      });
+      if (!ok) return;
       act(() => api.circleReadDelete(readId), 'Runde gelöscht.', { leave: true });
     });
     viewRoot.querySelectorAll('[data-read-invite]').forEach((btn) => {

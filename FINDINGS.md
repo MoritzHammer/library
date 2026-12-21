@@ -54,7 +54,7 @@ Bereits vorhanden und nicht als neue Features zu planen: Dublettenprüfung und M
 | Bekannte Lücken in `quick-xml`, `zip`, `serde_json` und SQLite | Erledigt: Versionen angehoben, wöchentlicher Scan in `.github/workflows/sicherheit.yml` |
 | Kein Branch-Schutz für `main`, Merge auch mit roten Tests möglich | Offen (T35) |
 | Compose nutzt `latest` mit `pull_policy: always` | Offen (T35) |
-| Teilen-Links haben kein Ablaufdatum, nur Widerruf | Offen |
+| Teilen-Links haben kein Ablaufdatum, nur Widerruf | Erledigt (21.12.2026): optionales Ablaufdatum (`0048_share_expiry.sql`, `src/shares.rs`, `web/js/share-dialog.js`) |
 | Datenbank-Snapshots liegen im selben Volume wie die Daten | Betriebsaufgabe: externe Kopie einrichten (SETUP, Abschnitt 6) |
 
 ## Details und erwartetes Ergebnis

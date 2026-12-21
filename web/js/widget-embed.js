@@ -3,7 +3,7 @@
 // nach dem Erzeugen im Klartext gezeigt; danach stehen Platzhalter im Code.
 
 import { api } from './api.js';
-import { esc, $ } from './ui.js';
+import { confirmDialog, esc, $ } from './ui.js';
 
 const ARTS = [
   ['lesen', 'Gerade am Lesen'],
@@ -128,7 +128,15 @@ function render(host, status) {
   }));
 
   $('#wk-create', host).addEventListener('click', async () => {
-    if (status?.active && !window.confirm('Der bisherige Schlüssel wird ungültig. Fortfahren?')) return;
+    if (status?.active) {
+      const ok = await confirmDialog({
+        title: 'Schlüssel neu erzeugen',
+        message: 'Der bisherige Schlüssel wird ungültig.',
+        confirmLabel: 'Neu erzeugen',
+        danger: true,
+      });
+      if (!ok) return;
+    }
     try {
       const res = await api.createWidgetKey();
       knownKey = res.key;
@@ -139,7 +147,13 @@ function render(host, status) {
     }
   });
   $('#wk-revoke', host)?.addEventListener('click', async () => {
-    if (!window.confirm('Widget-Schlüssel widerrufen? Eingebundene Widgets zeigen danach nichts mehr an.')) return;
+    const ok = await confirmDialog({
+      title: 'Widget-Schlüssel widerrufen',
+      message: 'Eingebundene Widgets zeigen danach nichts mehr an.',
+      confirmLabel: 'Schlüssel widerrufen',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.revokeWidgetKey();
       knownKey = null;

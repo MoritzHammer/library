@@ -11,7 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use tokio_util::io::ReaderStream;
@@ -54,35 +54,87 @@ fn base64url(bytes: &[u8]) -> String {
     out
 }
 
+#[derive(Deserialize, Default)]
+pub struct ShareCreateIn {
+    /// Optionale Gültigkeit in Tagen: `0` = unbegrenzt, `1..=365` = Ablauf nach N Tagen.
+    #[serde(default)]
+    pub expires_days: Option<i64>,
+}
+
 #[derive(Serialize)]
 pub struct ShareOut {
     pub token: String,
     /// Pfad der öffentlichen Seite, relativ zum Server.
     pub path: String,
+    /// Optionaler Ablaufzeitpunkt (UTC ISO-8601), `None` = unbegrenzt gültig.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+}
+
+fn compute_expires_at(expires_days: i64) -> AppResult<Option<String>> {
+    if expires_days == 0 {
+        return Ok(None);
+    }
+    if !(1..=365).contains(&expires_days) {
+        return Err(AppError::bad("Gültigkeit muss zwischen 0 (unbegrenzt) und 365 Tagen liegen."));
+    }
+    let dt = chrono::Utc::now() + chrono::Duration::days(expires_days);
+    Ok(Some(dt.format("%Y-%m-%dT%H:%M:%SZ").to_string()))
 }
 
 /// Gibt den aktiven Link des eigenen Buchs zurück oder legt einen neuen an.
+#[cfg(test)]
 pub async fn create_share_db(state: &AppState, user: &CurrentUser, book_id: &str) -> AppResult<String> {
+    let (token, _) = create_share_with_expiry_db(state, user, book_id, None).await?;
+    Ok(token)
+}
+
+/// Wie `create_share_db`, unterstützt aber optional ein Ablaufdatum (`expires_days`: 0 = unbegrenzt, 1..=365).
+pub async fn create_share_with_expiry_db(
+    state: &AppState,
+    user: &CurrentUser,
+    book_id: &str,
+    expires_days: Option<i64>,
+) -> AppResult<(String, Option<String>)> {
     visibility::ensure_owner(&state.db, &state.config, user, book_id).await?;
-    let existing: Option<String> = sqlx::query_scalar(
-        "SELECT token FROM book_shares WHERE book_id = ? AND user_id = ? AND revoked_at IS NULL LIMIT 1",
+    let now = now_iso();
+    let requested_expiry = match expires_days {
+        Some(days) => Some(compute_expires_at(days)?),
+        None => None,
+    };
+    let existing: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT token, expires_at FROM book_shares
+         WHERE book_id = ? AND user_id = ? AND revoked_at IS NULL
+           AND (expires_at IS NULL OR expires_at > ?)
+         LIMIT 1",
     )
     .bind(book_id)
     .bind(user.id)
+    .bind(&now)
     .fetch_optional(&state.db)
     .await?;
-    if let Some(token) = existing {
-        return Ok(token);
+    if let Some((token, current_expiry)) = existing {
+        if let Some(new_expiry) = requested_expiry {
+            sqlx::query("UPDATE book_shares SET expires_at = ? WHERE token = ?")
+                .bind(&new_expiry)
+                .bind(&token)
+                .execute(&state.db)
+                .await?;
+            return Ok((token, new_expiry));
+        }
+        return Ok((token, current_expiry));
     }
     let token = new_token();
-    sqlx::query("INSERT INTO book_shares (token, book_id, user_id, created_at) VALUES (?, ?, ?, ?)")
+    let expires_at = requested_expiry.flatten();
+    sqlx::query("INSERT INTO book_shares (token, book_id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
         .bind(&token)
         .bind(book_id)
         .bind(user.id)
-        .bind(now_iso())
+        .bind(&now)
+        .bind(&expires_at)
         .execute(&state.db)
         .await?;
-    Ok(token)
+    Ok((token, expires_at))
 }
 
 /// Widerruft alle aktiven Links des eigenen Buchs. Gibt die Anzahl widerrufener Links zurück.
@@ -103,11 +155,14 @@ pub async fn create_share(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
     Path(book_id): Path<String>,
+    body: Option<Json<ShareCreateIn>>,
 ) -> AppResult<Json<ShareOut>> {
-    let token = create_share_db(&state, &user, &book_id).await?;
+    let expires_days = body.and_then(|Json(b)| b.expires_days);
+    let (token, expires_at) = create_share_with_expiry_db(&state, &user, &book_id, expires_days).await?;
     Ok(Json(ShareOut {
         path: format!("/s/{token}"),
         token,
+        expires_at,
     }))
 }
 
@@ -121,34 +176,67 @@ pub async fn revoke_share(
 }
 
 /// Aktiver Link des eigenen Zitats oder ein neuer. Das Buch muss für den Nutzer sichtbar sein.
+#[cfg(test)]
 pub async fn create_quote_share_db(state: &AppState, user: &CurrentUser, quote_id: &str) -> AppResult<String> {
+    let (token, _) = create_quote_share_with_expiry_db(state, user, quote_id, None).await?;
+    Ok(token)
+}
+
+pub async fn create_quote_share_with_expiry_db(
+    state: &AppState,
+    user: &CurrentUser,
+    quote_id: &str,
+    expires_days: Option<i64>,
+) -> AppResult<(String, Option<String>)> {
     crate::quotes::get_quote(&state.db, user.id, quote_id).await?;
-    let existing: Option<String> =
-        sqlx::query_scalar("SELECT token FROM quote_shares WHERE quote_id = ? AND revoked_at IS NULL LIMIT 1")
-            .bind(quote_id)
-            .fetch_optional(&state.db)
-            .await?;
-    if let Some(token) = existing {
-        return Ok(token);
+    let now = now_iso();
+    let requested_expiry = match expires_days {
+        Some(days) => Some(compute_expires_at(days)?),
+        None => None,
+    };
+    let existing: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT token, expires_at FROM quote_shares
+         WHERE quote_id = ? AND revoked_at IS NULL
+           AND (expires_at IS NULL OR expires_at > ?)
+         LIMIT 1",
+    )
+    .bind(quote_id)
+    .bind(&now)
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some((token, current_expiry)) = existing {
+        if let Some(new_expiry) = requested_expiry {
+            sqlx::query("UPDATE quote_shares SET expires_at = ? WHERE token = ?")
+                .bind(&new_expiry)
+                .bind(&token)
+                .execute(&state.db)
+                .await?;
+            return Ok((token, new_expiry));
+        }
+        return Ok((token, current_expiry));
     }
     let token = new_token();
-    sqlx::query("INSERT INTO quote_shares (token, quote_id, user_id, created_at) VALUES (?, ?, ?, ?)")
+    let expires_at = requested_expiry.flatten();
+    sqlx::query("INSERT INTO quote_shares (token, quote_id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
         .bind(&token)
         .bind(quote_id)
         .bind(user.id)
-        .bind(now_iso())
+        .bind(&now)
+        .bind(&expires_at)
         .execute(&state.db)
         .await?;
-    Ok(token)
+    Ok((token, expires_at))
 }
 
 pub async fn create_quote_share(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
     Path(quote_id): Path<String>,
+    body: Option<Json<ShareCreateIn>>,
 ) -> AppResult<Json<ShareOut>> {
-    let token = create_quote_share_db(&state, &user, &quote_id).await?;
-    Ok(Json(ShareOut { path: format!("/s/q/{token}"), token }))
+    let expires_days = body.and_then(|Json(b)| b.expires_days);
+    let (token, expires_at) = create_quote_share_with_expiry_db(&state, &user, &quote_id, expires_days).await?;
+    Ok(Json(ShareOut { path: format!("/s/q/{token}"), token, expires_at }))
 }
 
 pub async fn revoke_quote_share(
@@ -182,14 +270,19 @@ pub struct SharedBook {
     pub file: Option<(String, String, String)>,
 }
 
-/// Löst den Link auf. Unbekannt oder widerrufen ergibt `NotFound`.
+/// Löst den Link auf. Unbekannt, widerrufen oder abgelaufen ergibt `NotFound`.
 pub async fn load_shared(db: &SqlitePool, state: &AppState, token: &str) -> AppResult<SharedBook> {
-    let book_id: String =
-        sqlx::query_scalar("SELECT book_id FROM book_shares WHERE token = ? AND revoked_at IS NULL")
-            .bind(token)
-            .fetch_optional(db)
-            .await?
-            .ok_or(AppError::NotFound)?;
+    let now = now_iso();
+    let book_id: String = sqlx::query_scalar(
+        "SELECT book_id FROM book_shares
+         WHERE token = ? AND revoked_at IS NULL
+           AND (expires_at IS NULL OR expires_at > ?)",
+    )
+    .bind(token)
+    .bind(&now)
+    .fetch_optional(db)
+    .await?
+    .ok_or(AppError::NotFound)?;
     let mut book = load_book(db, book_id).await?;
     book.file = load_file(db, state, &book.book_id).await?;
     Ok(book)
@@ -248,11 +341,16 @@ pub struct SharedQuote {
 
 /// Wie `load_shared`. Sieht der Besitzer das Buch selbst nicht mehr, ist auch der Link ungültig.
 pub async fn load_shared_quote(db: &SqlitePool, token: &str) -> AppResult<SharedQuote> {
-    let row: Option<(String, i64)> =
-        sqlx::query_as("SELECT quote_id, user_id FROM quote_shares WHERE token = ? AND revoked_at IS NULL")
-            .bind(token)
-            .fetch_optional(db)
-            .await?;
+    let now = now_iso();
+    let row: Option<(String, i64)> = sqlx::query_as(
+        "SELECT quote_id, user_id FROM quote_shares
+         WHERE token = ? AND revoked_at IS NULL
+           AND (expires_at IS NULL OR expires_at > ?)",
+    )
+    .bind(token)
+    .bind(&now)
+    .fetch_optional(db)
+    .await?;
     let (quote_id, user_id) = row.ok_or(AppError::NotFound)?;
     let quote = crate::quotes::get_quote(db, user_id, &quote_id).await?;
     Ok(SharedQuote { text: quote.quote_text, page_ref: quote.page_ref, book: load_book(db, quote.book_id).await? })
@@ -788,6 +886,40 @@ mod tests {
         assert_ne!(fresh, token);
         crate::quotes::delete_quote(&state.db, owner, &quote.id).await.unwrap();
         assert!(load_shared_quote(&state.db, &fresh).await.is_err());
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn share_link_expiry_is_enforced_and_updatable() {
+        let (state, owner) = test_state("share_expiry").await;
+        insert_book(&state, "bk_exp", owner, None).await;
+        let me = user(owner, "moritz");
+
+        // Mit 7 Tagen Ablaufdatum anlegen
+        let (token, exp) = create_share_with_expiry_db(&state, &me, "bk_exp", Some(7)).await.unwrap();
+        assert!(exp.is_some());
+        assert!(load_shared(&state.db, &state, &token).await.is_ok());
+
+        // Ablaufdatum auf unbegrenzt (0) ändern behält denselben Token
+        let (same_token, exp_none) = create_share_with_expiry_db(&state, &me, "bk_exp", Some(0)).await.unwrap();
+        assert_eq!(same_token, token);
+        assert!(exp_none.is_none());
+
+        // Ungültige Gültigkeit wird abgelehnt
+        assert!(create_share_with_expiry_db(&state, &me, "bk_exp", Some(999)).await.is_err());
+
+        // Abgelaufener Link liefert NotFound und ein neuer Aufruf erzeugt einen frischen Token
+        sqlx::query("UPDATE book_shares SET expires_at = '2020-01-01T00:00:00Z' WHERE token = ?")
+            .bind(&token)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        assert!(load_shared(&state.db, &state, &token).await.is_err());
+
+        let (fresh_token, fresh_exp) = create_share_with_expiry_db(&state, &me, "bk_exp", Some(30)).await.unwrap();
+        assert_ne!(fresh_token, token);
+        assert!(fresh_exp.is_some());
+        assert!(load_shared(&state.db, &state, &fresh_token).await.is_ok());
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 }

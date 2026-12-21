@@ -384,7 +384,10 @@ export const api = {
   booklist: (id) => request(`/api/booklists/${encodeURIComponent(id)}`),
   booklistEntry: (id, index) => request(`/api/booklists/${encodeURIComponent(id)}/entries/${encodeURIComponent(index)}`),
   bookBooklists: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/booklists`),
-  createBookShare: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/share`, { method: 'POST' }),
+  createBookShare: (bookId, expiresDays = undefined) => request(`/api/books/${encodeURIComponent(bookId)}/share`, {
+    method: 'POST',
+    ...(expiresDays !== undefined ? { body: JSON.stringify({ expires_days: expiresDays }) } : {}),
+  }),
   revokeBookShare: (bookId) => request(`/api/books/${encodeURIComponent(bookId)}/share`, { method: 'DELETE' }),
   importCsv: (file, opts = {}) => {
     const fd = new FormData();
@@ -607,7 +610,10 @@ export const api = {
     body: JSON.stringify({ name }),
   }),
   deleteQuoteCategory: (id) => request(`/api/quotes/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  createQuoteShare: (quoteId) => request(`/api/quotes/${encodeURIComponent(quoteId)}/share`, { method: 'POST' }),
+  createQuoteShare: (quoteId, expiresDays = undefined) => request(`/api/quotes/${encodeURIComponent(quoteId)}/share`, {
+    method: 'POST',
+    ...(expiresDays !== undefined ? { body: JSON.stringify({ expires_days: expiresDays }) } : {}),
+  }),
   revokeQuoteShare: (quoteId) => request(`/api/quotes/${encodeURIComponent(quoteId)}/share`, { method: 'DELETE' }),
   createQuote: (bookId, payload) => request(`/api/books/${encodeURIComponent(bookId)}/quotes`, {
     method: 'POST',
@@ -771,4 +777,11 @@ export const api = {
   circleReadComment: (id, payload) => request(`/api/circle/reads/${encodeURIComponent(id)}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
   circleReadCommentDelete: (id, cid) => request(`/api/circle/reads/${encodeURIComponent(id)}/comments/${encodeURIComponent(cid)}`, { method: 'DELETE' }),
   circleReadReveal: (id, cid) => request(`/api/circle/reads/${encodeURIComponent(id)}/comments/${encodeURIComponent(cid)}/reveal`, { method: 'POST' }),
+  // Benachrichtigungen (T81)
+  getNotificationSettings: () => request('/api/me/notifications'),
+  putNotificationSettings: (payload) => request('/api/me/notifications', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  }),
+  sendNotificationTest: () => request('/api/me/notifications/test', { method: 'POST' }),
 };

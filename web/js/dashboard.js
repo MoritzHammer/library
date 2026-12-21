@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { goalProgress } from './goals.js';
 import { todayIso } from './dates.js';
 import { WIDGETS, DEFAULT_LAYOUT, SIZE_LABELS, normalizeLayout, availableSizes, canAddAgain, previewOpt, esc, fmtDate, WIDGET_IDS, isTall } from './widgets.js';
+import { confirmDialog } from './ui.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -295,7 +296,13 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
     if (!editing) customizeBtn.focus();
   });
   $('#dash-reset', viewRoot)?.addEventListener('click', async () => {
-    if (!window.confirm('Übersicht auf die Standardanordnung zurücksetzen?')) return;
+    const ok = await confirmDialog({
+      title: 'Übersicht zurücksetzen',
+      message: 'Die Übersicht wird auf die Standardanordnung zurückgesetzt.',
+      confirmLabel: 'Zurücksetzen',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.putWidgets(null);
       layout = normalizeLayout(DEFAULT_LAYOUT);
