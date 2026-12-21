@@ -50,6 +50,8 @@ import { totalMinutesForSort } from './reading-time.js';
 import { createAddBookModule } from './add-book.js';
 import { groupEditionsOn, setGroupEditionsOn, collapseEditions, workBadgeHtml } from './works.js';
 import { openTagsModal, tagChipHtml } from './tags.js';
+import { getCoverPrefs } from './cover-prefs.js';
+import { getBooksDisplayMode, setBooksDisplayMode, renderSpineShelvesHtml, wireSpineShelves } from './bookshelf-spines.js';
 
 const state = {
   me: null,
@@ -613,6 +615,16 @@ function buildOverviewContentHtml(list) {
   if (f.view === 'series') {
     return renderSeriesTrackerHtml(list);
   }
+  if (getBooksDisplayMode() === 'spines') {
+    const activeShelves = f.shelf !== 'all'
+      ? state.shelves.filter((s) => s.id === f.shelf)
+      : state.shelves;
+    return renderSpineShelvesHtml({
+      books: list,
+      shelves: activeShelves,
+      placeholderStyle: getCoverPrefs().placeholderStyle,
+    });
+  }
   if (f.view === 'shelves' && !hasActiveFilter()) {
     const readingAll = state.books.filter((b) => b.status === 'reading');
     const upNextAll = state.books
@@ -1067,6 +1079,7 @@ function wireQuoteSpotlight(host) {
 
 function renderOverview() {
   const f = state.filter;
+  const displayMode = getBooksDisplayMode();
   refreshSidebar();
   const genres = allGenres();
   const list = filteredBooks();
@@ -1261,6 +1274,10 @@ function renderOverview() {
           <button type="button" data-view="grid" aria-pressed="${f.view === 'grid'}" title="Als Cover-Raster anzeigen">Raster</button>
           <button type="button" data-view="series" aria-pressed="${f.view === 'series'}" title="Nach Buchserien gruppiert anzeigen">Serien</button>
         </div>
+        <div class="seg-group display-toggle" role="group" aria-label="Darstellung der Bücher">
+          <button type="button" data-display-mode="cover" aria-pressed="${displayMode === 'cover'}" title="Bücher als Cover anzeigen">Cover</button>
+          <button type="button" data-display-mode="spines" aria-pressed="${displayMode === 'spines'}" title="Bücher als Buchrücken im Regal anzeigen">Buchrücken</button>
+        </div>
         <div class="sheet-actions only-mobile">
           <button type="button" class="btn btn--outline" id="btn-sheet-editions" aria-pressed="${editionsGrouped()}" title="Mehrere Ausgaben eines Werks als eine Karte zeigen">Ausgaben zusammenfassen</button>
           <button type="button" class="btn btn--outline" id="btn-sheet-bulk" title="Bücher für Sammelaktionen auswählen">Mehrere auswählen</button>
@@ -1446,6 +1463,9 @@ function renderOverview() {
     });
 
     wireOverviewMore(container);
+    if (getBooksDisplayMode() === 'spines' && state.filter.view !== 'series') {
+      wireSpineShelves(container, { onRerender: () => renderOverview() });
+    }
   }
 
   function updateOverviewContent() {
@@ -1829,6 +1849,21 @@ function renderOverview() {
       state.filter.view = btn.dataset.view;
       resetGridLimit();
       renderOverview();
+    });
+  });
+  viewRoot.querySelectorAll('[data-display-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.displayMode;
+      if (!mode) return;
+      if (mode === 'spines' && state.filter.view === 'series') {
+        state.filter.view = 'shelves';
+      }
+      const changed = getBooksDisplayMode() !== mode;
+      setBooksDisplayMode(mode);
+      if (!changed && (!location.hash || location.hash === '#/')) {
+        resetGridLimit();
+        renderOverview();
+      }
     });
   });
 }
@@ -3610,7 +3645,21 @@ function initCoverPrefs() {
   document.addEventListener('bib:cover-prefs', (e) => {
     if (!e.detail?.markupChanged) return;
     if (document.querySelector('[data-cover-settings]')) return;
+    if (getBooksDisplayMode() === 'spines' && (!location.hash || location.hash === '#/')) {
+      renderOverview();
+      return;
+    }
     route();
+  });
+}
+
+function initBooksDisplay() {
+  document.addEventListener('bib:books-display', () => {
+    refreshSidebar();
+    if (!location.hash || location.hash === '#/') {
+      resetGridLimit();
+      renderOverview();
+    }
   });
 }
 
@@ -3703,6 +3752,7 @@ async function boot() {
   initTheme();
   initImageFallback();
   initCoverPrefs();
+  initBooksDisplay();
   initOfflineSupport();
 
   // Unauthenticated public storefront on '/' and '/u/<username>';

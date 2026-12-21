@@ -8,7 +8,7 @@ import { $, esc } from './ui.js';
 import { initGlobalSearch } from './global-search.js';
 import { readPrefs, writePrefs, applySidebarPrefs } from './ui-prefs.js';
 import { modeSegmentHtml, logoutButtonHtml, performLogout } from './user-menu.js';
-import { groupEditionsOn } from './works.js';
+import { getBooksDisplayMode, setBooksDisplayMode } from './bookshelf-spines.js';
 
 let ctx = null;
 
@@ -42,7 +42,10 @@ function template(state) {
           <button type="button" data-sb-view="grid" aria-pressed="false" title="Normale Ansicht als Cover-Raster" aria-label="Normale Ansicht">Normal</button>
         </div>
         <nav class="sb-shelves" id="sb-shelves" aria-label="Regal auswählen" hidden></nav>
-        <button type="button" class="btn btn--outline btn--sm sb-editions" data-sb-editions aria-pressed="false" title="Mehrere Ausgaben eines Werks als eine Karte zeigen">Ausgaben zusammenfassen</button>
+        <div class="seg-group sb-display" role="group" aria-label="Darstellungsart">
+          <button type="button" data-sb-display="cover" aria-pressed="true" title="Bücher als Cover anzeigen">Cover</button>
+          <button type="button" data-sb-display="spines" aria-pressed="false" title="Bücher als Buchrücken im Regal anzeigen">Buchrücken</button>
+        </div>
       </section>
       <section class="sb-section" aria-label="Aktionen">
         <span class="meta-label sb-label">Aktionen</span>
@@ -88,8 +91,10 @@ export function refreshSidebar() {
     const isShelves = b.dataset.sbView === 'shelves';
     b.setAttribute('aria-pressed', String(isShelves ? view === 'shelves' : view === 'grid'));
   });
-  const grouped = groupEditionsOn(state.me?.username);
-  document.querySelectorAll('[data-sb-editions]').forEach((b) => b.setAttribute('aria-pressed', String(grouped)));
+  const displayMode = getBooksDisplayMode();
+  document.querySelectorAll('[data-sb-display]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.sbDisplay === displayMode));
+  });
   renderShelfList(state, view === 'shelves');
 }
 
@@ -149,8 +154,10 @@ function onClick(e) {
     ctx.setShelf?.(shelf.dataset.sbShelf);
     return;
   }
-  if (t.closest('[data-sb-editions]')) {
-    ctx.toggleEditions?.();
+  const displayBtn = t.closest('[data-sb-display]');
+  if (displayBtn) {
+    setBooksDisplayMode(displayBtn.dataset.sbDisplay);
+    refreshSidebar();
     return;
   }
   const view = t.closest('[data-sb-view]');
