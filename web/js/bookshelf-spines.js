@@ -437,18 +437,34 @@ const STACK_DECO_SVGS = [
   PLANT_SVGS[0],
 ];
 
-// Gruppiert Bücher nach geschätzter Breite (~840px pro Brett), um Rechts-Whitespace zu vermeiden.
-function packLedges(books) {
+function computeLedgeLayout(containerWidth = 0) {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+  const isCompact = vw <= 600;
+  const rawBoardW = containerWidth > 0
+    ? Math.min(1060, containerWidth)
+    : Math.min(1060, Math.max(280, vw - (vw > 960 ? 300 : 28)));
+  const rowInner = rawBoardW - (isCompact ? 32 : vw <= 960 ? 44 : 64);
+  const reserve = isCompact ? 54 : 136;
+  const maxWidth = isCompact
+    ? Math.max(190, rowInner - reserve)
+    : Math.min(840, Math.max(220, rowInner - reserve));
+  return { isCompact, maxWidth };
+}
+
+// Gruppiert Bücher nach verfügbarer Brettbreite, damit Reihen auf schmalen Bildschirmen nicht ohne Brett umbrechen.
+function packLedges(books, layout) {
   const ledges = [];
   let current = [];
   let widthSum = 0;
-  const maxWidth = 840;
   const maxCount = 20;
 
   for (const book of books) {
     const r = rng(hash(`${String(book.id ?? '')}|${String(book.title || 'Buch')}`));
-    const w = spineWidthPx(book, r) + 4;
-    if (current.length > 0 && (widthSum + w > maxWidth || current.length >= maxCount)) {
+    const rawW = spineWidthPx(book, r);
+    const w = layout.isCompact
+      ? Math.max(28, Math.min(52, Math.round(rawW * 0.8))) + 2
+      : rawW + 4;
+    if (current.length > 0 && (widthSum + w > layout.maxWidth || current.length >= maxCount)) {
       ledges.push(current);
       current = [];
       widthSum = 0;
@@ -469,8 +485,8 @@ function makePlantEl(svg, { flip = false, overhang = false } = {}) {
   return `<span class="${cls}" aria-hidden="true">${svg}</span>`;
 }
 
-function renderLedges(boardId, books, style, boardIdx, decoOn, favBookIds) {
-  return packLedges(books).map((group, idx) => {
+function renderLedges(boardId, books, style, boardIdx, decoOn, favBookIds, layout) {
+  return packLedges(books, layout).map((group, idx) => {
     const r = rng(hash(`ledge|${boardId}|${idx}`));
     let standing = group;
     let stacked = [];
@@ -479,7 +495,7 @@ function renderLedges(boardId, books, style, boardIdx, decoOn, favBookIds) {
       standing = group.slice(0, -2);
     }
     const tiltLast = decoOn && standing.length >= 3 && stacked.length === 0 && r() < 0.55;
-    const showBookend = decoOn && group.length <= 16 && stacked.length === 0 && !tiltLast;
+    const showBookend = decoOn && !layout.isCompact && group.length <= 16 && stacked.length === 0 && !tiltLast;
 
     // Bestimmt Positionen für bündige In-Flow-Pflanzen/Deko auf dem Regalbrett.
     let midPlantAfter = -1;
@@ -489,7 +505,7 @@ function renderLedges(boardId, books, style, boardIdx, decoOn, favBookIds) {
     let hangingHtml = '';
 
     if (decoOn) {
-      if (standing.length >= 8) {
+      if (!layout.isCompact && standing.length >= 8) {
         midPlantAfter = int(r, 3, standing.length - 4);
         const plantFn = r() < 0.28 ? PLANT_OVERHANG_SVG : pick(r, PLANT_SVGS);
         midPlantHtml = makePlantEl(plantFn(), {
@@ -615,11 +631,13 @@ function sortBoardsBySavedOrder(defaultBoards) {
 const ARROW_UP = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
 const ARROW_DOWN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
 
-export function renderSpineShelvesHtml({ books = [], shelves = [], placeholderStyle = 'typografisch' } = {}) {
+export function renderSpineShelvesHtml({ books = [], shelves = [], placeholderStyle = 'typografisch', containerWidth = 0 } = {}) {
   const boards = buildBoards(books, shelves);
   if (!boards.length) {
     return '<p class="muted spine-empty">Keine Bücher für diese Ansicht vorhanden.</p>';
   }
+  const measuredWidth = containerWidth || (typeof document !== 'undefined' ? (document.getElementById('overview-content')?.clientWidth || 0) : 0);
+  const layout = computeLedgeLayout(measuredWidth);
   const favBookIds = new Set();
   for (const sh of shelves || []) {
     const name = String(sh.name || '').trim().toLowerCase();
@@ -650,7 +668,7 @@ export function renderSpineShelvesHtml({ books = [], shelves = [], placeholderSt
       + `<button type="button" class="icon-btn spine-move-btn" data-spine-move="down" data-board-id="${esc(board.id)}" aria-label="Regal nach unten verschieben" title="Regal nach unten verschieben"${isLast ? ' disabled' : ''}>${ARROW_DOWN}</button>`
       + `</div>`
       + `</div>`;
-    const ledges = renderLedges(board.id, board.books, style, idx, decoOn, favBookIds);
+    const ledges = renderLedges(board.id, board.books, style, idx, decoOn, favBookIds, layout);
     const body = board.collapsed
       ? `<button type="button" class="btn btn--outline btn--sm spine-unread-toggle" data-spine-toggle-unread data-count="${board.books.length}" aria-expanded="false">Ungelesene Bücher (${board.books.length}) anzeigen</button>`
         + `<div class="spine-unread-body" hidden>${ledges}</div>`
@@ -662,6 +680,24 @@ export function renderSpineShelvesHtml({ books = [], shelves = [], placeholderSt
 export function wireSpineShelves(container, { onRerender } = {}) {
   if (!container || container.dataset.spineWired === '1') return;
   container.dataset.spineWired = '1';
+
+  let lastW = container.clientWidth || 0;
+  let resizeTimer = 0;
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect?.width || container.clientWidth || 0);
+      if (!w || Math.abs(w - lastW) < 36) return;
+      lastW = w;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (container.isConnected && getBooksDisplayMode() === 'spines') {
+          onRerender?.();
+        }
+      }, 120);
+    });
+    ro.observe(container);
+  }
+
   container.addEventListener('click', (e) => {
     const target = e.target instanceof Element ? e.target : null;
     if (!target) return;

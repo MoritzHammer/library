@@ -75,13 +75,13 @@ test.describe('Buchrücken-Ansicht', () => {
     }
   });
 
-  test('Mobil: Umschalter im Filter-Blatt, kein horizontaler Überlauf, 44px Touch-Targets', async ({ page }, testInfo) => {
+  test('Mobil: Direkter Umschalter in der Leiste, kein horizontaler Überlauf, 44px Touch-Targets', async ({ page }, testInfo) => {
     test.skip(!isMobile(testInfo), 'Mobile-Layout');
     await page.goto('/app#/');
 
-    await page.locator('#btn-mobile-filters').click();
-    await page.locator('#filter-sheet [data-display-mode="spines"]').click();
-    await page.locator('#btn-filter-sheet-close').click();
+    const mobToggle = page.locator('.mobile-display-toggle [data-display-mode="spines"]');
+    await expect(mobToggle).toBeVisible();
+    await mobToggle.click();
 
     await expect(page.locator('.spine-boards')).toBeVisible();
     await expect(page.locator('.spine-book').first()).toBeVisible();
@@ -90,13 +90,20 @@ test.describe('Buchrücken-Ansicht', () => {
       const docOverflow = document.documentElement.scrollWidth > window.innerWidth;
       const moveBtn = document.querySelector('.spine-move-btn');
       const rect = moveBtn ? moveBtn.getBoundingClientRect() : null;
+      const wrappedRows = Array.from(document.querySelectorAll('.spine-row')).filter((row) => {
+        const bottoms = Array.from(row.querySelectorAll(':scope > .spine-book:not(.is-stacked)'))
+          .map((b) => Math.round(b.getBoundingClientRect().bottom));
+        return bottoms.length > 1 && Math.max(...bottoms) - Math.min(...bottoms) > 4;
+      }).length;
       return {
         docOverflow,
+        wrappedRows,
         btnWidth: rect ? rect.width : 0,
         btnHeight: rect ? rect.height : 0,
       };
     });
     expect(metrics.docOverflow).toBe(false);
+    expect(metrics.wrappedRows).toBe(0);
     if (metrics.btnWidth > 0) {
       expect(metrics.btnWidth).toBeGreaterThanOrEqual(44);
       expect(metrics.btnHeight).toBeGreaterThanOrEqual(44);
