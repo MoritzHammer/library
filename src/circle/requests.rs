@@ -280,7 +280,17 @@ pub async fn create_request(
 
     let sql = format!("{REQUEST_SELECT} WHERE ir.id = ?");
     let row: RequestRow = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())).bind(req_id).fetch_one(&state.db).await?;
-    Ok(row.into())
+    let view: InternalRequestView = row.into();
+    let kind_label = if rtype == "physical_loan" { "Ausleihe" } else { "E-Book-Kopie" };
+    let requester_label = view.requester_display_name.as_deref().unwrap_or(&view.requester_username);
+    crate::notify::notify_user(
+        state,
+        owner_id,
+        crate::notify::NotifyEvent::CircleRequest,
+        "Neue Lesekreis-Anfrage",
+        format!("{requester_label} fragt „{}“ an ({kind_label}).", view.book_title),
+    );
+    Ok(view)
 }
 
 #[derive(Debug, Serialize)]

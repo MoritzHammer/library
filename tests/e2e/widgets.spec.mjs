@@ -60,8 +60,8 @@ test('Entfernen, Größe und Zurücksetzen', async ({ page }) => {
   await expect(page.locator('[data-widget-id="streak"]')).toHaveCount(0);
   await page.locator('[data-widget-id="goal"] [data-size="m"]').click();
   await expect(page.locator('[data-widget-id="goal"]')).toHaveClass(/dash-w--m/);
-  page.once('dialog', (d) => d.accept());
   await page.locator('#dash-reset').click();
+  await page.locator('.confirm-dialog .confirm-ok').click();
   await expect.poll(() => puts.at(-1)?.layout).toBeNull();
 });
 

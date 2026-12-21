@@ -1,7 +1,7 @@
 // Tierliste: gelesene Bücher nach Wertung in 6 Ranks, anpassbare Namen, PNG-Export per Canvas.
 
 import { api } from './api.js';
-import { esc } from './ui.js';
+import { confirmDialog, esc } from './ui.js';
 
 const DEFAULT_NAMES = ['Abgebrochen', '0 bis 1 ★', '1 bis 2 ★', '2 bis 3 ★', '3 bis 4 ★', '4 bis 5 ★'];
 const COLORS = ['#6b6b6b', '#d62828', '#f77f00', '#fcbf49', '#7cb518', '#1d9a6c'];
@@ -280,8 +280,14 @@ export async function mountTierlist(container, allBooks, year) {
   });
 
   inputs.forEach((inp) => inp.addEventListener('input', save));
-  container.querySelector('#tier-reset').addEventListener('click', () => {
-    if (!window.confirm('Eigene Reihenfolge verwerfen und automatisch sortieren? Namen bleiben.')) return;
+  container.querySelector('#tier-reset').addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: 'Reihenfolge zurücksetzen',
+      message: 'Eigene Reihenfolge verwerfen und automatisch sortieren? Die Namen bleiben erhalten.',
+      confirmLabel: 'Zurücksetzen',
+      danger: true,
+    });
+    if (!ok) return;
     initial.forEach((t, i) => { tiers[i] = [...t]; });
     selected = null;
     draw();

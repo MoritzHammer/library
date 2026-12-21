@@ -2,7 +2,7 @@
 
 import { api } from './api.js';
 import { openShareDialog } from './share-dialog.js';
-import { $, esc, openModal, toast } from './ui.js';
+import { $, confirmDialog, esc, openModal, toast } from './ui.js';
 
 /** Vorschläge, solange jemand sie nicht übernommen hat. */
 const SUGGESTED = ['Weisheit', 'Stil', 'Charakter', 'Weltbau', 'Humor', 'Merksatz', 'Kritik'];
@@ -115,17 +115,32 @@ export function openCategoryManager({ categories, onChanged }) {
       body.querySelectorAll('[data-cat-rename]').forEach((inp) => {
         const cat = cats.find((c) => String(c.id) === inp.dataset.catRename);
         inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
-        inp.addEventListener('change', () => {
+        inp.addEventListener('change', async () => {
           const name = inp.value.trim();
           if (!name || name === cat.name) { inp.value = cat.name; return; }
           const other = cats.find((c) => c.id !== cat.id && same(c.name, name));
-          if (other && !confirm(`„${other.name}“ gibt es schon. Beide Kategorien zusammenlegen?`)) { inp.value = cat.name; return; }
+          if (other) {
+            const ok = await confirmDialog({
+              title: 'Kategorien zusammenlegen',
+              message: `„${other.name}“ gibt es schon. Beide Kategorien zusammenlegen?`,
+              confirmLabel: 'Zusammenlegen',
+            });
+            if (!ok) { inp.value = cat.name; return; }
+          }
           run(() => api.renameQuoteCategory(cat.id, name), other ? 'Kategorien zusammengelegt.' : 'Kategorie umbenannt.');
         });
       });
-      body.querySelectorAll('[data-cat-del]').forEach((b) => b.addEventListener('click', () => {
+      body.querySelectorAll('[data-cat-del]').forEach((b) => b.addEventListener('click', async () => {
         const cat = cats.find((c) => String(c.id) === b.dataset.catDel);
-        if (cat.count && !confirm(`„${cat.name}“ löschen? Die ${cat.count === 1 ? 'Zuordnung bei einem Zitat' : `Zuordnungen bei ${cat.count} Zitaten`} geht verloren, Zitate bleiben erhalten.`)) return;
+        if (cat.count) {
+          const ok = await confirmDialog({
+            title: 'Kategorie löschen',
+            message: `„${cat.name}“ löschen? Die ${cat.count === 1 ? 'Zuordnung bei einem Zitat' : `Zuordnungen bei ${cat.count} Zitaten`} geht verloren, Zitate bleiben erhalten.`,
+            confirmLabel: 'Kategorie löschen',
+            danger: true,
+          });
+          if (!ok) return;
+        }
         run(() => api.deleteQuoteCategory(cat.id), 'Kategorie gelöscht.');
       }));
     };
@@ -147,6 +162,8 @@ export async function shareQuote(q, onChange) {
       title: `Zitat aus ${q.book_title || 'einem Buch'}`,
       alt: 'QR-Code zum Zitat',
       hint: 'Wer den Link hat, sieht das Zitat und eine Seite zum Buch. Notiz, Bewertung, Kategorien und Datei bleiben privat.',
+      expiresAt: res.expires_at || null,
+      setExpiry: (days) => api.createQuoteShare(q.id, days),
       revoke: () => api.revokeQuoteShare(q.id),
       onRevoked: () => onChange(false),
     });

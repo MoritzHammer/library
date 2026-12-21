@@ -2,7 +2,7 @@
 // Die Palette steckt nur hier; der Server erzwingt lediglich das Format #RRGGBB.
 
 import { api } from './api.js';
-import { esc, openModal, closeModal, toast } from './ui.js';
+import { confirmDialog, esc, openModal, closeModal, toast } from './ui.js';
 import { refreshSidebar } from './sidebar.js';
 
 export const TAG_PALETTE = [
@@ -144,8 +144,14 @@ export function openTagsModal({ state, onFilter, onChanged }) {
         const msg = tag.book_count
           ? `Tag „${tag.name}“ löschen? Er wird von ${tag.book_count} ${tag.book_count === 1 ? 'Buch' : 'Büchern'} entfernt.`
           : `Tag „${tag.name}“ löschen?`;
-        if (!window.confirm(msg)) return;
         run(async () => {
+          const ok = await confirmDialog({
+            title: 'Tag löschen',
+            message: msg,
+            confirmLabel: 'Tag löschen',
+            danger: true,
+          });
+          if (!ok) return;
           await api.deleteTag(tag.id);
           await reload();
         });

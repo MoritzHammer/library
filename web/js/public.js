@@ -6,7 +6,7 @@
 import { api } from './api.js';
 import { brandMarkGridSvg, brandMarkSvg } from './brand.js';
 import { formatDate } from './dates.js';
-import { coverFallbackHtml } from './ui.js';
+import { confirmDialog, coverFallbackHtml } from './ui.js';
 import { getCoverPrefs } from './cover-prefs.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -534,9 +534,12 @@ export async function bootPublicView({ viewRoot, toast }) {
       btn.addEventListener('click', async () => {
         const bookId = btn.dataset.reserveWl;
         const title = btn.dataset.reserveTitle || 'dieses Buch';
-        if (!confirm(`„${title}“ als Geschenk reservieren?\n\nAndere Besucher sehen, dass es schon besorgt wird. ${d.user.display_name} selbst sieht davon nichts, damit die Überraschung bleibt.`)) {
-          return;
-        }
+        const ok = await confirmDialog({
+          title: 'Als Geschenk reservieren',
+          message: `„${title}“ als Geschenk reservieren?\n\nAndere Besucher sehen, dass es schon besorgt wird. ${d.user.display_name} selbst sieht davon nichts, damit die Überraschung bleibt.`,
+          confirmLabel: 'Reservieren',
+        });
+        if (!ok) return;
         btn.disabled = true;
         try {
           const res = await api.reserveWishlist(d.user.username, bookId, {});
@@ -1054,9 +1057,12 @@ export async function bootPublicView({ viewRoot, toast }) {
 
     $('#pub-detail-reserve', viewRoot)?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
-      if (!confirm(`„${book.title}“ als Geschenk reservieren?\n\nAndere Besucher sehen, dass es schon besorgt wird. ${book.user.display_name} selbst sieht davon nichts, damit die Überraschung bleibt.`)) {
-        return;
-      }
+      const ok = await confirmDialog({
+        title: 'Als Geschenk reservieren',
+        message: `„${book.title}“ als Geschenk reservieren?\n\nAndere Besucher sehen, dass es schon besorgt wird. ${book.user.display_name} selbst sieht davon nichts, damit die Überraschung bleibt.`,
+        confirmLabel: 'Reservieren',
+      });
+      if (!ok) return;
       btn.disabled = true;
       try {
         const res = await api.reserveWishlist(book.user.username, book.id, {});

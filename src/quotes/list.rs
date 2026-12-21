@@ -11,7 +11,7 @@ use super::*;
 const EXTRA_COLUMNS: &str = "(SELECT json_group_array(n.name) FROM (
                    SELECT c.name FROM quote_category_links l JOIN quote_categories c ON c.id = l.category_id
                    WHERE l.quote_id = q.id ORDER BY c.name) n) AS categories,
-               EXISTS (SELECT 1 FROM quote_shares s WHERE s.quote_id = q.id AND s.revoked_at IS NULL) AS is_public";
+               EXISTS (SELECT 1 FROM quote_shares s WHERE s.quote_id = q.id AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))) AS is_public";
 
 #[allow(clippy::too_many_arguments)]
 pub async fn list_quotes(

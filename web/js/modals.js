@@ -4,7 +4,7 @@
 // - Loose duplicate finder & merge
 
 import { formatDate, formatDateTime } from './dates.js';
-import { accentFor, coverFallbackHtml, registerModalBeforeClose } from './ui.js';
+import { accentFor, confirmDialog, coverFallbackHtml, registerModalBeforeClose } from './ui.js';
 
 export function createFeatureModals({
   api,
@@ -587,7 +587,13 @@ export function createFeatureModals({
       });
 
       $('#btn-admin-clear-drops', container)?.addEventListener('click', async () => {
-        if (!confirm('Alle öffentlich bereitgestellten E-Book-Dateien entfernen?')) return;
+        const ok = await confirmDialog({
+          title: 'Öffentliche Ablage leeren',
+          message: 'Alle öffentlich bereitgestellten E-Book-Dateien werden entfernt.',
+          confirmLabel: 'Ablage leeren',
+          danger: true,
+        });
+        if (!ok) return;
         try {
           await api.adminClearDropFiles();
           toast('Öffentliche Ablage geleert.', 'ok');

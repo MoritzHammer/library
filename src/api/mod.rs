@@ -60,6 +60,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/me/timer/pause", post(crate::reading_timer::pause_timer))
         .route("/me/timer/resume", post(crate::reading_timer::resume_timer))
         .route("/me/timer/stop", post(crate::reading_timer::stop_timer))
+        .route("/me/notifications", get(crate::notify::get_settings).put(crate::notify::put_settings))
+        .route("/me/notifications/test", post(crate::notify::send_test))
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
         .route("/activity/{id}", delete(extra::delete_activity))
         .route("/tierlist", get(crate::tierlist::get_tierlist).put(crate::tierlist::put_tierlist))

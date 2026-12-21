@@ -107,8 +107,8 @@ test.describe('Eigene Tags', () => {
   test('Löschen nach Rückfrage entfernt den Tag und seine Zuordnungen', async ({ page }) => {
     await seedTags(page);
     await openTagsDialog(page);
-    page.once('dialog', (d) => d.accept());
     await page.locator('.tag-manage-row', { hasText: 'Krimi' }).locator('[data-tag-delete]').click();
+    await page.locator('.confirm-dialog .confirm-ok').click();
     await expect(page.locator('#modal-body .tag-manage-row')).toHaveCount(1);
     await expect(page.locator('#modal-body')).not.toContainText('Krimi');
   });

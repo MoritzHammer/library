@@ -3,7 +3,7 @@
 // Widget-Werte lesen. Der Klartext erscheint nur direkt nach dem Erzeugen.
 
 import { api } from './api.js';
-import { esc, $ } from './ui.js';
+import { confirmDialog, esc, $ } from './ui.js';
 
 const SCRIPT_PATH = '/scriptable/bibliothek.js';
 
@@ -81,7 +81,15 @@ function render(host, status, toast) {
     }
   });
   $('#qk-create', host).addEventListener('click', async () => {
-    if (status?.active && !window.confirm('Der bisherige Schlüssel wird ungültig. Das Widget braucht dann den neuen. Fortfahren?')) return;
+    if (status?.active) {
+      const ok = await confirmDialog({
+        title: 'Schlüssel neu erzeugen',
+        message: 'Der bisherige Schlüssel wird ungültig. Das Widget braucht dann den neuen.',
+        confirmLabel: 'Neu erzeugen',
+        danger: true,
+      });
+      if (!ok) return;
+    }
     try {
       const res = await api.createQuickKey();
       knownKey = res.key;
@@ -92,7 +100,13 @@ function render(host, status, toast) {
     }
   });
   $('#qk-revoke', host)?.addEventListener('click', async () => {
-    if (!window.confirm('Schnellzugriff-Schlüssel widerrufen? Das Widget funktioniert danach nicht mehr.')) return;
+    const ok = await confirmDialog({
+      title: 'Schlüssel widerrufen',
+      message: 'Das Scriptable-Widget funktioniert danach nicht mehr.',
+      confirmLabel: 'Schlüssel widerrufen',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.revokeQuickKey();
       knownKey = null;

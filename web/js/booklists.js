@@ -3,7 +3,7 @@
 // DOM wird je Ansicht in einem Rutsch geschrieben, Ereignisse laufen über Delegation.
 
 import { api } from './api.js';
-import { accentFor, coverFallbackHtml, esc } from './ui.js';
+import { accentFor, confirmDialog, coverFallbackHtml, esc } from './ui.js';
 
 const SHORT_TITLES = {
   'dw-100': '100 gute Bücher',
@@ -186,7 +186,12 @@ export async function mountBooklists(host, { notify = () => {}, onBookCreated = 
         .map((entry, index) => ({ entry, index }))
         .filter(({ entry }) => !entry.owned_book_id && !entry.on_wishlist);
       if (!todo.length) return;
-      if (!confirm(`${todo.length} fehlende Bücher auf die Wunschliste setzen?`)) return;
+      const ok = await confirmDialog({
+        title: 'Auf Wunschliste setzen',
+        message: `${todo.length} fehlende Bücher auf die Wunschliste setzen?`,
+        confirmLabel: 'Auf Wunschliste setzen',
+      });
+      if (!ok) return;
       btn.disabled = true;
       let done = 0;
       let failed = 0;

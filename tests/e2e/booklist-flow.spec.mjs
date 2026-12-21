@@ -40,8 +40,8 @@ test('Wunschliste: Einzelbuch setzen, dann „Fehlende auf Wunschliste“ nach R
   await page.locator('.booklist-row[data-row="1"] [data-action="wish"]').click();
   await expect(page.locator('.booklist-row[data-row="1"] .badge--wish')).toContainText('Auf Wunschliste');
 
-  page.once('dialog', (d) => d.accept());
   await page.locator('[data-action="wish-missing"]').click();
+  await page.locator('.confirm-dialog .confirm-ok').click();
   await expect(page.locator('[data-action="wish-missing"]')).toBeDisabled();
   await expect(page.locator('.booklist-row[data-row="0"] .badge--wish')).toContainText('Auf Wunschliste');
   await expect(page.locator('.booklist-row[data-row="2"] .badge--wish')).toContainText('Auf Wunschliste');

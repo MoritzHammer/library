@@ -9,7 +9,7 @@ import { mountEditionsPanel } from './works.js';
 import { openCoverModal, openEditMetaModal, openEnrichModal, shareBook, showShareQr } from './book-modals.js';
 import { bindSyncPanels, renderSyncPanelsHtml } from './book-sync.js';
 import { formatName } from './book-state.js';
-import { $, esc, fmtSize, fmtStars, toast } from './ui.js';
+import { $, confirmDialog, esc, fmtSize, fmtStars, toast } from './ui.js';
 
 function isOwnBook(book) {
   return book.is_mine !== false;
@@ -375,7 +375,12 @@ export function bindManage(ctx) {
 
     listEl.querySelectorAll('[data-write-meta]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Metadaten in die EPUB-Datei schreiben? Das Original bleibt als Sicherung erhalten.')) return;
+        const ok = await confirmDialog({
+          title: 'Metadaten in EPUB schreiben',
+          message: 'Die aktuellen Metadaten werden in die EPUB-Datei geschrieben. Das Original bleibt als Sicherung erhalten.',
+          confirmLabel: 'Metadaten schreiben',
+        });
+        if (!ok) return;
         btn.disabled = true;
         try {
           const res = await api.writeFileMetadata(book.id, btn.dataset.writeMeta);
@@ -390,7 +395,13 @@ export function bindManage(ctx) {
 
     listEl.querySelectorAll('[data-restore-orig]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Die Datei auf das gesicherte Original zurücksetzen? Änderungen aus der Bibliothek in der Datei gehen dabei verloren.')) return;
+        const ok = await confirmDialog({
+          title: 'Original wiederherstellen',
+          message: 'Die Datei wird auf das gesicherte Original zurückgesetzt. Änderungen aus der Bibliothek in der Datei gehen dabei verloren.',
+          confirmLabel: 'Original wiederherstellen',
+          danger: true,
+        });
+        if (!ok) return;
         try {
           await api.restoreFileOriginal(book.id, btn.dataset.restoreOrig);
           toast('Original wiederhergestellt.', 'ok');
@@ -414,7 +425,13 @@ export function bindManage(ctx) {
 
     listEl.querySelectorAll('[data-del-file]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Diese Datei wirklich entfernen? Der Bucheintrag bleibt erhalten.')) return;
+        const ok = await confirmDialog({
+          title: 'Datei entfernen',
+          message: 'Diese Datei wird endgültig entfernt. Der Bucheintrag bleibt erhalten.',
+          confirmLabel: 'Datei entfernen',
+          danger: true,
+        });
+        if (!ok) return;
         const delId = btn.dataset.delFile;
         try {
           await api.deleteFile(book.id, delId);
@@ -540,7 +557,13 @@ export function bindManage(ctx) {
   });
 
   q('#btn-delete-book')?.addEventListener('click', async () => {
-    if (!confirm(`„${book.title}“ inklusive aller zugehörigen Dateien endgültig löschen?`)) return;
+    const ok = await confirmDialog({
+      title: 'Buch löschen',
+      message: `„${book.title}“ inklusive aller zugehörigen Dateien endgültig löschen?`,
+      confirmLabel: 'Buch löschen',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteBook(book.id);
       await removeBookOffline(book.id, { username: ctx.currentUsername }).catch(() => {});

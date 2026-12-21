@@ -2,7 +2,7 @@
 // seine Elemente selbst. Genutzt von settings-pages.js (Profil- und Generelle Einstellungen).
 
 import { api } from './api.js';
-import { $, esc, fmtRelativeAgo, toast } from './ui.js';
+import { $, confirmDialog, esc, fmtRelativeAgo, toast } from './ui.js';
 import { setUserMenuLabel } from './user-menu.js';
 
 // Abschnitt als Panel (Standard) oder einklappbar unter „Weitere Optionen“ bzw. für Admin-Felder.
@@ -137,7 +137,13 @@ export function createSettingsSections(deps) {
       }
     });
     $('#btn-clear-wl-res', root)?.addEventListener('click', async () => {
-      if (!confirm('Alle anonymen Geschenk-Reservierungen deiner öffentlichen Wunschliste zurücksetzen?')) return;
+      const ok = await confirmDialog({
+        title: 'Reservierungen zurücksetzen',
+        message: 'Alle anonymen Geschenk-Reservierungen deiner öffentlichen Wunschliste werden zurückgesetzt.',
+        confirmLabel: 'Zurücksetzen',
+        danger: true,
+      });
+      if (!ok) return;
       try {
         await api.clearWishlistReservations();
         toast('Wunschlisten-Reservierungen wurden zurückgesetzt.', 'ok');
@@ -359,7 +365,13 @@ export function createSettingsSections(deps) {
       }
     });
     $('#btn-rotate-sync-token', root)?.addEventListener('click', async (e) => {
-      if (!confirm('Neuen Sync-Token generieren? Bestehende OPDS- und KOReader-Verbindungen dieses Accounts müssen dann aktualisiert werden.')) return;
+      const ok = await confirmDialog({
+        title: 'Sync-Token erneuern',
+        message: 'Bestehende OPDS- und KOReader-Verbindungen dieses Accounts müssen danach aktualisiert werden.',
+        confirmLabel: 'Token erneuern',
+        danger: true,
+      });
+      if (!ok) return;
       const btn = e.currentTarget;
       btn.disabled = true;
       try {

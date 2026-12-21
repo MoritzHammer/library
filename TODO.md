@@ -1070,11 +1070,11 @@ Priorität: P1
 ### T81: Benachrichtigungen über ntfy oder Webhook
 Priorität: P2
 
-- [ ] Pro Nutzer konfigurierbares Ziel in den Profileinstellungen: ntfy (Server-URL, Topic, optional Token) oder generischer Webhook (JSON-POST).
-- [ ] Ereignisse einzeln an-/abwählbar: neues Buch aus Inbox/BookDrop importiert, Ausleihe fällig oder überfällig, neue Kreis-Anfrage, öffentliche Buchanfrage (nur Admin), Nacht-Job oder Backup fehlgeschlagen (nur Admin).
-- [ ] Versand im Hintergrund über das vorhandene `reqwest` (kein neues Crate), mit Timeout, ohne Wiederholungsflut, Fehler nur im Log. Button „Test senden“.
-- **Stand 16.12.2026:** Auf Wunsch zurückgestellt.
-- **Bereiche:** neues `src/notify.rs`, `src/jobs.rs`, `src/ingest.rs`, `src/circle.rs`, `web/js/settings-pages.js`.
+- [x] Pro Nutzer konfigurierbares Ziel in den Profileinstellungen: ntfy (Server-URL, Topic, optional Token) oder generischer Webhook (JSON-POST).
+- [x] Ereignisse einzeln an-/abwählbar: neues Buch aus Inbox/BookDrop importiert, Ausleihe fällig oder überfällig, neue Kreis-Anfrage, öffentliche Buchanfrage (nur Admin), Nacht-Job oder Backup fehlgeschlagen (nur Admin).
+- [x] Versand im Hintergrund über das vorhandene `reqwest` (kein neues Crate), mit Timeout, ohne Wiederholungsflut, Fehler nur im Log. Button „Test senden“.
+- **Stand 21.12.2026:** Umgesetzt (`migrations/0049_notifications.sql`, `src/notify.rs`, `web/js/notify-settings.js`, Hooks in `ingest.rs`, `jobs/run.rs`, `circle/requests.rs`, `public_drops/handlers.rs`). Token wird nie an den Browser zurückgegeben.
+- **Bereiche:** `src/notify.rs`, `src/jobs/run.rs`, `src/ingest.rs`, `src/circle/requests.rs`, `web/js/notify-settings.js`, `web/js/settings-pages.js`.
 - **Abnahme:** Testnachricht kommt an; jedes Ereignis löst genau eine Nachricht aus; ohne Konfiguration keine ausgehenden Requests; Token wird nie an den Browser zurückgegeben.
 
 ### T82: Markieren und Notizen im Web-Reader
@@ -1213,18 +1213,20 @@ Priorität: P2. Aufwand: klein bis mittel.
 
 Priorität: P2. Aufwand: mittel.
 
-- [ ] Alle 32 Aufrufe von `confirm` und `prompt` durch einen gemeinsamen Dialog ersetzen. Die Knöpfe nennen die Aktion („Zitat löschen“, „Abbrechen“), Löschen ist rot und nicht vorausgewählt.
-- [ ] Wo es „Rückgängig“ schon gibt, die Rückfrage weglassen.
-- **Bereiche:** `web/js/modals.js`, `book-detail.js`, `app.js`, `public.js`, `tools.js`, `quotes.js`, `circle.js`, `group-reads.js`, `booklists.js`.
+- [x] Alle 32 Aufrufe von `confirm` und `prompt` durch einen gemeinsamen Dialog ersetzen. Die Knöpfe nennen die Aktion („Zitat löschen“, „Abbrechen“), Löschen ist rot und nicht vorausgewählt.
+- [x] Wo es „Rückgängig“ schon gibt, die Rückfrage weglassen.
+- **Stand 21.12.2026:** Umgesetzt über `confirmDialog` und `promptDialog` in `web/js/ui.js`; 0 native `confirm`/`prompt`/`alert`-Aufrufe in `web/js/`.
+- **Bereiche:** `web/js/ui.js`, `web/js/modals.js`, `book-detail.js`, `app.js`, `public.js`, `tools.js`, `quotes.js`, `circle.js`, `group-reads.js`, `booklists.js`.
 - **Abnahme:** Kein `confirm(`, `alert(` oder `prompt(` mehr in `web/js`. Esc bricht ab, der Fokus kehrt zurück. Endgültiges Löschen von Dateien fragt weiterhin nach.
 
 ### T96: Letzte zu kleine Tippflächen vergrößern
 
 Priorität: P2. Aufwand: mittel.
 
-- [ ] Lesekalender auf dem Handy: Monatsansicht mit Tagen ab 40 px; die Jahresansicht ist dort nur Anzeige.
-- [ ] Kalender als ein Tab-Stopp mit Pfeiltasten statt 365 einzelner.
-- [ ] Farbfelder der Tags, „Mehr“-Links der Widgets, Links in den Einstellungen und Regler auf mindestens 44 px Tippfläche bringen.
+- [x] Lesekalender auf dem Handy: Monatsansicht mit Tagen ab 40 px; die Jahresansicht ist dort nur Anzeige.
+- [x] Kalender als ein Tab-Stopp mit Pfeiltasten statt 365 einzelner.
+- [x] Farbfelder der Tags, „Mehr“-Links der Widgets, Links in den Einstellungen und Regler auf mindestens 44 px Tippfläche bringen.
+- **Stand 21.12.2026:** Umgesetzt in `web/js/stats.js` und `web/css/style.css`.
 - **Bereiche:** `web/js/stats.js`, `web/css/style.css`, `web/js/widgets.js`.
 - **Abnahme:** Bei 390 px ist kein Bedienelement kleiner als 44 x 44 px, Links im Fließtext ausgenommen.
 
@@ -1232,8 +1234,9 @@ Priorität: P2. Aufwand: mittel.
 
 Priorität: P3. Aufwand: klein.
 
-- [ ] `orientation` im Manifest auf `any`. Im Querformat die untere Leiste niedriger machen, damit sie keine Inhalte verdeckt.
-- [ ] `prefers-contrast: more`: kräftigere Linien und Hinweistexte, deckende statt durchscheinender Flächen.
+- [x] `orientation` im Manifest auf `any`. Im Querformat die untere Leiste niedriger machen, damit sie keine Inhalte verdeckt.
+- [x] `prefers-contrast: more`: kräftigere Linien und Hinweistexte, deckende statt durchscheinender Flächen.
+- **Stand 21.12.2026:** Umgesetzt in `web/manifest.webmanifest` und `web/css/style.css`.
 - **Bereiche:** `web/manifest.webmanifest`, `web/css/style.css`.
 - **Abnahme:** Bücher, Buchseite und Reader sind bei 844 x 390 bedienbar; mit mehr Kontrast erreichen Linien von Bedienelementen 3:1.
 

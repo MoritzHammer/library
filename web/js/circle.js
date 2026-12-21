@@ -3,7 +3,7 @@
 
 import { api } from './api.js';
 import { formatDate } from './dates.js';
-import { $, esc, ICO, statusLabel } from './ui.js';
+import { $, confirmDialog, esc, ICO, statusLabel } from './ui.js';
 import { bindReadsList, readsListHtml } from './group-reads.js';
 
 function fmtStars(rating) {
@@ -630,7 +630,13 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
     viewRoot.querySelectorAll('[data-feed-delete]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.feedDelete);
-        if (!confirm('Diesen Beitrag aus dem Lesekreis entfernen?')) return;
+        const ok = await confirmDialog({
+          title: 'Beitrag entfernen',
+          message: 'Diesen Beitrag aus dem Lesekreis entfernen?',
+          confirmLabel: 'Beitrag entfernen',
+          danger: true,
+        });
+        if (!ok) return;
         btn.disabled = true;
         try {
           await api.circleDeleteFeedEvent(id);

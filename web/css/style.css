@@ -6327,3 +6327,173 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
     justify-content: space-between;
   }
 }
+
+/* ─── T95: EIGENE BESTÄTIGUNGS- & EINGABEDIALOGE ─── */
+.confirm-backdrop {
+  z-index: 320;
+}
+.confirm-dialog {
+  max-width: 440px;
+}
+.confirm-actions {
+  margin-top: 18px;
+  justify-content: flex-end;
+}
+
+/* ─── T96: TIPPFLÄCHEN (>= 44 PX) & MOBILER MONATSKALENDER ─── */
+.tag-swatch {
+  width: 44px;
+  height: 44px;
+}
+.dash-more,
+.dash-inline-link,
+.settings-back {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+}
+.settings-panel a:not(.btn):not(.settings-list-row) {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+input[type="range"] {
+  min-height: 44px;
+}
+
+.hm-mobile-calendar {
+  display: none;
+  margin-bottom: 14px;
+}
+.hm-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.hm-cal-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.hm-cal-weekdays,
+.hm-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.hm-cal-weekdays {
+  margin-bottom: 4px;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.hm-cal-day {
+  min-height: 44px;
+  min-width: 40px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.hm-cal-day--pad {
+  visibility: hidden;
+  pointer-events: none;
+}
+.hm-cal-day.hm-cell--1 { background: color-mix(in srgb, var(--green) 26%, var(--paper)); border-color: color-mix(in srgb, var(--green) 45%, var(--paper)); }
+.hm-cal-day.hm-cell--2 { background: color-mix(in srgb, var(--green) 48%, var(--paper)); border-color: color-mix(in srgb, var(--green) 65%, var(--paper)); }
+.hm-cal-day.hm-cell--3 { background: color-mix(in srgb, var(--green) 72%, var(--paper)); border-color: var(--green); color: #fff; }
+.hm-cal-day.hm-cell--4 { background: var(--green); border-color: var(--green); color: #fff; }
+body.is-night .hm-cal-day.hm-cell--1 { background: #0e4429; border-color: #155c38; color: var(--ink); }
+body.is-night .hm-cal-day.hm-cell--2 { background: #006d32; border-color: #0b8742; color: #fff; }
+body.is-night .hm-cal-day.hm-cell--3 { background: #26a641; border-color: #32ba4f; color: #fff; }
+body.is-night .hm-cal-day.hm-cell--4 { background: #39d353; border-color: #5ee375; color: #0b110d; }
+.hm-cal-day.is-today {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+@media (max-width: 720px) {
+  .hm-mobile-calendar {
+    display: block;
+  }
+  .heatmap-grid .hm-cell {
+    pointer-events: none;
+  }
+}
+
+/* ─── T97: QUERFORMAT & MEHR KONTRAST ─── */
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 960px) {
+  #mobile-bottom-nav,
+  .mobile-bottom-nav {
+    min-height: 44px;
+    padding-top: 2px;
+    padding-bottom: max(2px, env(safe-area-inset-bottom));
+  }
+  #mobile-bottom-nav .mbn-item {
+    min-height: 40px;
+    flex-direction: row;
+    gap: 5px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+  }
+  #mobile-bottom-nav .mbn-item svg {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+  }
+  body {
+    padding-bottom: calc(50px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --line: #525252;
+    --line-strong: #171717;
+    --muted: #333333;
+    --ink-2: #1f1f1f;
+  }
+  body.is-night {
+    --line: #a3a3a3;
+    --line-strong: #f5f5f5;
+    --muted: #d4d4d4;
+    --ink-2: #efefef;
+  }
+  body.is-bunt {
+    --line: #444444;
+    --line-strong: #111111;
+    --muted: #2a2a2a;
+    --ink-2: #181818;
+  }
+  .site-header,
+  #mobile-bottom-nav,
+  .mobile-bottom-nav,
+  .panel,
+  .book-card,
+  .modal-dialog,
+  .sidebar {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--paper) !important;
+  }
+  .btn,
+  .input,
+  .select,
+  .textarea,
+  .panel,
+  .book-card,
+  .modal-dialog,
+  .hm-cal-day {
+    border-color: var(--line-strong);
+  }
+}
+

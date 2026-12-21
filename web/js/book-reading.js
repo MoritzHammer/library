@@ -2,7 +2,7 @@
 // Lesedurchgänge und Notizen. Änderungen werden automatisch gespeichert (mit Rückgängig).
 
 import { api } from './api.js';
-import { daysUntilDue, esc, $, fmtDateDe, fmtStars, nextStarRating, priorityConfig, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
+import { confirmDialog, daysUntilDue, esc, $, fmtDateDe, fmtStars, nextStarRating, priorityConfig, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
 import { syncBookInState } from './book-state.js';
 
 export function renderReadingHtml(book, ctx) {
@@ -269,7 +269,13 @@ export function bindReading(ctx) {
     box.innerHTML = sessionsHtml(sessions);
     box.querySelectorAll('[data-del-session]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Diesen Lesedurchgang löschen?')) return;
+        const ok = await confirmDialog({
+          title: 'Lesedurchgang löschen',
+          message: 'Dieser Lesedurchgang wird entfernt.',
+          confirmLabel: 'Durchgang löschen',
+          danger: true,
+        });
+        if (!ok) return;
         try {
           await api.deleteSession(book.id, btn.dataset.delSession);
           toast('Lesedurchgang entfernt.', 'ok');
@@ -618,7 +624,12 @@ export function bindReading(ctx) {
   });
 
   async function startReread() {
-    if (!confirm('Neuen Lesedurchgang (Re-Read) starten? Der abgeschlossene Durchgang bleibt im Verlauf gespeichert.')) return;
+    const ok = await confirmDialog({
+      title: 'Neuen Lesedurchgang starten',
+      message: 'Ein neuer Lesedurchgang (Re-Read) wird gestartet. Der abgeschlossene Durchgang bleibt im Verlauf gespeichert.',
+      confirmLabel: 'Durchgang starten',
+    });
+    if (!ok) return;
     try {
       await api.startReread(book.id);
       toast('Neuer Lesedurchgang gestartet.', 'ok');
@@ -652,7 +663,13 @@ export function bindReading(ctx) {
   });
   root.querySelectorAll('[data-del-session]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      if (!confirm('Diesen Lesedurchgang löschen?')) return;
+      const ok = await confirmDialog({
+        title: 'Lesedurchgang löschen',
+        message: 'Dieser Lesedurchgang wird entfernt.',
+        confirmLabel: 'Durchgang löschen',
+        danger: true,
+      });
+      if (!ok) return;
       try {
         await api.deleteSession(book.id, btn.dataset.delSession);
         toast('Lesedurchgang entfernt.', 'ok');

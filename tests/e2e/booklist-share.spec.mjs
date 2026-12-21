@@ -42,8 +42,8 @@ test('QR-Dialog zeigt Code und Link, Widerrufen macht ihn ungültig', async ({ p
   await expect(modal.locator('.share-qr-url')).toContainText('/s/tok');
   const firstSrc = await img.getAttribute('src');
 
-  page.once('dialog', (d) => d.accept());
   await modal.locator('#btn-share-revoke').click();
+  await page.locator('.confirm-dialog .confirm-ok').click();
   await expect(page.getByText('Freigabe widerrufen.')).toBeVisible();
   await expect(modal).toBeHidden();
 
@@ -60,8 +60,8 @@ test('Widerruf ohne Bestätigung bleibt ohne Wirkung', async ({ page }) => {
   await expect(modal).toBeVisible();
   const src = await modal.locator('.share-qr-img').getAttribute('src');
 
-  page.once('dialog', (d) => d.dismiss());
   await modal.locator('#btn-share-revoke').click();
+  await page.locator('.confirm-dialog .confirm-cancel').click();
   await expect(modal).toBeVisible();
   await expect(modal.locator('.share-qr-img')).toHaveAttribute('src', src);
 });

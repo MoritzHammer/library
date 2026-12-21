@@ -2,7 +2,7 @@
 
 import { api } from './api.js';
 import { mountCategoryPicker, quoteCats, quoteShareButtonHtml, shareQuote } from './quote-tools.js';
-import { esc, $, fmtDateDe, toast } from './ui.js';
+import { confirmDialog, esc, $, fmtDateDe, toast } from './ui.js';
 
 export function renderQuotesHtml(book, ctx) {
   const quotes = book.quotes || [];
@@ -154,7 +154,13 @@ export function bindQuotes(ctx) {
 
   root.querySelectorAll('[data-detail-del-quote]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      if (!confirm('Dieses Zitat löschen?')) return;
+      const ok = await confirmDialog({
+        title: 'Zitat löschen',
+        message: 'Dieses Zitat wird dauerhaft entfernt.',
+        confirmLabel: 'Zitat löschen',
+        danger: true,
+      });
+      if (!ok) return;
       const qid = btn.dataset.detailDelQuote;
       try {
         await api.deleteQuote(qid);

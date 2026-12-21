@@ -103,6 +103,8 @@ pub(super) async fn run_cycle_locked(
                 maintenance_errors.push(format!("Integritätscheck: {err}"));
             }
         }
+        // Fällige/überfällige Bücherei-Ausleihen melden (T81).
+        let _ = crate::notify::check_due_loans_and_notify(state).await;
     }
     let maintenance_error = if maintenance_errors.is_empty() {
         None
@@ -166,6 +168,21 @@ pub(super) async fn run_cycle_locked(
         if !r.missing_file_ids.is_empty() {
             summary_parts.push(format!("{} Dateieinträge ohne Datei", r.missing_file_ids.len()));
         }
+    }
+    if let Some(ref err_msg) = maintenance_error {
+        crate::notify::notify_admin(
+            state,
+            crate::notify::NotifyEvent::NightlyFailed,
+            "Nacht-Job fehlgeschlagen",
+            err_msg.clone(),
+        );
+    } else if failed > 0 {
+        crate::notify::notify_admin(
+            state,
+            crate::notify::NotifyEvent::NightlyFailed,
+            "Nacht-Job fehlgeschlagen",
+            format!("{failed} Job(s) im Nachtlauf fehlgeschlagen."),
+        );
     }
     if maintenance_error.is_some() {
         summary_parts.push("Wartung fehlgeschlagen".into());

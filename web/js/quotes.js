@@ -3,7 +3,7 @@
 
 import { api } from './api.js';
 import { formatDate } from './dates.js';
-import { $, esc, openModal, closeModal } from './ui.js';
+import { $, confirmDialog, esc, openModal, closeModal } from './ui.js';
 import { openQuoteReviewDialog } from './quote-review.js';
 import { mountCategoryPicker, openCategoryManager, quoteCats, quoteShareButtonHtml, shareQuote } from './quote-tools.js';
 
@@ -674,7 +674,13 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
   viewRoot.querySelectorAll('[data-del-quote]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.delQuote;
-      if (!confirm('Dieses Zitat dauerhaft löschen?')) return;
+      const ok = await confirmDialog({
+        title: 'Zitat löschen',
+        message: 'Dieses Zitat wird dauerhaft entfernt.',
+        confirmLabel: 'Zitat löschen',
+        danger: true,
+      });
+      if (!ok) return;
       try {
         await api.deleteQuote(id);
         quotesState.items = quotesState.items.filter((x) => x.id !== id);
