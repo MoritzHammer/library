@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN ui_prefs TEXT NOT NULL DEFAULT '{}';

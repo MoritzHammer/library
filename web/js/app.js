@@ -52,6 +52,7 @@ import { groupEditionsOn, setGroupEditionsOn, collapseEditions, workBadgeHtml } 
 import { openTagsModal, tagChipHtml } from './tags.js';
 import { getCoverPrefs } from './cover-prefs.js';
 import { getBooksDisplayMode, setBooksDisplayMode, renderSpineShelvesHtml, wireSpineShelves } from './bookshelf-spines.js';
+import { applyServerUiPrefs, saveUiPref } from './ui-sync.js';
 
 const state = {
   me: null,
@@ -131,7 +132,9 @@ function initTheme() {
   document.addEventListener('click', (e) => {
     const btn = e.target instanceof Element ? e.target.closest('[data-mode-btn]') : null;
     if (!btn || btn.dataset.modeBtn === 'bunt') return;
-    applyTheme(btn.dataset.modeBtn === 'night');
+    const nightMode = btn.dataset.modeBtn === 'night';
+    applyTheme(nightMode);
+    saveUiPref({ theme: nightMode ? 'night' : 'day' });
   });
 }
 
@@ -623,6 +626,7 @@ function buildOverviewContentHtml(list) {
       books: list,
       shelves: activeShelves,
       placeholderStyle: getCoverPrefs().placeholderStyle,
+      sort: f.sort,
     });
   }
   if (f.view === 'shelves' && !hasActiveFilter()) {
@@ -1274,13 +1278,10 @@ function renderOverview() {
           <option value="tag" ${f.sort === 'tag' ? 'selected' : ''}>Tag (A–Z)</option>
         </select>
         <div class="seg-group view-toggle" role="group" aria-label="Ansicht">
-          <button type="button" data-view="shelves" aria-pressed="${f.view === 'shelves'}" title="Als horizontale Regale anzeigen">Regale</button>
-          <button type="button" data-view="grid" aria-pressed="${f.view === 'grid'}" title="Als Cover-Raster anzeigen">Raster</button>
+          <button type="button" data-view="shelves" aria-pressed="${displayMode !== 'spines' && f.view === 'shelves'}" title="Als horizontale Regale anzeigen">Regale</button>
+          <button type="button" data-view="grid" aria-pressed="${displayMode !== 'spines' && f.view === 'grid'}" title="Als Cover-Raster anzeigen">Raster</button>
           <button type="button" data-view="series" aria-pressed="${f.view === 'series'}" title="Nach Buchserien gruppiert anzeigen">Serien</button>
-        </div>
-        <div class="seg-group display-toggle" role="group" aria-label="Darstellung der Bücher">
-          <button type="button" data-display-mode="cover" aria-pressed="${displayMode === 'cover'}" title="Bücher als Cover anzeigen">Cover</button>
-          <button type="button" data-display-mode="spines" aria-pressed="${displayMode === 'spines'}" title="Bücher als Buchrücken im Regal anzeigen">Buchrücken</button>
+          <button type="button" data-view="spines" aria-pressed="${displayMode === 'spines' && f.view !== 'series'}" title="Bücher als Buchrücken im Regal anzeigen">Buchrücken</button>
         </div>
         <div class="sheet-actions only-mobile">
           <button type="button" class="btn btn--outline" id="btn-sheet-editions" aria-pressed="${editionsGrouped()}" title="Mehrere Ausgaben eines Werks als eine Karte zeigen">Ausgaben zusammenfassen</button>
@@ -1551,9 +1552,10 @@ function renderOverview() {
 
   overviewContent?.addEventListener('pointerdown', (e) => {
     if (e.button && e.button !== 0) return;
-    const card = e.target.closest('.book-card[data-card-id]');
+    const card = e.target.closest('.book-card[data-card-id], .spine-book[data-book-id]');
     if (!card) return;
-    const book = state.books.find((x) => x.id === card.dataset.cardId);
+    const bookId = card.dataset.cardId || card.dataset.bookId;
+    const book = state.books.find((x) => x.id === bookId);
     if (!book) return;
     clearLpTimer();
     lpStartX = e.clientX;
@@ -1574,9 +1576,10 @@ function renderOverview() {
   overviewContent?.addEventListener('pointercancel', clearLpTimer);
   overviewContent?.addEventListener('scroll', clearLpTimer, { passive: true, capture: true });
   overviewContent?.addEventListener('contextmenu', (e) => {
-    const card = e.target.closest('.book-card[data-card-id]');
+    const card = e.target.closest('.book-card[data-card-id], .spine-book[data-book-id]');
     if (!card) return;
-    const book = state.books.find((x) => x.id === card.dataset.cardId);
+    const bookId = card.dataset.cardId || card.dataset.bookId;
+    const book = state.books.find((x) => x.id === bookId);
     if (!book) return;
     e.preventDefault();
     clearLpTimer();
@@ -1850,7 +1853,23 @@ function renderOverview() {
   $('#filter-sort').addEventListener('change', (e) => { state.filter.sort = e.target.value; resetGridLimit(); renderOverview(); });
   viewRoot.querySelectorAll('[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.filter.view = btn.dataset.view;
+      const nextView = btn.dataset.view;
+      if (!nextView) return;
+      if (nextView === 'spines') {
+        if (state.filter.view === 'series') state.filter.view = 'shelves';
+        const changed = getBooksDisplayMode() !== 'spines';
+        setBooksDisplayMode('spines');
+        if (!changed) {
+          resetGridLimit();
+          renderOverview();
+        }
+        return;
+      }
+      state.filter.view = nextView;
+      if (getBooksDisplayMode() === 'spines') {
+        setBooksDisplayMode('cover');
+        return;
+      }
       resetGridLimit();
       renderOverview();
     });
@@ -3592,11 +3611,47 @@ function initOfflineSupport() {
     const sw = navigator.serviceWorker;
     // Beim allerersten Besuch gibt es noch keinen Vorgänger, dann ist kein Neuladen nötig.
     let hadController = Boolean(sw.controller);
+    let reloadNow = false;
     sw.addEventListener('controllerchange', () => {
+      if (reloadNow) {
+        location.reload();
+        return;
+      }
       if (hadController) reloadOnNextRoute = true;
       hadController = true;
     });
+
+    const showSwUpdateBanner = (worker) => {
+      if (!worker || document.getElementById('sw-update-banner')) return;
+      const el = document.createElement('div');
+      el.id = 'sw-update-banner';
+      el.className = 'sw-update-banner';
+      el.setAttribute('role', 'status');
+      el.innerHTML = '<span>Neue Version verfügbar.</span>'
+        + '<div class="sw-update-actions">'
+        + '<button type="button" class="btn btn--primary btn--sm" data-sw-reload>Jetzt aktualisieren</button>'
+        + '<button type="button" class="btn btn--outline btn--sm" data-sw-dismiss>Später</button>'
+        + '</div>';
+      el.querySelector('[data-sw-reload]')?.addEventListener('click', () => {
+        reloadNow = true;
+        worker.postMessage({ type: 'SKIP_WAITING' });
+        el.remove();
+      });
+      el.querySelector('[data-sw-dismiss]')?.addEventListener('click', () => el.remove());
+      document.body.appendChild(el);
+    };
+
     sw.register('/sw.js', { scope: '/' }).then((reg) => {
+      if (reg.waiting && sw.controller) showSwUpdateBanner(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const next = reg.installing;
+        if (!next) return;
+        next.addEventListener('statechange', () => {
+          if (next.state === 'installed' && sw.controller) {
+            showSwUpdateBanner(next);
+          }
+        });
+      });
       let lastCheck = Date.now();
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 5 * 60 * 1000) return;
@@ -3831,6 +3886,9 @@ async function boot() {
   try {
     const [me] = await Promise.all([api.me(), refreshLibrary()]);
     state.me = me;
+    applyServerUiPrefs(me.ui_prefs, {
+      onTheme: (night) => applyTheme(night),
+    });
     initReadingTimer();
     initSidebar({
       state,

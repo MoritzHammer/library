@@ -1,7 +1,7 @@
 // Service Worker for Offline-PWA support (App Shell + Covers + Read-Only API Cache).
-const SHELL_CACHE = 'bibliothek-shell-v86';
-const DATA_CACHE = 'bibliothek-data-v75';
-const COVER_CACHE = 'bibliothek-covers-v65';
+const SHELL_CACHE = 'bibliothek-shell-v87';
+const DATA_CACHE = 'bibliothek-data-v76';
+const COVER_CACHE = 'bibliothek-covers-v66';
 
 const SHELL_URLS = [
   '/app',
@@ -11,6 +11,7 @@ const SHELL_URLS = [
   '/js/brand.js',
   '/js/bg-patterns.js',
   '/js/ui.js',
+  '/js/ui-sync.js',
   '/js/app.js',
   '/js/bunt-mode.js',
   '/js/add-book.js',
@@ -112,8 +113,11 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'CLEAR_AUTH_CACHE') {
+  if (!event.data) return;
+  if (event.data.type === 'CLEAR_AUTH_CACHE') {
     event.waitUntil(clearAuthCaches());
+  } else if (event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
   }
 });
 

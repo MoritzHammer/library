@@ -427,6 +427,16 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "accept_suggestions": accept_suggestions,
         "write_metadata_to_file": write_metadata_to_file,
         "repair_epub_on_import": repair_epub_on_import,
+        "ui_prefs": sqlx::query_scalar::<_, String>("SELECT ui_prefs FROM users WHERE id = ?")
+            .bind(user.id)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten()
+            .as_deref()
+            .and_then(|s| serde_json::from_str::<Value>(s).ok())
+            .filter(|v| v.is_object())
+            .unwrap_or_else(|| json!({})),
         "onboarding_done": onboarding.onboarding_done(),
         "onboarding_state": onboarding.state,
         "onboarding_at": onboarding.done_at,
