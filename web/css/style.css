@@ -6252,7 +6252,9 @@ html[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
   .spine-move-btn { min-width: 44px; min-height: 44px; }
   .spine-unread-toggle,
   .spine-deco-toggle { min-height: 44px; }
-  .display-toggle button { min-height: 44px; }
+  .display-toggle button,
+  .mobile-display-toggle button { min-height: 44px; }
+  .mobile-display-toggle { display: inline-flex !important; flex: 0 0 auto; }
   .spine-tooltip { display: none; }
 }
 

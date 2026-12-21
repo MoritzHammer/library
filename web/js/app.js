@@ -1191,6 +1191,10 @@ function renderOverview() {
         <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}" title="Filter ein- oder ausblenden">
           Filter${filterCnt ? ` (${filterCnt})` : ''}
         </button>
+        <div class="seg-group only-mobile mobile-display-toggle" role="group" aria-label="Darstellung der Bücher">
+          <button type="button" data-display-mode="cover" aria-pressed="${displayMode === 'cover'}" title="Bücher als Cover anzeigen">Cover</button>
+          <button type="button" data-display-mode="spines" aria-pressed="${displayMode === 'spines'}" title="Bücher als Buchrücken im Regal anzeigen">Buchrücken</button>
+        </div>
         <button type="button" class="btn btn--outline btn--sm btn-icon-mob quick-add-toggle" id="btn-quick-add-toggle"
           aria-controls="quick-add-bar" aria-expanded="${!isQuickAddHidden()}" aria-label="Schnell hinzufügen"
           title="${isQuickAddHidden() ? 'Schnell hinzufügen einblenden' : 'Schnell hinzufügen ausblenden'}">
