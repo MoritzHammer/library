@@ -2,6 +2,8 @@
 // gelesen, gecacht und als data-*-Attribute auf <html> gespiegelt, damit reine
 // Sichtbarkeits- und Schatten-Optionen per CSS wirken, ohne Katalog neu zu rendern.
 
+import { saveUiPref } from './ui-sync.js';
+
 const STORAGE_KEY = 'bib_cover_prefs';
 const EVENT = 'bib:cover-prefs';
 
@@ -91,6 +93,7 @@ export function setCoverPrefs(patch = {}) {
     // Privater Modus oder gesperrter Speicher: Einstellung gilt nur für diese Sitzung.
   }
   applyCoverPrefsToRoot();
+  saveUiPref({ coverPrefs: cache });
   const markupChanged = MARKUP_KEYS.some((k) => JSON.stringify(prev[k]) !== JSON.stringify(cache[k]));
   emit(markupChanged);
   return cache;

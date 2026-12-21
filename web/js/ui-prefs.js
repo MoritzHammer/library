@@ -4,6 +4,7 @@
 
 import { esc } from './ui.js';
 import { SVG_STYLES, updateBgPattern, previewUrl, wireBgPattern } from './bg-patterns.js';
+import { saveUiPref } from './ui-sync.js';
 
 const KEY = 'bib_ui_prefs';
 // Versionsfeld: 2 = gespeicherte Werte sind nur noch explizit gesetzte Abweichungen (ab Standard rechts).
@@ -89,6 +90,7 @@ export function writePrefs(patch) {
   } catch {
     // Privater Modus oder gesperrter Speicher: Einstellung gilt dann nur für diese Sitzung.
   }
+  saveUiPref({ uiPrefs: next });
   return { ...DEFAULTS, ...next };
 }
 

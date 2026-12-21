@@ -1,6 +1,7 @@
 // Built-in lightweight EPUB reader (inspired by Tome & Stump).
 import { api } from './api.js';
 import { formatDateTime } from './dates.js';
+import { saveUiPref } from './ui-sync.js';
 import {
   getOfflineBookInfo,
   hydrateOfflineChapterAssets,
@@ -528,31 +529,39 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       });
     });
 
+    const syncReaderTypo = () => saveUiPref({
+      readerPrefs: { fs: fontSize, ff: typo.family, lh: typo.lineHeight, w: typo.measure },
+    });
     container.querySelector('#reader-ff')?.addEventListener('click', () => {
       typo.family = typo.family === 'serif' ? 'sans' : 'serif';
       try { localStorage.setItem('mh_reader_ff', typo.family); } catch {}
+      syncReaderTypo();
       renderChapterFrame();
     });
     container.querySelector('#reader-lh')?.addEventListener('click', () => {
       const steps = ['1.45', '1.72', '1.95'];
       typo.lineHeight = steps[(steps.indexOf(typo.lineHeight) + 1) % steps.length];
       try { localStorage.setItem('mh_reader_lh', typo.lineHeight); } catch {}
+      syncReaderTypo();
       renderChapterFrame();
     });
     container.querySelector('#reader-w')?.addEventListener('click', () => {
       const steps = ['56ch', '68ch', '82ch'];
       typo.measure = steps[(steps.indexOf(typo.measure) + 1) % steps.length];
       try { localStorage.setItem('mh_reader_w', typo.measure); } catch {}
+      syncReaderTypo();
       renderChapterFrame();
     });
     container.querySelector('#reader-fs-dec').addEventListener('click', () => {
       fontSize = Math.max(14, fontSize - 2);
       try { localStorage.setItem('mh_reader_fs', String(fontSize)); } catch {}
+      syncReaderTypo();
       renderChapterFrame();
     });
     container.querySelector('#reader-fs-inc').addEventListener('click', () => {
       fontSize = Math.min(28, fontSize + 2);
       try { localStorage.setItem('mh_reader_fs', String(fontSize)); } catch {}
+      syncReaderTypo();
       renderChapterFrame();
     });
 

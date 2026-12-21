@@ -3,10 +3,12 @@
 
 import { esc } from './ui.js';
 import { accentForId } from './cover-placeholders.js';
+import { saveUiPref } from './ui-sync.js';
 
 const DISPLAY_KEY = 'bib_books_display';
 const ORDER_KEY = 'bib_spine_board_order';
 const DECO_KEY = 'bib_spine_deco';
+const COLLAPSED_KEY = 'bib_spine_collapsed';
 const DISPLAY_EVENT = 'bib:books-display';
 
 const FILLS = ['red', 'blue', 'yellow', 'ink', 'green', 'muted', 'ink2'];
@@ -51,6 +53,7 @@ export function setBooksDisplayMode(mode) {
   } catch {
     // Ignorieren, falls Speicher gesperrt ist.
   }
+  saveUiPref({ booksDisplay: normalized });
   document.dispatchEvent(new CustomEvent(DISPLAY_EVENT, { detail: { mode: normalized } }));
   return normalized;
 }
@@ -70,6 +73,7 @@ export function setSpineDecoEnabled(enabled) {
   } catch {
     // Ignorieren, falls Speicher gesperrt ist.
   }
+  saveUiPref({ spineDeco: Boolean(enabled) });
   return Boolean(enabled);
 }
 
@@ -89,6 +93,30 @@ function writeBoardOrder(order) {
   } catch {
     // Ignorieren, falls Speicher gesperrt ist.
   }
+  saveUiPref({ spineBoardOrder: order });
+}
+
+function readCollapsedSet() {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_KEY);
+    if (raw == null) return new Set(['unread']);
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((x) => typeof x === 'string'))
+      : new Set(['unread']);
+  } catch {
+    return new Set(['unread']);
+  }
+}
+
+function writeCollapsedSet(set) {
+  const arr = [...set];
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(arr));
+  } catch {
+    // Ignorieren, falls Speicher gesperrt ist.
+  }
+  saveUiPref({ spineCollapsed: arr });
 }
 
 
@@ -278,6 +306,14 @@ function renderSpineBook(book, style, opts = {}) {
   const favHtml = isFavorite && !isLent
     ? '<span class="spine-fav-star" aria-hidden="true">★</span><span class="spine-gold-band" aria-hidden="true"></span>'
     : '';
+  const pagesNum = Number(book.page_count);
+  const curPageNum = Number(book.current_page);
+  const progressPct = isReading && !isLent && !opts.stacked && pagesNum > 0 && curPageNum > 0
+    ? Math.min(100, Math.max(5, Math.round((curPageNum / pagesNum) * 100)))
+    : 0;
+  const progressHtml = progressPct > 0
+    ? `<span class="spine-progress" style="--spine-pct:${progressPct}%;" aria-hidden="true"></span>`
+    : '';
 
   return `<a href="#/book/${esc(safeId)}" class="${classes}" data-book-id="${esc(safeId)}" data-accent="${esc(acc)}" style="--spine-h:${hScale};--spine-w:${wPx}px;" aria-label="${esc(ariaParts.join(', '))}">`
     + bookmarkHtml
@@ -289,6 +325,7 @@ function renderSpineBook(book, style, opts = {}) {
     + `${(opts.stacked || wPx >= 42) && safeAuthor ? `<span class="spine-author">${esc(safeAuthor)}</span>` : ''}`
     + `</span>`
     + `${seriesNum ? `<span class="spine-series-num">#${esc(seriesNum)}</span>` : ''}`
+    + progressHtml
     + `</span>`
     + `<span class="spine-tooltip" aria-hidden="true">`
     + `<strong class="spine-tooltip-title">${esc(safeTitle)}</strong>`
@@ -563,50 +600,103 @@ function renderLedges(boardId, books, style, boardIdx, decoOn, favBookIds, layou
   }).join('');
 }
 
-function buildBoards(books, shelves) {
-  const boards = [];
+function compareBooksBySort(a, b, sort) {
+  switch (sort) {
+    case 'added_asc':
+      return String(a.added_at || a.created_at || '').localeCompare(String(b.added_at || b.created_at || '')) || compareByTitle(a, b);
+    case 'rating':
+      return (Number(b.rating) || 0) - (Number(a.rating) || 0) || compareByTitle(a, b);
+    case 'finished':
+      return String(b.finished_at || b.updated_at || '').localeCompare(String(a.finished_at || a.updated_at || '')) || compareByTitle(a, b);
+    case 'time_short':
+      return (Number(a.page_count) || 99999) - (Number(b.page_count) || 99999) || compareByTitle(a, b);
+    case 'wishlist_rank':
+      return (Number(b.wishlist_rank) || 0) - (Number(a.wishlist_rank) || 0) || compareByTitle(a, b);
+    case 'tag': {
+      const ta = String(a.tags?.[0]?.name || '\uffff');
+      const tb = String(b.tags?.[0]?.name || '\uffff');
+      return ta.localeCompare(tb, 'de') || compareByTitle(a, b);
+    }
+    case 'added_desc':
+      return String(b.added_at || b.created_at || '').localeCompare(String(a.added_at || a.created_at || '')) || compareByTitle(a, b);
+    case 'title':
+    default:
+      return compareByTitle(a, b);
+  }
+}
 
-  const reading = groupSeriesInOrder(
+function sortBoardBooks(list, sort, defaultSortFn, groupSeries = true) {
+  if (sort && sort !== 'added_desc' && sort !== 'title') {
+    return [...list].sort((a, b) => compareBooksBySort(a, b, sort));
+  }
+  if (sort === 'added_desc' && !groupSeries) {
+    return [...list].sort((a, b) => compareBooksBySort(a, b, 'added_desc'));
+  }
+  if (groupSeries) {
+    return groupSeriesInOrder(list, defaultSortFn);
+  }
+  return [...list].sort(defaultSortFn);
+}
+
+function buildBoards(books, shelves, sort = '') {
+  const boards = [];
+  const collapsedSet = readCollapsedSet();
+
+  const reading = sortBoardBooks(
     books.filter((b) => b.status === 'reading'),
+    sort,
     compareByTitle,
+    true,
   );
   if (reading.length > 0) {
-    boards.push({ id: 'reading', title: 'Wird gelesen', books: reading });
+    boards.push({ id: 'reading', title: 'Wird gelesen', books: reading, collapsed: collapsedSet.has('reading') });
   }
 
-  const waitlist = groupSeriesInOrder(
+  const waitlist = sortBoardBooks(
     books.filter((b) => b.status !== 'read' && b.status !== 'reading' && b.ownership !== 'none' && b.wishlist_rank != null),
+    sort,
     (a, b) => (Number(b.wishlist_rank) - Number(a.wishlist_rank)) || compareByTitle(a, b),
+    true,
   );
   if (waitlist.length > 0) {
-    boards.push({ id: 'waitlist', title: 'Warteliste & Lesepriorität', books: waitlist });
+    boards.push({ id: 'waitlist', title: 'Warteliste & Lesepriorität', books: waitlist, collapsed: collapsedSet.has('waitlist') });
   }
 
-  const read = [...books.filter((b) => b.status === 'read')].sort((a, b) => {
-    const da = String(a.finished_at || a.updated_at || a.created_at || '');
-    const db = String(b.finished_at || b.updated_at || b.created_at || '');
-    return db.localeCompare(da) || compareByTitle(a, b);
-  });
+  const read = sortBoardBooks(
+    books.filter((b) => b.status === 'read'),
+    sort,
+    (a, b) => {
+      const da = String(a.finished_at || a.updated_at || a.created_at || '');
+      const db = String(b.finished_at || b.updated_at || b.created_at || '');
+      return db.localeCompare(da) || compareByTitle(a, b);
+    },
+    false,
+  );
   if (read.length > 0) {
-    boards.push({ id: 'read', title: 'Gelesen', books: read });
+    boards.push({ id: 'read', title: 'Gelesen', books: read, collapsed: collapsedSet.has('read') });
   }
 
   for (const sh of shelves || []) {
-    const shelfBooks = groupSeriesInOrder(
+    const id = `shelf:${sh.id}`;
+    const shelfBooks = sortBoardBooks(
       books.filter((b) => bookInShelf(b, sh)),
+      sort,
       compareByTitle,
+      true,
     );
     if (shelfBooks.length > 0) {
-      boards.push({ id: `shelf:${sh.id}`, title: sh.name || 'Regal', books: shelfBooks });
+      boards.push({ id, title: sh.name || 'Regal', books: shelfBooks, collapsed: collapsedSet.has(id) });
     }
   }
 
-  const unread = groupSeriesInOrder(
+  const unread = sortBoardBooks(
     books.filter((b) => b.status === 'unread'),
+    sort,
     compareByTitle,
+    true,
   );
   if (unread.length > 0) {
-    boards.push({ id: 'unread', title: 'Ungelesen', books: unread, collapsed: true });
+    boards.push({ id: 'unread', title: 'Ungelesen', books: unread, collapsed: collapsedSet.has('unread') });
   }
 
   return sortBoardsBySavedOrder(boards);
@@ -631,8 +721,8 @@ function sortBoardsBySavedOrder(defaultBoards) {
 const ARROW_UP = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
 const ARROW_DOWN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
 
-export function renderSpineShelvesHtml({ books = [], shelves = [], placeholderStyle = 'typografisch', containerWidth = 0 } = {}) {
-  const boards = buildBoards(books, shelves);
+export function renderSpineShelvesHtml({ books = [], shelves = [], placeholderStyle = 'typografisch', containerWidth = 0, sort = '' } = {}) {
+  const boards = buildBoards(books, shelves, sort);
   if (!boards.length) {
     return '<p class="muted spine-empty">Keine Bücher für diese Ansicht vorhanden.</p>';
   }
@@ -658,22 +748,32 @@ export function renderSpineShelvesHtml({ books = [], shelves = [], placeholderSt
   return `<div class="spine-boards">${toolbar}${boards.map((board, idx) => {
     const isFirst = idx === 0;
     const isLast = idx === boards.length - 1;
+    const collapseBtn = board.id !== 'unread'
+      ? `<button type="button" class="icon-btn spine-move-btn spine-collapse-btn" data-spine-toggle-board="${esc(board.id)}" aria-expanded="${!board.collapsed}" aria-label="${board.collapsed ? 'Regal aufklappen' : 'Regal einklappen'}" title="${board.collapsed ? 'Regal aufklappen' : 'Regal einklappen'}">${board.collapsed ? ARROW_DOWN : ARROW_UP}</button>`
+      : '';
     const head = `<div class="spine-board-head">`
       + `<div class="spine-board-meta">`
       + `<h2 class="spine-board-title">${esc(board.title)}</h2>`
       + `<span class="spine-board-count">${board.books.length}</span>`
       + `</div>`
       + `<div class="spine-board-actions">`
+      + collapseBtn
       + `<button type="button" class="icon-btn spine-move-btn" data-spine-move="up" data-board-id="${esc(board.id)}" aria-label="Regal nach oben verschieben" title="Regal nach oben verschieben"${isFirst ? ' disabled' : ''}>${ARROW_UP}</button>`
       + `<button type="button" class="icon-btn spine-move-btn" data-spine-move="down" data-board-id="${esc(board.id)}" aria-label="Regal nach unten verschieben" title="Regal nach unten verschieben"${isLast ? ' disabled' : ''}>${ARROW_DOWN}</button>`
       + `</div>`
       + `</div>`;
     const ledges = renderLedges(board.id, board.books, style, idx, decoOn, favBookIds, layout);
-    const body = board.collapsed
-      ? `<button type="button" class="btn btn--outline btn--sm spine-unread-toggle" data-spine-toggle-unread data-count="${board.books.length}" aria-expanded="false">Ungelesene Bücher (${board.books.length}) anzeigen</button>`
-        + `<div class="spine-unread-body" hidden>${ledges}</div>`
-      : ledges;
-    return `<section class="spine-board" data-board-id="${esc(board.id)}">${head}${body}</section>`;
+    let body;
+    if (board.id === 'unread') {
+      const label = board.collapsed
+        ? `Ungelesene Bücher (${board.books.length}) anzeigen`
+        : `Ungelesene Bücher (${board.books.length}) ausblenden`;
+      body = `<button type="button" class="btn btn--outline btn--sm spine-unread-toggle" data-spine-toggle-unread data-count="${board.books.length}" aria-expanded="${!board.collapsed}">${label}</button>`
+        + `<div class="spine-unread-body"${board.collapsed ? ' hidden' : ''}>${ledges}</div>`;
+    } else {
+      body = `<div class="spine-board-body"${board.collapsed ? ' hidden' : ''}>${ledges}</div>`;
+    }
+    return `<section class="spine-board${board.collapsed ? ' is-collapsed' : ''}" data-board-id="${esc(board.id)}">${head}${body}</section>`;
   }).join('')}</div>`;
 }
 
@@ -726,6 +826,26 @@ export function wireSpineShelves(container, { onRerender } = {}) {
       return;
     }
 
+    const boardToggle = target.closest('[data-spine-toggle-board]');
+    if (boardToggle) {
+      const board = boardToggle.closest('.spine-board');
+      const boardId = boardToggle.dataset.spineToggleBoard;
+      const body = board?.querySelector('.spine-board-body');
+      if (!board || !body || !boardId) return;
+      const expanded = body.hidden;
+      body.hidden = !expanded;
+      board.classList.toggle('is-collapsed', !expanded);
+      boardToggle.setAttribute('aria-expanded', String(expanded));
+      boardToggle.setAttribute('aria-label', expanded ? 'Regal einklappen' : 'Regal aufklappen');
+      boardToggle.title = expanded ? 'Regal einklappen' : 'Regal aufklappen';
+      boardToggle.innerHTML = expanded ? ARROW_UP : ARROW_DOWN;
+      const collapsedSet = readCollapsedSet();
+      if (expanded) collapsedSet.delete(boardId);
+      else collapsedSet.add(boardId);
+      writeCollapsedSet(collapsedSet);
+      return;
+    }
+
     const unreadBtn = target.closest('[data-spine-toggle-unread]');
     if (unreadBtn) {
       const board = unreadBtn.closest('.spine-board');
@@ -733,11 +853,16 @@ export function wireSpineShelves(container, { onRerender } = {}) {
       if (!body) return;
       const expanded = body.hidden;
       body.hidden = !expanded;
+      board.classList.toggle('is-collapsed', !expanded);
       unreadBtn.setAttribute('aria-expanded', String(expanded));
       const count = unreadBtn.dataset.count || '';
       unreadBtn.textContent = expanded
         ? `Ungelesene Bücher (${count}) ausblenden`
         : `Ungelesene Bücher (${count}) anzeigen`;
+      const collapsedSet = readCollapsedSet();
+      if (expanded) collapsedSet.delete('unread');
+      else collapsedSet.add('unread');
+      writeCollapsedSet(collapsedSet);
     }
   });
 }
