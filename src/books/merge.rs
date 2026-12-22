@@ -19,7 +19,7 @@ fn combine_ownership(keep: &str, drop_own: &str) -> &'static str {
 }
 
 /// Merges `drop_id` into `keep_id`, preserving all e-book files, shelves, genres, quotes,
-/// reading sessions, activity logs, suggestions, and non-empty metadata, then deletes `drop_id`.
+/// reading sessions, activity logs, suggestions, and non-empty metadata, then moves `drop_id` to the trash.
 pub async fn merge_books(
     state: &crate::state::AppState,
     user_id: i64,
@@ -60,6 +60,8 @@ pub async fn merge_books(
     }
 
     let mut tx = db.begin().await?;
+    // Stand beider Bücher für den Papierkorb, damit sich das Zusammenführen rückgängig machen lässt.
+    let before = crate::trash::capture_merge(&mut tx, keep_id, drop_id).await?;
 
     // 1. Move non-duplicate e-book files to keep_id (skip exact same sha256 already on keep_id).
     sqlx::query(
@@ -340,11 +342,16 @@ pub async fn merge_books(
         .execute(&mut *tx)
         .await?;
 
+    let (trash_id, unused_files) = crate::trash::store_merge(&mut tx, user_id, before).await?;
     tx.commit().await?;
+    crate::trash::finish_merge(state, &trash_id, drop_id, &unused_files).await;
 
     // Ensure digital/wishlist invariants remain clean after merge.
     let _ = sync_kindle_digital_ownership(db).await;
     let _ = crate::shelves::prune_owned_from_wishlists(db).await;
+    if let Err(err) = crate::trash::refresh_merge(state, &trash_id, keep_id).await {
+        tracing::warn!(error = %err, "could not refresh merge snapshot");
+    }
     tracing::info!(user_id, keep_id, drop_id, "merged duplicate books");
 
     detail(db, user_id, keep_id).await

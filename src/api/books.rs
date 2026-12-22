@@ -212,15 +212,10 @@ pub async fn delete_one(
 ) -> AppResult<StatusCode> {
     visibility::ensure_owner(&state.db, &state.config, &user, &id).await?;
     let title = crate::audit::book_title(&state.db, &id).await;
-    let res = sqlx::query("DELETE FROM books WHERE id = ?").bind(&id).execute(&state.db).await?;
-    if res.rows_affected() == 0 {
+    if !crate::trash::delete_book(&state, user.id, &id).await? {
         return Err(AppError::NotFound);
     }
     crate::audit::record(&state.db, &user, crate::audit::BOOK_DELETE, &id, title.as_deref(), None).await;
-    let mut conn = state.db.acquire().await?;
-    let _ = books::cleanup_genres(&mut conn).await;
-    covers::remove_cover_files(&state, &id).await;
-    let _ = tokio::fs::remove_dir_all(state.config.books_dir().join(&id)).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -504,10 +499,9 @@ pub async fn bulk_action(
             }
             for bid in &book_ids {
                 let res = if body.action == "tag_add" {
-                    sqlx::query("INSERT OR IGNORE INTO book_tags (book_id, tag_id, added_at) VALUES (?, ?, ?)")
+                    sqlx::query("INSERT OR IGNORE INTO book_tags (book_id, tag_id) VALUES (?, ?)")
                         .bind(bid)
                         .bind(tid)
-                        .bind(now_iso())
                         .execute(&state.db)
                         .await?
                 } else {
@@ -532,11 +526,7 @@ pub async fn bulk_action(
                     continue;
                 }
                 let title = crate::audit::book_title(&state.db, bid).await;
-                let res = sqlx::query("DELETE FROM books WHERE id = ?")
-                    .bind(bid)
-                    .execute(&state.db)
-                    .await?;
-                if res.rows_affected() > 0 {
+                if crate::trash::delete_book(&state, user.id, bid).await? {
                     affected += 1;
                     crate::audit::record(
                         &state.db,
@@ -547,12 +537,8 @@ pub async fn bulk_action(
                         Some("Stapel-Aktion"),
                     )
                     .await;
-                    covers::remove_cover_files(&state, bid).await;
-                    let _ = tokio::fs::remove_dir_all(state.config.books_dir().join(bid)).await;
                 }
             }
-            let mut conn = state.db.acquire().await?;
-            let _ = books::cleanup_genres(&mut conn).await;
         }
         _ => return Err(AppError::bad("Unbekannte Stapel-Aktion.")),
     }

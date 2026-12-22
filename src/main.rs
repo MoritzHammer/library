@@ -40,6 +40,7 @@ mod surprise;
 mod tags;
 mod tierlist;
 mod transfer;
+mod trash;
 mod util;
 mod visibility;
 mod widgets;
