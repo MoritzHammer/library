@@ -80,6 +80,59 @@ pub async fn save_reading_with_undo(
     save_reading_inner(db, user_id, book_id, input, Some(group_id)).await
 }
 
+/// Wie `save_reading_with_undo`, bucht zusätzlich die Seitendifferenz als heutige Leseaktivität.
+/// Nur für Eingaben auf der Buchseite: Importe und Sammelaktionen sollen keine Aktivität erzeugen.
+pub async fn save_reading_with_activity(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    input: ReadingInput,
+    group_id: &str,
+) -> AppResult<ReadingState> {
+    let today = crate::util::today();
+    let prev: Option<(String, Option<i64>)> =
+        sqlx::query_as("SELECT status, current_page FROM reading_states WHERE user_id = ? AND book_id = ?")
+            .bind(user_id)
+            .bind(book_id)
+            .fetch_optional(db)
+            .await?;
+    let (prev_status, prev_page) = prev.unwrap_or_else(|| ("unread".into(), None));
+    let has_logs: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM reading_logs WHERE user_id = ? AND book_id = ?)")
+            .bind(user_id)
+            .bind(book_id)
+            .fetch_one(db)
+            .await?;
+
+    let state = save_reading_with_undo(db, user_id, book_id, input, group_id).await?;
+
+    let delta = crate::activity::page_change(
+        &prev_status,
+        prev_page,
+        &state.status,
+        state.current_page,
+        state.finished_at.as_deref() == Some(today.as_str()),
+        has_logs,
+    );
+    let mut tx = db.begin().await?;
+    let applied = crate::activity::apply_page_change(&mut tx, user_id, book_id, &today, delta).await?;
+    tx.commit().await?;
+    if applied != 0 {
+        record_undo_entry(
+            db,
+            user_id,
+            group_id,
+            book_id,
+            "page_log",
+            Some(&today),
+            Some(&applied.to_string()),
+            &now_iso(),
+        )
+        .await?;
+    }
+    Ok(state)
+}
+
 async fn save_reading_inner(
     db: &SqlitePool,
     user_id: i64,
@@ -175,10 +228,12 @@ async fn save_reading_inner(
     let prev_page = prev.as_ref().and_then(|p| p.current_page);
     let prev_rating = prev.as_ref().and_then(|p| p.rating);
     let next_private = input.is_private.unwrap_or_else(|| prev.as_ref().is_some_and(|p| p.is_private));
-    let next_wishlist_rank = match input.wishlist_rank {
-        Some(explicit) => explicit,
-        None => prev.as_ref().and_then(|p| p.wishlist_rank),
-    };
+    let prev_rank = prev.as_ref().and_then(|p| p.wishlist_rank);
+    let requested_rank = input.wishlist_rank.unwrap_or(prev_rank);
+    // Neuer Status, neue Bedeutung: Die alte Priorität fällt weg, ein zugleich neu gesetzter Wert bleibt.
+    let is_active = |s: &str| matches!(s, "reading" | "read");
+    let rank_outdated = prev_status != status && (is_active(&prev_status) || is_active(&status));
+    let next_wishlist_rank = if rank_outdated && requested_rank == prev_rank { None } else { requested_rank };
     let next_due = match input.library_due_at {
         Some(explicit) => {
             let cleaned = clean(explicit);
@@ -274,6 +329,21 @@ async fn save_reading_inner(
                 "status",
                 Some(&prev_status),
                 Some(&state.status),
+                &now,
+            )
+            .await?;
+        }
+        if state.status != prev_status && state.wishlist_rank != prev_rank {
+            let old_r = prev_rank.map(|r| r.to_string());
+            let new_r = state.wishlist_rank.map(|r| r.to_string());
+            record_undo_entry(
+                db,
+                user_id,
+                gid,
+                book_id,
+                "wishlist_rank",
+                old_r.as_deref(),
+                new_r.as_deref(),
                 &now,
             )
             .await?;

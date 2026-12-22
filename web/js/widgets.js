@@ -3,9 +3,9 @@
 // Die Größe bestimmt die Kachelhöhe (Raster in style.css), die Covergröße die Dichte innerhalb.
 // Die IDs müssen zu `WIDGET_IDS` in src/widgets.rs passen; unbekannte IDs werden ignoriert.
 
-import { coverFallbackHtml } from './ui.js';
+import { coverFallbackHtml, daysUntilDue, fmtStars } from './ui.js';
 import { api } from './api.js';
-import { formatDate } from './dates.js';
+import { formatDate, todayIso } from './dates.js';
 import { readingTimeShort } from './reading-time.js';
 import { mountTimerWidget } from './reading-timer.js';
 import { mountQuoteReview, quoteReviewHostHtml } from './quote-review.js';
@@ -105,6 +105,53 @@ const SUN = '<svg class="dash-sun" viewBox="0 0 100 100" aria-hidden="true" focu
 const MOON = '<svg class="dash-moon" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path d="M62 8 A42 42 0 1 0 92 66 A34 34 0 1 1 62 8 Z"/></svg>';
 const DICE = '<svg class="dash-dice-face" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect x="4" y="4" width="56" height="56" rx="10"/><circle cx="18" cy="18" r="5"/><circle cx="46" cy="18" r="5"/><circle cx="32" cy="32" r="5"/><circle cx="18" cy="46" r="5"/><circle cx="46" cy="46" r="5"/></svg>';
 
+/**
+ * Die letzten n Kalendertage bis heute. Der Server liefert nur Tage mit Aktivität;
+ * Tage ohne Eintrag werden mit 0 ergänzt, damit kein Wochentag fehlt.
+ */
+export function lastDays(activity, n) {
+  const byDate = new Map((activity.daily || []).map((d) => [d.date, d]));
+  const end = new Date(`${activity.today || todayIso()}T12:00:00`);
+  return Array.from({ length: n }, (_, i) => {
+    const day = new Date(end);
+    day.setDate(end.getDate() - (n - 1 - i));
+    const date = todayIso(day);
+    return byDate.get(date) || { date, pages: 0, minutes: 0, entries: 0, level: 0 };
+  });
+}
+
+const sumPages = (days) => days.reduce((s, d) => s + (Number(d.pages) || 0), 0);
+const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const weekdayOf = (ymd) => new Date(`${ymd}T12:00:00`).getDay();
+
+/** Balkenreihe: items = [{ value, label, title, on }], `on` hebt den Balken hervor. */
+function barsHtml(items, aria, cls = '') {
+  const max = Math.max(1, ...items.map((i) => i.value));
+  return `<div class="dash-bars ${cls}" role="img" aria-label="${esc(aria)}">${items.map((i) => `<div class="dash-bar-col${i.on ? ' is-today' : ''}" title="${esc(i.title)}"><span class="dash-bar-track"><span class="dash-bar" style="height:${i.value > 0 ? Math.max(4, Math.round((i.value / max) * 100)) : 2}%"></span></span>${i.label ? `<span class="meta-label">${esc(i.label)}</span>` : ''}</div>`).join('')}</div>`;
+}
+
+/** Entliehene Bücher mit Leihfrist, die dringendsten zuerst. */
+const dueBooks = (books) => books
+  .filter((b) => b.ownership === 'library' && b.library_due_at)
+  .sort((a, b) => String(a.library_due_at).localeCompare(String(b.library_due_at)));
+
+function dueText(ymd) {
+  const n = daysUntilDue(ymd);
+  if (n === null) return '';
+  if (n < 0) return n === -1 ? 'seit 1 Tag überfällig' : `seit ${-n} Tagen überfällig`;
+  if (n === 0) return 'heute fällig';
+  return n === 1 ? 'morgen fällig' : `in ${n} Tagen fällig`;
+}
+
+/** Beste Bewertungen der in diesem Jahr beendeten Bücher. */
+const ratedBooks = (books, year) => books
+  .filter((b) => b.status === 'read' && b.rating && String(b.finished_at || '').startsWith(String(year)))
+  .sort((a, b) => b.rating - a.rating || String(b.finished_at).localeCompare(String(a.finished_at)));
+
+const newestBooks = (books) => books
+  .filter((b) => b.added_at && b.ownership !== 'none')
+  .sort((a, b) => String(b.added_at).localeCompare(String(a.added_at)));
+
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 /** Serien: pro Serie der nächste offene Band nach dem höchsten gelesenen Band. */
@@ -171,7 +218,7 @@ export const WIDGETS = {
     title: 'Lesesträhne', sizes: ['s', 'm'], def: 's', tone: 'red',
     render(ctx) {
       const a = need(ctx, 'activity');
-      const days = a.daily.slice(-7);
+      const days = lastDays(a, 7);
       const active = days.filter((d) => Number(d.level) > 0).length;
       const dots = days.map((d) => `<i class="dash-dot${Number(d.level) > 0 ? ' on' : ''}" title="${esc(fmtDate(d.date))}"></i>`).join('');
       return `
@@ -301,7 +348,7 @@ export const WIDGETS = {
   heatmap: {
     title: 'Heatmap', sizes: ['m', 'l'], def: 'm',
     render(ctx) {
-      const days = need(ctx, 'activity').daily.slice(-182);
+      const days = lastDays(need(ctx, 'activity'), 182);
       const cells = days.map((d) => {
         const lvl = Math.min(4, Number(d.level) || 0);
         return `<i class="hm-cell ${lvl ? `hm-cell--${lvl}` : ''}" title="${esc(fmtDate(d.date))}: ${d.pages || 0} S."></i>`;
@@ -332,17 +379,81 @@ export const WIDGETS = {
   week: {
     title: 'Lesewoche', sizes: ['s', 'm'], def: 's',
     render(ctx) {
-      const days = need(ctx, 'activity').daily.slice(-7);
-      const short = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-      const values = days.map((d) => Number(d.pages) || 0);
-      const max = Math.max(1, ...values);
-      const sum = values.reduce((s, n) => s + n, 0);
-      const bars = days.map((d, i) => {
-        const label = short[new Date(`${d.date}T12:00:00`).getDay()] || '';
-        const today = i === days.length - 1;
-        return `<div class="dash-bar-col${today ? ' is-today' : ''}" title="${esc(fmtDate(d.date))}: ${values[i]} S."><span class="dash-bar-track"><span class="dash-bar" style="height:${Math.max(4, Math.round((values[i] / max) * 100))}%"></span></span><span class="meta-label">${label}</span></div>`;
-      }).join('');
-      return `<span class="dash-w-big dash-w-big--sm">${sum}<small> S. in 7 Tagen</small></span><div class="dash-bars" role="img" aria-label="Seiten pro Tag, letzte 7 Tage">${bars}</div>`;
+      const days = lastDays(need(ctx, 'activity'), 7);
+      const items = days.map((d, i) => {
+        const value = Number(d.pages) || 0;
+        return { value, label: WEEKDAYS[weekdayOf(d.date)], title: `${fmtDate(d.date)}: ${value} S.`, on: i === days.length - 1 };
+      });
+      return `<span class="dash-w-big dash-w-big--sm">${sumPages(days)}<small> S. in 7 Tagen</small></span>${barsHtml(items, 'Seiten pro Tag, letzte 7 Tage')}`;
+    },
+  },
+  month: {
+    title: 'Letzte 30 Tage', sizes: ['s', 'm', 'l'], def: 'm',
+    render(ctx) {
+      const days = lastDays(need(ctx, 'activity'), 30);
+      const sum = sumPages(days);
+      const items = days.map((d, i) => ({ value: Number(d.pages) || 0, title: `${fmtDate(d.date)}: ${d.pages || 0} S.`, on: i === days.length - 1 }));
+      return `<span class="dash-w-big dash-w-big--sm">${sum.toLocaleString('de-DE')}<small> S., Ø ${Math.round(sum / 30)} am Tag</small></span>${barsHtml(items, 'Seiten pro Tag, letzte 30 Tage', 'dash-bars--thin')}`;
+    },
+  },
+  compare: {
+    title: 'Wochenvergleich', sizes: ['s', 'm'], def: 's',
+    render(ctx) {
+      const days = lastDays(need(ctx, 'activity'), 14);
+      const before = sumPages(days.slice(0, 7));
+      const now = sumPages(days.slice(7));
+      const diff = now - before;
+      const max = Math.max(1, before, now);
+      const row = (label, value, color) => `<div class="dash-cmp-row"><span class="meta-label">${label}: ${value} S.</span>
+        <span class="bar-track"><span class="bar-fill bar-fill--${color}" style="width:${Math.round((value / max) * 100)}%"></span></span></div>`;
+      return `<span class="dash-w-big dash-w-big--sm">${diff > 0 ? '+' : diff < 0 ? '−' : ''}${Math.abs(diff)}<small> Seiten</small></span>
+        <div class="dash-cmp">${row('Aktuell', now, 'red')}${row('Davor', before, 'blue')}</div>`;
+    },
+  },
+  weekdays: {
+    title: 'Stärkster Lesetag', sizes: ['s', 'm'], def: 's',
+    render(ctx) {
+      const totals = new Array(7).fill(0);
+      for (const d of lastDays(need(ctx, 'activity'), 84)) totals[weekdayOf(d.date)] += Number(d.pages) || 0;
+      const max = Math.max(...totals);
+      if (!max) return emptyState('Noch keine Seiten in den letzten 12 Wochen.');
+      const names = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+      const best = totals.indexOf(max);
+      const items = [1, 2, 3, 4, 5, 6, 0].map((w) => ({ value: totals[w], label: WEEKDAYS[w], title: `${names[w]}: Ø ${Math.round(totals[w] / 12)} S.`, on: w === best }));
+      return `<span class="dash-w-big dash-w-big--sm">${names[best]}<small> Ø ${Math.round(max / 12)} S.</small></span>${barsHtml(items, 'Seiten je Wochentag, letzte 12 Wochen')}`;
+    },
+  },
+  unread: {
+    title: 'Ungelesener Stapel', sizes: ['s', 'm'], def: 's',
+    render(ctx) {
+      const open = ctx.books.filter((b) => b.status === 'unread' && b.ownership !== 'none');
+      const pages = open.reduce((s, b) => s + (Number(b.page_count) || 0), 0);
+      return `<span class="dash-w-big">${open.length}<small> ${open.length === 1 ? 'Buch' : 'Bücher'}</small></span>
+        <span class="meta-label">${pages.toLocaleString('de-DE')} Seiten warten im Regal</span>`;
+    },
+  },
+  rated: {
+    title: 'Beste des Jahres', sizes: ['m', 'l'], def: 'm', tall: tallIf((c) => ratedBooks(c.books, c.year).length),
+    render(ctx) {
+      const list = ratedBooks(ctx.books, ctx.year);
+      if (!list.length) return emptyState(`${ctx.year} noch kein beendetes Buch bewertet.`);
+      return bookList(list.slice(0, lim(ctx, 3)), { meta: (b) => fmtStars(b.rating) });
+    },
+  },
+  due: {
+    title: 'Leihfristen', sizes: ['m', 'l'], def: 'm', tall: tallIf((c) => dueBooks(c.books).length),
+    render(ctx) {
+      const list = dueBooks(ctx.books);
+      if (!list.length) return emptyState('Keine Leihfrist eingetragen.');
+      return bookList(list.slice(0, lim(ctx, 3)), { meta: (b) => dueText(b.library_due_at) });
+    },
+  },
+  added: {
+    title: 'Neu im Regal', sizes: ['m', 'l'], def: 'm', tall: tallIf((c) => newestBooks(c.books).length),
+    render(ctx) {
+      const list = newestBooks(ctx.books);
+      if (!list.length) return emptyState('Noch keine Bücher im Bestand.');
+      return bookList(list.slice(0, lim(ctx, 3)), { meta: (b) => `seit ${fmtDate(b.added_at)}` });
     },
   },
   covers: {

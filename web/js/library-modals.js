@@ -11,6 +11,7 @@ import {
   nextStarRating,
   openModal,
   priorityConfig,
+  rankAfterStatus,
   renderHalfStars,
   renderPriorityOptions,
   statusLabel,
@@ -164,6 +165,7 @@ export function createLibraryModals({
           startedEl.value = saved.started_at || '';
           finishedEl.value = saved.finished_at || '';
           pageEl.value = saved.current_page ?? '';
+          if ('wishlist_rank' in saved) draftWishlistRank = saved.wishlist_rank ?? null;
           statusHint.textContent = 'Gespeichert ✓';
           const prevBook = state.books.find((x) => x.id === book.id);
           const layoutAffected = !prevBook
@@ -230,6 +232,7 @@ export function createLibraryModals({
 
       $('#qr-status', body).querySelectorAll('[data-st]').forEach((btn) => {
         btn.addEventListener('click', () => {
+          draftWishlistRank = rankAfterStatus(draftStatus, btn.dataset.st, draftWishlistRank);
           draftStatus = btn.dataset.st;
           $('#qr-status', body).querySelectorAll('[data-st]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
           if (draftStatus === 'unread') {

@@ -2,7 +2,7 @@
 // Lesedurchgänge und Notizen. Änderungen werden automatisch gespeichert (mit Rückgängig).
 
 import { api } from './api.js';
-import { confirmDialog, daysUntilDue, esc, $, fmtDateDe, fmtStars, nextStarRating, priorityConfig, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
+import { confirmDialog, daysUntilDue, esc, $, fmtDateDe, fmtStars, nextStarRating, priorityConfig, rankAfterStatus, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
 import { syncBookInState } from './book-state.js';
 
 export function renderReadingHtml(book, ctx) {
@@ -513,6 +513,7 @@ export function bindReading(ctx) {
 
       d.status = saved.status;
       d.ownership = saved.ownership || d.ownership;
+      if ('wishlist_rank' in saved) d.wishlistRank = saved.wishlist_rank ?? null;
       d.private = Boolean(saved.is_private);
       startedEl.value = saved.started_at || '';
       finishedEl.value = saved.finished_at || '';
@@ -682,6 +683,7 @@ export function bindReading(ctx) {
 
   q('#status-seg').querySelectorAll('[data-st]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      d.wishlistRank = rankAfterStatus(d.status, btn.dataset.st, d.wishlistRank);
       d.status = btn.dataset.st;
       q('#status-seg').querySelectorAll('[data-st]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
       const startedEl = q('#input-started');

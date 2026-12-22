@@ -2545,7 +2545,7 @@ details[open] > .disc-sum::after { content: "–"; }
 .dash-w--tall { grid-row: span 2; height: calc(var(--dash-unit) * 2 + var(--dash-gap)); }
 /* Kacheln mit Text wachsen mit ihrem Inhalt, statt ihn abzuschneiden. Lange Titel kürzt die Regel unten. */
 .dash-w--reading, .dash-w--quote, .dash-w--quote_review, .dash-w--next_list, .dash-w--activity, .dash-w--shelf, .dash-w--tag,
-.dash-w--loaned, .dash-w--series, .dash-w--restzeit, .dash-w--year_ago, .dash-w--connections, .dash-w--timer, .dash-w--random { height: auto; min-height: var(--dash-unit); }
+.dash-w--loaned, .dash-w--series, .dash-w--restzeit, .dash-w--year_ago, .dash-w--connections, .dash-w--rated, .dash-w--due, .dash-w--added, .dash-w--timer, .dash-w--random { height: auto; min-height: var(--dash-unit); }
 @media (max-width: 1099px) {
   .dash-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .dash-w--m { grid-column: span 3; }
@@ -2650,6 +2650,10 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 .dash-bar-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .dash-bar-track { flex: 1 1 auto; width: 100%; min-height: 0; display: flex; align-items: flex-end; }
 .dash-bar { display: block; width: 100%; background: var(--ink); opacity: 0.28; border-radius: 2px 2px 0 0; }
+.dash-bars--thin { gap: 2px; }
+.dash-cmp { margin-top: auto; display: grid; gap: 6px; }
+.dash-cmp-row { display: grid; gap: 3px; }
+.dash-cmp-row .bar-track, .dash-cmp-row .bar-fill { display: block; }
 .dash-bar-col.is-today .dash-bar { background: #C42222; opacity: 1; }
 
 /* Zuletzt gelesen: randlose Cover-Wand, Spaltenzahl folgt der Covergröße */

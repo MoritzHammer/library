@@ -629,7 +629,9 @@ Kachel: `--paper`, `1px solid var(--line)`, Radius 2 px, Innenabstand 14 px, `ov
 | Serie / Strähne | sieben Punkte (gefüllt = erfüllt) |
 | Aktivität über Wochen | Mini-Heatmap 7 Zeilen x 16 Wochen |
 | Menge pro Monat | gestapelte farbige Buchrücken (11 px hohe Balken) |
-| Woche | sieben Balken, heutiger in Rot, Rest 28 % Deckkraft |
+| Woche | sieben Balken (immer sieben Kalendertage, auch ohne Eintrag), heutiger in Rot, Rest 28 % Deckkraft |
+| 30 Tage | dünne Balken ohne Beschriftung, heutiger in Rot |
+| Vergleich | Differenz als große Zahl, darunter zwei Fortschrittsbalken |
 | Sammlung | randlose Cover-Wand |
 | Zufall | großer gelber Würfel, leicht gedreht (-9°) |
 | Zitat | Serif-Text, übergroßes rotes Anführungszeichen unten rechts |

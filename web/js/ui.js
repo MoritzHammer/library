@@ -449,6 +449,12 @@ export function priorityConfig(status, ownership, onWishlist) {
   };
 }
 
+/** Priorität nach einem Statuswechsel: Sie gilt nur für den Status, in dem sie vergeben wurde (wie am Server). */
+export function rankAfterStatus(prevStatus, nextStatus, rank) {
+  const active = (s) => s === 'reading' || s === 'read';
+  return prevStatus !== nextStatus && (active(prevStatus) || active(nextStatus)) ? null : rank;
+}
+
 export function renderPriorityOptions(selectedRank, cfg) {
   return `
     <option value="">Ohne Rang</option>
