@@ -371,3 +371,54 @@ async fn migration_backfills_recent_page_entries() {
     assert_eq!(pages, vec![30, 20]);
     let _ = std::fs::remove_dir_all(&state.config.data_dir);
 }
+
+#[tokio::test]
+async fn page_endpoint_input_keeps_notes_and_books_to_the_given_day() {
+    let (state, uid) = crate::test_support::test_state("page_input").await;
+    let db = &state.db;
+    let mut tx = db.begin().await.unwrap();
+    let bid = insert(
+        &mut tx,
+        &BookInput { title: "Papier".into(), page_count: Some(300), ..Default::default() }.normalized().unwrap(),
+        uid,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let day = |n: i64| (chrono::Local::now().date_naive() - chrono::Duration::days(n)).format("%Y-%m-%d").to_string();
+    let base = ReadingInput {
+        status: "reading".into(),
+        current_page: Some(40),
+        rating: Some(8),
+        notes: Some("Notiz".into()),
+        started_at: Some(day(5)),
+        ..Default::default()
+    };
+    save_reading(db, uid, &bid, base).await.unwrap();
+
+    let input = page_input(db, uid, &bid, 62, Some(day(1))).await.unwrap();
+    let s = save_reading_with_activity(db, uid, &bid, input, "p1").await.unwrap();
+    assert_eq!((s.current_page, s.rating, s.notes.as_deref()), (Some(62), Some(8), Some("Notiz")));
+    assert_eq!(s.started_at, Some(day(5)));
+    let logs = crate::activity::logs_of_day(db, uid, &day(1)).await.unwrap();
+    assert_eq!(logs.len(), 1);
+    assert_eq!(logs[0].pages_read, 22);
+    assert!(crate::activity::logs_of_day(db, uid, &day(0)).await.unwrap().is_empty());
+
+    // Korrigieren: fremde Nutzer nicht, Zukunft nicht, der Seitenstand bleibt.
+    let edit = |date: String, pages: i64| crate::activity::LogEdit { book_id: Some(bid.clone()), log_date: date, pages_read: pages, minutes_read: 0 };
+    let id = logs[0].id.clone();
+    assert!(crate::activity::update_log(db, uid + 99, &id, crate::activity::LogEdit { book_id: None, ..edit(day(1), 5) }).await.is_err());
+    assert!(crate::activity::update_log(db, uid, &id, edit(day(-1), 5)).await.is_err());
+    let e = crate::activity::update_log(db, uid, &id, edit(day(2), 30)).await.unwrap();
+    assert_eq!((e.log_date, e.pages_read), (day(2), 30));
+    assert_eq!(summary(db, uid, &bid).await.unwrap().current_page, Some(62));
+
+    // Letzte Seite beendet das Buch, ungültige Seiten werden abgelehnt.
+    assert!(page_input(db, uid, &bid, 301, None).await.is_err());
+    let input = page_input(db, uid, &bid, 300, None).await.unwrap();
+    let s = save_reading_with_activity(db, uid, &bid, input, "p2").await.unwrap();
+    assert_eq!((s.status.as_str(), s.finished_at), ("read", Some(day(0))));
+    assert_eq!(crate::activity::logs_of_day(db, uid, &day(0)).await.unwrap()[0].pages_read, 238);
+    let _ = std::fs::remove_dir_all(&state.config.data_dir);
+}

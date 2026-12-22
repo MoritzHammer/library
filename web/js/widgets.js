@@ -127,7 +127,9 @@ const weekdayOf = (ymd) => new Date(`${ymd}T12:00:00`).getDay();
 /** Balkenreihe: items = [{ value, label, title, on }], `on` hebt den Balken hervor. */
 function barsHtml(items, aria, cls = '') {
   const max = Math.max(1, ...items.map((i) => i.value));
-  return `<div class="dash-bars ${cls}" role="img" aria-label="${esc(aria)}">${items.map((i) => `<div class="dash-bar-col${i.on ? ' is-today' : ''}" title="${esc(i.title)}"><span class="dash-bar-track"><span class="dash-bar" style="height:${i.value > 0 ? Math.max(4, Math.round((i.value / max) * 100)) : 2}%"></span></span>${i.label ? `<span class="meta-label">${esc(i.label)}</span>` : ''}</div>`).join('')}</div>`;
+  // Mit `day` ist der Balken ein Knopf und öffnet die Einträge dieses Tages.
+  const live = items.some((i) => i.day);
+  return `<div class="dash-bars ${cls}" role="${live ? 'group' : 'img'}" aria-label="${esc(aria)}">${items.map((i) => `<${i.day ? `button type="button" data-day-log="${esc(i.day)}" aria-label="${esc(i.title)}, Einträge öffnen"` : 'div'} class="dash-bar-col${i.on ? ' is-today' : ''}" title="${esc(i.title)}"><span class="dash-bar-track"><span class="dash-bar" style="height:${i.value > 0 ? Math.max(4, Math.round((i.value / max) * 100)) : 2}%"></span></span>${i.label ? `<span class="meta-label">${esc(i.label)}</span>` : ''}</${i.day ? 'button' : 'div'}>`).join('')}</div>`;
 }
 
 /** Entliehene Bücher mit Leihfrist, die dringendsten zuerst. */
@@ -201,7 +203,9 @@ export const WIDGETS = {
     title: 'Heute', sizes: ['s', 'm'], def: 's', tone: 'blue',
     render(ctx) {
       const a = need(ctx, 'activity');
-      const target = 20;
+      // Tagesziel aus der Statistik; ohne eigenes Ziel ein kleiner Richtwert.
+      const goal = Number(ctx.goal?.targetPagesPerDay) || 0;
+      const target = goal || 20;
       const pct = Math.min(100, Math.round((a.today_pages / target) * 100));
       const done = a.today_pages > 0 || a.today_minutes > 0 || a.today_entries > 0;
       return `<div class="dash-figure">
@@ -210,7 +214,7 @@ export const WIDGETS = {
             <path class="dash-arc-fill" d="M8 52 A42 42 0 0 1 92 52" pathLength="100" stroke-dasharray="${pct} 100"/>
             <text x="50" y="52" class="dash-fig-num" font-size="34">${a.today_pages}</text>
           </svg>
-          <span class="meta-label">${a.today_pages} Seiten${a.today_minutes > 0 ? `, ${a.today_minutes} Min.` : (done ? '' : ', noch offen')}</span>
+          <span class="meta-label">${a.today_pages}${goal ? ` von ${goal}` : ''} Seiten${a.today_minutes > 0 ? `, ${a.today_minutes} Min.` : (done ? '' : ', noch offen')}</span>${goal ? '' : '<a href="#/stats" class="dash-inline-link">Ziel setzen</a>'}
         </div>`;
     },
   },
@@ -278,24 +282,29 @@ export const WIDGETS = {
       return `<div class="dash-reading-grid">${shown.map((b) => {
         const pct = b.page_count && b.current_page != null ? Math.min(100, Math.round((b.current_page / b.page_count) * 100)) : null;
         const epubId = ctx.epubFileIds.get(b.id);
-        const continueHref = epubId ? `#/read/${esc(b.id)}/${esc(epubId)}` : `#/book/${esc(b.id)}`;
-        const continueTitle = epubId ? 'EPUB direkt im Browser-Reader weiterlesen' : 'Buchdetails zum Weiterlesen öffnen';
+        const page = b.current_page;
+        const stand = b.page_count
+          ? `Seite <strong>${page ?? 0}</strong> von ${b.page_count}`
+          : page != null ? `Seite <strong>${page}</strong>` : 'Seiten optional nachtragen';
         return `
-          <article class="dash-reading-card">
+          <article class="dash-reading-card dash-now">
             <a href="#/book/${esc(b.id)}" class="dash-reading-thumb">${coverThumb(b)}</a>
             <div class="dash-reading-info">
               <a href="#/book/${esc(b.id)}" class="dash-reading-title">${esc(b.title)}</a>
               <span class="meta-label">${esc((b.authors || []).join(', '))}</span>
-              <div class="dash-reading-actions">
-                <a href="${continueHref}" class="btn btn--primary btn--sm" title="${continueTitle}">Weiterlesen</a>
-                <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="15" title="15 gelesene Seiten für dieses Buch loggen">+15 Seiten</button>
+              <div class="dash-reading-progress">
+                <span class="dash-now-stand"><span>${stand}</span>${pct !== null ? `<span>${pct} %</span>` : ''}</span>
+                ${pct !== null ? `<div class="bar-track" role="progressbar" aria-label="Lesefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="bar-fill bar-fill--red" style="width:${pct}%"></div></div>` : ''}
               </div>
             </div>
-            ${pct !== null ? `
-              <div class="dash-reading-progress">
-                <span class="meta-label">Seite ${b.current_page} von ${b.page_count}</span>
-                <div class="bar-track" role="progressbar" aria-label="Lesefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="bar-fill bar-fill--blue" style="width:${pct}%"></div></div>
-              </div>` : '<div class="dash-reading-progress dash-reading-progress--empty"><span class="meta-label">Seiten optional nachtragen</span></div>'}
+            <div class="dash-now-controls">
+              ${epubId ? `<a href="#/read/${esc(b.id)}/${esc(epubId)}" class="btn btn--primary btn--sm" title="EPUB direkt im Browser-Reader weiterlesen">Weiterlesen</a>` : ''}
+              <form class="dash-now-step" data-page-form="${esc(b.id)}" novalidate>
+                <button type="button" data-dash-bump="${esc(b.id)}" data-bump-pages="15" aria-label="15 gelesene Seiten eintragen" title="15 gelesene Seiten für dieses Buch eintragen">+15</button>
+                <input type="number" name="page" inputmode="numeric" min="1" ${b.page_count ? `max="${b.page_count}"` : ''} placeholder="Bin auf Seite …" aria-label="Aktuelle Seite in ${esc(b.title)}" />
+                <button type="submit" title="Seite speichern, die Differenz zählt für heute">Eintragen</button>
+              </form>
+            </div>
           </article>`;
       }).join('')}</div>`;
     },
@@ -330,6 +339,7 @@ export const WIDGETS = {
               <span class="file-row-name">${esc(item.book_title || 'Allgemeines Lesen')}</span>
               <span class="meta-label">${esc(fmtDate(item.log_date))}${item.pages_read ? `, ${item.pages_read} Seiten` : ''}${item.minutes_read ? `, ${item.minutes_read} Min.` : ''}${item.source === 'koreader' ? ' · KOReader' : ''}</span>
             </div>
+            <button type="button" class="btn btn--outline btn--sm" data-day-log="${esc(item.log_date)}" aria-label="Einträge vom ${esc(fmtDate(item.log_date))} bearbeiten">Bearbeiten</button>
             <button type="button" class="icon-btn" data-del-log="${esc(item.id)}" aria-label="Eintrag löschen" title="Eintrag löschen"><span aria-hidden="true">✕</span></button>
           </div>`).join('')}</div>`;
     },
@@ -382,7 +392,7 @@ export const WIDGETS = {
       const days = lastDays(need(ctx, 'activity'), 7);
       const items = days.map((d, i) => {
         const value = Number(d.pages) || 0;
-        return { value, label: WEEKDAYS[weekdayOf(d.date)], title: `${fmtDate(d.date)}: ${value} S.`, on: i === days.length - 1 };
+        return { value, label: WEEKDAYS[weekdayOf(d.date)], title: `${fmtDate(d.date)}: ${value} S.`, on: i === days.length - 1, day: d.date };
       });
       return `<span class="dash-w-big dash-w-big--sm">${sumPages(days)}<small> S. in 7 Tagen</small></span>${barsHtml(items, 'Seiten pro Tag, letzte 7 Tage')}`;
     },
@@ -542,6 +552,7 @@ export const WIDGETS = {
         return `<a href="#/book/${esc(b.id)}" class="dash-time-row">
           <span class="dash-time-val">${esc(readingTimeShort(b.reading_time))}</span>
           <span class="file-row-name">${esc(b.title)}</span>
+          ${b.reading_time.finish_date ? `<span class="meta-label">Fertig etwa ${esc(fmtDate(b.reading_time.finish_date))}</span>` : ''}
           <span class="bar-track"><span class="bar-fill bar-fill--red" style="width:${pct}%"></span></span>
         </a>`;
       }).join('');

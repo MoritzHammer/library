@@ -19,6 +19,8 @@ const PACE_MIN_RATE: f64 = 0.05;
 const PACE_MAX_RATE: f64 = 10.0;
 /// Untergrenze für das Tagestempo (gleiche Regel wie `backlog.basis_pages_per_day`).
 const PACE_DEFAULT_PPD: f64 = 25.0;
+/// Fenster für das aktuelle Tagestempo.
+const RECENT_DAYS: i64 = 28;
 /// Pro Nutzer zwischengespeichert; zusätzlich bei jedem Leselog invalidiert.
 const PACE_CACHE_TTL: StdDuration = StdDuration::from_secs(600);
 
@@ -102,6 +104,14 @@ pub fn book_reading_time(
     Some(out)
 }
 
+/// Aktuelles Tagestempo. `None` bei weniger als drei Lesetagen oder unter zwei Seiten am Tag.
+/// Gerechnet wird ab dem ersten Eintrag im Fenster, mindestens über eine Woche.
+pub fn recent_pages_per_day(pages: i64, active_days: i64, first: Option<NaiveDate>, today: NaiveDate) -> Option<f64> {
+    let span = ((today - first?).num_days() + 1).clamp(7, RECENT_DAYS);
+    let ppd = pages as f64 / span as f64;
+    (active_days >= 3 && ppd >= 2.0).then_some(ppd)
+}
+
 fn pace_cache() -> &'static Mutex<HashMap<i64, (Instant, ReadingPace)>> {
     static CACHE: OnceLock<Mutex<HashMap<i64, (Instant, ReadingPace)>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
@@ -156,7 +166,22 @@ pub async fn reading_pace(db: &SqlitePool, user_id: i64) -> AppResult<ReadingPac
         }
     }
     let basis = if days_sum > 0 { pages_sum as f64 / days_sum as f64 } else { 0.0 };
-    let pages_per_day = if basis >= 2.0 { basis } else { PACE_DEFAULT_PPD };
+    let average = if basis >= 2.0 { basis } else { PACE_DEFAULT_PPD };
+
+    // Das aktuelle Tempo zählt mehr als alte Bücher: Seiten der letzten vier Wochen je Kalendertag.
+    let now = chrono::Local::now().date_naive();
+    let recent_since = (now - Duration::days(RECENT_DAYS - 1)).format("%Y-%m-%d").to_string();
+    let recent: (i64, i64, Option<String>) = sqlx::query_as(
+        "SELECT COALESCE(SUM(pages_read), 0), COUNT(DISTINCT log_date), MIN(log_date) FROM reading_logs
+         WHERE user_id = ? AND log_date >= ? AND log_date <= ? AND pages_read > 0",
+    )
+    .bind(user_id)
+    .bind(&recent_since)
+    .bind(now.format("%Y-%m-%d").to_string())
+    .fetch_one(db)
+    .await?;
+    let pages_per_day = recent_pages_per_day(recent.0, recent.1, recent.2.as_deref().and_then(parse_date), now)
+        .unwrap_or(average);
 
     let pace = ReadingPace { pages_per_minute, estimated, pages_per_day };
     if let Ok(mut cache) = pace_cache().lock() {

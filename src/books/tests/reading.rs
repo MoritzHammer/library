@@ -57,6 +57,24 @@ async fn reader_progress_saves_and_detects_newer_device_progress() {
     assert!(matches!(out, ReaderProgressOutcome::Saved(ref s) if s.current_chapter == Some(6)));
 }
 
+#[tokio::test]
+async fn reader_counts_pages_only_when_turning_chapters() {
+    let (db, uid, book) = progress_fixture().await;
+    sqlx::query("UPDATE books SET page_count = 100 WHERE id = ?").bind(&book).execute(&db).await.unwrap();
+    let steps = [(2, 0), (3, 10), (4, 20), (3, 10), (4, 20), (9, 20), (4, 20), (5, 30)];
+    for (chapter, expected) in steps {
+        save_reader_progress(&db, uid, &book, chapter, 10).await.unwrap();
+        let pages: i64 = sqlx::query_scalar("SELECT COALESCE(SUM(pages_read), 0) FROM reading_logs").fetch_one(&db).await.unwrap();
+        assert_eq!(pages, expected, "Kapitel {chapter}");
+    }
+}
+
+#[test]
+fn compose_pins_the_current_version() {
+    let compose = include_str!("../../../docker-compose.yml");
+    assert!(compose.contains(concat!("${LIBRARY_VERSION:-", env!("CARGO_PKG_VERSION"), "}")));
+}
+
 #[test]
 fn server_is_newer_handles_formats() {
     assert!(server_is_newer("2026-12-11T08:00:01Z", "2026-12-11T08:00:00.999Z"));

@@ -557,6 +557,17 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }),
+  getActivityDay: (date) => request(`/api/activity/day/${encodeURIComponent(date)}`),
+  updateActivity: (id, payload) => request(`/api/activity/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
+  setBookPage: (id, payload) => request(`/api/books/${encodeURIComponent(id)}/page`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }),
   deleteActivity: (id) => request(`/api/activity/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   listSuggestions: () => request('/api/suggestions'),
   acceptSuggestion: (id, payload) => request(`/api/suggestions/${encodeURIComponent(id)}/accept`, {

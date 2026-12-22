@@ -58,7 +58,7 @@ MAX_UPLOAD_MB=500
 > - **Warnung vor breiten CIDR-Bereichen:** Niemals pauschale Bereiche wie `0.0.0.0/0`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` oder ganze LAN-/Bridge-Subnetze in `TRUSTED_PROXIES` freigeben. Jeder Container oder Host innerhalb dieser Bereiche könnte sonst `Remote-User`-Header fälschen und sich ohne Authelia-Anmeldung (auch als `ADMIN_USER`) anmelden.
 > - **Tipp zum lokalen Test:** Zum kurzen Testen ohne Authelia kann temporär `AUTH_MODE=none` gesetzt werden. Im Produktivbetrieb unbedingt `AUTH_MODE=authelia` verwenden.
 
-5. Klicke auf **Deploy the stack**. [docker-compose.yml](docker-compose.yml) zieht das vorgebaute Image **`ghcr.io/moritzhammer/library:latest`**, sodass Updates in wenigen Sekunden ohne Build-CPU eingespielt werden.
+5. Klicke auf **Deploy the stack**. [docker-compose.yml](docker-compose.yml) zieht das vorgebaute Image **`ghcr.io/moritzhammer/library`** in der dort eingetragenen festen Version (überschreibbar mit `LIBRARY_VERSION`), sodass Updates in wenigen Sekunden ohne Build-CPU eingespielt werden.
 6. Funktion prüfen:
    ```bash
    curl http://127.0.0.1:8085/api/health
@@ -221,7 +221,7 @@ Den Restore-Test mindestens vierteljährlich und vor größeren Updates durchfü
 Ein Push auf `main` startet nur die Tests. Ein neues Docker-Image entsteht erst, wenn auf GitHub ein Release veröffentlicht wird.
 
 ### Release veröffentlichen
-1. Version in `Cargo.toml` anheben (zum Beispiel `0.2.0`), committen und auf `main` pushen. Die Tests in **Actions** müssen grün sein.
+1. Version in `Cargo.toml`, `Cargo.lock` und `docker-compose.yml` (`LIBRARY_VERSION`) anheben (zum Beispiel `0.2.0`; ein Test prüft, dass Compose und Cargo übereinstimmen), committen und auf `main` pushen. Die Tests in **Actions** müssen grün sein.
 2. Auf GitHub unter **Releases > Draft a new release** einen neuen Tag `v0.2.0` auf `main` anlegen, **Generate release notes** wählen und **Publish release** klicken.
    Alternativ per CLI: `gh release create v0.2.0 --target main --generate-notes`
 3. GitHub Actions führt die Tests erneut aus und veröffentlicht danach das Image mit den Tags `0.2.0`, `0.2`, `latest` und `sha-<commit>`.
@@ -234,11 +234,11 @@ Der Workflow bricht ab, wenn der Tag nicht dem Muster `vX.Y.Z` entspricht oder n
 
 ### Update einspielen
 1. Backup anlegen: Gesamtbackup aus Abschnitt 6 (Weg A oder B) oder mindestens ein Datenbank-Backup in der App unter **Tools > Nacht-Jobs, EPUB->MOBI & SQLite-Backups**. Das Datenbank-Backup reicht für einen Rollback nach Migrationen, enthält aber keine Bücher und Cover.
-2. In Portainer den Stack mit **Pull and redeploy** aktualisieren, beziehungsweise:
+2. Ist in Portainer `LIBRARY_VERSION` gesetzt, dort die neue Version eintragen; sonst gilt die Version aus dem Repository. Dann den Stack mit **Pull and redeploy** aktualisieren, beziehungsweise:
    ```bash
    docker compose pull && docker compose up -d
    ```
 3. `curl http://127.0.0.1:8085/api/health` muss die neue Version melden.
 
 ### Zurück auf eine ältere Version
-Im Compose `image:` auf die vorherige Version setzen (zum Beispiel `ghcr.io/moritzhammer/library:0.1.0`) und neu deployen. Hat die neuere Version Datenbank-Migrationen ausgeführt, startet die ältere Version mit dieser Datenbank nicht mehr; dann zusätzlich das Backup von vor dem Update zurückspielen.
+`LIBRARY_VERSION` auf die vorherige Version setzen (zum Beispiel `0.3.47`) und neu deployen. Hat die neuere Version Datenbank-Migrationen ausgeführt, startet die ältere Version mit dieser Datenbank nicht mehr; dann zusätzlich das Backup von vor dem Update zurückspielen.

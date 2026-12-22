@@ -73,6 +73,7 @@ web/
     ├── modals.js           # Öffentliche Ablage/Anfragen, Nacht-Jobs/Backups, Duplikate & Überrasch-mich
     ├── dashboard.js        # Übersicht (#/dashboard) als Widget-Fläche: Raster, Anpassen-Modus, Layout speichern
     ├── widgets.js          # Widget-Registry der Übersicht (IDs, Größen, Render-Funktionen, Standardanordnung)
+    ├── day-log.js          # Dialog „Leseeinträge“: Einträge eines Tages ansehen, korrigieren, ergänzen, löschen
     ├── widget-embed.js     # Einstellungsblock "Widgets einbinden" (Schlüssel, Vorschau, iframe- und Homepage-Code)
     ├── quick-access.js     # Einstellungsblock "Schnellzugriff (Scriptable)": qck_-Schlüssel, Skript mit Schlüssel kopieren
     ├── sidebar.js          # Seitenleiste nur am Desktop: Darstellung, Suche, Ansicht und Regalauswahl, Aktionen, Konto

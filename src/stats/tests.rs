@@ -444,3 +444,13 @@ async fn extra_goal_progress_metrics_and_isolation() {
     let res_2025 = compute(&db, u1, Some(2025), PageMode::Finished).await.unwrap();
     assert_eq!(res_2025.goal_progress.series_completed, 0);
 }
+
+#[test]
+fn recent_pace_needs_three_days_and_spans_at_least_a_week() {
+    let d = |s: &str| crate::util::parse_date(s);
+    let today = d("2026-12-22").unwrap();
+    assert_eq!(super::reading_time::recent_pages_per_day(280, 10, d("2026-11-25"), today), Some(10.0));
+    assert_eq!(super::reading_time::recent_pages_per_day(140, 3, d("2026-12-20"), today), Some(20.0));
+    assert_eq!(super::reading_time::recent_pages_per_day(400, 2, d("2026-12-20"), today), None);
+    assert_eq!(super::reading_time::recent_pages_per_day(0, 0, None, today), None);
+}

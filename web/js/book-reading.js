@@ -3,6 +3,7 @@
 
 import { api } from './api.js';
 import { confirmDialog, daysUntilDue, esc, $, fmtDateDe, fmtStars, nextStarRating, priorityConfig, rankAfterStatus, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
+import { todayIso } from './dates.js';
 import { syncBookInState } from './book-state.js';
 
 export function renderReadingHtml(book, ctx) {
@@ -58,6 +59,13 @@ export function renderReadingHtml(book, ctx) {
             <label for="input-curpage">Aktuelle Seite${book.page_count ? ` (von ${book.page_count})` : ''}</label>
             <input type="number" id="input-curpage" class="input" min="0" max="${book.page_count || 100000}" value="${esc(book.current_page ?? '')}" placeholder="optional" />
           </div>
+          <fieldset class="field-group">
+            <legend class="field-legend">Gelesene Seiten zählen für</legend>
+            <div class="seg-group" id="activity-day" role="group" aria-label="Gelesene Seiten zählen für">
+              <button type="button" data-day="0" aria-pressed="true" title="Neue Seiten als heute gelesen zählen">Heute</button>
+              <button type="button" data-day="1" aria-pressed="false" title="Neue Seiten als gestern gelesen zählen">Gestern</button>
+            </div>
+          </fieldset>
         </div>
 
         <div class="reading-grid" id="detail-wl-rank-row" style="align-items:end;" ${prio.hideField ? 'hidden' : ''}>
@@ -173,6 +181,20 @@ export function bindReading(ctx) {
 
   const nowDate = new Date();
   const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
+
+  // Vor der Seite wählen, wenn gestern gelesen wurde. Gilt, bis die Ansicht neu geladen wird.
+  let daysBack = 0;
+  const activityDate = () => {
+    const day = new Date();
+    day.setDate(day.getDate() - daysBack);
+    return todayIso(day);
+  };
+  q('#activity-day')?.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-day]') : null;
+    if (!btn) return;
+    daysBack = Number(btn.dataset.day);
+    q('#activity-day').querySelectorAll('[data-day]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+  });
 
   let lastSavedState = {
     status: book.status,
@@ -499,6 +521,7 @@ export function bindReading(ctx) {
         library_due_at: dueEl?.value || null,
         lent_to: lentToEl?.value.trim() || null,
         lent_at: lentAtEl?.value || null,
+        activity_date: activityDate(),
       });
       if (!isMounted()) return;
 
