@@ -272,6 +272,20 @@ pub async fn log_reading(
     Ok(item)
 }
 
+/// Prüft ein Datum für Leseaktivität; ohne Angabe heute. Zukünftige Tage sind nicht erlaubt.
+pub fn past_or_today(date: Option<String>) -> AppResult<String> {
+    let now = today();
+    let Some(raw) = clean(date) else { return Ok(now) };
+    let day = parse_date(&raw)
+        .ok_or_else(|| AppError::bad("Ungültiges Datum (erwartet JJJJ-MM-TT)."))?
+        .format("%Y-%m-%d")
+        .to_string();
+    if day > now {
+        return Err(AppError::bad("Das Datum liegt in der Zukunft."));
+    }
+    Ok(day)
+}
+
 /// Quelle der Leselogs, die aus dem Feld „Aktuelle Seite“ der Buchseite entstehen.
 const PAGE_SOURCE: &str = "page";
 /// Obergrenze für den allerersten Seitenstand eines Buchs (wie bei KOReader).
@@ -349,6 +363,56 @@ pub async fn apply_page_change(
     }
     crate::stats::invalidate_pace(user_id);
     Ok(after - before)
+}
+
+const LOG_COLUMNS: &str = "SELECT l.id, l.book_id, b.title AS book_title, l.log_date, l.pages_read, l.minutes_read, l.source, l.note, l.created_at
+     FROM reading_logs l LEFT JOIN books b ON b.id = l.book_id";
+
+/// Alle Einträge eines Tages, älteste zuerst.
+pub async fn logs_of_day(db: &SqlitePool, user_id: i64, date: &str) -> AppResult<Vec<ReadingLogItem>> {
+    let day = past_or_today(Some(date.to_string()))?;
+    let sql = format!("{LOG_COLUMNS} WHERE l.user_id = ? AND l.log_date = ? ORDER BY l.created_at, l.id");
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(user_id).bind(day).fetch_all(db).await?)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LogEdit {
+    pub book_id: Option<String>,
+    pub log_date: String,
+    pub pages_read: i64,
+    pub minutes_read: i64,
+}
+
+/// Korrigiert einen Eintrag. Der Seitenstand im Buch bleibt unverändert.
+pub async fn update_log(db: &SqlitePool, user_id: i64, log_id: &str, edit: LogEdit) -> AppResult<ReadingLogItem> {
+    let day = past_or_today(Some(edit.log_date))?;
+    if !(0..=10_000).contains(&edit.pages_read) || !(0..=1440).contains(&edit.minutes_read) {
+        return Err(AppError::bad("Seiten oder Minuten sind ungültig."));
+    }
+    if edit.pages_read == 0 && edit.minutes_read == 0 {
+        return Err(AppError::bad("Bitte Seiten oder Minuten angeben."));
+    }
+    let book_id = clean(edit.book_id);
+    if let Some(ref bid) = book_id {
+        crate::visibility::ensure_accessible(db, user_id, bid).await?;
+    }
+    let res = sqlx::query(
+        "UPDATE reading_logs SET book_id = ?, log_date = ?, pages_read = ?, minutes_read = ? WHERE id = ? AND user_id = ?",
+    )
+    .bind(&book_id)
+    .bind(&day)
+    .bind(edit.pages_read)
+    .bind(edit.minutes_read)
+    .bind(log_id)
+    .bind(user_id)
+    .execute(db)
+    .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    crate::stats::invalidate_pace(user_id);
+    let sql = format!("{LOG_COLUMNS} WHERE l.id = ?");
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(log_id).fetch_one(db).await?)
 }
 
 pub async fn delete_log(db: &SqlitePool, user_id: i64, log_id: &str) -> AppResult<()> {

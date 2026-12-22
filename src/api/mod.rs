@@ -63,7 +63,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/me/notifications", get(crate::notify::get_settings).put(crate::notify::put_settings))
         .route("/me/notifications/test", post(crate::notify::send_test))
         .route("/activity", get(extra::get_activity).post(extra::log_activity))
-        .route("/activity/{id}", delete(extra::delete_activity))
+        .route("/activity/day/{date}", get(extra::get_activity_day))
+        .route("/activity/{id}", put(extra::update_activity).delete(extra::delete_activity))
         .route("/tierlist", get(crate::tierlist::get_tierlist).put(crate::tierlist::put_tierlist))
         .route("/booklists", get(crate::booklists::list_booklists))
         .route("/booklists/{id}", get(crate::booklists::get_booklist))
@@ -139,6 +140,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/books/{id}/sync-resolve", post(books::sync_resolve))
         .route("/books/{id}/reading", put(books::update_reading))
         .route("/books/{id}/plan", put(books::update_plan))
+        .route("/books/{id}/page", post(books::set_page))
         .route("/books/{id}/reader-progress", put(extra::put_reader_progress))
         .route(
             "/books/{id}/reader-highlights",

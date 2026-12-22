@@ -902,6 +902,23 @@ pub async fn log_activity(
     Ok((StatusCode::CREATED, Json(item)))
 }
 
+pub async fn get_activity_day(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(date): Path<String>,
+) -> AppResult<Json<Vec<crate::activity::ReadingLogItem>>> {
+    Ok(Json(crate::activity::logs_of_day(&state.db, user.id, &date).await?))
+}
+
+pub async fn update_activity(
+    State(state): State<AppState>,
+    Extension(user): Extension<CurrentUser>,
+    Path(log_id): Path<String>,
+    Json(input): Json<crate::activity::LogEdit>,
+) -> AppResult<Json<crate::activity::ReadingLogItem>> {
+    Ok(Json(crate::activity::update_log(&state.db, user.id, &log_id, input).await?))
+}
+
 pub async fn delete_activity(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,

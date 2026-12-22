@@ -6,6 +6,7 @@ import { goalProgress } from './goals.js';
 import { todayIso } from './dates.js';
 import { WIDGETS, DEFAULT_LAYOUT, SIZE_LABELS, normalizeLayout, availableSizes, canAddAgain, previewOpt, esc, fmtDate, WIDGET_IDS, isTall } from './widgets.js';
 import { confirmDialog } from './ui.js';
+import { openDayLog } from './day-log.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -358,6 +359,17 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
       if (p) { p.hidden = false; $('#dash-toggle-log', viewRoot)?.setAttribute('aria-expanded', 'true'); $('#dl-pages', viewRoot)?.focus(); }
       return;
     }
+    const dayBtn = t.closest('[data-day-log]');
+    if (dayBtn) {
+      if (editing) return;
+      openDayLog({
+        date: dayBtn.dataset.dayLog,
+        books,
+        estimated: new Set((activity?.daily || []).filter((d) => d.estimated).map((d) => d.date)),
+        onChanged: onRefresh,
+      });
+      return;
+    }
     const bump = t.closest('[data-dash-bump]');
     if (bump) {
       const pages = Number(bump.dataset.bumpPages || 15);
@@ -381,6 +393,42 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
       } catch (err) {
         toast?.(err.message, 'error');
       }
+    }
+  });
+
+  root.addEventListener('submit', async (e) => {
+    const form = e.target instanceof Element ? e.target.closest('[data-page-form]') : null;
+    if (!form) return;
+    e.preventDefault();
+    const book = books.find((b) => b.id === form.dataset.pageForm);
+    const page = Number(form.elements.page.value);
+    if (!Number.isInteger(page) || page < 1 || (book?.page_count && page > book.page_count)) {
+      toast?.(book?.page_count ? `Bitte eine Seite von 1 bis ${book.page_count} eintragen.` : 'Bitte eine Seite ab 1 eintragen.', 'error');
+      form.elements.page.focus();
+      return;
+    }
+    const btn = form.querySelector('button');
+    btn.disabled = true;
+    try {
+      const saved = await api.setBookPage(book.id, { page });
+      await onRefresh?.();
+      toast?.(saved.status === 'read' ? 'Letzte Seite erreicht, Buch beendet.' : `Seite ${page} gespeichert.`, {
+        kind: 'ok',
+        actionLabel: 'Rückgängig',
+        actionTitle: 'Seitenstand zurücksetzen',
+        onAction: async () => {
+          try {
+            const rep = await api.undoBooks();
+            toast?.(rep?.restored_count ? 'Rückgängig gemacht.' : (rep?.conflicts?.[0]?.reason || 'Nichts zum Rückgängigmachen gefunden.'), rep?.restored_count ? 'ok' : 'error');
+            await onRefresh?.();
+          } catch (err) {
+            toast?.(err.message, 'error');
+          }
+        },
+      });
+    } catch (err) {
+      btn.disabled = false;
+      toast?.(err.message, 'error');
     }
   });
 

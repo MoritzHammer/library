@@ -45,6 +45,9 @@ pub struct ReadingInput {
     pub lent_to: Option<Option<String>>,
     #[serde(default, deserialize_with = "deserialize_opt_opt")]
     pub lent_at: Option<Option<String>>,
+    /// Tag, für den die gelesenen Seiten zählen (Standard: heute). Ändert nur die Leseaktivität.
+    #[serde(default)]
+    pub activity_date: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -80,6 +83,52 @@ pub async fn save_reading_with_undo(
     save_reading_inner(db, user_id, book_id, input, Some(group_id)).await
 }
 
+/// Eingabe für „Ich bin auf Seite …“: übernimmt den gespeicherten Stand und setzt nur die Seite.
+/// Die letzte Seite beendet das Buch, wie beim Eintragen über die Übersicht.
+pub async fn page_input(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    page: i64,
+    date: Option<String>,
+) -> AppResult<ReadingInput> {
+    let day = crate::activity::past_or_today(date)?;
+    let pages: Option<i64> = sqlx::query_scalar::<_, Option<i64>>("SELECT page_count FROM books WHERE id = ?")
+        .bind(book_id)
+        .fetch_optional(db)
+        .await?
+        .ok_or(AppError::NotFound)?
+        .filter(|&p| p > 0);
+    if page < 1 || pages.is_some_and(|max| page > max) {
+        return Err(AppError::bad(match pages {
+            Some(max) => format!("Die Seite muss zwischen 1 und {max} liegen."),
+            None => "Die Seite muss mindestens 1 sein.".into(),
+        }));
+    }
+    type Row = (Option<i64>, Option<i64>, Option<String>, Option<String>);
+    let (rating, current_chapter, started_at, notes): Row = sqlx::query_as(
+        "SELECT rating, current_chapter, started_at, notes FROM reading_states WHERE user_id = ? AND book_id = ?",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .fetch_optional(db)
+    .await?
+    .unwrap_or_default();
+    let done = pages == Some(page);
+    Ok(ReadingInput {
+        status: if done { "read" } else { "reading" }.into(),
+        rating,
+        current_page: Some(page),
+        current_chapter,
+        // Ein nachgetragener Tag vor dem Beginn verschiebt den Beginn mit.
+        started_at: Some(started_at.filter(|s| *s <= day).unwrap_or_else(|| day.clone())),
+        finished_at: done.then(|| day.clone()),
+        notes,
+        activity_date: Some(day),
+        ..Default::default()
+    })
+}
+
 /// Wie `save_reading_with_undo`, bucht zusätzlich die Seitendifferenz als heutige Leseaktivität.
 /// Nur für Eingaben auf der Buchseite: Importe und Sammelaktionen sollen keine Aktivität erzeugen.
 pub async fn save_reading_with_activity(
@@ -90,6 +139,7 @@ pub async fn save_reading_with_activity(
     group_id: &str,
 ) -> AppResult<ReadingState> {
     let today = crate::util::today();
+    let day = crate::activity::past_or_today(input.activity_date.clone())?;
     let prev: Option<(String, Option<i64>)> =
         sqlx::query_as("SELECT status, current_page FROM reading_states WHERE user_id = ? AND book_id = ?")
             .bind(user_id)
@@ -111,11 +161,11 @@ pub async fn save_reading_with_activity(
         prev_page,
         &state.status,
         state.current_page,
-        state.finished_at.as_deref() == Some(today.as_str()),
+        state.finished_at.as_deref().is_some_and(|f| f == today || f == day),
         has_logs,
     );
     let mut tx = db.begin().await?;
-    let applied = crate::activity::apply_page_change(&mut tx, user_id, book_id, &today, delta).await?;
+    let applied = crate::activity::apply_page_change(&mut tx, user_id, book_id, &day, delta).await?;
     tx.commit().await?;
     if applied != 0 {
         record_undo_entry(
@@ -124,7 +174,7 @@ pub async fn save_reading_with_activity(
             group_id,
             book_id,
             "page_log",
-            Some(&today),
+            Some(&day),
             Some(&applied.to_string()),
             &now_iso(),
         )

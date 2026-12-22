@@ -79,6 +79,19 @@ pub async fn save_reader_progress_checked(
     Ok(ReaderProgressOutcome::Saved(saved))
 }
 
+/// Kapitel, die beim Weiterblättern höchstens als gelesen gelten. Größere Schritte sind Sprünge im Verzeichnis.
+const MAX_READ_STEP: i64 = 3;
+
+/// Gelesene Seiten beim Wechsel von Kapitel `from` zu `to`: Öffnen allein zählt nicht, erst das
+/// Weiterblättern. Zurückblättern zieht dieselben Seiten wieder ab.
+pub(super) fn chapter_step_pages(from: i64, to: i64, total: i64, pages: i64) -> i64 {
+    if total <= 1 || pages <= 0 || (to - from).abs() > MAX_READ_STEP {
+        return 0;
+    }
+    let start = |ch: i64| (ch as f64 / total as f64 * pages as f64).round() as i64;
+    start(to) - start(from)
+}
+
 pub async fn save_reader_progress(
     db: &SqlitePool,
     user_id: i64,
@@ -103,6 +116,12 @@ pub async fn save_reader_progress(
     });
     let now = now_iso();
     let today_str = today();
+    let prev: Option<(String, Option<i64>)> =
+        sqlx::query_as("SELECT status, current_chapter FROM reading_states WHERE user_id = ? AND book_id = ?")
+            .bind(user_id)
+            .bind(book_id)
+            .fetch_optional(db)
+            .await?;
     sqlx::query(
         "INSERT INTO reading_states (user_id, book_id, status, current_page, current_chapter, started_at, updated_at)
          VALUES (?, ?, 'reading', ?, ?, ?, ?)
@@ -122,5 +141,14 @@ pub async fn save_reader_progress(
     .execute(db)
     .await?;
     let _ = crate::shelves::remove_from_up_next(db, user_id, book_id).await;
+
+    if let (Some((status, Some(from))), Some(p)) = (prev, pages) {
+        if status != "read" {
+            let delta = chapter_step_pages(from, chapter, total_chapters, p);
+            let mut tx = db.begin().await?;
+            crate::activity::apply_page_change(&mut tx, user_id, book_id, &today_str, delta).await?;
+            tx.commit().await?;
+        }
+    }
     Ok(())
 }

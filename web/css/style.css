@@ -2651,6 +2651,25 @@ body.is-night .dash-w--ink { background: #F2EFE9; border-color: #F2EFE9; color: 
 .dash-bar-track { flex: 1 1 auto; width: 100%; min-height: 0; display: flex; align-items: flex-end; }
 .dash-bar { display: block; width: 100%; background: var(--ink); opacity: 0.28; border-radius: 2px 2px 0 0; }
 .dash-bars--thin { gap: 2px; }
+button.dash-bar-col { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+button.dash-bar-col:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+@media (hover: hover) { button.dash-bar-col:hover .dash-bar { opacity: 0.6; } button.dash-bar-col.is-today:hover .dash-bar { opacity: 0.85; } }
+.dash-page-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.dash-page-form label { font-size: 0.8125rem; font-weight: 700; color: var(--muted); }
+.dash-page-form .input { width: 84px; }
+@media (max-width: 699px) { .dash-page-form label { flex: 1 1 100%; } }
+
+/* Dialog „Leseeinträge“ */
+.day-log { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.day-log > .btn { align-self: flex-start; }
+.day-log-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.day-log-day { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.day-log-list { list-style: none; display: grid; }
+.day-log-list > li { border-bottom: 1px solid var(--line); }
+.day-log-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; }
+.day-log-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.day-log-form { display: grid; gap: 12px; padding: 12px 0; }
+.day-log-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 12px; }
 .dash-cmp { margin-top: auto; display: grid; gap: 6px; }
 .dash-cmp-row { display: grid; gap: 3px; }
 .dash-cmp-row .bar-track, .dash-cmp-row .bar-fill { display: block; }

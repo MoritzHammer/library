@@ -210,6 +210,25 @@ pub async fn delete_one(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub struct PageBody {
+    pub page: i64,
+    #[serde(default)]
+    pub date: Option<String>,
+}
+
+/// „Ich bin auf Seite …“: setzt nur die Seite und zählt die Differenz als Leseaktivität.
+pub async fn set_page(
+    state: State<AppState>,
+    user: Extension<CurrentUser>,
+    Path(id): Path<String>,
+    Json(body): Json<PageBody>,
+) -> AppResult<Json<ReadingState>> {
+    visibility::ensure_accessible(&state.db, user.id, &id).await?;
+    let input = books::page_input(&state.db, user.id, &id, body.page, body.date).await?;
+    update_reading(state, user, Path(id), Json(input)).await
+}
+
 pub async fn update_reading(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,

@@ -454,7 +454,7 @@ Priorität: P3
 - [ ] Änderungen über Branch und Pull Request mit grüner CI nach `main` bringen; Branch-Schutz für `main` aktivieren.
 - [ ] Commits thematisch getrennt halten, ein Feature oder Fix pro Commit.
 - [x] Versionierte Image-Tags veröffentlichen (`.github/workflows/docker.yml` baut Images nur noch bei Releases `vX.Y.Z` oder manuellem Workflow-Start, nicht bei jedem Push auf `main`).
-- [ ] `docker-compose.yml` standardmäßig auf festen Tag oder Digest statt `latest` mit `pull_policy: always` umstellen (aktuell nur als Kommentar empfohlen).
+- [x] `docker-compose.yml` standardmäßig auf festen Tag oder Digest statt `latest` mit `pull_policy: always` umstellen (aktuell nur als Kommentar empfohlen).
 - **Stand 13.12.2026:** Update- und Rollback-Ablauf inklusive Backup (T06) ist in `SETUP.md` (Abschnitt 7) beschrieben.
 - **Stand 16.12.2026:** Vom Nutzer als irrelevant eingestuft, wird nicht weiterverfolgt.
 - **Abnahme:** Ein Push auf `main` ändert die Produktion nicht ohne bewusstes Update. Update- und Rollback-Ablauf inklusive Backup (T06) ist in `SETUP.md` beschrieben.
