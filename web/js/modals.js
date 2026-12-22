@@ -49,8 +49,8 @@ export function createFeatureModals({
       const wlId = state.me?.wishlist_shelf_id;
 
       body.innerHTML = `
-        <form id="surprise-form" class="panel" style="margin-bottom:14px;">
-          <div class="form-grid" style="margin-bottom:12px;">
+        <form id="surprise-form" class="panel u-mb-14">
+          <div class="form-grid u-mb-12">
             <div class="field">
               <label for="surp-status">Status</label>
               <select id="surp-status" class="select">
@@ -76,11 +76,11 @@ export function createFeatureModals({
               </select>
             </div>
           </div>
-          <label class="checkbox-row" style="margin-bottom:12px;">
+          <label class="checkbox-row u-mb-12">
             <input type="checkbox" id="surp-owned" checked />
             <span>Nur verfügbare Bücher</span>
           </label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <div class="u-flex u-gap-8 u-wrap">
             <button type="button" class="btn btn--primary btn--sm" id="btn-surp-one" title="Ein zufälliges passendes Buch ziehen">1 Buch ziehen</button>
             <button type="button" class="btn btn--outline btn--sm" id="btn-surp-five" title="Bis zu fünf zufällige passende Bücher anzeigen">5 zur Auswahl</button>
             <span class="meta-label" id="surp-pool-count" style="align-self:center;"></span>
@@ -254,7 +254,7 @@ export function createFeatureModals({
           <div class="alert-box" role="alert">
             <strong>Ablage konnte nicht geladen werden</strong>
             <span>${esc(err.message)}</span>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-drops-retry" style="align-self:flex-start;" title="Ablage erneut laden">Erneut versuchen</button>
+            <button type="button" class="btn btn--outline btn--sm u-self-start" id="btn-drops-retry" title="Ablage erneut laden">Erneut versuchen</button>
           </div>`;
         $('#btn-drops-retry', container)?.addEventListener('click', loadAndRender);
         return;
@@ -295,7 +295,7 @@ export function createFeatureModals({
           ` : ''}
 
           <div class="drop-mobi-info">
-            <strong>Format-Hinweis:</strong> Bitte möglichst <code>.mobi</code>-Dateien ablegen (für fremde Kindles). EPUBs aus deiner Bibliothek werden auf Wunsch automatisch nach <code>.mobi</code> konvertiert und isoliert in der Ablage gespeichert.${statusBits.length ? `<div class="meta-label" style="margin-top:4px;">${esc(statusBits.join(' · '))}</div>` : ''}
+            <strong>Format-Hinweis:</strong> Bitte möglichst <code>.mobi</code>-Dateien ablegen (für fremde Kindles). EPUBs aus deiner Bibliothek werden auf Wunsch automatisch nach <code>.mobi</code> konvertiert und isoliert in der Ablage gespeichert.${statusBits.length ? `<div class="meta-label u-mt-4">${esc(statusBits.join(' · '))}</div>` : ''}
           </div>
 
           ${lastWarnings.length ? `
@@ -321,24 +321,24 @@ export function createFeatureModals({
 
           ${libraryFileBooks.length ? `
             <div class="pub-drop-subblock">
-              <div class="panel-head" style="margin-bottom:8px;">
-                <h4 class="shelf-title" style="font-size:0.875rem;">Aus eigener Bibliothek bereitstellen</h4>
+              <div class="panel-head u-mb-8">
+                <h4 class="shelf-title u-text-sm">Aus eigener Bibliothek bereitstellen</h4>
                 <span class="meta-label">Kopiert .mobi oder konvertiert .epub -&gt; .mobi</span>
               </div>
               <div class="drop-lib-picker">
-                <div style="min-width:0;">
-                  <label for="drop-lib-filter" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Buch in Bibliothek filtern</label>
+                <div class="u-min-0">
+                  <label class="sr-only" for="drop-lib-filter">Buch in Bibliothek filtern</label>
                   <input type="search" id="drop-lib-filter" class="input input--sm" value="${esc(libPickerFilter)}" placeholder="Bibliothek filtern …" aria-label="Buch in Bibliothek filtern" />
                 </div>
-                <div style="min-width:0;">
-                  <label for="drop-lib-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Buch aus Bibliothek wählen</label>
-                  <select id="drop-lib-select" class="select" style="width:100%;" aria-label="Buch aus Bibliothek wählen">
+                <div class="u-min-0">
+                  <label class="sr-only" for="drop-lib-select">Buch aus Bibliothek wählen</label>
+                  <select id="drop-lib-select" class="select u-w-full" aria-label="Buch aus Bibliothek wählen">
                     ${filteredLibBooks.slice(0, 120).map((b) => `
                       <option value="${esc(b.id)}">${esc(b.title)}${b.authors?.length ? ` (${esc(b.authors[0])})` : ''}</option>
                     `).join('') || '<option value="">Kein Treffer</option>'}
                   </select>
                 </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <div class="u-flex u-gap-6 u-wrap">
                   <button type="button" class="btn btn--outline btn--sm" id="btn-drop-lib-now" title="Ausgewähltes Buch sofort als .mobi in der Ablage bereitstellen">Sofort (.mobi)</button>
                   <button type="button" class="btn btn--outline btn--sm" id="btn-drop-lib-queue" title="Ausgewähltes Buch in die Nacht-Queue zur .mobi-Konvertierung einreihen">In Nacht-Queue</button>
                 </div>
@@ -347,8 +347,8 @@ export function createFeatureModals({
           ` : ''}
 
           <div class="pub-drop-subblock">
-            <div class="panel-head" style="margin-bottom:8px;">
-              <h4 class="shelf-title" style="font-size:0.875rem;">Offene Buchanfragen (${openReqs.length})</h4>
+            <div class="panel-head u-mb-8">
+              <h4 class="shelf-title u-text-sm">Offene Buchanfragen (${openReqs.length})</h4>
               ${doneReqs.length ? `<span class="meta-label">${doneReqs.length} erledigt</span>` : ''}
             </div>
             ${requests.length ? `
@@ -388,15 +388,15 @@ export function createFeatureModals({
           </div>
 
           <div class="pub-drop-subblock">
-            <div class="panel-head" style="margin-bottom:8px;">
-              <h4 class="shelf-title" style="font-size:0.875rem;">Öffentlich bereitgestellte Dateien (${files.length})</h4>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <div class="panel-head u-mb-8">
+              <h4 class="shelf-title u-text-sm">Öffentlich bereitgestellte Dateien (${files.length})</h4>
+              <div class="u-flex u-gap-6 u-wrap u-items-center">
                 ${files.length ? `<a href="${api.adminDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm">ZIP testen</a>` : ''}
                 ${files.length ? `<button type="button" class="btn btn--danger btn--sm" id="btn-admin-clear-drops" title="Alle öffentlich bereitgestellten Dateien entfernen">Alle leeren</button>` : ''}
               </div>
             </div>
             ${nonMobiStored.length ? `
-              <div class="drop-mobi-warn" style="margin-bottom:8px;">
+              <div class="drop-mobi-warn u-mb-8">
                 <strong>Hinweis:</strong> ${nonMobiStored.length} ${nonMobiStored.length === 1 ? 'Datei ist keine .mobi-Datei' : 'Dateien sind keine .mobi-Dateien'}.
               </div>
             ` : ''}
@@ -687,7 +687,7 @@ export function createFeatureModals({
             <div class="alert-box" role="alert">
               <strong>Duplikatprüfung fehlgeschlagen</strong>
               <span>${esc(err.message)}</span>
-              <button type="button" class="btn btn--outline btn--sm" id="btn-dup-retry" style="align-self:flex-start;" title="Duplikatprüfung erneut starten">Erneut versuchen</button>
+              <button type="button" class="btn btn--outline btn--sm u-self-start" id="btn-dup-retry" title="Duplikatprüfung erneut starten">Erneut versuchen</button>
             </div>`;
           $('#btn-dup-retry', body)?.addEventListener('click', loadAndRender);
           return;
@@ -706,8 +706,8 @@ export function createFeatureModals({
           body.innerHTML = `
             <div class="empty-state">
               <strong>Keine möglichen Duplikate gefunden.</strong>
-              <p class="meta-label" style="margin-top:6px;">Alle bekannten Paare wurden bereits geprüft oder zusammengeführt.</p>
-              <button type="button" class="btn btn--outline btn--sm" id="btn-dup-rescan" style="margin-top:10px;" title="Bibliothek erneut auf Duplikate prüfen">Erneut prüfen</button>
+              <p class="meta-label u-mt-6">Alle bekannten Paare wurden bereits geprüft oder zusammengeführt.</p>
+              <button type="button" class="btn btn--outline btn--sm u-mt-10" id="btn-dup-rescan" title="Bibliothek erneut auf Duplikate prüfen">Erneut prüfen</button>
             </div>
           `;
           $('#btn-dup-rescan', body)?.addEventListener('click', loadAndRender);
@@ -913,7 +913,7 @@ export function createFeatureModals({
             <div class="alert-box" role="alert">
               <strong>Qualitätsprüfung fehlgeschlagen</strong>
               <span>${esc(err.message)}</span>
-              <button type="button" class="btn btn--outline btn--sm" id="btn-quality-retry" style="align-self:flex-start;" title="Qualitätsprüfung erneut starten">Erneut versuchen</button>
+              <button type="button" class="btn btn--outline btn--sm u-self-start" id="btn-quality-retry" title="Qualitätsprüfung erneut starten">Erneut versuchen</button>
             </div>`;
           $('#btn-quality-retry', body)?.addEventListener('click', loadAndRender);
           return;
@@ -934,8 +934,8 @@ export function createFeatureModals({
           body.innerHTML = `
             <div class="empty-state">
               <strong>Keine offenen Qualitätsprobleme.</strong>
-              <p class="meta-label" style="margin-top:6px;">Alle Regeln sind erfüllt oder bereits geprüft. Manuelle Korrekturen bleiben geschützt.</p>
-              <button type="button" class="btn btn--outline btn--sm" id="btn-quality-rescan" style="margin-top:10px;" title="Metadaten-Qualität erneut prüfen">Erneut prüfen</button>
+              <p class="meta-label u-mt-6">Alle Regeln sind erfüllt oder bereits geprüft. Manuelle Korrekturen bleiben geschützt.</p>
+              <button type="button" class="btn btn--outline btn--sm u-mt-10" id="btn-quality-rescan" title="Metadaten-Qualität erneut prüfen">Erneut prüfen</button>
             </div>
           `;
           $('#btn-quality-rescan', body)?.addEventListener('click', loadAndRender);
@@ -968,13 +968,13 @@ export function createFeatureModals({
                   <div class="quality-card-head">
                     <div>
                       <a class="dup-book-title" href="#/book/${encodeURIComponent(it.book_id)}" data-qi-open>${esc(it.book_title || 'Unbenanntes Buch')}</a>
-                      <div class="meta-label" style="margin-top:2px;">
+                      <div class="meta-label u-mt-2">
                         ${esc(info.label)} · Feld: ${esc(fieldLabel)} · Herkunft: ${esc(srcLabel)}
                       </div>
                     </div>
                     <span class="badge badge--abandoned">${esc(info.label)}</span>
                   </div>
-                  <p class="body-copy" style="font-size:0.875rem;margin:0;">
+                  <p class="body-copy u-text-sm u-m-0">
                     <strong>Hinweis:</strong> ${esc(it.reason || info.explain)}
                     ${info.explain && it.reason && info.explain !== it.reason ? `<span class="meta-label" style="display:block;margin-top:3px;">Regel: ${esc(info.explain)}</span>` : ''}
                   </p>
@@ -1112,7 +1112,7 @@ export function createFeatureModals({
           body.innerHTML = `
             <div class="empty-state">
               <strong>Alle Einträge bearbeitet.</strong>
-              <p class="meta-label" style="margin-top:6px;">Keine offenen Bücher mehr in der Import-Nachbearbeitung.</p>
+              <p class="meta-label u-mt-6">Keine offenen Bücher mehr in der Import-Nachbearbeitung.</p>
             </div>`;
           return;
         }
@@ -1336,7 +1336,7 @@ export function createFeatureModals({
           <div class="alert-box" role="alert">
             <strong>Nacht-Jobs konnten nicht geladen werden</strong>
             <span>${esc(err.message)}</span>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-jobs-retry" style="align-self:flex-start;" title="Nacht-Jobs erneut laden">Erneut versuchen</button>
+            <button type="button" class="btn btn--outline btn--sm u-self-start" id="btn-jobs-retry" title="Nacht-Jobs erneut laden">Erneut versuchen</button>
           </div>`;
         $('#btn-jobs-retry', container)?.addEventListener('click', loadAndRender);
         return;
@@ -1356,7 +1356,7 @@ export function createFeatureModals({
             <form id="jobs-settings-form" class="jobs-settings-grid">
               <div class="field">
                 <label for="job-time">Nachtlauf-Uhrzeit</label>
-                <div style="display:flex;gap:6px;align-items:center;">
+                <div class="u-flex u-gap-6 u-items-center">
                   <input type="time" id="job-time" class="input input--sm" value="${isOff ? '03:00' : esc(s.nightly_job_time || '03:00')}" ${isOff ? 'disabled' : ''} />
                   <label class="checkbox-row" style="margin:0;white-space:nowrap;">
                     <input type="checkbox" id="job-time-off" ${isOff ? 'checked' : ''} />
@@ -1372,7 +1372,7 @@ export function createFeatureModals({
                 <label for="job-backup-keep">SQLite-Backups (Tage)</label>
                 <input type="number" id="job-backup-keep" class="input input--sm" min="0" max="90" value="${Number(s.backup_keep_days ?? 7)}" />
               </div>
-              <div class="field" style="justify-content:flex-end;">
+              <div class="field u-justify-end">
                 <button type="submit" class="btn btn--outline btn--sm" title="Zeitplan und Aufbewahrungsfristen speichern">Zeitplan speichern</button>
               </div>
             </form>
@@ -1394,8 +1394,8 @@ export function createFeatureModals({
           </div>
 
           <div class="pub-drop-subblock">
-            <div class="panel-head" style="margin-bottom:8px;">
-              <h4 class="shelf-title" style="font-size:0.875rem;">Warteschlange (${jobs.length})</h4>
+            <div class="panel-head u-mb-8">
+              <h4 class="shelf-title u-text-sm">Warteschlange (${jobs.length})</h4>
               <span class="meta-label">${queuedCount} offen · sequentiell bei Nachtlauf</span>
             </div>
             ${jobs.length ? `
@@ -1432,8 +1432,8 @@ export function createFeatureModals({
 
           ${isAdmin ? `
             <div class="pub-drop-subblock">
-              <div class="panel-head" style="margin-bottom:8px;">
-                <h4 class="shelf-title" style="font-size:0.875rem;">SQLite-Datenbank-Backups (${backups.length})</h4>
+              <div class="panel-head u-mb-8">
+                <h4 class="shelf-title u-text-sm">SQLite-Datenbank-Backups (${backups.length})</h4>
                 <button type="button" class="btn btn--outline btn--sm" id="btn-backup-now" title="Datenbank-Backup jetzt sofort erstellen">Jetzt sichern</button>
               </div>
               ${backups.length ? `

@@ -283,6 +283,8 @@ Es gibt keine benannten Abstands-Tokens, aber eine feste Skala. Verwende **nur**
 
 Raster mit Karten nutzen immer `repeat(auto-fill | auto-fit, minmax(min(100%, Xpx), 1fr))`, damit bei 320 px nichts überläuft.
 
+**Keine `style`-Attribute für feste Werte.** Kleine Korrekturen laufen über die Hilfsklassen am Anfang von `style.css` (`.u-mt-10`, `.u-mb-14`, `.u-gap-8`, `.u-flex`, `.u-w-full` …), alles Größere bekommt eine eigene Klasse. `style` ist nur für berechnete Werte erlaubt (`style="width:${pct}%"`).
+
 ### 5.3 Breakpoints
 
 Die App kennt **drei Zustände**: Handy, Tablet, Desktop. Die harte Grenze zwischen „Handy-Navigation“ und „Desktop-Navigation“ ist **960 / 961 px**.
@@ -308,7 +310,7 @@ Hilfsklassen: `.only-mobile` (nur bis 960 px sichtbar), `.only-desktop` (nur ab 
 
 ## 6. Formen, Linien, Flächen, Glas
 
-- **Radien:** `--radius-sm: 2px` für Cover, Badges, Chips, Karten, Widgets. `--radius-md: 4px` für Knöpfe, Felder, Panels, Dialoge. **Keine** Pillenform für Knöpfe. `999px` nur für Fortschrittsbalken, Zähler-Badges, Such-Chips auf der Handy-Suchseite und Glasflächen.
+- **Radien:** `--radius-sm: 2px` für Cover, Badges, Chips, Karten, Widgets. `--radius-md: 4px` für Knöpfe, Felder, Panels, Dialoge. **Keine** Pillenform für Knöpfe. `999px` nur für Fortschrittsbalken, Zähler-Badges und Glasflächen. Auch Umschalter (`.seg-group`, `.mode-switch`) und Chips bleiben am Handy kantig.
 - **Linien statt Schatten.** Trennung erfolgt über `1px solid var(--line)`. Rahmen um bedienbare Dinge: `1px solid var(--line-strong)`. Betonte Trennung (z. B. vor dem Gefahrenbereich): `2px solid var(--line-strong)`. Akzentstriche: 3 px oben an KPI-Karten (`border-top: 3px solid var(--red | --blue | --yellow | --ink)`), 3 bis 5 px links an Hinweisen und Platzhalter-Covern.
 - **Schatten:** Auf dem Desktop praktisch keine. Einzige Ausnahme im Inhalt: Cover haben einen kaum sichtbaren Schatten (`0 1px 2px var(--cover-shadow)`), optional „Stark“ in den Cover-Einstellungen. Sonst erlaubt: `--glass-shadow` auf Glasflächen (Handy), der Tour-Spot (`box-shadow: 0 0 0 9999px rgba(16,17,19,.66)`), das Filter-Blatt (`0 -8px 24px rgba(0,0,0,.12)`).
 - **Abdunklung hinter Dialogen:** `rgba(16, 17, 19, 0.72)` (Glas-Modus 0,56; ohne Transparenz 0,78).
@@ -700,7 +702,7 @@ bulk-bar             nur im Auswahlmodus, sticky unten
   grid-template-areas: "back back" "cover info" "cover actions" "cover tabs" "cover parts"; }
 ```
 
-- Titel in **Serif** (`.detail-title`), Autor fett und als Link unterstrichen, Fortschritt als 0,5rem hoher Balken mit Tintenfüllung.
+- Titel in **Serif** (`.detail-title`), Autor fett und als Link unterstrichen, Fortschritt als 0,5rem hoher Balken mit roter Füllung.
 - Fakten als Definitionsliste mit zwei Spalten (`.book-facts`: `max-content | 1fr`), Weiteres hinter „Mehr Angaben“.
 - Ziel des Umbaus (gemessen bei 390 x 844): erster Blick unter 1100 px Höhe und unter 25 Bedienelemente.
 
@@ -851,6 +853,8 @@ Gerätewerte werden **vor dem ersten Zeichnen** von einem kleinen, synchronen Sk
 
 ## 14. Komponenten-Katalog
 
+> **Aktionslisten in Einstellungen:** Mehrere gleichrangige Aktionen stehen als Zeilen (`.tool-list` > `.tool-row`: Name, ein Satz, rechts ein `.btn--outline`), zwei Bereiche nebeneinander in `.settings-cols`. Keine eigene Fläche im Panel, kein gefüllter Knopf je Zeile.
+
 Alle Komponenten sind in `style.css` definiert. Neue Projekte übernehmen diese Definitionen wörtlich.
 
 ### 14.1 Knöpfe
@@ -930,7 +934,7 @@ Einheitliche Bauart für `<details>`: Zusammenfassung min. 44 bis 48 px hoch, fe
 ### 14.9 Fortschritt und Bewertung
 
 - Fortschritt auf dem Cover: 5 px, Grund `rgba(16,17,19,.55)`, Füllung rot.
-- Fortschritt auf der Detailseite: 0,5rem, Rahmen, Pille, Füllung Tinte.
+- Fortschritt auf der Detailseite: 0,5rem, Rahmen, Pille, Füllung rot (Lesefortschritt ist überall rot).
 - Balkenliste (`.bar-list`): Kopfzeile Name/Zahl, Spur 8 px mit Haarlinie, Füllung Tinte oder Farbe.
 - Sterne: fünf `button.star-btn` 44 x 44 mit 28-px-SVG, Halbschritte (zweiter Klick), daneben Wert in Display-Schrift. Sterne im Text in `--yellow-deep`.
 

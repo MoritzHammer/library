@@ -63,7 +63,7 @@ export function openCoverModal(book, ctx) {
       body.querySelectorAll('[data-ctab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ctab === tab)));
       if (tab === 'web') {
         panel.innerHTML = `
-          <form id="cover-search-form" class="form-grid" style="margin-bottom:16px;">
+          <form id="cover-search-form" class="form-grid u-mb-16">
             <div class="field">
               <label for="cs-q">Titel / Suchbegriff</label>
               <input id="cs-q" class="input" value="${esc(book.title)}" required />
@@ -72,7 +72,7 @@ export function openCoverModal(book, ctx) {
               <label for="cs-author">Autor (optional)</label>
               <input id="cs-author" class="input" value="${esc((book.authors || [])[0] || '')}" />
             </div>
-            <div class="field" style="justify-content:flex-end;">
+            <div class="field u-justify-end">
               <button type="submit" class="btn btn--primary" title="Cover-Suche starten">Cover suchen</button>
             </div>
           </form>
@@ -206,7 +206,7 @@ export function openEnrichModal(book, ctx) {
         <div class="field"><label for="en-title">Titel</label><input id="en-title" class="input" value="${esc(book.title)}" /></div>
         <div class="field"><label for="en-author">Autor</label><input id="en-author" class="input" value="${esc((book.authors || [])[0] || '')}" /></div>
         <div class="field"><label for="en-isbn">ISBN</label><input id="en-isbn" class="input" value="${esc(book.isbn13 || '')}" /></div>
-        <div class="field" style="justify-content:flex-end;"><button type="submit" class="btn btn--primary" title="Metadaten erneut suchen">Suchen</button></div>
+        <div class="field u-justify-end"><button type="submit" class="btn btn--primary" title="Metadaten erneut suchen">Suchen</button></div>
       </form>
       <div id="enrich-results" class="result-list"><p class="meta-label">Suche läuft …</p></div>
     `;

@@ -67,7 +67,7 @@ export async function renderQuotesView({ viewRoot, books, me, toast, onQuotesCha
       <div class="alert-box" role="alert">
         <strong>Zitate konnten nicht geladen werden</strong>
         <span>${esc(err.message)}</span>
-        <button type="button" class="btn btn--outline btn--sm" id="quotes-retry" style="align-self:flex-start;" title="Zitate erneut laden">Erneut versuchen</button>
+        <button type="button" class="btn btn--outline btn--sm u-self-start" id="quotes-retry" title="Zitate erneut laden">Erneut versuchen</button>
       </div>`;
     $('#quotes-retry', viewRoot)?.addEventListener('click', () => renderQuotesView({ viewRoot, books, me, toast, onQuotesChanged }));
     return;
@@ -89,7 +89,7 @@ function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
 
   openModal('Zitat bearbeiten', (body) => {
     body.innerHTML = `
-      <form id="quote-edit-form" style="display:flex;flex-direction:column;gap:14px;">
+      <form class="u-flex u-col u-gap-14" id="quote-edit-form">
         <div class="field">
           <label for="qe-text">Zitat *</label>
           <textarea id="qe-text" class="textarea" style="min-height:100px;" required>${esc(quote.quote_text)}</textarea>
@@ -118,7 +118,7 @@ function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
             }).join('')}
           </div>
         </div>
-        <div class="form-grid" style="align-items:center;">
+        <div class="form-grid u-items-center">
           <label class="checkbox-row">
             <input type="checkbox" id="qe-fav"${quote.is_favorite ? ' checked' : ''} />
             <span>Lieblingszitat (★)</span>
@@ -245,11 +245,11 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
     <details class="quotes-fold" id="quote-add-box">
       <summary class="quotes-fold-head">Zitat hinzufügen</summary>
       ${sortedBooks.length ? `
-        <form id="quote-add-form" style="display:flex;flex-direction:column;gap:12px;">
+        <form class="u-flex u-col u-gap-12" id="quote-add-form">
           <div class="form-grid">
             <div class="field">
               <label for="qa-book">Buch</label>
-              <select id="qa-book" class="select" style="width:100%;" required>
+              <select id="qa-book" class="select u-w-full" required>
                 <option value="">Buch auswählen …</option>
                 ${sortedBooks.map((b) => `<option value="${esc(b.id)}">${esc(b.title)}${b.authors?.length ? ` (${esc(b.authors[0])})` : ''}</option>`).join('')}
               </select>
@@ -270,12 +270,12 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
           <div class="form-grid">
             <div class="field">
               <label for="qa-rating">Bewertung (1 bis 10)</label>
-              <select id="qa-rating" class="select" style="width:100%;">
+              <select id="qa-rating" class="select u-w-full">
                 ${renderRatingOptions(null)}
               </select>
             </div>
           </div>
-          <div class="form-grid" style="align-items:end;">
+          <div class="form-grid u-items-end">
             <div class="field">
               <label for="qa-note">Gedanke / Kontext (optional)</label>
               <input type="text" id="qa-note" class="input" placeholder="Warum dir diese Stelle gefallen hat …" />
@@ -317,9 +317,9 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
       </div>
     </details>
 
-    <div class="toolbar" style="margin-bottom:12px;">
+    <div class="toolbar u-mb-12">
       <div class="search-field">
-        <label for="quotes-search" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Zitate durchsuchen</label>
+        <label class="sr-only" for="quotes-search">Zitate durchsuchen</label>
         <input type="search" id="quotes-search" class="input" value="${esc(quotesState.q)}" placeholder="Zitate, Bücher, Autoren, Kategorien oder Notizen …" aria-label="Zitate durchsuchen" />
       </div>
       <div class="seg-group" role="group" aria-label="Zitate filtern">
@@ -328,7 +328,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
       </div>
     </div>
 
-    <div class="quotes-filter-row" style="margin-bottom:18px;">
+    <div class="quotes-filter-row u-mb-18">
       <div class="quote-cat-bar" role="group" aria-label="Nach Kategorie filtern">
         <button type="button" class="quote-cat-chip${quotesState.category === '' ? ' is-active' : ''}" data-qcat="" aria-pressed="${quotesState.category === '' ? 'true' : 'false'}" title="Filter nach Kategorie zurücksetzen">Alle Kategorien</button>
         ${usedCats.map((cat) => `
@@ -351,7 +351,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
             <button type="button" data-qminrate="${opt.v}" aria-pressed="${quotesState.minRating === opt.v ? 'true' : 'false'}" title="${opt.v === 0 ? 'Alle Bewertungen anzeigen' : `Zitate mit mindestens ${opt.v} von 10 Punkten anzeigen`}">${opt.lbl}</button>
           `).join('')}
         </div>
-        <label for="quotes-sort" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Zitate sortieren</label>
+        <label class="sr-only" for="quotes-sort">Zitate sortieren</label>
         <select id="quotes-sort" class="select" aria-label="Zitate sortieren">
           <option value="newest"${quotesState.sort === 'newest' ? ' selected' : ''}>Neueste</option>
           <option value="rating"${quotesState.sort === 'rating' ? ' selected' : ''}>Beste Bewertung</option>
@@ -370,7 +370,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
                 <strong>${esc(q.book_title)}</strong>
                 ${q.book_authors?.length ? `<span class="meta-label">${esc(q.book_authors.join(', '))}</span>` : ''}
               </a>
-              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <div class="u-flex u-gap-6 u-items-center u-wrap">
                 ${q.rating != null ? `<span class="quote-rating-badge" title="Bewertung ${q.rating} von 10">${q.rating}/10</span>` : ''}
                 ${quoteCats(q).map((c) => `<button type="button" class="quote-cat-chip" data-qcat="${esc(c)}" title="Nach Kategorie ${esc(c)} filtern">${esc(c)}</button>`).join('')}
                 ${circleEnabled ? `
@@ -389,7 +389,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
               <span class="meta-label">
                 ${[q.page_ref, sourceLabel(q.source), fmtDate(q.created_at)].filter(Boolean).join(', ')}
               </span>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <div class="u-flex u-gap-6 u-wrap">
                 ${q.file_id && q.chapter_idx != null ? `<a class="btn btn--outline btn--sm" href="#/read/${esc(q.book_id)}/${esc(q.file_id)}?ch=${esc(q.chapter_idx)}&hl=${esc(q.id)}" title="Im Buch an dieser Stelle öffnen">Im Buch öffnen</a>` : ''}
                 ${quoteShareButtonHtml(q)}
                 <button type="button" class="btn btn--outline btn--sm" data-edit-quote="${esc(q.id)}" title="Zitat bearbeiten">Bearbeiten</button>
@@ -400,7 +400,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
         `).join('')}
       </div>
       ${visible.length > quotesState.limit ? `
-        <div style="display:flex;justify-content:center;margin-top:16px;">
+        <div class="u-flex u-justify-center u-mt-16">
           <button type="button" class="btn btn--outline" id="btn-quotes-more">Weitere anzeigen (${visible.length - quotesState.limit} übrig)</button>
         </div>
       ` : ''}

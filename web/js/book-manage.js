@@ -103,7 +103,7 @@ export function renderManageHtml(book, ctx) {
       ${auth ? `
       <div class="field book-sub">
         <label for="input-internal-vis">Sichtbarkeit im Lesekreis</label>
-        <select id="input-internal-vis" class="select" style="width:100%;">
+        <select id="input-internal-vis" class="select u-w-full">
           <option value="inherit" ${(book.internal_visibility || 'inherit') === 'inherit' ? 'selected' : ''}>Wie globale Lesekreis-Einstellung</option>
           <option value="private" ${book.internal_visibility === 'private' ? 'selected' : ''}>Privat (im Lesekreis verbergen)</option>
           <option value="internal" ${book.internal_visibility === 'internal' ? 'selected' : ''}>Im Lesekreis sichtbar</option>
@@ -122,7 +122,7 @@ export function renderManageHtml(book, ctx) {
     <section class="panel book-block" aria-label="Teilen">
       <details class="book-fold" open>
         <summary>Teilen &amp; QR-Code</summary>
-        <div class="manage-list" style="margin-top:10px;">
+        <div class="manage-list u-mt-10">
           <button type="button" class="manage-row" id="btn-share-book"><span class="manage-row-label">Link teilen</span><span class="manage-row-hint">Öffentliche Buchseite als Link</span></button>
           <button type="button" class="manage-row" id="btn-share-qr"><span class="manage-row-label">QR-Code anzeigen</span><span class="manage-row-hint">Zum Scannen, mit Widerruf</span></button>
         </div>
@@ -133,7 +133,7 @@ export function renderManageHtml(book, ctx) {
     <section class="panel book-block" aria-label="Gemeinsam lesen">
       <details class="book-fold" open>
         <summary>Gemeinsam lesen</summary>
-        <div style="margin-top:10px;">
+        <div class="u-mt-10">
           <div id="detail-circle-peers" class="circle-peers-row" hidden></div>
           <div id="detail-group-read" class="group-read-entry" hidden></div>
         </div>
@@ -149,7 +149,7 @@ export function renderManageHtml(book, ctx) {
         <div class="file-list" id="detail-files-list">
           ${fileRowsHtml(book, ctx)}
         </div>
-        <p class="meta-label" id="detail-offline-summary" style="margin-top:8px;" hidden></p>
+        <p class="meta-label u-mt-8" id="detail-offline-summary" hidden></p>
       ` : `
         <p class="meta-label book-sub">Noch keine E-Book-Datei hinterlegt.</p>
       `}

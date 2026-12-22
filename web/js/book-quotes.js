@@ -47,14 +47,14 @@ export function renderQuotesHtml(book, ctx) {
           <label for="dq-text">Neues Zitat aus diesem Buch</label>
           <textarea id="dq-text" class="textarea" style="min-height:76px;" required placeholder="Zitat oder Lieblingsstelle eintragen …"></textarea>
         </div>
-        <div class="form-grid" style="align-items:end;">
+        <div class="form-grid u-items-end">
           <div class="field">
             <label for="dq-page">Seite / Position</label>
             <input type="text" id="dq-page" class="input" placeholder="z. B. S. 84" maxlength="64" />
           </div>
           <div class="field">
             <label for="dq-rating">Bewertung (1 bis 10)</label>
-            <select id="dq-rating" class="select" style="width:100%;">
+            <select id="dq-rating" class="select u-w-full">
               <option value="">Keine Bewertung</option>
               ${[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((v) => `<option value="${v}">${v}/10</option>`).join('')}
             </select>
@@ -64,7 +64,7 @@ export function renderQuotesHtml(book, ctx) {
           <label for="dq-category">Kategorien (optional)</label>
           <div id="dq-categories"></div>
         </div>
-        <div class="form-grid" style="align-items:end;">
+        <div class="form-grid u-items-end">
           <div class="field">
             <label for="dq-note">Notiz (optional)</label>
             <input type="text" id="dq-note" class="input" placeholder="Kontext oder Gedanke …" />

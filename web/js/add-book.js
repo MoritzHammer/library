@@ -27,7 +27,7 @@ export function createAddBookModule({
       <div class="dropzone" id="modal-dropzone">
         <p class="serif-heading">E-Books, Ordner oder Kindle-ZIP</p>
         <p class="body-copy">.epub, .mobi, .azw3, ganze Ordner oder .zip (ZIPs werden direkt im Browser Buch für Buch entpackt & im Regal „Kindle“ abgelegt).</p>
-        <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
+        <div class="u-flex u-wrap u-justify-center u-gap-8">
           <button type="button" class="btn btn--primary" id="btn-modal-file" title="E-Book-Dateien oder Kindle-ZIP auswählen">Dateien / .zip</button>
           <button type="button" class="btn btn--outline" id="btn-modal-folder" title="Ganzen Ordner zum Import auswählen">Ordner auswählen</button>
         </div>
@@ -65,7 +65,7 @@ export function createAddBookModule({
         const summaryHtml = (results.length > 1 || errCount > 0)
           ? `
             <div class="panel" style="padding:12px 14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-              <p class="meta-label" style="margin:0;">Import abgeschlossen: ${okCount} importiert${errCount ? ` · ${errCount} übersprungen/Fehler (Rest fortgeführt)` : ''}</p>
+              <p class="meta-label u-m-0">Import abgeschlossen: ${okCount} importiert${errCount ? ` · ${errCount} übersprungen/Fehler (Rest fortgeführt)` : ''}</p>
               ${manualCandidates.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-upload-manual-all" title="Nicht erkannte Dateien manuell zur Bibliothek hinzufügen">Nicht erkannte manuell hinzufügen (${manualCandidates.length})</button>` : ''}
             </div>`
           : '';
@@ -85,7 +85,7 @@ export function createAddBookModule({
             <div class="alert-box">
               <strong>${esc(r.filename)}</strong>
               <span>${esc(r.error)}</span>
-              ${r.existing_id ? `<a href="#/book/${esc(r.existing_id)}" class="btn btn--outline btn--sm" data-close-modal style="align-self:flex-start;">Bestehendes Buch öffnen</a>` : ''}
+              ${r.existing_id ? `<a href="#/book/${esc(r.existing_id)}" class="btn btn--outline btn--sm u-self-start" data-close-modal>Bestehendes Buch öffnen</a>` : ''}
             </div>`;
         }).join('');
         out.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
@@ -218,19 +218,19 @@ export function createAddBookModule({
         <video id="scan-video" width="480" height="360" playsinline muted></video>
         <div class="scanner-reticle" id="scan-reticle" aria-hidden="true"></div>
       </div>
-      <p class="body-copy" id="scan-status" style="text-align:center;">Starte Kamera …</p>
-      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;align-items:center;">
+      <p class="body-copy u-center" id="scan-status">Starte Kamera …</p>
+      <div class="u-flex u-wrap u-justify-center u-gap-8 u-items-center">
         <button type="button" class="btn btn--outline btn--sm" id="btn-scan-mode" aria-pressed="true" title="Zwischen Serien-Scan (mehrere ISBNs) und Einzel-Scan wechseln">✓ Serien-Scan</button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-restart-cam" title="Kamera neu starten">Kamera neu</button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-scan-photo" title="Foto mit ISBN-Barcode auswählen">Foto</button>
         <input type="file" id="scan-photo-input" accept="image/*" capture="environment" hidden />
       </div>
-      <form id="manual-isbn-form" class="form-grid" style="margin-top:8px;">
+      <form id="manual-isbn-form" class="form-grid u-mt-8">
         <div class="field">
           <label for="scan-isbn-input">Oder ISBN direkt eingeben</label>
           <input id="scan-isbn-input" class="input" placeholder="978-3-…" inputmode="numeric" />
         </div>
-        <div class="field" style="justify-content:flex-end;">
+        <div class="field u-justify-end">
           <button type="submit" class="btn btn--primary" id="btn-isbn-submit" title="ISBN zur Scan-Liste hinzufügen oder direkt nachschlagen">+ Zur Liste</button>
         </div>
       </form>
@@ -279,7 +279,7 @@ export function createAddBookModule({
       resultsEl.innerHTML = `
         <div class="scan-batch-bar">
           <span class="meta-label"><strong>${queue.length}</strong> gescannt${loadingCount ? ` · ${loadingCount} lädt …` : ''}</span>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <div class="u-flex u-wrap u-gap-6">
             <button type="button" class="btn btn--primary btn--sm" id="btn-batch-add" title="Alle gefundenen Bücher zur Bibliothek hinzufügen" ${readyNew.length ? '' : 'disabled'}>Alle hinzufügen (${readyNew.length})</button>
             <button type="button" class="btn btn--outline btn--sm" id="btn-batch-wish" title="Alle gefundenen Bücher auf die Wunschliste setzen" ${readyNew.length ? '' : 'disabled'}>+ Wunschliste</button>
             <button type="button" class="btn btn--outline btn--sm" id="btn-batch-read" title="Alle gefundenen Bücher als gelesen markieren" ${readyNew.length ? '' : 'disabled'}>✓ Gelesen</button>
@@ -328,7 +328,7 @@ export function createAddBookModule({
                 <div class="result-title">${esc(c?.title || it.code)}${badge}</div>
                 <div class="result-meta">${esc(bits)}</div>
               </div>
-              <div class="result-actions" style="display:flex;gap:6px;align-items:center;">
+              <div class="result-actions u-flex u-gap-6 u-items-center">
                 ${it.status === 'found' && !c?.existing_book_id ? `<button type="button" class="btn btn--outline btn--sm" data-q-add="${idx}" aria-label="Buch hinzufügen" title="Dieses Buch direkt zur Bibliothek hinzufügen"><span aria-hidden="true">+</span></button>` : ''}
                 ${it.bookId || c?.existing_book_id ? `<a href="#/book/${esc(it.bookId || c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
                 <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen"><span aria-hidden="true">✕</span></button>
@@ -490,7 +490,7 @@ export function createAddBookModule({
         <div class="field"><label for="ms-isbn">ISBN</label><input id="ms-isbn" class="input" value="${esc(opts.initialIsbn || '')}" placeholder="978…" /></div>
         <div class="field">
           <label for="ms-lang">Sprache</label>
-          <select id="ms-lang" class="select" style="width:100%;">
+          <select id="ms-lang" class="select u-w-full">
             <option value="">Alle Sprachen</option>
             <option value="de">Deutsch</option>
             <option value="en">Englisch</option>
@@ -534,7 +534,7 @@ export function createAddBookModule({
         <div class="field"><label for="gt-q">Titel oder Autor</label><input id="gt-q" class="input" placeholder="z. B. Kafka, Goethe, Verne …" required /></div>
         <div class="field">
           <label for="gt-lang">Sprache</label>
-          <select id="gt-lang" class="select" style="width:100%;">
+          <select id="gt-lang" class="select u-w-full">
             <option value="de" selected>Deutsch</option>
             <option value="en">Englisch</option>
             <option value="">Alle Sprachen</option>
@@ -572,7 +572,7 @@ export function createAddBookModule({
               </div>
               <div class="result-meta">${esc([(b.authors || []).join(', '), (b.languages || []).join('/').toUpperCase(), `${b.download_count} Downloads`].filter(Boolean).join(' · '))}</div>
             </div>
-            <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <div class="result-actions u-flex u-gap-8 u-wrap">
               ${b.existing_book_id ? `<a href="#/book/${esc(b.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Zum Buch</a>` : ''}
               ${b.epub_url ? `<button type="button" class="btn btn--outline btn--sm" data-gt-imp="${idx}" title="EPUB direkt von Project Gutenberg importieren">EPUB importieren</button>` : '<span class="meta-label">Kein EPUB</span>'}
             </div>

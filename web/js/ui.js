@@ -222,7 +222,7 @@ function openStackedDialog({
       .map((p) => `<p class="body-copy">${esc(p).replace(/\n/g, '<br>')}</p>`)
       .join('');
     const inputHtml = input
-      ? `<div class="field" style="margin-top:12px;">
+      ? `<div class="field u-mt-12">
           ${input.label ? `<label class="meta-label" for="${uid}-input">${esc(input.label)}</label>` : ''}
           <input type="text" id="${uid}-input" class="input" value="${esc(input.defaultValue || '')}" placeholder="${esc(input.placeholder || '')}" ${input.readOnly ? 'readonly' : ''} />
         </div>`
@@ -538,7 +538,7 @@ export function renderHalfStars(currentRating) {
 
 export function renderRatingHistoryHtml(history) {
   if (!history || !history.length) {
-    return '<p class="meta-label" style="margin-top:4px;">Noch keine Sternbewertungen protokolliert. Wähle oben 1 bis 5 Sterne, um eine Bewertung festzuhalten.</p>';
+    return '<p class="meta-label u-mt-4">Noch keine Sternbewertungen protokolliert. Wähle oben 1 bis 5 Sterne, um eine Bewertung festzuhalten.</p>';
   }
   return `
     <ol class="rating-history-list">
@@ -586,7 +586,7 @@ export function renderMetaResultCard(c, idx, actionLabel, showOwned = true, show
         <div class="result-meta">${esc(bits)}</div>
         ${c.genres?.length ? `<div class="result-meta">Genres: ${esc(c.genres.join(', '))}</div>` : ''}
       </div>
-      <div class="result-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+      <div class="result-actions u-flex u-gap-8 u-wrap">
         ${showOwned && c.existing_book_id ? `<a href="#/book/${esc(c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
         ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mwish="${idx}" title="Buch direkt auf die Wunschliste setzen">+ Wunschliste</button>` : ''}
         ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mread="${idx}" title="Buch direkt als gelesen eintragen"><span aria-hidden="true">✓</span> Gelesen</button>` : ''}
@@ -599,7 +599,7 @@ export function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew =
   const defaultAdded = (b.added_at || b.created_at || todayIso()).slice(0, 10);
   return `
     <form id="book-meta-form">
-      <div class="form-grid" style="margin-bottom:14px;">
+      <div class="form-grid u-mb-14">
         <div class="field"><label for="bf-title">Titel *</label><input id="bf-title" name="title" class="input" value="${esc(b.title || '')}" required /></div>
         <div class="field"><label for="bf-sub">Untertitel</label><input id="bf-sub" name="subtitle" class="input" value="${esc(b.subtitle || '')}" /></div>
         <div class="field"><label for="bf-authors">Autoren (kommagetrennt)</label><input id="bf-authors" name="authors" class="input" value="${esc((b.authors || []).join(', '))}" /></div>
@@ -615,7 +615,7 @@ export function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew =
         ${isNew ? `
           <div class="field">
             <label for="bf-ownership">Besitzart</label>
-            <select id="bf-ownership" name="ownership" class="select" style="width:100%;">
+            <select id="bf-ownership" name="ownership" class="select u-w-full">
               <option value="none">Ohne Angabe</option>
               <option value="physical">Physisch (Buch im Regal)</option>
               <option value="digital">Digital (E-Book)</option>
@@ -626,12 +626,12 @@ export function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew =
         ` : ''}
       </div>
       ${isNew ? `
-        <label class="checkbox-row" style="margin-bottom:10px;">
+        <label class="checkbox-row u-mb-10">
           <input type="checkbox" id="bf-wishlist" name="add_to_wishlist" value="1" />
           <span>Direkt auf meine Standard-Wunschliste setzen</span>
         </label>
       ` : ''}
-      <div class="field" style="margin-bottom:14px;">
+      <div class="field u-mb-14">
         <label for="bf-desc">Beschreibung</label>
         <textarea id="bf-desc" name="description" class="textarea">${esc(b.description || '')}</textarea>
       </div>

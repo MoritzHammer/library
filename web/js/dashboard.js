@@ -102,7 +102,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
       </div>
     </div>
 
-    <section class="panel dash-log-panel" id="dash-log-panel" ${todayDone || isMobileLayout() ? 'hidden' : ''} aria-label="Lesefortschritt eintragen" style="margin-bottom:24px;">
+    <section class="panel dash-log-panel u-mb-24" id="dash-log-panel" ${todayDone || isMobileLayout() ? 'hidden' : ''} aria-label="Lesefortschritt eintragen">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Heute gelesen</h2>
@@ -110,11 +110,11 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
         </div>
         <button type="button" class="icon-btn" id="dash-close-log" aria-label="Panel schließen" title="Panel schließen"><span aria-hidden="true">✕</span></button>
       </div>
-      <form id="dash-log-form" style="display:flex;flex-direction:column;gap:12px;">
+      <form class="u-flex u-col u-gap-12" id="dash-log-form">
         <div class="form-grid">
           <div class="field">
             <label for="dl-book-search">Buch</label>
-            <input type="search" id="dl-book-search" class="input" list="dl-book-list" placeholder="Allgemeines Lesen (oder Buch suchen …)" autocomplete="off" style="width:100%;" />
+            <input type="search" id="dl-book-search" class="input u-w-full" list="dl-book-list" placeholder="Allgemeines Lesen (oder Buch suchen …)" autocomplete="off" />
             <input type="hidden" id="dl-book" value="" />
             <datalist id="dl-book-list">
               ${reading.map((b) => `<option value="[Liest] ${esc(b.title)}" data-id="${esc(b.id)}"></option>`).join('')}
@@ -134,8 +134,8 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
             <input type="date" id="dl-date" class="input" value="${esc(ctxBase.todayStr)}" />
           </div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
-          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <div class="u-flex u-wrap u-gap-8 u-items-center u-between">
+          <div class="u-flex u-wrap u-gap-6">
             <button type="button" class="btn btn--outline btn--sm" data-quick-preset="15,15" title="15 Seiten und 15 Minuten übernehmen">+15 S. / 15m</button>
             <button type="button" class="btn btn--outline btn--sm" data-quick-preset="30,30" title="30 Seiten und 30 Minuten übernehmen">+30 S. / 30m</button>
             <button type="button" class="btn btn--outline btn--sm" data-quick-preset="50,45" title="50 Seiten und 45 Minuten übernehmen">+50 S. / 45m</button>

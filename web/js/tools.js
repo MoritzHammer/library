@@ -51,10 +51,10 @@ export function createSettingsSections(deps) {
     const circleBody = (state.me?.auth_mode && state.me.auth_mode !== 'none') ? `
       <div id="sec-kreis" class="settings-subblock">
         <h3 class="panel-title">Lesekreis-Freigaben</h3>
-        <form id="circle-settings-form" style="display:flex;flex-direction:column;gap:10px;">
+        <form class="u-flex u-col u-gap-10" id="circle-settings-form">
           <div class="field">
             <label for="circle-catalog-mode">Katalog-Freigabe</label>
-            <select id="circle-catalog-mode" class="select" style="width:100%;">
+            <select id="circle-catalog-mode" class="select u-w-full">
               <option value="private">Aus (Katalog privat)</option>
               <option value="metadata">Nur Metadaten (Übernahme auf Anfrage)</option>
               <option value="direct_clone">Metadaten + E-Book-Direktübernahme</option>
@@ -78,8 +78,8 @@ export function createSettingsSections(deps) {
               <span>Wunschliste im Lesekreis anzeigen</span>
             </label>
           </div>
-          <div class="form-actions" style="justify-content:flex-start;">
-            <button type="submit" class="btn btn--primary btn--sm" title="Lesekreis-Freigaben speichern">Lesekreis-Einstellungen speichern</button>
+          <div class="form-actions u-justify-start">
+            <button type="submit" class="btn btn--outline btn--sm" title="Lesekreis-Freigaben speichern">Lesekreis-Einstellungen speichern</button>
           </div>
         </form>
       </div>` : '';
@@ -88,14 +88,14 @@ export function createSettingsSections(deps) {
       title: 'Profil',
       open,
       body: `
-        <div class="file-row" style="margin-bottom:12px;">
+        <div class="file-row u-mb-12">
           <code class="file-row-name">${esc(pubUrl)}</code>
           <div class="file-row-actions">
             <button type="button" class="btn btn--outline btn--sm" id="btn-copy-pub" title="Öffentliche Bibliotheks-Adresse kopieren">Kopieren</button>
             <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm" aria-label="Öffentliche Ansicht öffnen" title="Öffentliche Ansicht öffnen"><span aria-hidden="true">↗</span></a>
           </div>
         </div>
-        <form id="profile-settings-form" style="display:flex;flex-direction:column;gap:10px;">
+        <form class="u-flex u-col u-gap-10" id="profile-settings-form">
           <div class="field">
             <label for="prof-display-name">Anzeigename</label>
             <input type="text" id="prof-display-name" class="input" maxlength="60" value="${esc(state.me?.display_name || '')}" placeholder="${esc(state.me?.username || '')}" />
@@ -118,7 +118,7 @@ export function createSettingsSections(deps) {
               <span>Buchvorschläge erlauben</span>
             </label>
           </div>
-          <div class="form-actions" style="justify-content:flex-start;">
+          <div class="form-actions u-justify-start">
             <button type="submit" class="btn btn--primary btn--sm" title="Profil speichern">Speichern</button>
           </div>
         </form>
@@ -231,17 +231,17 @@ export function createSettingsSections(deps) {
       id: 'sec-sync',
       title: 'E-Reader (OPDS und KOReader)',
       open,
-      bodyClass: 'tools-section-body tools-two-col',
+      bodyClass: 'settings-cols',
       body: `
         <div class="settings-sub">
-          <div class="panel-head" style="margin-bottom:10px;">
+          <div class="panel-head u-mb-10">
             <h3 class="panel-title">OPDS 1.2 Katalog</h3>
-            <div style="display:flex;gap:6px;align-items:center;">
+            <div class="u-flex u-gap-6 u-items-center">
               <span class="conn-pill" id="tools-opds-status"><span class="conn-dot" aria-hidden="true"></span>Prüfe …</span>
               <button type="button" class="btn btn--outline btn--sm" id="btn-refresh-sync-status" aria-label="Verbindungsstatus aktualisieren" title="Verbindungsstatus aktualisieren"><span aria-hidden="true">↻</span></button>
             </div>
           </div>
-          <div class="file-row" style="margin-bottom:10px;">
+          <div class="file-row u-mb-10">
             <code class="file-row-name" id="tools-opds-url">${esc(opdsUrl)}</code>
             <div class="file-row-actions">
               <button type="button" class="btn btn--outline btn--sm" id="btn-copy-opds" title="OPDS-Katalog-Adresse kopieren">Kopieren</button>
@@ -253,11 +253,11 @@ export function createSettingsSections(deps) {
         </div>
 
         <div class="settings-sub">
-          <div class="panel-head" style="margin-bottom:10px;">
+          <div class="panel-head u-mb-10">
             <h3 class="panel-title">KOReader Sync (KOSync)</h3>
             <span class="conn-pill" id="tools-ko-status"><span class="conn-dot" aria-hidden="true"></span>Prüfe …</span>
           </div>
-          <div class="file-row" style="margin-bottom:8px;">
+          <div class="file-row u-mb-8">
             <span class="meta-label">Server</span>
             <code class="file-row-name">${esc(koUrl)}</code>
             <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko" title="KOReader-Sync-URL kopieren">Kopieren</button>
@@ -267,11 +267,11 @@ export function createSettingsSections(deps) {
             <code class="file-row-name" id="tools-ko-key">${esc(state.me?.username || '')} · ${esc(syncToken || '–')}</code>
             <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key" title="Persönlichen Sync-Key kopieren">Kopieren</button>
           </div>
-          <div class="continent-chips" id="tools-ko-devices" style="margin-top:10px;" hidden></div>
+          <div class="continent-chips u-mt-10" id="tools-ko-devices" hidden></div>
           <div class="ko-plugin-box" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
-            <div class="panel-head" style="margin-bottom:6px;">
+            <div class="panel-head u-mb-6">
               <strong style="font-size:0.8125rem;">KOReader Markierungen automatisch syncen</strong>
-              <a href="${esc(api.koreaderPluginZipUrl())}" download="library-highlights.koplugin.zip" class="btn btn--primary btn--sm" title="KOReader-Plugin als ZIP herunterladen">Plugin (.zip)</a>
+              <a href="${esc(api.koreaderPluginZipUrl())}" download="library-highlights.koplugin.zip" class="btn btn--outline btn--sm" title="KOReader-Plugin als ZIP herunterladen">Plugin (.zip)</a>
             </div>
             <p class="meta-label" style="margin:0;line-height:1.45;">
               ZIP entpacken, Ordner <code>library-highlights.koplugin</code> nach <code>koreader/plugins/</code> kopieren und KOReader neu starten. Nutzt automatisch deine KOSync-Verbindung. Spätere Versionen installierst du direkt in KOReader unter Werkzeuge, Bibliothek.
@@ -402,43 +402,27 @@ export function createSettingsSections(deps) {
       id: 'sec-wartung',
       title: 'Wartung',
       open,
-      bodyClass: 'tools-section-body tools-two-col',
       body: `
-        <div class="settings-sub">
-          <div class="panel-head" style="margin-bottom:8px;">
-            <h3 class="panel-title">Duplikate erkennen</h3>
-          </div>
-          <p class="meta-label" style="margin:0 0 10px;">Lockerer Titel-Vergleich mit „Kein Duplikat“ &amp; Zusammenführen.</p>
-          <button type="button" class="btn btn--primary btn--sm" id="btn-tools-duplicates" title="Mögliche doppelte Bücher suchen und zusammenführen">Duplikate erkennen</button>
-        </div>
-
-        <div class="settings-sub">
-          <div class="panel-head" style="margin-bottom:8px;">
-            <h3 class="panel-title">Metadaten-Qualität</h3>
-            <span class="meta-label" id="tools-quality-count">Prüfe …</span>
-          </div>
-          <p class="meta-label" style="margin:0 0 10px;">Platzhalter, Autoren-Varianten, Seitenzahlen &amp; Reihenkonflikte prüfen.</p>
-          <button type="button" class="btn btn--primary btn--sm" id="btn-tools-quality" title="Metadaten-Qualitätsinbox öffnen">Metadaten-Qualität (<span id="tools-quality-btn-count">…</span>)</button>
-        </div>
-
-        <div class="settings-sub">
-          <div class="panel-head" style="margin-bottom:8px;">
-            <h3 class="panel-title">Cover nachladen</h3>
-            <span class="meta-label">${missingCovers} offen</span>
-          </div>
-          <button type="button" class="btn btn--primary btn--sm" id="btn-backfill-covers" title="Fehlende oder defekte Buchcover prüfen und nachladen">Prüfen &amp; nachladen</button>
-          <div id="backfill-result" style="margin-top:10px;"></div>
-        </div>
-
-        <div class="settings-sub">
-          <div class="panel-head" style="margin-bottom:8px;">
-            <h3 class="panel-title">BookDrop / Inbox</h3>
-            <span class="meta-label">${state.me?.features?.inbox_watch ? 'Auto' : 'Manuell'}</span>
-          </div>
-          ${state.me?.is_admin ? `
-            <button type="button" class="btn btn--primary btn--sm" id="btn-scan-inbox" title="BookDrop-/Inbox-Ordner nach neuen E-Books durchsuchen">Inbox scannen</button>
-            <div id="inbox-result" style="margin-top:10px;"></div>` : '<p class="meta-label" style="margin:0;">Nur der Administrator scannt die gemeinsame Inbox.</p>'}
-        </div>`,
+        <ul class="tool-list">
+          <li class="tool-row">
+            <div class="tool-row-main"><h3 class="panel-title">Duplikate</h3><p class="tool-sub">Vergleicht Titel und führt doppelte Bücher zusammen.</p></div>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-tools-duplicates" title="Mögliche doppelte Bücher suchen und zusammenführen">Suchen</button>
+          </li>
+          <li class="tool-row">
+            <div class="tool-row-main"><h3 class="panel-title">Metadaten</h3><p class="tool-sub">Platzhalter, Autoren-Varianten, Seitenzahlen und Reihenkonflikte. <span id="tools-quality-count">Prüfe …</span></p></div>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-tools-quality" title="Metadaten-Qualitätsinbox öffnen">Ansehen (<span id="tools-quality-btn-count">…</span>)</button>
+          </li>
+          <li class="tool-row">
+            <div class="tool-row-main"><h3 class="panel-title">Cover</h3><p class="tool-sub">${missingCovers ? `${missingCovers} ${missingCovers === 1 ? 'Buch' : 'Bücher'} ohne Cover.` : 'Alle Bücher haben ein Cover.'}</p></div>
+            <button type="button" class="btn btn--outline btn--sm" id="btn-backfill-covers" title="Fehlende oder defekte Buchcover prüfen und nachladen">Nachladen</button>
+            <div class="tool-row-result" id="backfill-result"></div>
+          </li>
+          <li class="tool-row">
+            <div class="tool-row-main"><h3 class="panel-title">Inbox (BookDrop)</h3><p class="tool-sub">${state.me?.is_admin ? (state.me?.features?.inbox_watch ? 'Wird automatisch überwacht.' : 'Wird nur auf Knopfdruck gelesen.') : 'Nur der Administrator scannt die gemeinsame Inbox.'}</p></div>
+            ${state.me?.is_admin ? `<button type="button" class="btn btn--outline btn--sm" id="btn-scan-inbox" title="BookDrop-/Inbox-Ordner nach neuen E-Books durchsuchen">Scannen</button>
+            <div class="tool-row-result" id="inbox-result"></div>` : ''}
+          </li>
+        </ul>`,
     });
     const root = host;
 
@@ -506,7 +490,7 @@ export function createSettingsSections(deps) {
         const inboxEl = $('#inbox-result', root);
         inboxEl.innerHTML = `
           <p class="meta-label">Geprüft: ${rep.scanned} · Importiert: ${rep.imported} · Duplikate: ${rep.duplicates}${failedList.length ? ` · Fehler: ${failedList.length}` : ''}</p>
-          ${failedList.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-inbox-manual" title="Nicht erkannte Inbox-Dateien manuell anlegen" style="margin-top:8px;">Nicht erkannte manuell hinzufügen (${failedList.length})</button>` : ''}
+          ${failedList.length ? `<button type="button" class="btn btn--primary btn--sm u-mt-8" id="btn-inbox-manual" title="Nicht erkannte Inbox-Dateien manuell anlegen">Nicht erkannte manuell hinzufügen (${failedList.length})</button>` : ''}
         `;
         if (failedList.length) {
           const fallbackItems = failedList.map((entry) => {
@@ -540,25 +524,25 @@ export function createSettingsSections(deps) {
       id: 'sec-import',
       title: 'Import und Export',
       open,
-      bodyClass: 'tools-section-body tools-two-col',
+      bodyClass: 'settings-cols',
       body: `
         <div class="settings-sub">
-          <div class="panel-head" style="margin-bottom:10px;">
+          <div class="panel-head u-mb-10">
             <h3 class="panel-title">CSV-Import</h3>
             <span class="meta-label">BookBuddy+ / Goodreads</span>
           </div>
-          <form id="gr-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+          <form class="u-flex u-wrap u-gap-10 u-items-end" id="gr-form">
             <div class="field" style="flex:1 1 200px;">
               <label for="gr-file">CSV-Datei (BookBuddy+ / Goodreads)</label>
               <input type="file" id="gr-file" accept=".csv,text/csv" class="input" required />
             </div>
-            <button type="submit" class="btn btn--primary btn--sm" title="Ausgewählte CSV-Datei importieren">Importieren</button>
+            <button type="submit" class="btn btn--outline btn--sm" title="Ausgewählte CSV-Datei importieren">Importieren</button>
             ${moreHtml(`<div class="csv-phys-rule">
-              <label class="checkbox-row" style="margin:0;">
+              <label class="checkbox-row u-m-0">
                 <input type="checkbox" id="gr-phys-unless" />
                 <span>Alle außer Tag/Regal als physisch markieren:</span>
               </label>
-              <label for="gr-phys-tag" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Ausgenommenes Tag oder Regal</label>
+              <label class="sr-only" for="gr-phys-tag">Ausgenommenes Tag oder Regal</label>
               <input type="text" id="gr-phys-tag" class="input input--sm" value="Kindle" placeholder="z. B. Kindle" aria-label="Ausgenommenes Tag oder Regal" />
             </div>
             <label class="checkbox-row" style="margin:0;flex:1 1 100%;">
@@ -567,16 +551,16 @@ export function createSettingsSections(deps) {
             </label>
 `)}
           </form>
-          <div id="gr-result" style="margin-top:10px;"></div>
+          <div class="u-mt-10" id="gr-result"></div>
         </div>
 
         <div class="settings-sub">
-          <div class="panel-head" style="margin-bottom:10px;">
+          <div class="panel-head u-mb-10">
             <h3 class="panel-title">Export</h3>
           </div>
-          <p class="meta-label" style="margin:0 0 10px;">Vollständiger Datenexport deiner Bibliothek.</p>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            <a href="/api/export/bookbuddy.csv" class="btn btn--primary btn--sm" title="Bibliothek als BookBuddy+ CSV exportieren">BookBuddy+ CSV</a>
+          <p class="meta-label u-m-0 u-mb-10">Vollständiger Datenexport deiner Bibliothek.</p>
+          <div class="u-flex u-wrap u-gap-8">
+            <a href="/api/export/bookbuddy.csv" class="btn btn--outline btn--sm" title="Bibliothek als BookBuddy+ CSV exportieren">BookBuddy+ CSV</a>
             <a href="/api/export/csv" class="btn btn--outline btn--sm" title="Bibliothek als Standard-CSV exportieren">CSV</a>
             <a href="/api/export/json" download="bibliothek-export.json" class="btn btn--outline btn--sm" title="Bibliothek als JSON-Datei herunterladen">JSON</a>
           </div>
@@ -612,7 +596,7 @@ export function createSettingsSections(deps) {
         const unresolved = rep.unresolved || [];
         out.innerHTML = `
           <p class="meta-label">Format: ${esc(fmt)} · Neu: ${rep.imported} · Aktualisiert: ${rep.updated} · Übersprungen: ${rep.skipped}${extras.length ? ` · ${extras.join(' · ')}` : ''}</p>
-          ${unresolved.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-csv-manual-add" title="Nicht gefundene CSV-Einträge manuell hinzufügen" style="margin-top:8px;">Nicht gefundene Bücher manuell hinzufügen (${unresolved.length})</button>` : ''}
+          ${unresolved.length ? `<button type="button" class="btn btn--primary btn--sm u-mt-8" id="btn-csv-manual-add" title="Nicht gefundene CSV-Einträge manuell hinzufügen">Nicht gefundene Bücher manuell hinzufügen (${unresolved.length})</button>` : ''}
         `;
         await refreshLibrary();
         refreshOverviewIfVisible();

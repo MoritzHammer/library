@@ -145,7 +145,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
       const tip = info
         ? `${fmtDateDe(iso)}: ${fmtInt(info.pages)} Seiten${info.minutes ? `, ${fmtInt(info.minutes)} Min.` : ''}${info.estimated ? ' (aus Lesezeitraum)' : ''}`
         : `${fmtDateDe(iso)}: keine Leseaktivität`;
-      cells.push(`<button type="button" class="hm-cell hm-cell--${lvl}" style="padding:0;" tabindex="-1" title="${esc(tip)}" aria-label="${esc(tip)}" data-hm-date="${esc(iso)}" data-hm-idx="${cellCount}"></button>`);
+      cells.push(`<button type="button" class="u-p-0 hm-cell hm-cell--${lvl}" tabindex="-1" title="${esc(tip)}" aria-label="${esc(tip)}" data-hm-date="${esc(iso)}" data-hm-idx="${cellCount}"></button>`);
       cellCount += 1;
     }
     cursor.setDate(cursor.getDate() + 1);
@@ -169,7 +169,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
     });
 
   return `
-    <section class="panel" style="margin-bottom:24px;" aria-label="Lesetage-Heatmap und Streaks">
+    <section class="panel u-mb-24" aria-label="Lesetage-Heatmap und Streaks">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Lesetage &amp; Streaks</h2>
@@ -234,9 +234,9 @@ function renderHeatmapSection(activity, books, selectedYear) {
       </div>
 
       ${speeds.length ? `
-        <details style="margin-top:14px;">
-          <summary class="meta-label" style="cursor:pointer;font-weight:700;">Lesedauer &amp; Tempo pro Buch (${speeds.length})</summary>
-          <div class="recent-table-wrap" style="margin-top:10px;">
+        <details class="u-mt-14">
+          <summary class="meta-label u-pointer u-bold">Lesedauer &amp; Tempo pro Buch (${speeds.length})</summary>
+          <div class="recent-table-wrap u-mt-10">
             <table class="recent-table">
               <thead>
                 <tr>
@@ -397,13 +397,13 @@ function renderGoalSection(data, selectedYear) {
   const uncached = data.uncached_authors || 0;
 
   return `
-    <section class="panel" style="margin-bottom:24px;" aria-label="Jahres-Leseziele">
+    <section class="panel u-mb-24" aria-label="Jahres-Leseziele">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Leseziele ${goalYear}</h2>
           <span class="meta-label">${goals.length ? `${goals.length} aktive Ziele` : 'Bücher, Seiten, Tag/Monat, Streak, Serien, Backlog, >4★, Vielfalt'}</span>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="u-flex u-gap-8 u-wrap">
           ${uncached > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-enrich-continents" title="Fragt Herkunft von bis zu 15 Autoren per Wikidata ab">Kontinente prüfen (${uncached})</button>` : ''}
           <button type="button" class="btn btn--outline btn--sm" id="btn-edit-goal" title="Jährliche Leseziele bearbeiten">Ziele bearbeiten</button>
           ${goalYear === nowYear ? `<button type="button" class="btn btn--outline btn--sm" id="btn-plan-next-year" title="Leseziele für ${nowYear + 1} festlegen">Ziele ${nowYear + 1}</button>` : ''}
@@ -411,7 +411,7 @@ function renderGoalSection(data, selectedYear) {
       </div>
 
       ${goals.length ? `
-        <div class="charts-grid" style="margin-bottom:0;">
+        <div class="charts-grid u-mb-0">
           ${goals.map((item) => {
             const pct = Math.min(100, (item.current / item.target) * 100);
             return `
@@ -451,7 +451,7 @@ function renderReadingDnaSection(dna) {
   const hasDecades = dna.decades?.length > 0;
 
   return `
-    <section class="panel" style="margin-bottom:24px;" aria-label="Leseprofil (Reading DNA)">
+    <section class="panel u-mb-24" aria-label="Leseprofil (Reading DNA)">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Leseprofil (Reading DNA)</h2>
@@ -464,7 +464,7 @@ function renderReadingDnaSection(dna) {
         <div>
           <span class="meta-label">Lesetyp</span>
           <div class="dna-archetype-title">${esc(dna.archetype || 'Lesestart')}</div>
-          <p class="body-copy" style="margin-top:2px;">${esc(dna.archetype_hint || '')}</p>
+          <p class="body-copy u-mt-2">${esc(dna.archetype_hint || '')}</p>
         </div>
         <div class="hm-streak-pills">
           <span class="hm-pill">Ø Umfang <strong>${dna.avg_pages ? `${fmtInt(dna.avg_pages)} S.` : '–'}</strong></span>
@@ -535,7 +535,7 @@ function renderBacklogSection(backlog, totals) {
     ? `${fmtDec(backlog.estimated_years, 1)} ${backlog.estimated_years === 1 ? 'Jahr' : 'Jahre'}`
     : '–';
   return `
-    <section class="panel" style="margin-bottom:24px;" aria-label="Backlog-Kennzahlen">
+    <section class="panel u-mb-24" aria-label="Backlog-Kennzahlen">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Backlog-Kennzahlen</h2>
@@ -607,7 +607,7 @@ function renderWrappedSection(wrapped) {
       <div class="panel-head">
         <div>
           <span class="badge badge--reading">Rückblick</span>
-          <h2 class="shelf-title" style="margin-top:6px;">${esc(wrapped.label)}</h2>
+          <h2 class="shelf-title u-mt-6">${esc(wrapped.label)}</h2>
         </div>
         <button type="button" class="btn btn--outline btn--sm" id="btn-copy-wrapped" title="Zusammenfassung als Text in die Zwischenablage kopieren">Als Text kopieren</button>
       </div>
@@ -639,7 +639,7 @@ function renderWrappedSection(wrapped) {
           ${wrapped.topRated.map((b) => `<a href="#/book/${esc(b.id)}" class="wrapped-chip">${esc(b.title)} (${fmtDec(b.rating / 2, 1)} ★)</a>`).join('')}
         </div>
       ` : ''}
-      <div class="form-actions" style="margin-top:14px;">
+      <div class="form-actions u-mt-14">
         <button type="button" class="btn btn--sm" id="btn-tierlist">Tierliste der gelesenen Bücher erstellen</button>
       </div>
     </section>
@@ -681,7 +681,7 @@ export function renderStatsView(
       </div>
     </div>
 
-    <nav class="tag-bar" aria-label="Bereiche" style="margin-bottom:16px;">
+    <nav class="tag-bar u-mb-16" aria-label="Bereiche">
       <button type="button" class="tag-chip" data-stats-jump="stats-sec-goals">Ziele</button>
       <button type="button" class="tag-chip" data-stats-jump="stats-sec-dna">Leseprofil</button>
       <button type="button" class="tag-chip" data-stats-jump="stats-sec-kpi">Kennzahlen</button>

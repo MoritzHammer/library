@@ -2,6 +2,7 @@
 // Alte Adressen (#/settings/profile, #/settings/general?sec=…) leiten auf die neue Unterseite weiter.
 // Wird per dynamischem import() aus app.js geladen. Verwaltung zeigt nur Admins; das Backend prüft zusätzlich.
 
+import { syncModeButtons } from './bunt-mode.js';
 import { esc, $, toast, fmtDateDe } from './ui.js';
 import { api } from './api.js';
 import { modeSegmentHtml, logoutButtonHtml, performLogout } from './user-menu.js';
@@ -187,6 +188,7 @@ function renderDarstellung(host) {
       <p class="hint">Tag, Nacht oder Bunt. Die Auswahl gilt sofort.</p>
       ${modeSegmentHtml('settings-mode')}
     </section>`;
+  syncModeButtons();
   renderBackgroundBlock(addBlock(host));
   // Cover-, Format-Badge- und Platzhalter-Einstellungen (T71), nur auf dieser Seite nachgeladen.
   addBlock(host).innerHTML = '<section class="panel settings-panel" id="settings-covers-slot" data-settings-slot="covers" aria-label="Cover und Formate"></section>';
