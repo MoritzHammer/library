@@ -260,7 +260,7 @@ export function renderSidebarBlock(host) {
         <input type="checkbox" id="sb-default-open" ${prefs.sidebarDefault !== 'closed' ? 'checked' : ''} />
         <span>Standardmäßig eingeblendet</span>
       </label>
-      <div class="field settings-sb-side" style="margin-top:12px;">
+      <div class="field settings-sb-side u-mt-12">
         <span class="field-legend">Seite</span>
         <div class="seg-group" role="group" aria-label="Seite der Seitenleiste">
           <button type="button" data-sb-side="left" aria-pressed="${!right}">Links</button>

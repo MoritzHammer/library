@@ -37,7 +37,7 @@ function render(host, cfg, isAdmin, toast) {
           <label for="ntf-token">Bearer-Token (optional)</label>
           <input id="ntf-token" class="input" type="password" autocomplete="new-password" placeholder="${cfg.has_token ? 'Gespeichert (leer lassen zum Behalten)' : 'Optionales Zugangs-Token'}" />
           ${cfg.has_token ? `
-            <label class="checkbox-row" style="margin-top:6px;">
+            <label class="checkbox-row u-mt-6">
               <input type="checkbox" id="ntf-clear-token" />
               <span>Gespeichertes Token entfernen</span>
             </label>` : ''}

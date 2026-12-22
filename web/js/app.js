@@ -510,12 +510,12 @@ function renderSeriesTrackerHtml(list) {
   const seriesList = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
 
   const headerBar = `
-    <div class="shelf-header" style="margin-bottom:16px;">
+    <div class="shelf-header u-mb-16">
       <div class="shelf-header-left">
         <h2 class="shelf-title">Buchserien</h2>
         <span class="meta-label">${seriesList.length} ${seriesList.length === 1 ? 'Serie' : 'Serien'}</span>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <div class="u-flex u-wrap u-gap-8">
         <button type="button" class="btn btn--primary btn--sm" id="btn-new-series-manual" title="Bücher manuell einer Serie zuordnen">+ Bücher zu Serie zuordnen</button>
       </div>
     </div>`;
@@ -566,7 +566,7 @@ function renderSeriesTrackerHtml(list) {
                   ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? `, Ø ${avg} ★` : ''}${primaryAuthor ? `, ${esc(primaryAuthor)}` : ''}
                 </span>
               </div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <div class="u-flex u-wrap u-gap-8 u-items-center">
                 ${nextUnread ? `<a href="#/book/${esc(nextUnread.id)}" class="btn btn--primary btn--sm" title="${esc(nextUnread.title)}">${nextUnread.status === 'reading' ? 'Weiterlesen' : 'Nächster Band'}${nextUnread.series_index != null ? ` #${esc(String(nextUnread.series_index).replace(/\.0$/, ''))}` : ''}</a>` : ''}
                 ${missing.length ? `<span class="badge badge--abandoned">Fehlt: Band ${missing.join(', ')}</span>` : ''}
                 <button type="button" class="btn btn--outline btn--sm" data-discover-series="${esc(grp.name)}" data-discover-book="${esc(seedBookId)}" data-discover-author="${esc(primaryAuthor)}" data-discover-idx="${idx}" title="Weitere Bände dieser Serie über API suchen">
@@ -580,7 +580,7 @@ function renderSeriesTrackerHtml(list) {
                 </button>
               </div>
             </div>
-            <div class="bar-track" style="margin-bottom:16px;">
+            <div class="bar-track u-mb-16">
               <div class="bar-fill bar-fill--blue" style="width:${pct}%"></div>
             </div>
             <div class="shelf-row">
@@ -1043,7 +1043,7 @@ function quoteSpotlightHtml() {
       <aside class="quote-spotlight" aria-label="Lieblingszitat">
         <div class="quote-spotlight-head">
           <span class="meta-label">${featuredQuote.is_favorite ? '<span aria-hidden="true">★</span> Lieblingszitat' : 'Zitat'}</span>
-          <div style="display:flex;gap:6px;align-items:center;">
+          <div class="u-flex u-gap-6 u-items-center">
             ${quotePoolLen > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
             <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
           </div>
@@ -1132,14 +1132,14 @@ function renderOverview() {
 
     ${(state.me?.pending_suggestions || 0) > 0 ? `
       <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--red);padding:12px 14px;">
-        <strong style="font-size:0.875rem;">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
+        <strong class="u-text-sm">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
         <button type="button" class="btn btn--primary btn--sm" id="btn-banner-suggestions" title="Offene Buchvorschläge ansehen">Ansehen</button>
       </div>
     ` : ''}
 
     ${(state.me?.is_admin && (state.me?.open_public_requests || 0) > 0) ? `
-      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--blue, #1E4D8C);padding:12px 14px;">
-        <strong style="font-size:0.875rem;">${state.me.open_public_requests} ${state.me.open_public_requests === 1 ? 'offene Buchanfrage zum Herunterladen' : 'offene Buchanfragen zum Herunterladen'}</strong>
+      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--blue);padding:12px 14px;">
+        <strong class="u-text-sm">${state.me.open_public_requests} ${state.me.open_public_requests === 1 ? 'offene Buchanfrage zum Herunterladen' : 'offene Buchanfragen zum Herunterladen'}</strong>
         <button type="button" class="btn btn--primary btn--sm" id="btn-banner-public-requests" title="Offene Buchanfragen ansehen und ablegen">Ansehen &amp; ablegen</button>
       </div>
     ` : ''}
@@ -1502,8 +1502,8 @@ function renderOverview() {
     const isRead = book.status === 'read';
     openModal(book.title, (body) => {
       body.innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <p class="meta-label" style="margin:0 0 4px;">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</p>
+        <div class="u-flex u-col u-gap-10">
+          <p class="meta-label u-m-0 u-mb-4">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</p>
           <div class="longpress-actions">
             <a href="#/book/${esc(book.id)}" class="btn btn--primary" id="lp-open-detail" title="Buchdetails öffnen">Details öffnen</a>
             <button type="button" class="btn btn--outline" id="lp-quick-rate" title="Status, Besitzart, Regale und Bewertung ändern">Schnell bewerten &amp; Regale</button>
@@ -2092,7 +2092,7 @@ async function renderStatsRoute(root = viewRoot) {
       <div class="alert-box" role="alert">
         <strong>Statistik konnte nicht geladen werden</strong>
         <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
-        <button type="button" class="btn btn--outline btn--sm" id="stats-retry" style="align-self:flex-start;" title="Statistik erneut laden">Erneut versuchen</button>
+        <button type="button" class="btn btn--outline btn--sm u-self-start" id="stats-retry" title="Statistik erneut laden">Erneut versuchen</button>
       </div>`;
     $('#stats-retry', root)?.addEventListener('click', () => renderStatsRoute(root));
   }
@@ -2210,7 +2210,7 @@ async function renderDiscoverRoute() {
       <div class="alert-box" role="alert">
         <strong>Entdecken konnte nicht geladen werden</strong>
         <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
-        <button type="button" class="btn btn--outline btn--sm" id="disc-retry" style="align-self:flex-start;" title="Entdecken-Ansicht erneut laden">Erneut versuchen</button>
+        <button type="button" class="btn btn--outline btn--sm u-self-start" id="disc-retry" title="Entdecken-Ansicht erneut laden">Erneut versuchen</button>
       </div>`;
     $('#disc-retry')?.addEventListener('click', renderDiscoverRoute);
   }
@@ -2254,7 +2254,7 @@ function showRouteError(err) {
     <div class="alert-box" role="alert">
       <strong>Diese Seite konnte nicht geöffnet werden</strong>
       <span>Ursache: ${esc(err?.message || 'Unbekannter Fehler')}</span>
-      <button type="button" class="btn btn--outline btn--sm" id="route-reload" style="align-self:flex-start;" title="Bibliothek neu laden">Neu laden</button>
+      <button type="button" class="btn btn--outline btn--sm u-self-start" id="route-reload" title="Bibliothek neu laden">Neu laden</button>
     </div>`;
   $('#route-reload')?.addEventListener('click', () => location.reload());
 }
@@ -2816,7 +2816,7 @@ async function boot() {
       <div class="alert-box" role="alert">
         <strong>${isUnauth ? 'Sitzung abgelaufen' : 'Verbindung fehlgeschlagen'}</strong>
         <span>Ursache: ${esc(err?.message || 'Bibliothek konnte nicht geladen werden.')}</span>
-        <button type="button" class="btn btn--outline btn--sm" id="${isUnauth ? 'boot-relogin' : 'boot-retry'}" style="align-self:flex-start;" title="${isUnauth ? 'Neu anmelden' : 'Verbindung erneut versuchen'}">${isUnauth ? 'Neu anmelden' : 'Erneut versuchen'}</button>
+        <button type="button" class="btn btn--outline btn--sm u-self-start" id="${isUnauth ? 'boot-relogin' : 'boot-retry'}" title="${isUnauth ? 'Neu anmelden' : 'Verbindung erneut versuchen'}">${isUnauth ? 'Neu anmelden' : 'Erneut versuchen'}</button>
       </div>`;
     if (isUnauth) {
       $('#boot-relogin')?.addEventListener('click', () => window.location.assign('/app'));

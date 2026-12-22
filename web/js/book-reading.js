@@ -68,27 +68,27 @@ export function renderReadingHtml(book, ctx) {
           </fieldset>
         </div>
 
-        <div class="reading-grid" id="detail-wl-rank-row" style="align-items:end;" ${prio.hideField ? 'hidden' : ''}>
+        <div class="reading-grid u-items-end" id="detail-wl-rank-row" ${prio.hideField ? 'hidden' : ''}>
           <div class="field" id="detail-wl-rank-wrap" ${prio.hideField ? 'hidden' : ''}>
             <label for="input-wishlist-rank" id="detail-wl-rank-label">${esc(prio.label)}</label>
-            <select id="input-wishlist-rank" class="select" style="width:100%;">
+            <select id="input-wishlist-rank" class="select u-w-full">
               ${renderPriorityOptions(d.wishlistRank, prio)}
             </select>
           </div>
         </div>
       </form>
-      <div class="alert-box" id="detail-undo-alert" role="alert" hidden style="margin-top:12px;"></div>
+      <div class="alert-box u-mt-12" id="detail-undo-alert" role="alert" hidden></div>
     </section>
 
     <section class="panel book-block" id="detail-plan-panel" aria-label="Leseplan" ${d.status === 'unread' || d.status === 'reading' ? '' : 'hidden'}>
       <details class="book-fold" ${d.planTargetDate ? 'open' : ''}>
-        <summary>Leseplan <span id="detail-plan-badge" style="margin-left:8px;"></span></summary>
+        <summary>Leseplan <span class="u-ml-8" id="detail-plan-badge"></span></summary>
         <div class="reading-grid" style="align-items:end;margin:10px 0;">
           <div class="field">
             <label for="input-plan-target">Zieldatum</label>
             <input type="date" id="input-plan-target" class="input" value="${esc(d.planTargetDate)}" />
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <div class="u-flex u-wrap u-gap-8 u-items-center">
             <button type="button" class="btn btn--outline btn--sm" id="btn-plan-pause" aria-pressed="${d.planPaused ? 'true' : 'false'}" title="${d.planPaused ? 'Pausierten Leseplan fortsetzen' : 'Leseplan pausieren'}" ${d.planTargetDate ? '' : 'hidden'}>${d.planPaused ? 'Fortsetzen' : 'Pausieren'}</button>
             <button type="button" class="btn btn--outline btn--sm" id="btn-plan-remove" title="Leseplan für dieses Buch entfernen" ${d.planTargetDate ? '' : 'hidden'}>Plan entfernen</button>
           </div>
@@ -103,7 +103,7 @@ export function renderReadingHtml(book, ctx) {
         <button type="button" class="btn btn--outline btn--sm" id="btn-start-reread" title="Neuen Lesedurchgang für dieses Buch starten" ${d.status === 'read' ? '' : 'hidden'}>Erneut lesen</button>
       </div>
       <form id="session-add-form" hidden class="session-add-form">
-        <div class="form-grid" style="margin-bottom:10px;">
+        <div class="form-grid u-mb-10">
           <div class="field">
             <label for="ses-start">Begonnen am</label>
             <input type="date" id="ses-start" class="input" />
@@ -114,13 +114,13 @@ export function renderReadingHtml(book, ctx) {
           </div>
           <div class="field">
             <label for="ses-rating">Bewertung (optional)</label>
-            <select id="ses-rating" class="select" style="width:100%;">
+            <select id="ses-rating" class="select u-w-full">
               <option value="">Ohne Bewertung</option>
               ${[10, 9, 8, 7, 6, 5, 4, 3, 2].map((v) => `<option value="${v}">${(v / 2).toFixed(1).replace('.', ',')} ★</option>`).join('')}
             </select>
           </div>
         </div>
-        <div class="field" style="margin-bottom:10px;">
+        <div class="field u-mb-10">
           <label for="ses-notes">Notiz zum Durchgang (optional)</label>
           <input type="text" id="ses-notes" class="input" placeholder="z. B. Erstlektüre, Re-Read im Urlaub …" />
         </div>
@@ -139,7 +139,7 @@ export function renderReadingHtml(book, ctx) {
         <label for="input-notes">Persönliche Notizen</label>
         <textarea id="input-notes" class="textarea" placeholder="Eindrücke, Zitate oder Gedanken zum Buch …">${esc(book.notes || '')}</textarea>
       </div>
-      <div class="form-actions" style="margin-top:10px;">
+      <div class="form-actions u-mt-10">
         <button type="submit" form="reading-form" class="btn btn--outline btn--sm" title="Lesestatus und Notizen jetzt speichern">Notizen sichern</button>
       </div>
     </section>
@@ -157,12 +157,12 @@ function sessionsHtml(sessions) {
         <li class="rating-history-item">
           <div>
             <strong>${sessions.length - idx}. Durchgang</strong>
-            <span class="meta-label" style="margin-left:8px;">
+            <span class="meta-label u-ml-8">
               ${ses.started_at ? fmtDateDe(ses.started_at) : '?'} – ${ses.finished_at ? fmtDateDe(ses.finished_at) : 'offen'}
             </span>
             ${ses.notes ? `<p class="result-meta" style="margin-top:3px;">${esc(ses.notes)}</p>` : ''}
           </div>
-          <div style="display:flex;align-items:center;gap:8px;">
+          <div class="u-flex u-items-center u-gap-8">
             ${ses.rating ? `<span class="star-inline">${fmtStars(ses.rating)}</span>` : ''}
             <button type="button" class="btn btn--danger btn--sm" data-del-session="${esc(ses.id)}" title="Diesen Lesedurchgang löschen">Entfernen</button>
           </div>
@@ -224,7 +224,7 @@ export function bindReading(ctx) {
     if (!el || !isMounted()) return;
     el.hidden = false;
     el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;width:100%;">
+      <div class="u-flex u-between u-items-start u-gap-10 u-w-full">
         <div>
           <strong>Rückgängig nicht möglich</strong>
           <div class="meta-label" style="margin-top:4px;text-transform:none;letter-spacing:0;">${esc(message)}</div>

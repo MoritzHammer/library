@@ -235,7 +235,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
           <a href="#/book/${esc(bookId)}" class="btn btn--outline btn--sm" data-nav-back><span aria-hidden="true">←</span> Buchdetails</a>
           ${isOfflineAvailable ? `<span class="badge badge--read" id="reader-offline-badge" title="Buch ist vollständig offline verfügbar (${esc(fmtSize(offlineInfo.bytes))}). Fortschritt wird bei Verbindung synchronisiert.">Offline verfügbar</span>` : ''}
           <div class="reader-bar-center">
-            <label for="reader-toc-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;">Kapitel auswählen</label>
+            <label class="sr-only" for="reader-toc-select">Kapitel auswählen</label>
             <select id="reader-toc-select" class="select" aria-label="Kapitel auswählen">
               ${toc.chapters.map((c) => `<option value="${c.index}">${esc(c.title)}</option>`).join('')}
             </select>
@@ -334,7 +334,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
         <div class="alert-box" role="alert">
           <strong>Neuerer Lesestand auf einem anderen Gerät</strong>
           <span>Dort: ${serverCh !== null ? `Kapitel ${serverCh + 1}` : 'unbekannt'}${when}. Hier: Kapitel ${currentIdx + 1}.</span>
-          <div class="form-actions" style="margin-top:6px;">
+          <div class="form-actions u-mt-6">
             <button type="button" class="btn btn--primary btn--sm" id="reader-keep-local" title="Aktuellen Lesestand dieses Geräts behalten">Hier weiterlesen</button>
             ${serverCh !== null ? `<button type="button" class="btn btn--outline btn--sm" id="reader-use-server" title="Zum neueren Lesestand des anderen Geräts springen">Zu Kapitel ${serverCh + 1} springen</button>` : ''}
           </div>
@@ -496,7 +496,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
           <div class="alert-box" role="alert">
             <strong>Kapitel konnte nicht geladen werden</strong>
             <span>${esc(err.message)}</span>
-            <button type="button" class="btn btn--outline btn--sm" id="reader-ch-retry" style="align-self:flex-start;" title="Kapitel erneut laden">Erneut versuchen</button>
+            <button type="button" class="btn btn--outline btn--sm u-self-start" id="reader-ch-retry" title="Kapitel erneut laden">Erneut versuchen</button>
           </div>`;
         chRetryAbort = new AbortController();
         stateEl.querySelector('#reader-ch-retry')?.addEventListener(

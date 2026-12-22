@@ -17,12 +17,12 @@ export function createSeriesModals({
     const unlinkedMatched = vols.filter((v) => v.owned_book_id && !v.in_series_already);
 
     container.innerHTML = `
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+      <div class="u-flex u-wrap u-between u-items-center u-gap-10 u-mb-12">
         <div>
-          <strong style="font-size:0.9375rem;">${seriesName ? `Serie: ${esc(seriesName)}` : 'Serien-Ergebnis'}</strong>
-          <span class="meta-label" style="margin-left:8px;">Quelle: ${esc(res.source || 'API')} · ${vols.length} ${vols.length === 1 ? 'Band' : 'Bände'} gefunden</span>
+          <strong class="u-text-md">${seriesName ? `Serie: ${esc(seriesName)}` : 'Serien-Ergebnis'}</strong>
+          <span class="meta-label u-ml-8">Quelle: ${esc(res.source || 'API')} · ${vols.length} ${vols.length === 1 ? 'Band' : 'Bände'} gefunden</span>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <div class="u-flex u-wrap u-gap-8">
           ${unlinkedMatched.length ? `<button type="button" class="btn btn--primary btn--sm" data-link-all-vols title="Alle passenden Bibliotheksbücher dieser Serie zuordnen">Alle ${unlinkedMatched.length} gefundenen Bibliotheksbücher zuordnen</button>` : ''}
           <button type="button" class="btn btn--outline btn--sm" data-open-manual-picker title="Bücher manuell aus der Bibliothek zur Serie hinzufügen">Manuell aus Bibliothek wählen</button>
         </div>
@@ -53,7 +53,7 @@ export function createSeriesModals({
             return `
               <div class="file-row">
                 <div class="file-row-info">
-                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                  <div class="u-flex u-wrap u-gap-8 u-items-center">
                     <span class="meta-label">${esc(volLabel)}</span>
                     <span class="file-row-name">${esc(v.title)}</span>
                     ${statusHtml}
@@ -65,11 +65,11 @@ export function createSeriesModals({
               </div>`;
           }).join('')}
         </div>
-      ` : '<p class="body-copy" style="margin-bottom:12px;">Über die externen APIs wurden keine weiteren Bände gefunden. Du kannst Bücher jederzeit manuell aus deiner Bibliothek zuordnen.</p>'}
+      ` : '<p class="body-copy u-mb-12">Über die externen APIs wurden keine weiteren Bände gefunden. Du kannst Bücher jederzeit manuell aus deiner Bibliothek zuordnen.</p>'}
 
       ${suggested.length ? `
         <div style="padding-top:10px;border-top:1px dashed var(--line);">
-          <p class="meta-label" style="margin-bottom:8px;">Weitere Bücher desselben Autors in deiner Bibliothek (noch nicht in dieser Serie):</p>
+          <p class="meta-label u-mb-8">Weitere Bücher desselben Autors in deiner Bibliothek (noch nicht in dieser Serie):</p>
           <div class="result-list">
             ${suggested.map((sb) => `
               <div class="file-row">
@@ -218,7 +218,7 @@ export function createSeriesModals({
         const selectedCount = [...selection.values()].filter((v) => v.selected).length;
 
         body.innerHTML = `
-          <form id="series-assign-form" style="display:flex;flex-direction:column;gap:14px;">
+          <form class="u-flex u-col u-gap-14" id="series-assign-form">
             <div class="form-grid">
               <div class="field">
                 <label for="sa-name">Serienname *</label>
@@ -234,10 +234,10 @@ export function createSeriesModals({
               ${filtered.length ? filtered.map((b) => {
                 const st = selection.get(b.id) || { selected: false, index: '' };
                 return `
-                  <div class="file-row" style="gap:10px;align-items:center;">
+                  <div class="file-row u-gap-10 u-items-center">
                     <label class="checkbox-row" style="flex:1;min-width:0;">
                       <input type="checkbox" data-sa-check="${esc(b.id)}" ${st.selected ? 'checked' : ''} />
-                      <span class="file-row-info" style="min-width:0;">
+                      <span class="file-row-info u-min-0">
                         <span class="file-row-name">${esc(b.title)}</span>
                         <span class="meta-label">${esc((b.authors || []).join(', ') || 'Ohne Autor')}${b.series && b.series.toLowerCase() !== initKey ? ` · aktuell: ${esc(b.series)}` : ''}</span>
                       </span>
@@ -248,13 +248,13 @@ export function createSeriesModals({
                 <div class="empty-state">
                   <strong>Keine passenden Bücher gefunden.</strong>
                   <span class="meta-label">${query ? `Für „${esc(query)}“ gibt es keinen Treffer. Suchfeld leeren, um alle Bücher anzuzeigen.` : 'Noch keine Bücher in deiner Bibliothek vorhanden.'}</span>
-                  ${query ? '<button type="button" class="btn btn--outline btn--sm" id="sa-clear-filter" style="margin-top:6px;">Suchfeld leeren</button>' : ''}
+                  ${query ? '<button type="button" class="btn btn--outline btn--sm u-mt-6" id="sa-clear-filter">Suchfeld leeren</button>' : ''}
                 </div>`}
             </div>
 
-            <div class="form-actions" style="justify-content:space-between;align-items:center;">
+            <div class="form-actions u-between u-items-center">
               <span class="meta-label">${selectedCount} ${selectedCount === 1 ? 'Buch' : 'Bücher'} ausgewählt</span>
-              <div style="display:flex;gap:8px;">
+              <div class="u-flex u-gap-8">
                 <button type="button" class="btn btn--outline btn--sm" id="sa-cancel" title="Ohne Speichern schließen">Abbrechen</button>
                 <button type="submit" class="btn btn--primary btn--sm" id="sa-save" title="Serienzuordnung speichern">Serie speichern</button>
               </div>
