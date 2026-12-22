@@ -63,6 +63,8 @@ Bottom-Navigation, Seitenleiste als Menü-Drawer, 44px-Tap-Ziele und Liquid-Glas
 
 ### Bibliothek & Lesen
 - **E-Books und physische Bücher (`.epub`, `.mobi`, `.azw3`):** Multi-File-Upload, Drag & Drop, **BookDrop-Inbox** (`/data/inbox`), SHA-256-Deduplizierung, Dubletten-Merge (automatisch erkannt oder zwei Bücher selbst gewählt), ISBN-Kamera-Scanner und eingebauter EPUB-Reader (`#/read/{id}/{file_id}`).
+- **Papierkorb:** Gelöschte und zusammengeführte Bücher lassen sich 30 Tage lang samt Dateien, Zitaten und Lesedaten wiederherstellen.
+- **Aufräumen:** Autoren, Genres und Reihen umbenennen oder zusammenlegen, Angaben für viele Bücher auf einmal setzen, Dateien in ein anderes Buch verschieben, Speicher-Übersicht mit fehlenden Dateien.
 - **Regale & Ansichten:** Eigene und intelligente Regale, „Als Nächstes“ nach Lesepriorität, Wunschliste, Serien-Erkennung (Wikidata/OpenLibrary), Zufallsauswahl und Aufräum-Filter.
 - **Schnellbewertung per Longpress** (am Desktop Rechtsklick): Status, Besitzart, Regale und Bewertung ohne die Detailseite zu öffnen.
 - **Zitate (`#/quotes`):** Kategorien, 1-10-Bewertung, Kindle `My Clippings.txt` und KOReader-Highlights (inkl. Plugin); das Lieblingszitat erscheint in der Übersicht.

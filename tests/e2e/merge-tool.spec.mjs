@@ -20,8 +20,8 @@ async function setup(page, { fail = false } = {}) {
 }
 
 const pick = async (page, key, title) => {
-  await page.locator(`#merge-search-${key}`).fill(title);
-  await page.locator(`[data-merge-slot="${key}"] .merge-pick`, { hasText: title }).first().click();
+  await page.locator(`#pick-search-${key}`).fill(title);
+  await page.locator(`[data-merge-slot="${key}"] .pick-hit`, { hasText: title }).first().click();
 };
 
 test.beforeEach(async ({ page }, testInfo) => {
@@ -41,8 +41,8 @@ test('Zwei Bücher suchen, tauschen und zusammenführen', async ({ page }) => {
   await pick(page, 'keep', 'Privatbuch 3');
   await expect(run).toBeDisabled();
   // Das gewählte Buch steht im zweiten Feld nicht mehr zur Wahl.
-  await page.locator('#merge-search-drop').fill('privatbuch 3');
-  await expect(sec.locator('.merge-pick')).toHaveCount(0);
+  await page.locator('#pick-search-drop').fill('privatbuch 3');
+  await expect(sec.locator('.pick-hit')).toHaveCount(0);
   await expect(sec).toContainText('Keine passenden Bücher.');
   await pick(page, 'drop', 'Privatbuch 7');
   await expect(run).toBeEnabled();
@@ -53,7 +53,7 @@ test('Zwei Bücher suchen, tauschen und zusammenführen', async ({ page }) => {
 
   // Abbrechen ändert nichts.
   await run.click();
-  const dialog = page.getByRole('alertdialog').filter({ hasText: 'wird danach gelöscht' });
+  const dialog = page.getByRole('dialog').filter({ hasText: 'geht in' });
   await expect(dialog).toContainText('„Privatbuch 3“ geht in „Privatbuch 7“ auf');
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   expect(store.calls).toEqual([]);
@@ -64,7 +64,7 @@ test('Zwei Bücher suchen, tauschen und zusammenführen', async ({ page }) => {
   expect(store.calls).toEqual([{ keep_id: 'b7', drop_id: 'b3' }]);
 
   // Felder sind leer, das entfernte Buch ist nicht mehr auffindbar.
-  await page.locator('#merge-search-keep').fill('Privatbuch 3');
+  await page.locator('#pick-search-keep').fill('Privatbuch 3');
   await expect(sec.locator('[data-merge-slot="keep"]')).toContainText('Keine passenden Bücher.');
 });
 
@@ -73,18 +73,18 @@ test('Fehler lässt die Auswahl stehen', async ({ page }) => {
   await pick(page, 'keep', 'Privatbuch 1');
   await pick(page, 'drop', 'Privatbuch 2');
   await page.locator('[data-merge-run]').click();
-  await page.getByRole('alertdialog').filter({ hasText: 'wird danach gelöscht' }).getByRole('button', { name: 'Zusammenführen' }).click();
+  await page.getByRole('dialog').filter({ hasText: 'geht in' }).getByRole('button', { name: 'Zusammenführen' }).click();
   await expect(page.locator('body')).toContainText('Zusammenführen fehlgeschlagen');
-  await expect(page.locator('.merge-chosen')).toHaveCount(2);
+  await expect(page.locator('.pick-chosen')).toHaveCount(2);
   await expect(page.locator('[data-merge-run]')).toBeEnabled();
 });
 
 test('Kein seitliches Überlaufen, Treffer mindestens 44 px hoch', async ({ page }) => {
   await setup(page);
-  await page.locator('#merge-search-keep').fill('autor');
-  await expect(page.locator('.merge-pick')).toHaveCount(8);
+  await page.locator('#pick-search-keep').fill('autor');
+  await expect(page.locator('.pick-hit')).toHaveCount(8);
   await expect(page.locator('#sec-zusammenfuehren')).toContainText('8 von 12 Treffern');
-  const heights = await page.locator('.merge-pick').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  const heights = await page.locator('.pick-hit').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
   expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });

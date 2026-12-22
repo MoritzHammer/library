@@ -216,6 +216,11 @@ pub fn router(state: AppState) -> Router<AppState> {
             post(extra::import_csv).layer(DefaultBodyLimit::max(25 * 1024 * 1024)),
         )
         .route("/inbox/scan", post(extra::scan_inbox))
+        .route("/manage/names", get(crate::manage::names_handler))
+        .route("/manage/names/rename", post(crate::manage::rename_handler))
+        .route("/manage/storage", get(crate::manage::storage_handler))
+        .route("/books/{id}/split", post(crate::manage::split_handler))
+        .route("/books/{id}/files/{file_id}/meta", get(crate::manage::file_meta_handler))
         .route("/trash", get(crate::trash::list_handler).delete(crate::trash::empty_handler))
         .route("/trash/{id}", delete(crate::trash::purge_handler))
         .route("/trash/{id}/restore", post(crate::trash::restore_handler))

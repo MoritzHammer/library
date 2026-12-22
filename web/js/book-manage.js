@@ -3,6 +3,7 @@
 // Aktionen stehen als Zeilen mit Text. Nicht eigene Bücher zeigen nur das, was dort erlaubt ist.
 
 import { api } from './api.js';
+import { toastRestorable } from './trash-tool.js';
 import { removeBookOffline, downloadBookOffline, getOfflineBookInfo, getOfflineStorageEstimate, getTotalOfflineBytes } from './offline-books.js';
 import { mountBookReadEntry } from './group-reads.js';
 import { mountEditionsPanel } from './works.js';
@@ -559,7 +560,7 @@ export function bindManage(ctx) {
   q('#btn-delete-book')?.addEventListener('click', async () => {
     const ok = await confirmDialog({
       title: 'Buch löschen',
-      message: `„${book.title}“ inklusive aller zugehörigen Dateien endgültig löschen?`,
+      message: `„${book.title}“ samt Dateien löschen? Im Papierkorb bleibt es 30 Tage wiederherstellbar.`,
       confirmLabel: 'Buch löschen',
       danger: true,
     });
@@ -567,7 +568,12 @@ export function bindManage(ctx) {
     try {
       await api.deleteBook(book.id);
       await removeBookOffline(book.id, { username: ctx.currentUsername }).catch(() => {});
-      toast('Buch gelöscht.', 'ok');
+      toastRestorable('Buch gelöscht.', book.id, async () => {
+        await ctx.refreshLibrary();
+        const hash = `#/book/${encodeURIComponent(book.id)}`;
+        if (location.hash === hash) window.dispatchEvent(new Event('hashchange'));
+        else location.hash = hash;
+      });
       await ctx.refreshLibrary();
       location.hash = '#/';
     } catch (err) {

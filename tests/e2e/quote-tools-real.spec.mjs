@@ -52,11 +52,13 @@ test('Kategorien umbenennen, zusammenlegen, löschen und anlegen', async ({ page
   await expect(field('Zuversicht')).toBeVisible();
   await field('Humor').fill('trost');
   await field('Humor').press('Enter');
+  await page.locator('.confirm-ok').click();
   await expect(field('Humor')).toHaveCount(0);
   await page.locator('#cat-add-input').fill('Liebe, Tod');
   await page.locator('#cat-add-form [type="submit"]').click();
   await expect(field('Tod')).toBeVisible();
   await page.locator('li', { has: field('Zuversicht') }).locator('[data-cat-del]').click();
+  await page.locator('.confirm-ok').click();
   await expect(field('Zuversicht')).toHaveCount(0);
   await page.locator('#modal-close').click();
   await expect(card(page).locator('[data-qcat]')).toHaveText(['Trost']);
@@ -81,6 +83,7 @@ test('Zitat öffentlich teilen, Buchseite öffnen, widerrufen', async ({ page, b
   await expect(guest.locator('blockquote')).toBeVisible();
 
   await page.locator('#btn-share-revoke').click();
+  await page.locator('.confirm-ok').click();
   await expect(card(page).locator('[data-public-quote]')).toHaveText('Öffentlich teilen');
   expect((await guest.goto(url)).status()).toBe(404);
 });

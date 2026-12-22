@@ -19,6 +19,7 @@ mod ingest;
 mod jobs;
 mod koreader;
 mod koreader_plugin;
+mod manage;
 mod net;
 mod notify;
 mod onboarding;

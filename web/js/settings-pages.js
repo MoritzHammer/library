@@ -12,6 +12,10 @@ import { renderWidgetEmbedBlock } from './widget-embed.js';
 import { renderQuickAccessBlock } from './quick-access.js';
 import { renderNotifySettingsBlock } from './notify-settings.js';
 import { renderMergeBlock } from './merge-tool.js';
+import { renderNamesBlock } from './names-tool.js';
+import { renderSplitBlock } from './split-tool.js';
+import { renderStorageBlock } from './storage-tool.js';
+import { renderTrashBlock } from './trash-tool.js';
 
 const DESKTOP_QUERY = '(min-width: 961px)';
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
@@ -28,6 +32,10 @@ const SECTION_PAGE = {
   'settings-covers-slot': 'darstellung',
   'sec-wartung': 'bibliothek',
   'sec-zusammenfuehren': 'bibliothek',
+  'sec-aufteilen': 'bibliothek',
+  'sec-namen': 'bibliothek',
+  'sec-papierkorb': 'bibliothek',
+  'sec-speicher': 'bibliothek',
   'sec-import': 'bibliothek',
   'sec-epub': 'bibliothek',
   'sec-sync': 'geraete',
@@ -196,6 +204,10 @@ function renderDarstellung(host) {
 function renderBibliothek(host, ctx) {
   ctx.S.renderMaintenanceBlock(addBlock(host));
   renderMergeBlock(addBlock(host), ctx.deps);
+  renderSplitBlock(addBlock(host), ctx.deps);
+  renderNamesBlock(addBlock(host), ctx.deps);
+  renderTrashBlock(addBlock(host), ctx.deps);
+  renderStorageBlock(addBlock(host));
   renderEpubBlock(addBlock(host), ctx.state);
   ctx.S.renderTransferBlock(addBlock(host));
 }

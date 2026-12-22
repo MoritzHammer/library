@@ -435,6 +435,26 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ keep_id: keepId, drop_id: dropId }),
   }),
+  // Papierkorb: gelöschte und zusammengeführte Bücher (30 Tage).
+  listTrash: () => request('/api/trash'),
+  restoreTrash: (id) => request(`/api/trash/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+  restoreTrashedBook: (bookId) => request(`/api/trash/books/${encodeURIComponent(bookId)}/restore`, { method: 'POST' }),
+  purgeTrash: (id) => request(`/api/trash/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  emptyTrash: () => request('/api/trash', { method: 'DELETE' }),
+  // Werkzeuge: Namen aufräumen (kind: author, genre, series), Speicher, Buch aufteilen.
+  listNames: (kind) => request(`/api/manage/names?kind=${encodeURIComponent(kind)}`),
+  renameNames: (kind, from, to) => request('/api/manage/names/rename', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, from, to }),
+  }),
+  storageReport: () => request('/api/manage/storage'),
+  fileMeta: (bookId, fileId) => request(`/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/meta`),
+  splitBook: (bookId, body) => request(`/api/books/${encodeURIComponent(bookId)}/split`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }),
   qualityIssues: () => request('/api/quality/issues'),
   qualityDismiss: (body) => request('/api/quality/dismiss', {
     method: 'POST',

@@ -642,7 +642,7 @@ pub async fn extract_ebooks_from_zip(
     .await?
 }
 
-fn meta_to_input(meta: &ebook::ExtractedMeta, original_name: &str) -> AppResult<BookInput> {
+pub(crate) fn meta_to_input(meta: &ebook::ExtractedMeta, original_name: &str) -> AppResult<BookInput> {
     let fb = crate::util::parse_filename_fallback(original_name);
     let (isbn13, isbn10) = meta
         .isbn

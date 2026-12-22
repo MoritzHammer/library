@@ -219,7 +219,7 @@ fn fold_author_chars(raw: &str) -> String {
     collapse_spaces(&out)
 }
 
-fn author_group_key(raw: &str) -> String {
+pub(crate) fn author_group_key(raw: &str) -> String {
     fold_author_chars(&flip_comma_name(raw))
 }
 

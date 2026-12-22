@@ -192,16 +192,7 @@ pub async fn update(
     }
     tx.commit().await?;
     // Metadaten in die EPUB-Datei schreiben, wenn der Nutzer das eingestellt hat (T83). Läuft im Hintergrund.
-    let auto_write: bool = sqlx::query_scalar("SELECT write_metadata_to_file FROM users WHERE id = ?")
-        .bind(user.id)
-        .fetch_one(&state.db)
-        .await
-        .unwrap_or(false);
-    if auto_write {
-        let bg = state.clone();
-        let bid = id.clone();
-        tokio::spawn(async move { crate::file_writeback::write_all_for_book(&bg, &bid).await });
-    }
+    crate::manage::spawn_auto_write(&state, user.id, vec![id.clone()]).await;
     Ok(Json(detail_with_time(&state, user.id, &id).await?))
 }
 
@@ -307,12 +298,14 @@ pub async fn update_plan(
 #[derive(Deserialize)]
 pub struct BulkActionBody {
     pub book_ids: Vec<String>,
-    pub action: String, // "status" | "ownership" | "shelf" | "tag_add" | "tag_remove" | "private" | "delete"
+    pub action: String, // "status" | "ownership" | "shelf" | "tag_add" | "tag_remove" | "private" | "fields" | "delete"
     pub status: Option<String>,
     pub ownership: Option<String>,
     pub shelf_id: Option<String>,
     pub tag_id: Option<String>,
     pub is_private: Option<bool>,
+    #[serde(default)]
+    pub fields: Option<crate::manage::BulkFields>,
 }
 
 pub async fn bulk_action(
@@ -515,6 +508,14 @@ pub async fn bulk_action(
                     affected += 1;
                 }
             }
+        }
+        "fields" => {
+            let fields = body.fields.unwrap_or_default();
+            let mut tx = state.db.begin().await?;
+            let changed = crate::manage::set_fields(&mut tx, user.id, &book_ids, &fields).await?;
+            tx.commit().await?;
+            affected = changed.len();
+            crate::manage::spawn_auto_write(&state, user.id, changed).await;
         }
         "delete" => {
             for bid in &book_ids {
