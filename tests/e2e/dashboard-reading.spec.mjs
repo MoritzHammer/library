@@ -20,25 +20,21 @@ test.afterEach(async ({}, testInfo) => {
   expect(testInfo.pageErrors, 'keine JS-Fehler im Browser').toEqual([]);
 });
 
-test('Aktuell am Lesen: Fortschritt unten über die volle Kartenbreite, Cover links', async ({ page }) => {
+test('Aktuell am Lesen: Cover links, Stand daneben, eine Eingabezeile', async ({ page }) => {
   await page.goto('/app#/dashboard');
   const card = page.locator('.dash-reading-card').first();
   await expect(card).toBeVisible();
-  const geo = await page.evaluate(() => {
-    const c = document.querySelector('.dash-reading-card').getBoundingClientRect();
-    const thumb = document.querySelector('.dash-reading-thumb').getBoundingClientRect();
-    const info = document.querySelector('.dash-reading-info').getBoundingClientRect();
-    const bar = document.querySelector('.dash-reading-progress .bar-track').getBoundingClientRect();
-    const pct = document.querySelector('.dash-reading-progress > .meta-label').getBoundingClientRect();
-    return { card: [c.left, c.right, c.bottom], thumb: [thumb.left, thumb.right, thumb.width], info: [info.left, info.right], bar: [bar.left, bar.right, bar.bottom], pct: [pct.bottom], barHeight: bar.height, thumbLeftOfInfo: thumb.right <= info.left };
+  const geo = await card.evaluate((c) => {
+    const box = (sel) => c.querySelector(sel).getBoundingClientRect();
+    const tops = [...c.querySelectorAll('.dash-now-step > *')].map((el) => Math.round(el.getBoundingClientRect().top));
+    const heights = [...c.querySelectorAll('.dash-now-step > *')].map((el) => el.getBoundingClientRect().height);
+    return { thumb: box('.dash-reading-thumb'), info: box('.dash-reading-info'), bar: box('.bar-track'), step: box('.dash-now-step'), tops, heights };
   });
-  expect(geo.thumbLeftOfInfo).toBe(true);
-  expect(Math.abs(geo.bar[0] - geo.card[0])).toBeLessThan(2);
-  expect(Math.abs(geo.bar[1] - geo.card[1])).toBeLessThan(2);
-  // Kachel hat 14 px Innenabstand: der Fortschritt schließt unten mit dem Innenrand ab.
-  expect(geo.card[2] - geo.bar[2]).toBeGreaterThanOrEqual(0);
-  expect(geo.card[2] - geo.bar[2]).toBeLessThanOrEqual(16);
-  expect(geo.pct[0]).toBeLessThanOrEqual(geo.bar[2] - geo.barHeight);
+  expect(geo.thumb.right).toBeLessThanOrEqual(geo.info.left);
+  expect(geo.bar.bottom).toBeLessThanOrEqual(geo.thumb.bottom + 1);
+  expect(geo.step.top).toBeGreaterThanOrEqual(geo.bar.bottom);
+  expect(new Set(geo.tops).size).toBe(1);
+  expect(Math.min(...geo.heights)).toBeGreaterThanOrEqual(44);
   await expect(card.locator('.dash-reading-progress')).toContainText(/Seite \d+ von \d+/);
   await expect(card.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '40');
 });

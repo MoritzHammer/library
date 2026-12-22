@@ -19,7 +19,7 @@ test('Seite direkt auf der Übersicht eintragen', async ({ page }, testInfo) => 
   await page.goto('/app#/dashboard');
   const form = page.locator('[data-page-form="r1"]');
   await form.locator('input').fill('301');
-  await form.locator('button').click();
+  await form.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page.locator('.toast').last()).toContainText('1 bis 300');
   expect(sent).toEqual([]);
   await form.locator('input').fill('62');

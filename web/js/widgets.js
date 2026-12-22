@@ -282,29 +282,29 @@ export const WIDGETS = {
       return `<div class="dash-reading-grid">${shown.map((b) => {
         const pct = b.page_count && b.current_page != null ? Math.min(100, Math.round((b.current_page / b.page_count) * 100)) : null;
         const epubId = ctx.epubFileIds.get(b.id);
-        const continueHref = epubId ? `#/read/${esc(b.id)}/${esc(epubId)}` : `#/book/${esc(b.id)}`;
-        const continueTitle = epubId ? 'EPUB direkt im Browser-Reader weiterlesen' : 'Buchdetails zum Weiterlesen öffnen';
+        const page = b.current_page;
+        const stand = b.page_count
+          ? `Seite <strong>${page ?? 0}</strong> von ${b.page_count}`
+          : page != null ? `Seite <strong>${page}</strong>` : 'Seiten optional nachtragen';
         return `
-          <article class="dash-reading-card">
+          <article class="dash-reading-card dash-now">
             <a href="#/book/${esc(b.id)}" class="dash-reading-thumb">${coverThumb(b)}</a>
             <div class="dash-reading-info">
               <a href="#/book/${esc(b.id)}" class="dash-reading-title">${esc(b.title)}</a>
               <span class="meta-label">${esc((b.authors || []).join(', '))}</span>
-              <div class="dash-reading-actions">
-                <a href="${continueHref}" class="btn btn--primary btn--sm" title="${continueTitle}">Weiterlesen</a>
-                <button type="button" class="btn btn--outline btn--sm" data-dash-bump="${esc(b.id)}" data-bump-pages="15" title="15 gelesene Seiten für dieses Buch loggen">+15 Seiten</button>
+              <div class="dash-reading-progress">
+                <span class="dash-now-stand"><span>${stand}</span>${pct !== null ? `<span>${pct} %</span>` : ''}</span>
+                ${pct !== null ? `<div class="bar-track" role="progressbar" aria-label="Lesefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="bar-fill bar-fill--red" style="width:${pct}%"></div></div>` : ''}
               </div>
-              <form class="dash-page-form" data-page-form="${esc(b.id)}" novalidate>
-                <label for="dash-page-${esc(b.id)}">Ich bin auf Seite</label>
-                <input type="number" class="input" id="dash-page-${esc(b.id)}" name="page" inputmode="numeric" min="1" ${b.page_count ? `max="${b.page_count}"` : ''} placeholder="${esc(b.current_page ?? '')}" />
-                <button type="submit" class="btn btn--outline btn--sm" title="Seite speichern, die Differenz zählt für heute">Eintragen</button>
+            </div>
+            <div class="dash-now-controls">
+              ${epubId ? `<a href="#/read/${esc(b.id)}/${esc(epubId)}" class="btn btn--primary btn--sm" title="EPUB direkt im Browser-Reader weiterlesen">Weiterlesen</a>` : ''}
+              <form class="dash-now-step" data-page-form="${esc(b.id)}" novalidate>
+                <button type="button" data-dash-bump="${esc(b.id)}" data-bump-pages="15" aria-label="15 gelesene Seiten eintragen" title="15 gelesene Seiten für dieses Buch eintragen">+15</button>
+                <input type="number" name="page" inputmode="numeric" min="1" ${b.page_count ? `max="${b.page_count}"` : ''} placeholder="Bin auf Seite …" aria-label="Aktuelle Seite in ${esc(b.title)}" />
+                <button type="submit" title="Seite speichern, die Differenz zählt für heute">Eintragen</button>
               </form>
             </div>
-            ${pct !== null ? `
-              <div class="dash-reading-progress">
-                <span class="meta-label">Seite ${b.current_page} von ${b.page_count}</span>
-                <div class="bar-track" role="progressbar" aria-label="Lesefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="bar-fill bar-fill--blue" style="width:${pct}%"></div></div>
-              </div>` : '<div class="dash-reading-progress dash-reading-progress--empty"><span class="meta-label">Seiten optional nachtragen</span></div>'}
           </article>`;
       }).join('')}</div>`;
     },

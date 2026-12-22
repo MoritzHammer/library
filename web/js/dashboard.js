@@ -407,7 +407,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
       form.elements.page.focus();
       return;
     }
-    const btn = form.querySelector('button');
+    const btn = form.querySelector('[type="submit"]');
     btn.disabled = true;
     try {
       const saved = await api.setBookPage(book.id, { page });
