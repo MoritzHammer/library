@@ -78,6 +78,7 @@ web/
     ├── search-page.js      # Handy-Seite „Suche“ (#/suche): großes Suchfeld, gruppierte Treffer, Regale und Tags als Schnellwahl
     ├── global-search.js    # Clientseitige Suche über Bücher, Regale, Seiten und Einstellungen
     ├── settings-pages.js   # Einstellungen: Liste (#/settings) und Unterseiten konto, darstellung, bibliothek, geraete, hilfe, verwaltung; alte Adressen leiten weiter
+    ├── merge-tool.js       # Einstellungsblock "Bücher zusammenführen": zwei eigene Bücher suchen, wählen und verbinden
     ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter
     ├── ui-prefs.js         # Hintergrund und Seitenleisten-Einstellungen (localStorage)
     ├── ui-boot.js          # Setzt Hintergrund, Seitenbreite und Seitenleiste vor dem ersten Paint (CSP verbietet Inline-Skripte)

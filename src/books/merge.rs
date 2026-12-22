@@ -134,6 +134,16 @@ pub async fn merge_books(
             .execute(&mut *tx)
             .await?;
     }
+    // Teilen-Links und Lesekreis-Anfragen hängen per CASCADE am Buch und gingen sonst mit ihm verloren.
+    // Mehrere aktive Links sind unkritisch: Widerrufen gilt immer für alle Links des Buchs.
+    for table in ["book_shares", "internal_requests"] {
+        let sql = format!("UPDATE {table} SET book_id = ? WHERE book_id = ?");
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(keep_id)
+            .bind(drop_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query("UPDATE book_suggestions SET accepted_book_id = ? WHERE accepted_book_id = ?")
         .bind(keep_id)
         .bind(drop_id)

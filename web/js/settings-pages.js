@@ -11,6 +11,7 @@ import { renderShortcutsBlock } from './shortcuts.js';
 import { renderWidgetEmbedBlock } from './widget-embed.js';
 import { renderQuickAccessBlock } from './quick-access.js';
 import { renderNotifySettingsBlock } from './notify-settings.js';
+import { renderMergeBlock } from './merge-tool.js';
 
 const DESKTOP_QUERY = '(min-width: 961px)';
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
@@ -26,6 +27,7 @@ const SECTION_PAGE = {
   'sec-seitenleiste': 'darstellung',
   'settings-covers-slot': 'darstellung',
   'sec-wartung': 'bibliothek',
+  'sec-zusammenfuehren': 'bibliothek',
   'sec-import': 'bibliothek',
   'sec-epub': 'bibliothek',
   'sec-sync': 'geraete',
@@ -193,6 +195,7 @@ function renderDarstellung(host) {
 
 function renderBibliothek(host, ctx) {
   ctx.S.renderMaintenanceBlock(addBlock(host));
+  renderMergeBlock(addBlock(host), ctx.deps);
   renderEpubBlock(addBlock(host), ctx.state);
   ctx.S.renderTransferBlock(addBlock(host));
 }

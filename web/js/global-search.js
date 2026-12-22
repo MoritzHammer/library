@@ -18,6 +18,7 @@ const SETTINGS_INDEX = [
   { label: 'Seitenbreite', route: '#/settings/darstellung', sec: 'sec-seitenbreite', kw: 'breite leerraum schmal breit voll', desktop: true },
   { label: 'Seitenleiste', route: '#/settings/darstellung', sec: 'sec-seitenleiste', kw: 'menü links rechts ein ausblenden sidebar', desktop: true },
   { label: 'Bibliothek und Wartung', route: '#/settings/bibliothek', sec: 'sec-wartung', kw: 'duplikate qualität cover inbox metadaten' },
+  { label: 'Bücher zusammenführen', route: '#/settings/bibliothek', sec: 'sec-zusammenfuehren', kw: 'zusammenführen verbinden mergen doppelt duplikate vereinen' },
   { label: 'E-Book-Dateien', route: '#/settings/bibliothek', sec: 'sec-epub', kw: 'epub metadaten reparieren schreiben' },
   { label: 'Import und Export', route: '#/settings/bibliothek', sec: 'sec-import', kw: 'csv json goodreads bookbuddy export import' },
   { label: 'Einrichtung', route: '#/settings/hilfe', sec: 'sec-einrichtung', kw: 'einrichtung tour funktionen kennenlernen willkommen assistent setup' },

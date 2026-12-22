@@ -62,7 +62,7 @@ Bottom-Navigation, Seitenleiste als Menü-Drawer, 44px-Tap-Ziele und Liquid-Glas
 ## Features
 
 ### Bibliothek & Lesen
-- **E-Books und physische Bücher (`.epub`, `.mobi`, `.azw3`):** Multi-File-Upload, Drag & Drop, **BookDrop-Inbox** (`/data/inbox`), SHA-256-Deduplizierung, Dubletten-Merge, ISBN-Kamera-Scanner und eingebauter EPUB-Reader (`#/read/{id}/{file_id}`).
+- **E-Books und physische Bücher (`.epub`, `.mobi`, `.azw3`):** Multi-File-Upload, Drag & Drop, **BookDrop-Inbox** (`/data/inbox`), SHA-256-Deduplizierung, Dubletten-Merge (automatisch erkannt oder zwei Bücher selbst gewählt), ISBN-Kamera-Scanner und eingebauter EPUB-Reader (`#/read/{id}/{file_id}`).
 - **Regale & Ansichten:** Eigene und intelligente Regale, „Als Nächstes“ nach Lesepriorität, Wunschliste, Serien-Erkennung (Wikidata/OpenLibrary), Zufallsauswahl und Aufräum-Filter.
 - **Schnellbewertung per Longpress** (am Desktop Rechtsklick): Status, Besitzart, Regale und Bewertung ohne die Detailseite zu öffnen.
 - **Zitate (`#/quotes`):** Kategorien, 1-10-Bewertung, Kindle `My Clippings.txt` und KOReader-Highlights (inkl. Plugin); das Lieblingszitat erscheint in der Übersicht.

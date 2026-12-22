@@ -261,6 +261,21 @@ async fn loose_duplicates_dismiss_and_merge() {
     .await
     .unwrap();
 
+    // Teilen-Link und Lesekreis-Anfrage am Buch, das entfernt wird.
+    sqlx::query("INSERT INTO book_shares (token, book_id, user_id, created_at) VALUES ('tok', ?, ?, '2026-01-01T00:00:00Z')")
+        .bind(&a2)
+        .bind(uid)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO internal_requests (requester_id, owner_id, book_id, request_type) VALUES (?, ?, ?, 'ebook_copy')")
+        .bind(uid)
+        .bind(uid)
+        .bind(&a2)
+        .execute(&db)
+        .await
+        .unwrap();
+
     let cands = find_duplicate_candidates(&db, uid).await.unwrap();
     assert_eq!(cands.len(), 2);
 
@@ -277,6 +292,12 @@ async fn loose_duplicates_dismiss_and_merge() {
     assert_eq!(merged.files.len(), 1);
     assert_eq!(merged.summary.shelf_ids.len(), 2);
     assert!(detail(&db, uid, &a2).await.is_err());
+
+    for table in ["book_shares", "internal_requests"] {
+        let sql = format!("SELECT book_id FROM {table}");
+        let ids: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str())).fetch_all(&db).await.unwrap();
+        assert_eq!(ids, vec![a1.clone()], "{table} zieht zum behaltenen Buch um");
+    }
 
     let cands3 = find_duplicate_candidates(&db, uid).await.unwrap();
     assert!(cands3.is_empty());
