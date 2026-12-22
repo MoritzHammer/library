@@ -40,6 +40,7 @@ pub const WIDGET_IDS: &[&str] = &[
     "streak", "today", "goal", "next_count", "next_list", "reading", "quote", "activity", "connections",
     "heatmap", "per_month", "week", "covers", "random", "shelf", "tag", "pages_year", "loaned", "greeting",
     "series", "restzeit", "year_ago", "timer", "quote_review",
+    "month", "compare", "weekdays", "unread", "rated", "due", "added",
 ];
 /// Widgets mit einer Auswahl (Regal oder Tag); nur dort ist `opt` erlaubt.
 const PARAM_WIDGETS: &[&str] = &["shelf", "tag"];
@@ -413,7 +414,14 @@ pub async fn snapshot(state: &AppState, uid: i64) -> AppResult<Snapshot> {
 
     // Aktivität: Streak und Heatmap wie im Dashboard.
     let summary = activity::get_summary(db, uid, 112, None).await?;
-    let heat: Vec<u8> = summary.daily.iter().map(|d| d.level).collect();
+    // `daily` enthält nur Tage mit Aktivität; die Heatmap braucht jeden der 112 Kalendertage.
+    let levels: std::collections::HashMap<&str, u8> = summary.daily.iter().map(|d| (d.date.as_str(), d.level)).collect();
+    let end = crate::util::parse_date(&summary.today).unwrap_or_else(|| chrono::Local::now().date_naive());
+    let heat: Vec<u8> = (0..112)
+        .rev()
+        .map(|i| (end - chrono::Duration::days(i)).format("%Y-%m-%d").to_string())
+        .map(|d| levels.get(d.as_str()).copied().unwrap_or(0))
+        .collect();
 
     let quote_row: Option<(String, String, Option<String>)> = sqlx::query_as(
         "SELECT q.quote_text, b.title, q.page_ref

@@ -293,3 +293,81 @@ async fn undo_detects_conflict_on_newer_device_state_and_does_not_overwrite() {
 
     let _ = std::fs::remove_dir_all(&state.config.data_dir);
 }
+
+#[tokio::test]
+async fn page_entry_counts_as_activity_status_clears_priority_and_undo_restores_both() {
+    let (state, uid) = crate::test_support::test_state("page_activity").await;
+    let db = &state.db;
+    let mut tx = db.begin().await.unwrap();
+    let bid = insert(
+        &mut tx,
+        &BookInput { title: "Papierbuch".into(), page_count: Some(300), ..Default::default() }.normalized().unwrap(),
+        uid,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let input = |status: &str, page: Option<i64>, rank: Option<i64>| ReadingInput {
+        status: status.into(),
+        current_page: page,
+        wishlist_rank: Some(rank),
+        ..Default::default()
+    };
+    let today_pages = || async {
+        crate::activity::get_summary(db, uid, 30, None).await.unwrap().today_pages
+    };
+    save_reading(db, uid, &bid, input("unread", None, Some(8))).await.unwrap();
+
+    // Das Formular schickt die alte Priorität mit: Der Statuswechsel leert sie trotzdem.
+    let s = save_reading_with_activity(db, uid, &bid, input("reading", None, Some(8)), "g1").await.unwrap();
+    assert_eq!(s.wishlist_rank, None);
+    undo_last_change(db, uid, Some("g1".into())).await.unwrap();
+    assert_eq!(summary(db, uid, &bid).await.unwrap().wishlist_rank, Some(8));
+    save_reading_with_activity(db, uid, &bid, input("reading", None, Some(8)), "g2").await.unwrap();
+
+    save_reading_with_activity(db, uid, &bid, input("reading", Some(40), None), "g3").await.unwrap();
+    assert_eq!(today_pages().await, 40);
+    save_reading_with_activity(db, uid, &bid, input("reading", Some(62), None), "g4").await.unwrap();
+    assert_eq!(today_pages().await, 62);
+    undo_last_change(db, uid, Some("g4".into())).await.unwrap();
+    assert_eq!(today_pages().await, 40);
+    save_reading_with_activity(db, uid, &bid, input("reading", Some(35), None), "g5").await.unwrap();
+    assert_eq!(today_pages().await, 35);
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM reading_logs").fetch_one(db).await.unwrap();
+    assert_eq!(rows, 1);
+
+    // Beendet: neu gesetzte Priorität bleibt; ein Wechsel an der Buchseite vorbei leert sie per Trigger.
+    let s = save_reading_with_activity(db, uid, &bid, input("read", Some(300), Some(5)), "g6").await.unwrap();
+    assert_eq!(s.wishlist_rank, Some(5));
+    assert_eq!(today_pages().await, 300);
+    start_reread(db, uid, &bid).await.unwrap();
+    assert_eq!(summary(db, uid, &bid).await.unwrap().wishlist_rank, None);
+
+    let _ = std::fs::remove_dir_all(&state.config.data_dir);
+}
+
+#[tokio::test]
+async fn migration_backfills_recent_page_entries() {
+    let (state, uid) = crate::test_support::test_state("page_backfill").await;
+    let db = &state.db;
+    let mut tx = db.begin().await.unwrap();
+    let bid = insert(&mut tx, &BookInput { title: "Verlauf".into(), ..Default::default() }.normalized().unwrap(), uid)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    save_reading(db, uid, &bid, ReadingInput { status: "reading".into(), ..Default::default() }).await.unwrap();
+    for (group, days, old, new) in [("a", 1, None, "30"), ("b", 0, Some("30"), "45"), ("c", 0, Some("45"), "50")] {
+        let at = (chrono::Utc::now() - chrono::Duration::days(days)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        record_undo_entry(db, uid, group, &bid, "current_page", old, Some(new), &at).await.unwrap();
+    }
+    let sql = include_str!("../../../migrations/0051_page_activity_and_priority.sql");
+    let insert_sql = &sql[sql.find("INSERT INTO reading_logs").unwrap()..];
+    sqlx::query(insert_sql).execute(db).await.unwrap();
+    let pages: Vec<i64> = sqlx::query_scalar("SELECT pages_read FROM reading_logs ORDER BY log_date")
+        .fetch_all(db)
+        .await
+        .unwrap();
+    assert_eq!(pages, vec![30, 20]);
+    let _ = std::fs::remove_dir_all(&state.config.data_dir);
+}

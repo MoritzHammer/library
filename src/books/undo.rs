@@ -162,11 +162,12 @@ pub async fn undo_last_change(
         book_id: String,
         field: String,
         old_value: Option<String>,
+        new_value: Option<String>,
         created_at: String,
     }
 
     let rows: Vec<UndoRow> = sqlx::query_as(
-        "SELECT id, book_id, field, old_value, created_at
+        "SELECT id, book_id, field, old_value, new_value, created_at
          FROM book_undo_log
          WHERE user_id = ? AND group_id = ?
          ORDER BY id ASC",
@@ -423,6 +424,23 @@ pub async fn undo_last_change(
                     .bind(&now)
                     .execute(&mut *tx)
                     .await?;
+                }
+                // Läuft nach "status", dessen Wechsel die Priorität per Trigger leert.
+                "wishlist_rank" => {
+                    let old_rank = entry.old_value.as_deref().and_then(|s| s.parse::<i64>().ok());
+                    sqlx::query("UPDATE reading_states SET wishlist_rank = ? WHERE user_id = ? AND book_id = ?")
+                        .bind(old_rank)
+                        .bind(user_id)
+                        .bind(&book_id)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+                // old_value = Tag, new_value = an diesem Tag verbuchte Seiten.
+                "page_log" => {
+                    let applied = entry.new_value.as_deref().and_then(|s| s.parse::<i64>().ok());
+                    if let (Some(date), Some(pages)) = (entry.old_value.as_deref(), applied) {
+                        crate::activity::apply_page_change(&mut tx, user_id, &book_id, date, -pages).await?;
+                    }
                 }
                 "shelves" => {
                     let old_shelves: Vec<String> = entry

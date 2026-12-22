@@ -1,12 +1,12 @@
 //! Per-user sync tokens (user-scoped OPDS & KOSync) and daily reading activity logs
 //! (powers the minimalist Dashboard Quick-Action, GitHub-style Heatmap, Streaks & reading speed).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{FromRow, SqlitePool};
+use sqlx::{FromRow, SqliteConnection, SqlitePool};
 
 use crate::{
     error::{AppError, AppResult},
@@ -272,6 +272,85 @@ pub async fn log_reading(
     Ok(item)
 }
 
+/// Quelle der Leselogs, die aus dem Feld „Aktuelle Seite“ der Buchseite entstehen.
+const PAGE_SOURCE: &str = "page";
+/// Obergrenze für den allerersten Seitenstand eines Buchs (wie bei KOReader).
+const FIRST_PAGE_CAP: i64 = 200;
+
+/// Seiten, die eine Änderung des Lesestands auf der Buchseite bedeutet. Negativ bei Korrekturen nach unten.
+pub fn page_change(
+    prev_status: &str,
+    prev_page: Option<i64>,
+    status: &str,
+    page: Option<i64>,
+    finished_today: bool,
+    book_has_logs: bool,
+) -> i64 {
+    match (status, prev_page, page) {
+        ("reading" | "abandoned", Some(old), Some(new)) => new - old,
+        ("reading" | "abandoned", None, Some(new)) if !book_has_logs => new.clamp(0, FIRST_PAGE_CAP),
+        // Beendet: nur der Rest eines laufenden Buchs zählt, nicht das Nachtragen alter Bücher.
+        ("read", Some(old), Some(new)) if prev_status == "reading" && finished_today => (new - old).max(0),
+        _ => 0,
+    }
+}
+
+/// Verrechnet `delta` Seiten mit dem Tageseintrag des Buchs (ein Eintrag je Buch und Tag, nie unter 0).
+/// Gibt die tatsächlich verbuchte Änderung zurück, damit sie sich rückgängig machen lässt.
+pub async fn apply_page_change(
+    conn: &mut SqliteConnection,
+    user_id: i64,
+    book_id: &str,
+    date: &str,
+    delta: i64,
+) -> AppResult<i64> {
+    if delta == 0 {
+        return Ok(0);
+    }
+    let existing: Option<(String, i64)> = sqlx::query_as(
+        "SELECT id, pages_read FROM reading_logs
+         WHERE user_id = ? AND book_id = ? AND log_date = ? AND source = ? LIMIT 1",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(date)
+    .bind(PAGE_SOURCE)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let before = existing.as_ref().map_or(0, |(_, p)| *p);
+    let after = (before + delta).clamp(0, 10_000);
+    match existing {
+        Some((id, _)) if after == 0 => {
+            sqlx::query("DELETE FROM reading_logs WHERE id = ?").bind(id).execute(&mut *conn).await?;
+        }
+        Some((id, _)) => {
+            sqlx::query("UPDATE reading_logs SET pages_read = ? WHERE id = ?")
+                .bind(after)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+        }
+        None if after > 0 => {
+            sqlx::query(
+                "INSERT INTO reading_logs (id, user_id, book_id, log_date, pages_read, minutes_read, source, created_at)
+                 VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+            )
+            .bind(new_id())
+            .bind(user_id)
+            .bind(book_id)
+            .bind(date)
+            .bind(after)
+            .bind(PAGE_SOURCE)
+            .bind(now_iso())
+            .execute(&mut *conn)
+            .await?;
+        }
+        None => {}
+    }
+    crate::stats::invalidate_pace(user_id);
+    Ok(after - before)
+}
+
 pub async fn delete_log(db: &SqlitePool, user_id: i64, log_id: &str) -> AppResult<()> {
     let res = sqlx::query("DELETE FROM reading_logs WHERE id = ? AND user_id = ?")
         .bind(log_id)
@@ -332,13 +411,16 @@ pub async fn get_summary(
     .fetch_all(db)
     .await?;
 
-    let books_with_logs: HashSet<String> = sqlx::query_scalar::<_, String>(
-        "SELECT DISTINCT book_id FROM reading_logs WHERE user_id = ? AND book_id IS NOT NULL",
+    // Je Buch: erster protokollierter Tag und Summe der protokollierten Seiten.
+    let books_with_logs: HashMap<String, (Option<NaiveDate>, i64)> = sqlx::query_as::<_, (String, String, i64)>(
+        "SELECT book_id, MIN(log_date), SUM(pages_read) FROM reading_logs
+         WHERE user_id = ? AND book_id IS NOT NULL GROUP BY book_id",
     )
     .bind(user_id)
     .fetch_all(db)
     .await?
     .into_iter()
+    .map(|(id, first, pages)| (id, (parse_date(&first), pages)))
     .collect();
 
     let mut all_days: BTreeMap<NaiveDate, DayAccum> = BTreeMap::new();
@@ -395,7 +477,7 @@ pub async fn get_summary(
         if !seen_periods.insert((p.book_id.clone(), p.started_at.clone(), p.finished_at.clone())) {
             continue;
         }
-        let has_explicit = books_with_logs.contains(&p.book_id);
+        let has_explicit = books_with_logs.contains_key(&p.book_id);
         let started = p.started_at.as_deref().and_then(parse_date);
         let finished = p.finished_at.as_deref().and_then(parse_date);
         let total_pages = p.page_count.filter(|&v| v > 0);
@@ -440,6 +522,32 @@ pub async fn get_summary(
                     acc.estimated_entries += 1;
                 }
                 _ => {}
+            }
+        }
+
+        // Erst später protokolliert: Die Tage vor dem ersten Eintrag bleiben geschätzt erhalten,
+        // sonst verschwände der Lesebeginn, sobald der erste echte Eintrag dazukommt.
+        if let (Some((Some(first_log), logged)), Some(s)) = (books_with_logs.get(&p.book_id), started) {
+            if s < *first_log {
+                match finished {
+                    Some(f) if f >= *first_log => {
+                        let gap_days = (*first_log - s).num_days();
+                        let rest = total_pages.unwrap_or(0) - logged;
+                        if rest > 0 && gap_days <= 180 {
+                            for i in 0..gap_days {
+                                let acc = all_days.entry(s + Duration::days(i)).or_default();
+                                acc.pages += rest as f64 / gap_days as f64;
+                                acc.estimated_entries += 1;
+                            }
+                        }
+                    }
+                    None if p.status == "reading" => {
+                        let acc = all_days.entry(s).or_default();
+                        acc.pages += 20.0;
+                        acc.estimated_entries += 1;
+                    }
+                    _ => {}
+                }
             }
         }
 
@@ -698,5 +806,61 @@ mod tests {
         assert_eq!(sum.longest_streak, 6);
         assert_eq!(sum.book_speeds.len(), 1);
         assert_eq!(sum.book_speeds[0].pages_per_day, Some(100.0));
+    }
+
+    async fn db_with_book(status: &str, started: &str, finished: Option<&str>) -> (SqlitePool, i64) {
+        let db = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (username) VALUES ('gap') RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO books (id, title, authors, page_count, created_at, updated_at) VALUES ('b', 'Papier', '[]', 300, '2024-03-01', '2024-03-01')")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO reading_states (user_id, book_id, status, started_at, finished_at, updated_at) VALUES (?, 'b', ?, ?, ?, '2024-03-01')")
+            .bind(uid)
+            .bind(status)
+            .bind(started)
+            .bind(finished)
+            .execute(&db)
+            .await
+            .unwrap();
+        (db, uid)
+    }
+
+    #[tokio::test]
+    async fn first_log_keeps_the_start_day() {
+        let (db, uid) = db_with_book("reading", "2024-03-04", None).await;
+        let mut conn = db.acquire().await.unwrap();
+        apply_page_change(&mut conn, uid, "b", "2024-03-05", 30).await.unwrap();
+        drop(conn);
+        let sum = get_summary(&db, uid, 365, Some(2024)).await.unwrap();
+        let days: Vec<_> = sum.daily.iter().map(|d| (d.date.as_str(), d.pages, d.estimated)).collect();
+        assert_eq!(days, vec![("2024-03-04", 20, true), ("2024-03-05", 30, false)]);
+    }
+
+    #[tokio::test]
+    async fn finished_book_spreads_only_unlogged_pages_before_first_log() {
+        let (db, uid) = db_with_book("read", "2024-03-01", Some("2024-03-03")).await;
+        let mut conn = db.acquire().await.unwrap();
+        apply_page_change(&mut conn, uid, "b", "2024-03-03", 100).await.unwrap();
+        drop(conn);
+        let sum = get_summary(&db, uid, 365, Some(2024)).await.unwrap();
+        assert_eq!(sum.daily.iter().map(|d| d.pages).collect::<Vec<_>>(), vec![100, 100, 100]);
+    }
+
+    #[test]
+    fn page_change_counts_progress_but_not_cataloguing() {
+        assert_eq!(page_change("reading", Some(40), "reading", Some(62), false, true), 22);
+        assert_eq!(page_change("reading", Some(62), "reading", Some(60), false, true), -2);
+        assert_eq!(page_change("reading", None, "reading", Some(35), false, false), 35);
+        assert_eq!(page_change("reading", None, "reading", Some(350), false, false), 200);
+        assert_eq!(page_change("reading", None, "reading", Some(35), false, true), 0);
+        assert_eq!(page_change("reading", Some(280), "read", Some(300), true, true), 20);
+        assert_eq!(page_change("reading", Some(280), "read", Some(300), false, true), 0);
+        assert_eq!(page_change("unread", None, "read", Some(300), true, false), 0);
+        assert_eq!(page_change("reading", Some(50), "unread", None, false, true), 0);
     }
 }

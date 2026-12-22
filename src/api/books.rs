@@ -227,7 +227,7 @@ pub async fn update_reading(
     let (prev_status, prev_rating) = prev.unwrap_or_else(|| ("unread".to_string(), None));
 
     let group_id = new_id();
-    let saved = books::save_reading_with_undo(&state.db, user.id, &id, input, &group_id).await?;
+    let saved = books::save_reading_with_activity(&state.db, user.id, &id, input, &group_id).await?;
 
     if !saved.is_private {
         let book_meta: Option<(String, String)> =
