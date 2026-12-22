@@ -4,6 +4,7 @@
 // - Loose duplicate finder & merge
 
 import { formatDate, formatDateTime } from './dates.js';
+import { toastRestorable } from './trash-tool.js';
 import { accentFor, confirmDialog, coverFallbackHtml, registerModalBeforeClose } from './ui.js';
 
 export function createFeatureModals({
@@ -730,7 +731,7 @@ export function createFeatureModals({
                   ${renderBookCol(p.book_b, p.book_a)}
                 </div>
                 <div class="dup-pair-foot">
-                  <span class="meta-label">Zusammenführen löscht ein Buch. Als Ausgaben verbinden behält beide Bücher und ordnet sie demselben Werk zu.</span>
+                  <span class="meta-label">Beim Zusammenführen kommt ein Buch in den Papierkorb. Als Ausgaben verbinden behält beide Bücher und ordnet sie demselben Werk zu.</span>
                   <div class="dup-pair-actions">
                     <button type="button" class="btn btn--outline btn--sm" data-dup-link-a="${esc(p.book_a.id)}" data-dup-link-b="${esc(p.book_b.id)}" title="Beide Bücher bleiben und werden als Ausgaben desselben Werks gruppiert">
                       Als Ausgaben verbinden
@@ -804,7 +805,11 @@ export function createFeatureModals({
               await api.mergeDuplicates(keepId, dropId);
               await refreshLibrary();
               if (typeof onLibraryChanged === 'function') onLibraryChanged();
-              toast('Bücher zusammengeführt.', 'ok');
+              toastRestorable('Bücher zusammengeführt.', dropId, async () => {
+                await refreshLibrary();
+                if (typeof onLibraryChanged === 'function') onLibraryChanged();
+                if (body.isConnected && body.querySelector('.dup-pair-list, #btn-dup-rescan')) await loadAndRender();
+              });
               await loadAndRender();
             } catch (err) {
               toast(err.message, 'error');

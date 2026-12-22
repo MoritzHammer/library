@@ -779,7 +779,7 @@ Die Liste beginnt mit einer **Tintenlinie** oben (`border-top: 1px solid var(--i
 | --- | --- | --- |
 | **Konto** | Öffentlich / Privat | Profil (Name, öffentliches Profil, Lesekreis-Freigaben) · Abmelden |
 | **Darstellung** | Tag / Nacht / Bunt | Modus · Hintergrund (Stil, Stärke, Mustergröße) · Cover und Formate · Seitenbreite (nur Desktop) · Seitenleiste (nur Desktop) |
-| **Bibliothek** | „n ohne Cover“ oder „n Bücher“ | Wartung · E-Book-Dateien · Import/Export |
+| **Bibliothek** | „n ohne Cover“ oder „n Bücher“ | Wartung · Bücher zusammenführen · Buch aufteilen, Namen aufräumen, Papierkorb, Speicher (eingeklappt, laden beim Öffnen) · E-Book-Dateien · Import/Export |
 | **Geräte und Widgets** | Verbunden / Nicht verbunden | Sync (OPDS, KOSync) · Widgets einbinden |
 | **Hilfe** | Version x.y.z | Einrichtung und Tour · Tastenbefehle (nur feiner Zeiger) · Version mit Link zum Release ↗ |
 | **Verwaltung** *(nur Admin)* | „n offene Anfragen“ | Öffentliche Ablage · Nacht-Jobs und Backups · Volltextsuche |

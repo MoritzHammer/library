@@ -161,11 +161,13 @@ impl FullText {
         )
         .fetch_all(db)
         .await?;
-        let known: HashMap<String, String> = sqlx::query_as::<_, (String, String)>("SELECT file_id, sha256 FROM sources")
-            .fetch_all(pool)
-            .await?
-            .into_iter()
-            .collect();
+        let known: HashMap<String, (String, String)> =
+            sqlx::query_as::<_, (String, String, String)>("SELECT file_id, sha256, book_id FROM sources")
+                .fetch_all(pool)
+                .await?
+                .into_iter()
+                .map(|(id, sha, book)| (id, (sha, book)))
+                .collect();
         let current_ids: std::collections::HashSet<&str> = current.iter().map(|c| c.0.as_str()).collect();
 
         // Gelöschte oder nicht mehr epub-Dateien entfernen.
@@ -177,10 +179,10 @@ impl FullText {
             report.removed += 1;
         }
 
-        // Neue und geänderte Dateien (Hash-Vergleich). Unveränderte Fehler werden nicht wiederholt.
+        // Neue und geänderte Dateien (Hash-Vergleich), auch nach Zusammenführen oder Aufteilen (anderes Buch). Unveränderte Fehler werden nicht wiederholt.
         let todo: Vec<Todo> = current
             .into_iter()
-            .filter(|(id, _, sha, _, _)| known.get(id).map(|k| k != sha).unwrap_or(true))
+            .filter(|(id, book, sha, _, _)| known.get(id).map(|(s, b)| s != sha || b != book).unwrap_or(true))
             .map(|(file_id, book_id, sha256, rel_path, size)| Todo { file_id, book_id, sha256, rel_path, size })
             .collect();
         for item in todo {

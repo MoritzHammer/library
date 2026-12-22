@@ -13,6 +13,9 @@ use crate::{
 pub const BOOK_DELETE: &str = "book_delete";
 pub const BOOK_FILE_DELETE: &str = "book_file_delete";
 pub const BOOK_MERGE: &str = "book_merge";
+pub const BOOK_RESTORE: &str = "book_restore";
+pub const BOOK_PURGE: &str = "book_purge";
+pub const BOOK_SPLIT: &str = "book_split";
 
 /// Titel eines Buchs, solange es noch existiert (vor dem Löschen aufrufen).
 pub async fn book_title(db: &SqlitePool, book_id: &str) -> Option<String> {

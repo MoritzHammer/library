@@ -31,6 +31,8 @@ src/
 ├── jobs/                   # Nacht-Job-Queue, Scheduler (Nachholen, Wiederholungen), EPUB->MOBI-Ablage, SQLite VACUUM-Backups & TTL-Bereinigung (settings, backups, drops, queue, run, scheduler, handlers, tests)
 ├── backup_verify.rs        # Restore-Prüfung (integrity_check, Prüfsummen, fehlende Medien)
 ├── test_support.rs         # Gemeinsame isolierte Testumgebung (nur cfg(test))
+├── trash/                  # Papierkorb: Zeilen am Buch als JSON-Snapshot (Tabellen aus den Fremdschlüsseln), Dateien in DATA_DIR/trash, Wiederherstellen auch nach Zusammenführen, 30 Tage (Migration 0050). Bücher nie direkt löschen, immer trash::delete_book
+├── manage/                 # Werkzeuge: Namen aufräumen (names), Mehrfach-Angaben (fields), Buch aufteilen (split), Speicher (storage)
 ├── transfer.rs             # BookBuddy+/Goodreads CSV- & JSON-Import/Export
 ├── opds.rs                 # OPDS 1.2 Katalog (/opds, /opds/u/{token})
 ├── koreader.rs             # KOSync Progress Server, Multi-Device-Historie & Lesesessions
@@ -78,6 +80,14 @@ web/
     ├── search-page.js      # Handy-Seite „Suche“ (#/suche): großes Suchfeld, gruppierte Treffer, Regale und Tags als Schnellwahl
     ├── global-search.js    # Clientseitige Suche über Bücher, Regale, Seiten und Einstellungen
     ├── settings-pages.js   # Einstellungen: Liste (#/settings) und Unterseiten konto, darstellung, bibliothek, geraete, hilfe, verwaltung; alte Adressen leiten weiter
+    ├── tool-block.js       # Einklappbarer Einstellungsblock, lädt den Inhalt erst beim Öffnen
+    ├── book-picker.js      # Buchsuche mit Auswahl für merge-tool.js und split-tool.js
+    ├── split-tool.js       # Einstellungsblock "Buch aufteilen"
+    ├── names-tool.js       # Einstellungsblock "Autoren, Genres und Reihen aufräumen"
+    ├── trash-tool.js       # Einstellungsblock "Papierkorb" und Meldung mit "Rückgängig" nach dem Löschen
+    ├── storage-tool.js     # Einstellungsblock "Speicher"
+    ├── bulk-fields.js      # Dialog "Angaben" der Mehrfachbearbeitung
+    ├── merge-tool.js       # Einstellungsblock "Bücher zusammenführen": zwei eigene Bücher suchen, wählen und verbinden
     ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter
     ├── ui-prefs.js         # Hintergrund und Seitenleisten-Einstellungen (localStorage)
     ├── ui-boot.js          # Setzt Hintergrund, Seitenbreite und Seitenleiste vor dem ersten Paint (CSP verbietet Inline-Skripte)

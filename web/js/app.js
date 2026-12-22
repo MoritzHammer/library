@@ -52,6 +52,7 @@ import { initShortcuts } from './shortcuts.js';
 import { coverMetaHtml, coverTimeHtml, formatChipHtml } from './cover-badges.js';
 import { totalMinutesForSort } from './reading-time.js';
 import { createAddBookModule } from './add-book.js';
+import { openBulkFieldsModal } from './bulk-fields.js';
 import { groupEditionsOn, setGroupEditionsOn, collapseEditions, workBadgeHtml } from './works.js';
 import { openTagsModal, tagChipHtml } from './tags.js';
 import { getCoverPrefs } from './cover-prefs.js';
@@ -1326,7 +1327,8 @@ function renderOverview() {
               ${state.tags.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}
             </select>
           ` : ''}
-          <button type="button" class="btn btn--danger btn--sm" id="bulk-delete" title="Ausgewählte Bücher endgültig löschen" ${selCount ? '' : 'disabled'}>Löschen</button>
+          <button type="button" class="btn btn--outline btn--sm" id="bulk-fields" title="Autor, Genres, Reihe, Verlag oder Sprache setzen" ${selCount ? '' : 'disabled'}>Angaben …</button>
+          <button type="button" class="btn btn--danger btn--sm" id="bulk-delete" title="Ausgewählte Bücher in den Papierkorb legen" ${selCount ? '' : 'disabled'}>Löschen</button>
         </div>
       </div>
     ` : ''}
@@ -1781,12 +1783,28 @@ function renderOverview() {
         toast(err.message, 'error');
       }
     });
+    $('#bulk-fields')?.addEventListener('click', () => {
+      const ids = [...state.selectedIds];
+      if (!ids.length) return;
+      openBulkFieldsModal({
+        count: ids.length,
+        books: state.books,
+        onSubmit: async (fields) => {
+          const res = await api.bulkBooks({ book_ids: ids, action: 'fields', fields });
+          state.selectedIds.clear();
+          state.bulkMode = false;
+          if (res.affected > 0) await refreshLibrary();
+          renderOverview();
+          showBulkResultToast(res.affected === 1 ? 'Angaben bei 1 Buch gesetzt.' : `Angaben bei ${res.affected} Büchern gesetzt.`, res, ids.length);
+        },
+      });
+    });
     $('#bulk-delete')?.addEventListener('click', async () => {
       const ids = [...state.selectedIds];
       if (!ids.length) return;
       const ok = await confirmDialog({
         title: 'Bücher löschen',
-        message: `${ids.length} ausgewählte Bücher inklusive Dateien endgültig löschen?`,
+        message: `${ids.length} ausgewählte Bücher samt Dateien löschen? Im Papierkorb bleiben sie 30 Tage wiederherstellbar.`,
         confirmLabel: `${ids.length} Bücher löschen`,
         danger: true,
       });
@@ -1801,7 +1819,15 @@ function renderOverview() {
         state.selectedIds.clear();
         state.bulkMode = false;
         renderOverview();
-        showBulkResultToast(`${res.affected} Bücher gelöscht.`, res, ids.length);
+        if (!res.affected) {
+          showBulkResultToast('', res, ids.length);
+        } else {
+          toast(res.affected === 1 ? '1 Buch gelöscht.' : `${res.affected} Bücher gelöscht.`, 'ok', {
+            actionLabel: 'Papierkorb',
+            actionTitle: 'Papierkorb öffnen, um Bücher wiederherzustellen',
+            onAction: () => { location.hash = '#/settings/bibliothek?sec=sec-papierkorb'; },
+          });
+        }
       } catch (err) {
         toast(err.message, 'error');
       }

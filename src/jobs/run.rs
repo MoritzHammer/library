@@ -95,6 +95,11 @@ pub(super) async fn run_cycle_locked(
                 }
             }
         }
+        // Papierkorb: Einträge nach 30 Tagen endgültig entfernen.
+        if let Err(err) = crate::trash::purge_expired(state).await {
+            tracing::warn!(error = %err, "nightly trash purge failed");
+            maintenance_errors.push(format!("Papierkorb: {err}"));
+        }
         // Zurückgebliebene Importartefakte (T05). Dateien jünger als 1 h bleiben unberührt.
         match ingest::check_import_integrity(state, Duration::from_secs(3600)).await {
             Ok(report) => integrity = Some(report),

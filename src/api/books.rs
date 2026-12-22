@@ -192,16 +192,7 @@ pub async fn update(
     }
     tx.commit().await?;
     // Metadaten in die EPUB-Datei schreiben, wenn der Nutzer das eingestellt hat (T83). Läuft im Hintergrund.
-    let auto_write: bool = sqlx::query_scalar("SELECT write_metadata_to_file FROM users WHERE id = ?")
-        .bind(user.id)
-        .fetch_one(&state.db)
-        .await
-        .unwrap_or(false);
-    if auto_write {
-        let bg = state.clone();
-        let bid = id.clone();
-        tokio::spawn(async move { crate::file_writeback::write_all_for_book(&bg, &bid).await });
-    }
+    crate::manage::spawn_auto_write(&state, user.id, vec![id.clone()]).await;
     Ok(Json(detail_with_time(&state, user.id, &id).await?))
 }
 
@@ -212,15 +203,10 @@ pub async fn delete_one(
 ) -> AppResult<StatusCode> {
     visibility::ensure_owner(&state.db, &state.config, &user, &id).await?;
     let title = crate::audit::book_title(&state.db, &id).await;
-    let res = sqlx::query("DELETE FROM books WHERE id = ?").bind(&id).execute(&state.db).await?;
-    if res.rows_affected() == 0 {
+    if !crate::trash::delete_book(&state, user.id, &id).await? {
         return Err(AppError::NotFound);
     }
     crate::audit::record(&state.db, &user, crate::audit::BOOK_DELETE, &id, title.as_deref(), None).await;
-    let mut conn = state.db.acquire().await?;
-    let _ = books::cleanup_genres(&mut conn).await;
-    covers::remove_cover_files(&state, &id).await;
-    let _ = tokio::fs::remove_dir_all(state.config.books_dir().join(&id)).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -312,12 +298,14 @@ pub async fn update_plan(
 #[derive(Deserialize)]
 pub struct BulkActionBody {
     pub book_ids: Vec<String>,
-    pub action: String, // "status" | "ownership" | "shelf" | "tag_add" | "tag_remove" | "private" | "delete"
+    pub action: String, // "status" | "ownership" | "shelf" | "tag_add" | "tag_remove" | "private" | "fields" | "delete"
     pub status: Option<String>,
     pub ownership: Option<String>,
     pub shelf_id: Option<String>,
     pub tag_id: Option<String>,
     pub is_private: Option<bool>,
+    #[serde(default)]
+    pub fields: Option<crate::manage::BulkFields>,
 }
 
 pub async fn bulk_action(
@@ -504,10 +492,9 @@ pub async fn bulk_action(
             }
             for bid in &book_ids {
                 let res = if body.action == "tag_add" {
-                    sqlx::query("INSERT OR IGNORE INTO book_tags (book_id, tag_id, added_at) VALUES (?, ?, ?)")
+                    sqlx::query("INSERT OR IGNORE INTO book_tags (book_id, tag_id) VALUES (?, ?)")
                         .bind(bid)
                         .bind(tid)
-                        .bind(now_iso())
                         .execute(&state.db)
                         .await?
                 } else {
@@ -522,6 +509,14 @@ pub async fn bulk_action(
                 }
             }
         }
+        "fields" => {
+            let fields = body.fields.unwrap_or_default();
+            let mut tx = state.db.begin().await?;
+            let changed = crate::manage::set_fields(&mut tx, user.id, &book_ids, &fields).await?;
+            tx.commit().await?;
+            affected = changed.len();
+            crate::manage::spawn_auto_write(&state, user.id, changed).await;
+        }
         "delete" => {
             for bid in &book_ids {
                 // Löschen darf nur der Besitzer oder der Admin bei geteilten Büchern ohne Besitzer.
@@ -532,11 +527,7 @@ pub async fn bulk_action(
                     continue;
                 }
                 let title = crate::audit::book_title(&state.db, bid).await;
-                let res = sqlx::query("DELETE FROM books WHERE id = ?")
-                    .bind(bid)
-                    .execute(&state.db)
-                    .await?;
-                if res.rows_affected() > 0 {
+                if crate::trash::delete_book(&state, user.id, bid).await? {
                     affected += 1;
                     crate::audit::record(
                         &state.db,
@@ -547,12 +538,8 @@ pub async fn bulk_action(
                         Some("Stapel-Aktion"),
                     )
                     .await;
-                    covers::remove_cover_files(&state, bid).await;
-                    let _ = tokio::fs::remove_dir_all(state.config.books_dir().join(bid)).await;
                 }
             }
-            let mut conn = state.db.acquire().await?;
-            let _ = books::cleanup_genres(&mut conn).await;
         }
         _ => return Err(AppError::bad("Unbekannte Stapel-Aktion.")),
     }
