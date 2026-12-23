@@ -422,3 +422,99 @@ async fn page_endpoint_input_keeps_notes_and_books_to_the_given_day() {
     assert_eq!(crate::activity::logs_of_day(db, uid, &day(0)).await.unwrap()[0].pages_read, 238);
     let _ = std::fs::remove_dir_all(&state.config.data_dir);
 }
+
+#[tokio::test]
+async fn typo_and_jump_back_do_not_inflate_pages_and_undo_is_exact() {
+    let (state, uid) = crate::test_support::test_state("page_debt").await;
+    let db = &state.db;
+    let mut tx = db.begin().await.unwrap();
+    let bid = insert(
+        &mut tx,
+        &BookInput { title: "Tippfehler".into(), page_count: Some(300), ..Default::default() }.normalized().unwrap(),
+        uid,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let at = |page: i64| ReadingInput { status: "reading".into(), current_page: Some(page), ..Default::default() };
+    let pages = || async {
+        let logs = crate::activity::logs_of_day(db, uid, &crate::util::today()).await.unwrap();
+        logs.iter().map(|l| l.pages_read).sum::<i64>()
+    };
+    save_reading(db, uid, &bid, at(40)).await.unwrap();
+
+    save_reading_with_activity(db, uid, &bid, at(6), "d1").await.unwrap();
+    assert_eq!(pages().await, 0);
+    save_reading_with_activity(db, uid, &bid, at(62), "d2").await.unwrap();
+    assert_eq!(pages().await, 22);
+    undo_last_change(db, uid, Some("d2".into())).await.unwrap();
+    assert_eq!(pages().await, 0);
+    save_reading_with_activity(db, uid, &bid, at(62), "d3").await.unwrap();
+    assert_eq!(pages().await, 22);
+
+    let mut conn = db.acquire().await.unwrap();
+    assert_eq!(crate::activity::device_pages(&mut conn, uid, &bid, -60).await.unwrap(), 0);
+    assert_eq!(crate::activity::device_pages(&mut conn, uid, &bid, 60).await.unwrap(), 0);
+    assert_eq!(crate::activity::device_pages(&mut conn, uid, &bid, 5).await.unwrap(), 5);
+    drop(conn);
+    let _ = std::fs::remove_dir_all(&state.config.data_dir);
+}
+
+#[tokio::test]
+async fn partial_and_stale_updates_keep_stored_values() {
+    use serde_json::json;
+    let (state, uid) = crate::test_support::test_state("merge_input").await;
+    let db = &state.db;
+    let mut tx = db.begin().await.unwrap();
+    let bid = insert(&mut tx, &BookInput { title: "Stand".into(), page_count: Some(300), ..Default::default() }.normalized().unwrap(), uid)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let put = |raw: serde_json::Value| {
+        let bid = bid.clone();
+        async move {
+            let input = merge_reading_input(db, uid, &bid, raw).await.unwrap();
+            save_reading(db, uid, &bid, input).await.unwrap()
+        }
+    };
+    put(json!({ "status": "reading", "current_page": 180, "rating": 7, "notes": "Notiz" })).await;
+
+    // Schnellaktionen schicken nur einen Teil der Felder.
+    let s = put(json!({ "status": "reading", "started_at": "2024-01-02" })).await;
+    assert_eq!((s.current_page, s.rating, s.notes.as_deref()), (Some(180), Some(7), Some("Notiz")));
+
+    // Alter Tab: Nur die Bewertung wurde geändert, die Seite stammt noch von gestern.
+    let base = json!({ "status": "reading", "current_page": 30, "rating": 7, "notes": null });
+    let s = put(json!({ "status": "reading", "current_page": 30, "rating": 9, "notes": "", "base": base })).await;
+    assert_eq!((s.current_page, s.rating, s.notes.as_deref()), (Some(180), Some(9), Some("Notiz")));
+
+    // Bewusst geleert bleibt geleert.
+    let base = json!({ "rating": 9, "notes": "Notiz" });
+    let s = put(json!({ "rating": null, "notes": "", "base": base })).await;
+    assert_eq!((s.status.as_str(), s.rating, s.notes), ("reading", None, None));
+    let _ = std::fs::remove_dir_all(&state.config.data_dir);
+}
+
+#[tokio::test]
+async fn concurrent_page_updates_wait_instead_of_failing() {
+    let (state, uid) = crate::test_support::test_state("busy").await;
+    let mut tasks = Vec::new();
+    for i in 0..8 {
+        let db = state.db.clone();
+        let mut tx = db.begin().await.unwrap();
+        let bid = insert(&mut tx, &BookInput { title: format!("P{i}"), page_count: Some(300), ..Default::default() }.normalized().unwrap(), uid)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        tasks.push(tokio::spawn(async move {
+            for n in 1..=10 {
+                let input = ReadingInput { status: "reading".into(), current_page: Some(n * 3), ..Default::default() };
+                save_reading_with_activity(&db, uid, &bid, input, &format!("b{i}-{n}")).await.unwrap();
+            }
+        }));
+    }
+    for t in tasks {
+        t.await.unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&state.config.data_dir);
+}

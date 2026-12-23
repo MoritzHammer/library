@@ -149,7 +149,7 @@ pub async fn mark_physical_owned(db: &SqlitePool, user_id: i64, book_id: &str) -
 /// a "Physisch" tag) is automatically marked 'digital' (or 'both' if also physical).
 pub async fn sync_kindle_digital_ownership(db: &SqlitePool) -> AppResult<()> {
     let now = now_iso();
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
 
     // 1. Books explicitly on a "Physisch" shelf -> physical (or both if files exist)
     sqlx::query(

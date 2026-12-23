@@ -12,6 +12,7 @@ import {
   openModal,
   priorityConfig,
   rankAfterStatus,
+  readingBase,
   renderHalfStars,
   renderPriorityOptions,
   statusLabel,
@@ -148,20 +149,22 @@ export function createLibraryModals({
         if (rankEl) rankEl.innerHTML = renderPriorityOptions(draftWishlistRank, cfg);
       }
 
+      let savedBase = readingBase(book);
       async function persistNow() {
         statusHint.textContent = 'Speichert …';
         try {
           const cpRaw = pageEl.value.trim();
+          const sent = { status: draftStatus, ownership: draftOwnership, rating: draftRating, is_private: draftPrivate };
           const saved = await api.updateReading(book.id, {
-            status: draftStatus,
-            ownership: draftOwnership,
-            rating: draftRating,
+            ...sent,
             current_page: cpRaw ? Number(cpRaw) : null,
             started_at: startedEl.value || null,
             finished_at: finishedEl.value || null,
-            is_private: draftPrivate,
             wishlist_rank: draftWishlistRank,
+            base: savedBase,
           });
+          // Diese Felder übernimmt der Dialog nicht aus der Antwort; die Basis muss zeigen, was er anzeigt.
+          savedBase = { ...readingBase(saved), ...sent };
           startedEl.value = saved.started_at || '';
           finishedEl.value = saved.finished_at || '';
           pageEl.value = saved.current_page ?? '';

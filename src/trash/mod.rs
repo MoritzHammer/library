@@ -71,7 +71,7 @@ fn to_json(data: &TrashData) -> AppResult<String> {
 /// Löscht ein Buch und legt es in den Papierkorb des Nutzers. Rechte prüft der Aufrufer.
 /// Gibt `false` zurück, wenn es das Buch nicht gibt.
 pub async fn delete_book(state: &AppState, user_id: i64, book_id: &str) -> AppResult<bool> {
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::util::begin_write(&state.db).await?;
     let Some(book) = snapshot::capture(&mut tx, book_id).await? else {
         return Ok(false);
     };
@@ -117,7 +117,7 @@ pub async fn finish_merge(state: &AppState, trash_id: &str, drop_id: &str, unuse
 
 /// Hält fest, was die Nacharbeiten (Besitzart, Wunschliste) am behaltenen Buch noch geändert haben.
 pub async fn refresh_merge(state: &AppState, trash_id: &str, keep_id: &str) -> AppResult<()> {
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::util::begin_write(&state.db).await?;
     let raw: String =
         sqlx::query_scalar("SELECT snapshot FROM book_trash WHERE id = ?").bind(trash_id).fetch_one(&mut *tx).await?;
     let mut data: TrashData = serde_json::from_str(&raw).map_err(|e| AppError::Internal(e.into()))?;

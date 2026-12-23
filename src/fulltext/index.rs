@@ -92,7 +92,7 @@ async fn index_one(pool: &SqlitePool, path: PathBuf, item: &Todo) -> Result<&'st
         }
     };
 
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::util::begin_write(pool).await?;
     remove_source(&mut tx, &item.file_id).await?;
     let mut count = 0usize;
     if let Some(ex) = extracted {
@@ -173,7 +173,7 @@ impl FullText {
         // Gelöschte oder nicht mehr epub-Dateien entfernen.
         let stale: Vec<String> = known.keys().filter(|k| !current_ids.contains(k.as_str())).cloned().collect();
         for file_id in stale {
-            let mut tx = pool.begin().await?;
+            let mut tx = crate::util::begin_write(pool).await?;
             remove_source(&mut tx, &file_id).await?;
             tx.commit().await?;
             report.removed += 1;

@@ -181,7 +181,7 @@ pub async fn set_book_tags(
         }
     }
 
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     for tag_id in &wanted {
         let owned: Option<i64> = sqlx::query_scalar("SELECT 1 FROM tags WHERE id = ? AND user_id = ?")
             .bind(tag_id)

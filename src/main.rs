@@ -63,6 +63,9 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilte
 
 use crate::{config::Config, state::AppState};
 
+/// Frist für offene Verbindungen beim Beenden (Docker wartet insgesamt 10 s).
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let env_filter = EnvFilter::try_from_default_env()
@@ -175,14 +178,27 @@ async fn main() -> anyhow::Result<()> {
         .layer(middleware::from_fn(security_headers))
         .layer(CompressionLayer::new())
         .layer(middleware::from_fn_with_state(state.clone(), request_logger))
-        .with_state(state);
+        .with_state(state.clone());
 
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "library server listening and ready");
 
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    // Laufende Anfragen bekommen kurz Zeit. Live-Verbindungen (Lesekreis) enden nie von selbst und
+    // hielten das Beenden sonst auf, bis Docker den Prozess nach 10 s hart abbricht.
+    let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+    let server = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            let _ = stop_tx.send(());
+        });
+    tokio::select! {
+        res = async { server.await } => res?,
+        _ = async {
+            let _ = stop_rx.await;
+            tokio::time::sleep(SHUTDOWN_GRACE).await;
+        } => tracing::info!("open connections closed after grace period"),
+    }
+    let _ = tokio::time::timeout(Duration::from_secs(2), state.db.close()).await;
     Ok(())
 }
 

@@ -317,7 +317,13 @@ async fn put_progress(
 
         // Auto-record reading activity for Heatmap & Streaks when pages advance.
         let delta_pages = match (current_page, prev_page) {
-            (Some(cur), Some(prev)) if cur > prev => cur - prev,
+            // Rücksprünge (anderes Gerät, Inhaltsverzeichnis) werden gemerkt, das Aufholen zählt nicht doppelt.
+            (Some(cur), Some(prev)) => {
+                let mut tx = crate::util::begin_write(&state.db).await?;
+                let pages = crate::activity::device_pages(&mut tx, user_id, &book_id, cur - prev).await?;
+                tx.commit().await?;
+                pages
+            }
             (Some(cur), None) if cur > 0 => cur.min(200),
             _ => 0,
         };

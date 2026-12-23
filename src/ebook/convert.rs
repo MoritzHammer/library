@@ -337,7 +337,7 @@ fn palmdoc_compress(input: &[u8]) -> Vec<u8> {
 }
 
 fn normalize_cover_jpeg(raw: &[u8]) -> Option<Vec<u8>> {
-    let img = image::load_from_memory(raw).ok()?;
+    let img = crate::covers::decode_image(raw).ok()?;
     let resized = img.thumbnail(600, 900).to_rgb8();
     let mut out = Cursor::new(Vec::new());
     let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82);

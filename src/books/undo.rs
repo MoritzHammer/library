@@ -311,7 +311,7 @@ pub async fn undo_last_change(
         entries.sort_by_key(|e| (undo_field_priority(&e.field), e.id));
         let now = now_iso();
         let today_str = crate::util::today();
-        let mut tx = pool.begin().await?;
+        let mut tx = crate::util::begin_write(pool).await?;
 
         for entry in &entries {
             match entry.field.as_str() {
@@ -435,11 +435,11 @@ pub async fn undo_last_change(
                         .execute(&mut *tx)
                         .await?;
                 }
-                // old_value = Tag, new_value = an diesem Tag verbuchte Seiten.
+                // old_value = Tag, new_value = verbuchte Seiten und gemerkte Rückschritte.
                 "page_log" => {
-                    let applied = entry.new_value.as_deref().and_then(|s| s.parse::<i64>().ok());
-                    if let (Some(date), Some(pages)) = (entry.old_value.as_deref(), applied) {
-                        crate::activity::apply_page_change(&mut tx, user_id, &book_id, date, -pages).await?;
+                    let booked = entry.new_value.as_deref().and_then(crate::activity::PageBooking::decode);
+                    if let (Some(date), Some(booking)) = (entry.old_value.as_deref(), booked) {
+                        crate::activity::undo_page_booking(&mut tx, user_id, &book_id, date, booking).await?;
                     }
                 }
                 "shelves" => {

@@ -293,7 +293,7 @@ pub async fn link(db: &SqlitePool, user_id: i64, a: &str, b: &str) -> AppResult<
         return Err(AppError::NotFound);
     }
 
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     let wa = member_work(&mut tx, user_id, a).await?;
     let wb = member_work(&mut tx, user_id, b).await?;
     let work_id = match (wa, wb) {

@@ -2,7 +2,7 @@
 // Lesedurchgänge und Notizen. Änderungen werden automatisch gespeichert (mit Rückgängig).
 
 import { api } from './api.js';
-import { confirmDialog, daysUntilDue, esc, $, fmtDateDe, fmtStars, nextStarRating, priorityConfig, rankAfterStatus, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
+import { confirmDialog, daysUntilDue, esc, $, fmtDateDe, fmtStars, nextStarRating, priorityConfig, rankAfterStatus, readingBase, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
 import { todayIso } from './dates.js';
 import { syncBookInState } from './book-state.js';
 
@@ -196,6 +196,7 @@ export function bindReading(ctx) {
     q('#activity-day').querySelectorAll('[data-day]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
   });
 
+  let savedBase = readingBase(book);
   let lastSavedState = {
     status: book.status,
     ownership: book.ownership || 'none',
@@ -483,6 +484,12 @@ export function bindReading(ctx) {
       ownership: d.ownership,
       current_page: curPageEl?.value.trim() ? Number(curPageEl.value.trim()) : null,
     };
+    savedBase = {
+      ...savedBase,
+      ...lastSavedState,
+      started_at: startedEl?.value || null,
+      finished_at: finishedEl?.value || null,
+    };
     q('#status-seg')?.querySelectorAll('[data-st]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.st === d.status));
     });
@@ -508,22 +515,30 @@ export function bindReading(ctx) {
     clearUndoAlert();
     try {
       const cpRaw = curPageEl.value.trim();
+      const sentNotes = notesEl.value;
+      const sentRating = d.rating;
       const saved = await api.updateReading(book.id, {
         status: d.status,
         ownership: d.ownership,
-        rating: d.rating,
+        rating: sentRating,
         current_page: cpRaw ? Number(cpRaw) : null,
         started_at: startedEl.value || null,
         finished_at: finishedEl.value || null,
-        notes: notesEl.value,
+        notes: sentNotes,
         is_private: d.private,
         wishlist_rank: d.wishlistRank,
         library_due_at: dueEl?.value || null,
         lent_to: lentToEl?.value.trim() || null,
         lent_at: lentAtEl?.value || null,
         activity_date: activityDate(),
+        base: savedBase,
       });
       if (!isMounted()) return;
+      // Die Basis muss dem entsprechen, was das Formular zeigt; die Bewertung wird unten nicht übernommen.
+      savedBase = { ...readingBase(saved), rating: sentRating };
+      // Andernorts geänderte Notizen übernehmen, solange hier niemand weitergeschrieben hat.
+      if (notesEl.value === sentNotes && 'notes' in saved) notesEl.value = saved.notes || '';
+      else savedBase.notes = sentNotes;
 
       const didStatusChange = saved.status !== lastSavedState.status;
       const didOwnershipChange = (saved.ownership || 'none') !== lastSavedState.ownership;

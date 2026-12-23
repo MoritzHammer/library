@@ -271,7 +271,7 @@ pub async fn import_kindle_clippings(
     let mut created_books = 0usize;
     let mut unmatched_set: HashSet<String> = HashSet::new();
 
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     for clip in clips {
         let ckey = norm_match_key(&clip.book_title);
         let mut matched_book_id = exact_map.get(&ckey).cloned().or_else(|| {

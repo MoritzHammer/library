@@ -528,7 +528,7 @@ pub async fn set_book_shelves(
 ) -> AppResult<Vec<String>> {
     crate::visibility::ensure_accessible(db, user_id, book_id).await?;
 
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     sqlx::query(
         "DELETE FROM shelf_books WHERE book_id = ? AND shelf_id IN (SELECT id FROM shelves WHERE user_id = ?)",
     )

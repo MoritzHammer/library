@@ -83,6 +83,62 @@ pub async fn save_reading_with_undo(
     save_reading_inner(db, user_id, book_id, input, Some(group_id)).await
 }
 
+/// Ergänzt eine Änderung aus dem Browser um den gespeicherten Stand, statt ihn zu überschreiben:
+/// - Fehlt ein Feld, bleibt der gespeicherte Wert (früher löschte das z. B. Notizen und Bewertung).
+/// - `base` enthält die Werte, die der Browser zuletzt geladen hatte. Gleicht ein Feld seiner Basis, hat
+///   der Nutzer es nicht geändert; dann gilt der gespeicherte Wert, auch wenn er inzwischen neuer ist.
+pub async fn merge_reading_input(
+    db: &SqlitePool,
+    user_id: i64,
+    book_id: &str,
+    raw: serde_json::Value,
+) -> AppResult<ReadingInput> {
+    use serde_json::{Map, Value};
+    const FIELDS: [&str; 13] = [
+        "status", "ownership", "rating", "current_page", "current_chapter", "started_at", "finished_at",
+        "notes", "is_private", "wishlist_rank", "library_due_at", "lent_to", "lent_at",
+    ];
+    let Value::Object(mut input) = raw else {
+        return Err(AppError::bad("Ungültiger Lesestand."));
+    };
+    let base = match input.remove("base") {
+        Some(Value::Object(b)) => b,
+        _ => Map::new(),
+    };
+    let stored: Option<ReadingState> = sqlx::query_as(
+        "SELECT status, ownership, rating, current_page, current_chapter, started_at, finished_at, notes,
+                is_private, wishlist_rank, library_due_at, lent_to, lent_at, plan_target_date, plan_paused
+         FROM reading_states WHERE user_id = ? AND book_id = ?",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .fetch_optional(db)
+    .await?;
+    let stored = match stored {
+        Some(s) => serde_json::to_value(s).map_err(|e| AppError::Internal(e.into()))?,
+        None => serde_json::json!({ "status": "unread" }),
+    };
+    // Leere Textfelder im Formular bedeuten dasselbe wie „nicht gesetzt“.
+    let norm = |v: &Value| match v {
+        Value::String(s) if s.trim().is_empty() => Value::Null,
+        other => other.clone(),
+    };
+    for field in FIELDS {
+        let untouched = match (input.get(field), base.get(field)) {
+            (None, _) => true,
+            (Some(new), Some(old)) => norm(new) == norm(old),
+            (Some(_), None) => false,
+        };
+        if untouched {
+            match stored.get(field) {
+                Some(v) => input.insert(field.into(), v.clone()),
+                None => input.remove(field),
+            };
+        }
+    }
+    serde_json::from_value(Value::Object(input)).map_err(|e| AppError::bad(format!("Ungültiger Lesestand: {e}")))
+}
+
 /// Eingabe für „Ich bin auf Seite …“: übernimmt den gespeicherten Stand und setzt nur die Seite.
 /// Die letzte Seite beendet das Buch, wie beim Eintragen über die Übersicht.
 pub async fn page_input(
@@ -164,10 +220,10 @@ pub async fn save_reading_with_activity(
         state.finished_at.as_deref().is_some_and(|f| f == today || f == day),
         has_logs,
     );
-    let mut tx = db.begin().await?;
-    let applied = crate::activity::apply_page_change(&mut tx, user_id, book_id, &day, delta).await?;
+    let mut tx = crate::util::begin_write(db).await?;
+    let booked = crate::activity::book_page_change(&mut tx, user_id, book_id, &day, delta).await?;
     tx.commit().await?;
-    if applied != 0 {
+    if booked != crate::activity::PageBooking::default() {
         record_undo_entry(
             db,
             user_id,
@@ -175,7 +231,7 @@ pub async fn save_reading_with_activity(
             book_id,
             "page_log",
             Some(&day),
-            Some(&applied.to_string()),
+            Some(&booked.encode()),
             &now_iso(),
         )
         .await?;

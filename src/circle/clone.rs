@@ -231,7 +231,7 @@ pub async fn clone_book(
     }
 
     let db_res: AppResult<()> = async {
-        let mut tx = state.db.begin().await?;
+        let mut tx = crate::util::begin_write(&state.db).await?;
         sqlx::query(
             r#"
             INSERT INTO books (

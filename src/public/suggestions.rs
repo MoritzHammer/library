@@ -235,7 +235,7 @@ pub async fn accept_suggestion_in_db(
             ..Default::default()
         }
         .normalized()?;
-        let mut tx = state.db.begin().await?;
+        let mut tx = crate::util::begin_write(&state.db).await?;
         let id = books::insert(&mut tx, &input, user_id).await?;
         tx.commit().await?;
 

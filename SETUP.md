@@ -137,7 +137,7 @@ Ein Scriptable-Widget mit zwei Knöpfen: **+15 Seiten** trägt für heute 15 Sei
 - Fehlversuche je IP und Schreibaktionen je Nutzer sind begrenzt (429).
 
 ### C. BookDrop (`/data/inbox`)
-Optional einen Bind-Mount auf `/data/inbox` setzen; abgelegte `.epub`-, `.mobi`- und `.azw3`-Dateien werden im Intervall `INGEST_INTERVAL_SECS` automatisch importiert.
+Optional einen Bind-Mount auf `/data/inbox` setzen; abgelegte `.epub`-, `.mobi`- und `.azw3`-Dateien werden im Intervall `INGEST_INTERVAL_SECS` automatisch importiert, sobald sie mindestens 10 Sekunden unverändert sind. Unvollständige oder unbrauchbare Dateien landen in `/data/inbox/fehlerhaft`.
 
 ---
 
@@ -196,6 +196,9 @@ docker run --rm -v library_restore_test:/data ghcr.io/moritzhammer/library:lates
 Wenn die Prüfung `Ergebnis: OK` meldet, das Test-Volume als neues Daten-Volume einbinden oder die Dateien in das (vorher gesicherte) produktive Volume übernehmen. Danach `docker volume rm library_restore_test`.
 
 Den Restore-Test mindestens vierteljährlich und vor größeren Updates durchführen. Automatisiert prüft `cargo test` denselben Ablauf (`backup_verify::tests`).
+
+### Zurück auf eine ältere Version
+Stellt ein Update die Datenbank um, legt die App vorher automatisch `/data/backups/vor-update-<Zeit>-schema-<Nr>.sqlite` an (die letzten drei bleiben). Zurück geht es so: Container stoppen, diese Datei als `/data/library.sqlite` einsetzen, `library.sqlite-wal` und `library.sqlite-shm` entfernen und den Container mit der alten `LIBRARY_VERSION` starten. Änderungen seit dem Update gehen dabei verloren.
 
 ### Mehrere Nutzer: Isolation und Teilen
 - Jeder Nutzer sieht nur seine eigenen Bücher. Freigeben kann nur der Besitzer, im Buchdetail über „Für andere Nutzer freigeben“. In der Bibliothek zeigen die Filter „Geteilt“ und „Alle“ freigegebene Bücher anderer Nutzer.

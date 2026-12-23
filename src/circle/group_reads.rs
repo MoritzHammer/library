@@ -725,7 +725,7 @@ pub async fn create_read(db: &SqlitePool, owner_id: i64, input: CreateReadInput)
     let title = validate_title(&title)?;
     let page_count = validate_page_count(page_count)?;
 
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     let now = now_iso();
     let read_id: i64 = sqlx::query_scalar(
         r#"
