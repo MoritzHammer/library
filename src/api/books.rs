@@ -94,7 +94,7 @@ pub async fn create(
     let input = body.input.normalized()?;
     let cover_url = input.cover_url.clone();
 
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::util::begin_write(&state.db).await?;
     let id = books::insert(&mut tx, &input, user.id).await?;
     tx.commit().await?;
 
@@ -163,7 +163,7 @@ pub async fn update(
 ) -> AppResult<Json<BookDetail>> {
     visibility::ensure_owner(&state.db, &state.config, &user, &id).await?;
     let input = raw.normalized()?;
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::util::begin_write(&state.db).await?;
     let prev: Option<(String, String, Option<i64>, Option<f64>)> = sqlx::query_as(
         "SELECT title, authors, page_count, series_index FROM books WHERE id = ?",
     )
@@ -226,32 +226,38 @@ pub async fn set_page(
 ) -> AppResult<Json<ReadingState>> {
     visibility::ensure_accessible(&state.db, user.id, &id).await?;
     let input = books::page_input(&state.db, user.id, &id, body.page, body.date).await?;
-    update_reading(state, user, Path(id), Json(input)).await
+    store_reading(&state, &user, &id, input).await
 }
 
 pub async fn update_reading(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
     Path(id): Path<String>,
-    Json(input): Json<ReadingInput>,
+    Json(raw): Json<serde_json::Value>,
 ) -> AppResult<Json<ReadingState>> {
     visibility::ensure_accessible(&state.db, user.id, &id).await?;
+    let input = books::merge_reading_input(&state.db, user.id, &id, raw).await?;
+    store_reading(&state, &user, &id, input).await
+}
+
+/// Speichert den Lesestand und meldet Beginn, Ende und Bewertung im Lesekreis.
+async fn store_reading(state: &AppState, user: &CurrentUser, id: &str, input: ReadingInput) -> AppResult<Json<ReadingState>> {
     let prev: Option<(String, Option<i64>)> = sqlx::query_as(
         "SELECT status, rating FROM reading_states WHERE user_id = ? AND book_id = ?",
     )
     .bind(user.id)
-    .bind(&id)
+    .bind(id)
     .fetch_optional(&state.db)
     .await?;
     let (prev_status, prev_rating) = prev.unwrap_or_else(|| ("unread".to_string(), None));
 
     let group_id = new_id();
-    let saved = books::save_reading_with_activity(&state.db, user.id, &id, input, &group_id).await?;
+    let saved = books::save_reading_with_activity(&state.db, user.id, id, input, &group_id).await?;
 
     if !saved.is_private {
         let book_meta: Option<(String, String)> =
             sqlx::query_as("SELECT title, authors FROM books WHERE id = ?")
-                .bind(&id)
+                .bind(id)
                 .fetch_optional(&state.db)
                 .await
                 .ok()
@@ -260,10 +266,10 @@ pub async fn update_reading(
             let authors: Vec<String> = serde_json::from_str(&authors_json).unwrap_or_default();
             if saved.status == "reading" && prev_status != "reading" {
                 let _ = crate::circle::record_event(
-                    &state,
+                    state,
                     user.id,
                     "started",
-                    Some(&id),
+                    Some(id),
                     None,
                     json!({ "title": title, "authors": authors }),
                 )
@@ -274,20 +280,20 @@ pub async fn update_reading(
                     payload["rating"] = json!(r);
                 }
                 let _ = crate::circle::record_event(
-                    &state,
+                    state,
                     user.id,
                     "finished",
-                    Some(&id),
+                    Some(id),
                     None,
                     payload,
                 )
                 .await;
             } else if saved.rating.is_some() && saved.rating != prev_rating {
                 let _ = crate::circle::record_event(
-                    &state,
+                    state,
                     user.id,
                     "rated",
-                    Some(&id),
+                    Some(id),
                     None,
                     json!({
                         "title": title,
@@ -530,7 +536,7 @@ pub async fn bulk_action(
         }
         "fields" => {
             let fields = body.fields.unwrap_or_default();
-            let mut tx = state.db.begin().await?;
+            let mut tx = crate::util::begin_write(&state.db).await?;
             let changed = crate::manage::set_fields(&mut tx, user.id, &book_ids, &fields).await?;
             tx.commit().await?;
             affected = changed.len();
@@ -1073,7 +1079,7 @@ pub async fn assign_series(
     }
 
     let now = now_iso();
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::util::begin_write(&state.db).await?;
     let mut assigned = 0usize;
     let mut removed = 0usize;
 

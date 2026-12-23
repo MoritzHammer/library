@@ -92,6 +92,14 @@ pub fn detect(path: &Path, original_name: &str) -> Option<Format> {
     None
 }
 
+/// Erkennt abgeschnittene Dateien, etwa aus einem abgebrochenen Kopiervorgang.
+pub fn is_complete(path: &Path, format: Format) -> bool {
+    match format {
+        Format::Epub => std::fs::File::open(path).ok().is_some_and(|f| zip::ZipArchive::new(f).is_ok()),
+        Format::Mobi | Format::Azw3 => mobi::is_complete(path),
+    }
+}
+
 pub fn extract(path: &Path, format: Format, page_chars: usize) -> anyhow::Result<ExtractedMeta> {
     let mut meta = match format {
         Format::Epub => epub::extract(path, page_chars)?,

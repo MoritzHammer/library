@@ -83,3 +83,26 @@ test('Buchseite: Seiten lassen sich für gestern zählen', async ({ page }) => {
   await expect.poll(() => puts.at(-1)?.current_page).toBe(62);
   expect(puts.at(-1).activity_date).toBe('2026-12-21');
 });
+
+test('Buchseite: Alter Tab schickt seine Ausgangswerte mit und übernimmt den neueren Stand', async ({ page }) => {
+  const own = { ...BOOK, rating: null, notes: '' };
+  await page.route('**/api/books/r1', (r) => r.fulfill({ json: { ...own, files: [] } }));
+  const puts = [];
+  // Der Server kennt inzwischen Seite 180 und eine Notiz vom Handy.
+  await page.route('**/api/books/r1/reading', (r) => {
+    puts.push(r.request().postDataJSON());
+    return r.fulfill({ json: { ...own, current_page: 180, notes: 'Vom Handy', rating: puts.at(-1).rating } });
+  });
+  await page.goto('/app#/book/r1?teil=lesen');
+  await page.locator('#btn-rate-plus').click();
+  await expect.poll(() => puts.length).toBe(1);
+  expect(puts[0].current_page).toBe(40);
+  expect(puts[0].base.current_page).toBe(40);
+  expect(puts[0].base.rating).toBe(null);
+  await expect(page.locator('#input-curpage')).toHaveValue('180');
+  await expect(page.locator('#input-notes')).toHaveValue('Vom Handy');
+  await page.locator('#btn-rate-plus').click();
+  await expect.poll(() => puts.length).toBe(2);
+  expect(puts[1].base).toMatchObject({ current_page: 180, notes: 'Vom Handy', rating: 6 });
+  expect(puts[1].rating).toBe(7);
+});

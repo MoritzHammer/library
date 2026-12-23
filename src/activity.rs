@@ -415,6 +415,110 @@ pub async fn update_log(db: &SqlitePool, user_id: i64, log_id: &str, edit: LogEd
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(log_id).fetch_one(db).await?)
 }
 
+async fn page_debt(conn: &mut SqliteConnection, user_id: i64, book_id: &str) -> AppResult<i64> {
+    let debt: Option<i64> = sqlx::query_scalar(
+        "SELECT page_debt FROM reading_states WHERE user_id = ? AND book_id = ? AND page_debt_date = ?",
+    )
+    .bind(user_id)
+    .bind(book_id)
+    .bind(today())
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(debt.unwrap_or(0).max(0))
+}
+
+async fn set_page_debt(conn: &mut SqliteConnection, user_id: i64, book_id: &str, debt: i64) -> AppResult<()> {
+    sqlx::query("UPDATE reading_states SET page_debt = ?, page_debt_date = ? WHERE user_id = ? AND book_id = ?")
+        .bind(debt.max(0))
+        .bind(today())
+        .bind(user_id)
+        .bind(book_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Seiten, die ein Gerät neu meldet. Ein Rücksprung wird nur gemerkt; was danach bis zum alten Stand
+/// wieder aufgeholt wird, zählt nicht erneut.
+pub async fn device_pages(conn: &mut SqliteConnection, user_id: i64, book_id: &str, delta: i64) -> AppResult<i64> {
+    if delta == 0 {
+        return Ok(0);
+    }
+    let debt = page_debt(&mut *conn, user_id, book_id).await?;
+    if delta < 0 {
+        set_page_debt(conn, user_id, book_id, debt - delta).await?;
+        return Ok(0);
+    }
+    let caught_up = delta.min(debt);
+    if caught_up > 0 {
+        set_page_debt(conn, user_id, book_id, debt - caught_up).await?;
+    }
+    Ok(delta - caught_up)
+}
+
+/// Verbuchte Seiten und Änderung der gemerkten Rückschritte, damit sich beides rückgängig machen lässt.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PageBooking {
+    pub pages: i64,
+    pub debt: i64,
+}
+
+impl PageBooking {
+    pub fn encode(self) -> String {
+        format!("{}/{}", self.pages, self.debt)
+    }
+
+    /// Liest auch das Format aus v0.3.47 (nur Seiten).
+    pub fn decode(raw: &str) -> Option<Self> {
+        let (pages, debt) = raw.split_once('/').unwrap_or((raw, "0"));
+        Some(Self { pages: pages.parse().ok()?, debt: debt.parse().ok()? })
+    }
+}
+
+/// Verbucht eine Änderung des Seitenstands von Hand oder im Reader. Ein Rückschritt korrigiert zuerst
+/// den Tageseintrag; was darüber hinausgeht, wird gemerkt und beim nächsten Fortschritt abgezogen.
+pub async fn book_page_change(
+    conn: &mut SqliteConnection,
+    user_id: i64,
+    book_id: &str,
+    date: &str,
+    delta: i64,
+) -> AppResult<PageBooking> {
+    if delta == 0 {
+        return Ok(PageBooking::default());
+    }
+    let before = page_debt(&mut *conn, user_id, book_id).await?;
+    if delta > 0 {
+        let caught_up = delta.min(before);
+        let pages = apply_page_change(&mut *conn, user_id, book_id, date, delta - caught_up).await?;
+        if caught_up > 0 {
+            set_page_debt(conn, user_id, book_id, before - caught_up).await?;
+        }
+        return Ok(PageBooking { pages, debt: -caught_up });
+    }
+    let pages = apply_page_change(&mut *conn, user_id, book_id, date, delta).await?;
+    let open = pages - delta;
+    if open > 0 {
+        set_page_debt(conn, user_id, book_id, before + open).await?;
+    }
+    Ok(PageBooking { pages, debt: open })
+}
+
+pub async fn undo_page_booking(
+    conn: &mut SqliteConnection,
+    user_id: i64,
+    book_id: &str,
+    date: &str,
+    booking: PageBooking,
+) -> AppResult<()> {
+    apply_page_change(&mut *conn, user_id, book_id, date, -booking.pages).await?;
+    if booking.debt != 0 {
+        let now = page_debt(&mut *conn, user_id, book_id).await?;
+        set_page_debt(conn, user_id, book_id, now - booking.debt).await?;
+    }
+    Ok(())
+}
+
 pub async fn delete_log(db: &SqlitePool, user_id: i64, log_id: &str) -> AppResult<()> {
     let res = sqlx::query("DELETE FROM reading_logs WHERE id = ? AND user_id = ?")
         .bind(log_id)

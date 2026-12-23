@@ -489,7 +489,7 @@ export function createSettingsSections(deps) {
         const failedList = rep.failed || [];
         const inboxEl = $('#inbox-result', root);
         inboxEl.innerHTML = `
-          <p class="meta-label">Geprüft: ${rep.scanned} · Importiert: ${rep.imported} · Duplikate: ${rep.duplicates}${failedList.length ? ` · Fehler: ${failedList.length}` : ''}</p>
+          <p class="meta-label">Geprüft: ${rep.scanned} · Importiert: ${rep.imported} · Duplikate: ${rep.duplicates}${rep.waiting ? ` · Wird noch kopiert: ${rep.waiting}` : ''}${failedList.length ? ` · Fehler: ${failedList.length}` : ''}</p>
           ${failedList.length ? `<button type="button" class="btn btn--primary btn--sm u-mt-8" id="btn-inbox-manual" title="Nicht erkannte Inbox-Dateien manuell anlegen">Nicht erkannte manuell hinzufügen (${failedList.length})</button>` : ''}
         `;
         if (failedList.length) {

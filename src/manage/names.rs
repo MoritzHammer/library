@@ -248,7 +248,7 @@ pub async fn rename_handler(
     Extension(user): Extension<CurrentUser>,
     Json(body): Json<RenameBody>,
 ) -> AppResult<Json<serde_json::Value>> {
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::util::begin_write(&state.db).await?;
     let ids = rename(&mut tx, user.id, &body).await?;
     tx.commit().await?;
     let affected = ids.len();

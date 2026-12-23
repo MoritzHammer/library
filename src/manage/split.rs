@@ -109,7 +109,7 @@ pub async fn split_book(state: &AppState, user_id: i64, book_id: &str, body: Spl
         }
     }
 
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::util::begin_write(&state.db).await?;
     let target_id = match target {
         Some(t) => t.to_string(),
         None => {

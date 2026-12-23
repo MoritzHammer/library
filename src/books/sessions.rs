@@ -127,6 +127,7 @@ pub async fn start_reread(db: &SqlitePool, user_id: i64, book_id: &str) -> AppRe
             started_at = excluded.started_at,
             finished_at = NULL,
             current_page = 0,
+            page_debt = 0,
             updated_at = excluded.updated_at",
     )
     .bind(user_id)

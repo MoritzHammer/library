@@ -59,7 +59,7 @@ pub async fn merge_books(
         }
     }
 
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     // Stand beider Bücher für den Papierkorb, damit sich das Zusammenführen rückgängig machen lässt.
     let before = crate::trash::capture_merge(&mut tx, keep_id, drop_id).await?;
 

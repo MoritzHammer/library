@@ -111,7 +111,7 @@ pub async fn create_quote(
     let id = new_id();
     let now = now_iso();
 
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     sqlx::query(
         "INSERT INTO book_quotes (id, user_id, book_id, quote_text, page_ref, note, is_favorite, is_shared, rating, source, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?)",
@@ -196,7 +196,7 @@ pub async fn update_quote(
         None => cur.color,
     };
 
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     sqlx::query(
         "UPDATE book_quotes
          SET quote_text = ?, page_ref = ?, note = ?, is_favorite = ?, is_shared = ?, rating = ?, color = ?

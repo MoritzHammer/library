@@ -811,7 +811,7 @@ pub async fn import_csv_with_options(
         } else {
             match input.normalized() {
                 Ok(norm) => {
-                    let mut tx = db.begin().await?;
+                    let mut tx = crate::util::begin_write(db).await?;
                     let id = books::insert(&mut tx, &norm, user_id).await?;
                     tx.commit().await?;
                     report.imported += 1;

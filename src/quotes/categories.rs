@@ -90,7 +90,7 @@ pub async fn add_quote_categories(db: &SqlitePool, user_id: i64, names: Vec<Stri
     if names.is_empty() {
         return Err(AppError::bad("Bitte gib einen Namen ein."));
     }
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     for name in names {
         find_or_create(&mut tx, user_id, &name).await?;
     }
@@ -103,7 +103,7 @@ pub async fn rename_quote_category(db: &SqlitePool, user_id: i64, id: i64, name:
     let name = normalize_categories([name])
         .pop()
         .ok_or_else(|| AppError::bad("Bitte gib einen Namen ein."))?;
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     let own: Vec<(i64, String)> = sqlx::query_as("SELECT id, name FROM quote_categories WHERE user_id = ?")
         .bind(user_id)
         .fetch_all(&mut *tx)

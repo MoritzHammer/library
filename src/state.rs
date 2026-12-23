@@ -28,6 +28,51 @@ pub struct AppState {
     pub fulltext: crate::fulltext::FullText,
 }
 
+/// Anzahl der Sicherungen vor Updates, die aufgehoben werden.
+const KEEP_UPDATE_BACKUPS: usize = 3;
+
+/// Sichert die Datenbank, bevor ein Update sie umstellt. Danach startet eine ältere Version nicht mehr
+/// mit ihr; ohne diese Kopie gäbe es keinen Rückweg. Schlägt die Sicherung fehl, wird nicht migriert.
+async fn backup_before_migration(
+    db: &SqlitePool,
+    config: &Config,
+    migrator: &sqlx::migrate::Migrator,
+) -> anyhow::Result<()> {
+    let known: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations')")
+            .fetch_one(db)
+            .await?;
+    if !known {
+        return Ok(()); // neue, leere Datenbank
+    }
+    let current: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations").fetch_one(db).await?;
+    let newest = migrator.iter().map(|m| m.version).max().unwrap_or(0);
+    if current == 0 || newest <= current {
+        return Ok(());
+    }
+    let dir = config.backups_dir();
+    let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M%S");
+    let path = dir.join(format!("vor-update-{stamp}-schema-{current:04}.sqlite"));
+    sqlx::query("VACUUM INTO ?")
+        .bind(path.to_string_lossy().to_string())
+        .execute(db)
+        .await
+        .context("Sicherung vor dem Datenbank-Update fehlgeschlagen (Speicherplatz in /data/backups prüfen). Die Datenbank wurde nicht verändert")?;
+    tracing::info!(file = %path.display(), from = current, to = newest, "database backed up before migration");
+
+    let mut old: Vec<_> = std::fs::read_dir(&dir)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("vor-update-") && n.ends_with(".sqlite")))
+        .collect();
+    old.sort();
+    let surplus = old.len().saturating_sub(KEEP_UPDATE_BACKUPS);
+    for path in old.into_iter().take(surplus) {
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(())
+}
+
 impl AppState {
     pub async fn init(config: Config) -> anyhow::Result<Self> {
         for dir in [
@@ -67,7 +112,9 @@ impl AppState {
             .await
             .context("cannot open SQLite database")?;
 
-        sqlx::migrate!("./migrations").run(&db).await.context("database migration failed")?;
+        let migrator = sqlx::migrate!("./migrations");
+        backup_before_migration(&db, &config, &migrator).await?;
+        migrator.run(&db).await.context("database migration failed")?;
         tracing::info!(database_url = %config.database_url, "database connected and migrations applied");
 
         // Ensure at least the default user exists so the public storefront is ready on first boot,
@@ -213,5 +260,25 @@ mod tests {
             assert_eq!(map.len(), 2, "all stale IP keys must be pruned");
         }
     }
-}
 
+    #[tokio::test]
+    async fn database_is_backed_up_only_before_a_real_migration() {
+        let (state, _) = test_state("migration_backup").await;
+        let count = || {
+            std::fs::read_dir(state.config.backups_dir())
+                .map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("vor-update-")).count())
+                .unwrap_or(0)
+        };
+        std::fs::create_dir_all(state.config.backups_dir()).unwrap();
+        let migrator = sqlx::migrate!("./migrations");
+        backup_before_migration(&state.db, &state.config, &migrator).await.unwrap();
+        assert_eq!(count(), 0, "nichts zu migrieren");
+        sqlx::query("DELETE FROM _sqlx_migrations WHERE version = (SELECT MAX(version) FROM _sqlx_migrations)")
+            .execute(&state.db)
+            .await
+            .unwrap();
+        backup_before_migration(&state.db, &state.config, &migrator).await.unwrap();
+        assert_eq!(count(), 1);
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+}

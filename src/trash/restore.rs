@@ -249,7 +249,7 @@ impl Db<'_> {
 
 /// Stellt einen Eintrag wieder her. Gibt (Buch-ID, Titel) zurück.
 pub(super) async fn run(state: &AppState, user_id: i64, trash_id: &str) -> AppResult<(String, String)> {
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::util::begin_write(&state.db).await?;
     let row: Option<(String, String, String, Option<String>, Option<String>)> =
         sqlx::query_as("SELECT book_id, title, snapshot, keep_id, keep_title FROM book_trash WHERE id = ? AND user_id = ?")
             .bind(trash_id)

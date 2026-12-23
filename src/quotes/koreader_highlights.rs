@@ -190,7 +190,7 @@ pub async fn sync_koreader_highlights(
                 ..Default::default()
             }
             .normalized()?;
-            let mut tx = db.begin().await?;
+            let mut tx = crate::util::begin_write(db).await?;
             let created_id = crate::books::insert(&mut tx, &input, user_id).await?;
             tx.commit().await?;
             book_id = Some(created_id);
@@ -250,7 +250,7 @@ pub async fn sync_koreader_highlights(
     let mut updated = 0usize;
     let mut skipped = 0usize;
 
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
     for h in highlights {
         let trimmed = h.text.trim();
         if trimmed.is_empty() {

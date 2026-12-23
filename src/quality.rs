@@ -735,7 +735,7 @@ pub async fn apply_issue(
     };
 
     let now = now_iso();
-    let mut tx = db.begin().await?;
+    let mut tx = crate::util::begin_write(db).await?;
 
     match target_field {
         "title" => {

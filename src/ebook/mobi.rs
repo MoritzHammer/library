@@ -1,13 +1,48 @@
 //! Minimal MOBI / AZW3 metadata reader (PalmDB + MOBI header + EXTH records).
 
-use std::path::Path;
+use std::{
+    fs::File,
+    io::{Read, Seek, SeekFrom},
+    path::Path,
+};
 
 use anyhow::{bail, Context};
 
 use super::ExtractedMeta;
 use crate::util::{normalize_isbn, strip_html};
 
-const MAX_MOBI_BYTES: u64 = 400 * 1024 * 1024;
+/// Gelesen werden nur Kopf, erster Datensatz und Cover, nie die ganze Datei (Mangas haben oft 300 MB).
+const MAX_RECORD_BYTES: u64 = 32 * 1024 * 1024;
+
+fn read_range(file: &mut File, start: u64, end: u64) -> Option<Vec<u8>> {
+    if end < start || end - start > MAX_RECORD_BYTES {
+        return None;
+    }
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut buf = Vec::new();
+    file.take(end - start).read_to_end(&mut buf).ok()?;
+    (buf.len() as u64 == end - start).then_some(buf)
+}
+
+/// Dateigröße und Startpositionen aller Datensätze aus dem PalmDB-Kopf.
+fn record_offsets(file: &mut File) -> anyhow::Result<(u64, Vec<u64>)> {
+    let size = file.metadata()?.len();
+    let head = read_range(file, 0, 78).context("truncated PalmDB header")?;
+    if head.get(60..68) != Some(b"BOOKMOBI".as_slice()) {
+        bail!("not a MOBI file");
+    }
+    let count = u16_at(&head, 76).context("truncated PalmDB header")? as usize;
+    let list = read_range(file, 78, 78 + count as u64 * 8).context("truncated record list")?;
+    Ok((size, (0..count).filter_map(|i| u32_at(&list, i * 8)).map(u64::from).collect()))
+}
+
+/// `false`, wenn Datensätze hinter dem Dateiende liegen, die Datei also abgeschnitten ist.
+pub fn is_complete(path: &Path) -> bool {
+    File::open(path)
+        .ok()
+        .and_then(|mut f| record_offsets(&mut f).ok())
+        .is_some_and(|(size, offsets)| offsets.iter().all(|&o| o < size))
+}
 
 fn u16_at(b: &[u8], off: usize) -> Option<u16> {
     b.get(off..off + 2).map(|s| u16::from_be_bytes([s[0], s[1]]))
@@ -18,27 +53,16 @@ fn u32_at(b: &[u8], off: usize) -> Option<u32> {
 }
 
 pub fn extract(path: &Path, page_chars: usize) -> anyhow::Result<ExtractedMeta> {
-    let size = std::fs::metadata(path)?.len();
-    if size > MAX_MOBI_BYTES {
-        bail!("MOBI file too large for metadata extraction");
-    }
-    let data = std::fs::read(path)?;
-    if data.get(60..68) != Some(b"BOOKMOBI".as_slice()) {
-        bail!("not a MOBI file");
-    }
-
-    let record_count = u16_at(&data, 76).context("truncated PalmDB header")? as usize;
-    let mut offsets = Vec::with_capacity(record_count);
-    for i in 0..record_count {
-        offsets.push(u32_at(&data, 78 + i * 8).context("truncated record list")? as usize);
-    }
-    let record = |idx: usize| -> Option<&[u8]> {
+    let mut file = File::open(path)?;
+    let (size, offsets) = record_offsets(&mut file)?;
+    let mut record = |idx: usize| -> Option<Vec<u8>> {
         let start = *offsets.get(idx)?;
-        let end = offsets.get(idx + 1).copied().unwrap_or(data.len());
-        data.get(start..end.max(start))
+        let end = offsets.get(idx + 1).copied().unwrap_or(size);
+        read_range(&mut file, start, end)
     };
 
     let r0 = record(0).context("missing record 0")?;
+    let r0 = r0.as_slice();
     if r0.get(16..20) != Some(b"MOBI".as_slice()) {
         bail!("missing MOBI header");
     }
@@ -120,8 +144,8 @@ pub fn extract(path: &Path, page_chars: usize) -> anyhow::Result<ExtractedMeta> 
             }
             if let Some(rec_idx) = (first_image as usize).checked_add(off as usize) {
                 if let Some(img) = record(rec_idx) {
-                    if image::guess_format(img).is_ok() {
-                        meta.cover = Some(img.to_vec());
+                    if image::guess_format(&img).is_ok() {
+                        meta.cover = Some(img);
                         break;
                     }
                 }

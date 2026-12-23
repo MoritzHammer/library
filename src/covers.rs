@@ -77,9 +77,32 @@ pub fn is_placeholder_image(img: &DynamicImage) -> bool {
     is_grayscale && has_white_border && mostly_white && no_dark_tones
 }
 
+/// Grenzen beim Dekodieren: Ein winziges PNG kann entpackt mehrere hundert MB belegen und den
+/// Container (512 MB) beenden. 40 Megapixel reichen für jeden Cover-Scan.
+const MAX_IMAGE_PIXELS: u64 = 40_000_000;
+const MAX_DECODE_BYTES: u64 = 170 * 1024 * 1024;
+
+/// Dekodiert ein Bild mit festen Grenzen für Fläche und Speicher.
+pub fn decode_image(bytes: &[u8]) -> image::ImageResult<DynamicImage> {
+    let reader = || image::ImageReader::new(Cursor::new(bytes)).with_guessed_format();
+    let (w, h) = reader()?.into_dimensions()?;
+    if u64::from(w) * u64::from(h) > MAX_IMAGE_PIXELS {
+        return Err(image::ImageError::Limits(image::error::LimitError::from_kind(
+            image::error::LimitErrorKind::DimensionError,
+        )));
+    }
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(MAX_DECODE_BYTES);
+    let mut full = reader()?;
+    full.limits(limits);
+    full.decode()
+}
+
 pub fn process(bytes: &[u8]) -> AppResult<(Vec<u8>, Vec<u8>)> {
-    let img = image::load_from_memory(bytes)
-        .map_err(|_| AppError::bad("Das Bild konnte nicht gelesen werden (unterstützt: JPEG, PNG, WebP, GIF)."))?;
+    let img = decode_image(bytes).map_err(|e| match e {
+        image::ImageError::Limits(_) => AppError::bad("Das Bild ist zu groß (höchstens 40 Megapixel)."),
+        _ => AppError::bad("Das Bild konnte nicht gelesen werden (unterstützt: JPEG, PNG, WebP, GIF)."),
+    })?;
     if img.width() < 40 || img.height() < 40 {
         return Err(AppError::bad("Das Bild ist zu klein für ein Cover."));
     }
@@ -319,7 +342,7 @@ pub async fn backfill_missing_covers(
             let path_to_check = if thumb_path.exists() { thumb_path } else { full_path };
             if let Ok(bytes) = tokio::fs::read(&path_to_check).await {
                 let is_bad = tokio::task::spawn_blocking(move || {
-                    image::load_from_memory(&bytes)
+                    decode_image(&bytes)
                         .map(|img| is_placeholder_image(&img))
                         .unwrap_or(true)
                 })
@@ -503,5 +526,20 @@ mod tests {
         assert!(!cover_path(&live_state, &b_ph, true).exists());
 
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+}
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+
+    #[test]
+    fn oversized_images_are_rejected_before_decoding() {
+        let mut png = Cursor::new(Vec::new());
+        DynamicImage::new_luma8(8000, 6000).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        assert!(matches!(decode_image(png.get_ref()), Err(image::ImageError::Limits(_))));
+        let mut ok = Cursor::new(Vec::new());
+        DynamicImage::new_rgb8(600, 900).write_to(&mut ok, image::ImageFormat::Png).unwrap();
+        assert_eq!(decode_image(ok.get_ref()).unwrap().width(), 600);
     }
 }

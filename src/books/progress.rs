@@ -145,8 +145,8 @@ pub async fn save_reader_progress(
     if let (Some((status, Some(from))), Some(p)) = (prev, pages) {
         if status != "read" {
             let delta = chapter_step_pages(from, chapter, total_chapters, p);
-            let mut tx = db.begin().await?;
-            crate::activity::apply_page_change(&mut tx, user_id, book_id, &today_str, delta).await?;
+            let mut tx = crate::util::begin_write(db).await?;
+            crate::activity::book_page_change(&mut tx, user_id, book_id, &today_str, delta).await?;
             tx.commit().await?;
         }
     }

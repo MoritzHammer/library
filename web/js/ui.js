@@ -449,6 +449,16 @@ export function priorityConfig(status, ownership, onWishlist) {
   };
 }
 
+/**
+ * Zuletzt vom Server geladene Werte. Wird beim Speichern als `base` mitgeschickt, damit der Server nur
+ * wirklich geänderte Felder übernimmt und ein alter Tab keinen neueren Stand (z. B. vom Kindle) überschreibt.
+ */
+export function readingBase(b) {
+  const keys = ['status', 'ownership', 'rating', 'current_page', 'started_at', 'finished_at', 'notes',
+    'is_private', 'wishlist_rank', 'library_due_at', 'lent_to', 'lent_at'];
+  return Object.fromEntries(keys.filter((k) => b?.[k] !== undefined).map((k) => [k, b[k]]));
+}
+
 /** Priorität nach einem Statuswechsel: Sie gilt nur für den Status, in dem sie vergeben wurde (wie am Server). */
 export function rankAfterStatus(prevStatus, nextStatus, rank) {
   const active = (s) => s === 'reading' || s === 'read';

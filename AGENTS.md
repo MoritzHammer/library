@@ -14,6 +14,9 @@ Dieses Repository enthält **Bibliothek**, eine leichtgewichtige, selbst gehoste
   - App unter `/app` und `/api/*` läuft hinter **Authelia ForwardAuth** (`AUTH_MODE=authelia`, Header `Remote-User`).
   - Öffentliche Seiten (`/`, `/u/{username}`, `/api/public/*`), OPDS (`/opds/*`) und KOSync (`/koreader/*`) umgehen Authelia und authentifizieren sich über eigene Tokens.
   - **Öffentliche E-Book-Ablage & Anfragen (`public_drops.rs`, `/data/public_drops/`)** sind strikt isoliert und dürfen **niemals** in die Hauptbibliothek schreiben oder daraus lesen. Nur der konfigurierte Admin (`ADMIN_USER`, Standard: `moritz`) verwaltet Anfragen und Datei-Uploads.
+- **Schreibtransaktionen:** Immer `util::begin_write(&db)` statt `db.begin()`. Eine Transaktion, die erst liest und dann schreibt, scheitert sonst bei gleichzeitigen Zugriffen sofort mit HTTP 500. Solange sie offen ist, nicht über den Pool schreiben.
+- **Lesestand ändern:** `PUT /api/books/{id}/reading` führt zusammen: Fehlende Felder bleiben erhalten, `base` enthält die zuletzt geladenen Werte. Formulare schicken `base: readingBase(...)` mit. Seiten nur über `activity::book_page_change` oder `activity::device_pages` verbuchen.
+- **Nutzerdateien:** Eine Quelle wird erst gelöscht, wenn die Kopie nachweislich vollständig ist.
 
 ## 2. Projektstruktur
 

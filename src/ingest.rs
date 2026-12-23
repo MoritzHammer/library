@@ -264,7 +264,7 @@ async fn ingest_inner(
         .ok()
         .flatten();
 
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::util::begin_write(&state.db).await?;
     let book_id = match existing_book_id {
         Some(id) => id,
         None => {
@@ -690,7 +690,40 @@ pub struct InboxScanReport {
     pub scanned: usize,
     pub imported: usize,
     pub duplicates: usize,
+    /// Dateien, die gerade noch kopiert werden; der nächste Lauf nimmt sie auf.
+    pub waiting: usize,
     pub failed: Vec<String>,
+}
+
+/// So lange muss eine Datei in der Inbox unverändert liegen, bevor sie importiert wird.
+const INBOX_SETTLE_SECS: u64 = 10;
+/// Unvollständige Dateien bekommen so lange Zeit, etwa bei stockender Netzwerkkopie.
+const INBOX_BROKEN_SECS: u64 = 600;
+
+/// Größe, Änderungszeit und Sekunden seit der letzten Änderung (0 bei Zeitstempel in der Zukunft unter der Ruhezeit).
+async fn file_stamp(path: &Path) -> Option<(u64, std::time::SystemTime, u64)> {
+    let meta = tokio::fs::metadata(path).await.ok()?;
+    let modified = meta.modified().ok()?;
+    let age = match std::time::SystemTime::now().duration_since(modified) {
+        Ok(d) => d.as_secs(),
+        // Zeitstempel aus der Zukunft (falsche Uhr am Quellgerät) sollen den Import nicht ewig aufhalten.
+        Err(e) if e.duration().as_secs() > INBOX_SETTLE_SECS => INBOX_BROKEN_SECS,
+        Err(_) => 0,
+    };
+    Some((meta.len(), modified, age))
+}
+
+/// Verschiebt eine nicht importierbare Datei nach inbox/fehlerhaft. Gelöscht wird nie.
+async fn set_aside(inbox: &Path, path: &Path, name: &str) {
+    let dir = inbox.join("fehlerhaft");
+    let _ = tokio::fs::create_dir_all(&dir).await;
+    let mut dest = dir.join(name);
+    if tokio::fs::try_exists(&dest).await.unwrap_or(true) {
+        dest = dir.join(format!("{}-{name}", new_id()));
+    }
+    if let Err(err) = tokio::fs::rename(path, &dest).await {
+        tracing::warn!(error = %err, file = %name, "could not set aside inbox file");
+    }
 }
 
 /// Scans `DATA_DIR/inbox` for `.epub`, `.mobi`, `.azw3` files and ingests them.
@@ -698,7 +731,7 @@ pub struct InboxScanReport {
 /// are moved into `DATA_DIR/inbox/duplicates/` so they aren't re-processed every tick.
 pub async fn scan_inbox(state: &AppState, user_id: i64) -> AppResult<InboxScanReport> {
     let inbox = state.config.inbox_dir();
-    let mut report = InboxScanReport { scanned: 0, imported: 0, duplicates: 0, failed: Vec::new() };
+    let mut report = InboxScanReport { scanned: 0, imported: 0, duplicates: 0, waiting: 0, failed: Vec::new() };
     let mut entries = match tokio::fs::read_dir(&inbox).await {
         Ok(e) => e,
         Err(_) => return Ok(report),
@@ -728,10 +761,39 @@ pub async fn scan_inbox(state: &AppState, user_id: i64) -> AppResult<InboxScanRe
             .unwrap_or("buch.epub")
             .to_string();
 
+        // Noch im Kopieren? Dann nicht anfassen: Sonst landet ein halbes Buch in der Bibliothek
+        // und das Original wäre gelöscht.
+        let Some(before) = file_stamp(&path).await else { continue };
+        if before.2 < INBOX_SETTLE_SECS {
+            report.scanned -= 1;
+            report.waiting += 1;
+            continue;
+        }
+
         // Copy to tmp_dir first so ingest_temp_file can safely remove/move it.
         let tmp = state.config.tmp_dir().join(format!("in_{}", new_id()));
         if let Err(err) = tokio::fs::copy(&path, &tmp).await {
             report.failed.push(format!("{orig_name}: {err}"));
+            continue;
+        }
+
+        let unchanged = file_stamp(&path).await.is_some_and(|a| (a.0, a.1) == (before.0, before.1));
+        let (check, check_name) = (tmp.clone(), orig_name.clone());
+        let complete = tokio::task::spawn_blocking(move || {
+            // Unbekannte Formate meldet der Import selbst.
+            ebook::detect(&check, &check_name).is_none_or(|f| ebook::is_complete(&check, f))
+        })
+        .await
+        .unwrap_or(false);
+        if !unchanged || !complete {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            if unchanged && before.2 >= INBOX_BROKEN_SECS {
+                report.failed.push(format!("{orig_name}: Datei ist unvollständig oder beschädigt."));
+                set_aside(&inbox, &path, &orig_name).await;
+            } else {
+                report.scanned -= 1;
+                report.waiting += 1;
+            }
             continue;
         }
 
@@ -751,6 +813,10 @@ pub async fn scan_inbox(state: &AppState, user_id: i64) -> AppResult<InboxScanRe
             }
             Err(err) => {
                 report.failed.push(format!("{orig_name}: {}", err.user_message()));
+                // Dauerhaft unbrauchbar: beiseitelegen, statt es bei jedem Lauf erneut zu versuchen.
+                if matches!(err, AppError::BadRequest(_)) {
+                    set_aside(&inbox, &path, &orig_name).await;
+                }
             }
         }
     }
@@ -995,5 +1061,38 @@ mod tests {
         assert_eq!(names, vec!["Book.azw3".to_string(), "Dune.mobi".to_string()]);
         let _ = std::fs::remove_dir_all(&dir);
     }
-}
 
+    #[tokio::test]
+    async fn inbox_waits_for_copies_and_never_deletes_broken_files() {
+        let (state, uid) = test_state("inbox_settle").await;
+        let inbox = state.config.inbox_dir();
+        std::fs::create_dir_all(&inbox).unwrap();
+        let whole = inbox.join("ganz.epub");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&whole).unwrap());
+        zip.start_file("mimetype", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        zip.finish().unwrap();
+        let bytes = std::fs::read(&whole).unwrap();
+        let half = inbox.join("halb.epub");
+        std::fs::write(&half, &bytes[..bytes.len() / 2]).unwrap();
+        let age = |p: &Path, secs: u64| {
+            let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+            std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+        };
+
+        let rep = scan_inbox(&state, uid).await.unwrap();
+        assert_eq!((rep.imported, rep.waiting), (0, 2), "frisch geschrieben: beide warten");
+
+        age(&whole, 60);
+        age(&half, 60);
+        let rep = scan_inbox(&state, uid).await.unwrap();
+        assert_eq!((rep.imported, rep.waiting), (1, 1));
+        assert!(!whole.exists() && half.exists());
+
+        age(&half, INBOX_BROKEN_SECS + 5);
+        let rep = scan_inbox(&state, uid).await.unwrap();
+        assert_eq!(rep.failed.len(), 1);
+        assert!(!half.exists() && inbox.join("fehlerhaft/halb.epub").exists());
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+}

@@ -2,6 +2,13 @@
 
 use chrono::{NaiveDate, Utc};
 
+/// Beginnt eine Schreibtransaktion und holt die Schreibsperre sofort (`BEGIN IMMEDIATE`).
+/// Eine normale Transaktion, die erst liest und dann schreibt, scheitert in SQLite ohne Warten mit
+/// „database is locked“, sobald dazwischen jemand anderes schreibt. So wartet sie bis zum `busy_timeout`.
+pub async fn begin_write(db: &sqlx::SqlitePool) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Sqlite>> {
+    db.begin_with("BEGIN IMMEDIATE").await
+}
+
 pub fn now_iso() -> String {
     Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
