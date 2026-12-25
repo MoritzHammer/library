@@ -5,7 +5,7 @@
 
 import { $, html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { brandMarkGridSvg, brandMarkSvg } from './brand.js';
+import { brandMarkGridSvg } from './brand.js';
 import { formatDate } from './dates.js';
 import { confirmDialog, coverFallbackHtml } from './ui.js';
 import { getCoverPrefs } from './cover-prefs.js';

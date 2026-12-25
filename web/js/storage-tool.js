@@ -3,7 +3,7 @@
 import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { toolBlock } from './tool-block.js';
-import { $, confirmDialog, fmtSize, toast } from './ui.js';
+import { confirmDialog, fmtSize, toast } from './ui.js';
 
 const fileCount = (n) => (n === 1 ? '1 Datei' : `${n} Dateien`);
 const bookLink = (id, title) => html`<a href="#/book/${encodeURIComponent(id)}">${title}</a>`;

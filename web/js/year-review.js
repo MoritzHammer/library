@@ -7,7 +7,7 @@ import { api } from './api.js';
 import { goalProgress } from './goals.js';
 import { openModal, registerModalBeforeClose } from './ui.js';
 import {
-  W, H, M, CW, DISPLAY, SERIF, SANS, YELLOW, BLUE, RED, ON_TILE, ON_YELLOW, nf0,
+  W, H, M, CW, DISPLAY, SERIF, YELLOW, BLUE, RED, ON_TILE, ON_YELLOW, nf0,
   readTheme, loadFonts, text, setFont, ellipsize, fitPx, drawGridMark, drawBMark, rule,
   canvasToBlob, downloadBlob,
 } from './stats-export.js';

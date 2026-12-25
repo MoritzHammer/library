@@ -1,6 +1,6 @@
 [package]
 name = "library"
-version = "0.3.49"
+version = "0.4.0"
 edition = "2021"
 description = "Self-hosted e-book library with reading tracker and statistics"
 license = "MIT"

@@ -12,7 +12,7 @@ services:
     # kein Update ungeplant eine Datenbank-Migration startet. Andere Version: LIBRARY_VERSION
     # setzen (z. B. 0.3.47, oder latest für das jeweils letzte Release).
     # Spart 100 % Build-CPU auf dem Host; Updates dauern nur wenige Sekunden.
-    image: ghcr.io/moritzhammer/library:${LIBRARY_VERSION:-0.3.49}
+    image: ghcr.io/moritzhammer/library:${LIBRARY_VERSION:-0.4.0}
     pull_policy: always
     container_name: library
     restart: unless-stopped

@@ -22,7 +22,6 @@ export const ON_YELLOW = '#111111';
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 export const nf0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 export const nf1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const nf2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function cssVar(name, fallback) {
   return getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
