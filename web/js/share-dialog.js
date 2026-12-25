@@ -46,9 +46,9 @@ export function openShareDialog({ heading, path, title, alt, hint = '', expiresA
         <p class="meta-label share-qr-url">${esc(url)}</p>
         <p class="meta-label" id="share-expiry-status">${esc(fmtExpiry(curExpiry))}</p>
         ${setExpiry ? `
-          <div class="field u-mt-8">
+          <div class="field u-mt-s2">
             <label for="share-expiry-sel">Gültigkeit ändern</label>
-            <div class="u-flex u-gap-8 u-items-center u-wrap">
+            <div class="u-flex u-gap-s2 u-items-center u-wrap">
               <select id="share-expiry-sel" class="select" style="flex:1 1 160px;">
                 <option value="0"${!curExpiry ? ' selected' : ''}>Unbegrenzt</option>
                 <option value="7">7 Tage ab jetzt</option>

@@ -1,7 +1,7 @@
 // Name im Header (T74, überarbeitet): Der Name-Button führt direkt zu den Kontoeinstellungen (onOpen aus app.js).
 
 import { esc, toast } from './ui.js';
-import { syncModeButtons } from './bunt-mode.js';
+import { syncModeButtons } from './theme.js';
 
 // Abmelde-Knopf. Die Logik liegt in performLogout und wird von Seitenleiste und Profileinstellungen genutzt.
 export function logoutButtonHtml(id) {
@@ -38,9 +38,9 @@ export function performLogout(me) {
 export function modeSegmentHtml(extraClass = '') {
   return `
     <div class="mode-switch ${extraClass}" role="group" aria-label="Darstellung">
-      <button type="button" data-mode-btn="day" aria-pressed="false" title="Tag-Modus"><span class="mode-ico" aria-hidden="true">☀</span><span class="btn-lbl">Tag</span></button>
-      <button type="button" data-mode-btn="night" aria-pressed="false" title="Nacht-Modus"><span class="mode-ico" aria-hidden="true">☾</span><span class="btn-lbl">Nacht</span></button>
-      <button type="button" data-mode-btn="bunt" aria-pressed="false" title="Bauhaus-Bunt-Modus"><span class="mode-ico" aria-hidden="true">◈</span><span class="btn-lbl">Bunt</span></button>
+      <button type="button" data-theme="day" aria-pressed="false" title="Tag-Modus"><span class="mode-ico" aria-hidden="true">☀</span><span class="btn-lbl">Tag</span></button>
+      <button type="button" data-theme="night" aria-pressed="false" title="Nacht-Modus"><span class="mode-ico" aria-hidden="true">☾</span><span class="btn-lbl">Nacht</span></button>
+      <button type="button" data-theme="bunt" aria-pressed="false" title="Bauhaus-Bunt-Modus"><span class="mode-ico" aria-hidden="true">◈</span><span class="btn-lbl">Bunt</span></button>
     </div>`;
 }
 

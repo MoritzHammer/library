@@ -11,103 +11,20 @@ import {
 import {
   flushPending, onProgressStatus, pendingFor, queueProgress, resolveConflict,
 } from './progress-sync.js';
+import { chapterDocument, openReaderSettings, readReaderPrefs } from '/kit/js/reader.js';
 import { esc, fmtSize } from './ui.js';
 import { mountTextView, openHighlightList } from './reader-text.js';
 import { mountTimerButton } from './reading-timer.js';
 
-function buildChapterSrcdoc(html, fontSize, night, typo = {}) {
-  const fontStack = typo.family === 'sans'
-    ? '"Instrument Sans", system-ui, -apple-system, sans-serif'
-    : '"Instrument Serif", Georgia, "Times New Roman", serif';
-  const lineHeight = typo.lineHeight || '1.72';
-  const measure = typo.measure || '68ch';
-  const palette = night
-    ? {
-        scheme: 'dark',
-        bg: '#101113',
-        surface: '#181A1F',
-        ink: '#F2EFE9',
-        ink2: '#D5D0C6',
-        muted: '#A39E94',
-        link: '#6CA0FF',
-        line: 'rgba(242, 239, 233, 0.16)',
-      }
-    : {
-        scheme: 'light',
-        bg: '#F5F2EC',
-        surface: '#EAE5DC',
-        ink: '#111111',
-        ink2: '#2B2926',
-        muted: '#54504A',
-        link: '#144DB3',
-        line: 'rgba(17, 17, 17, 0.14)',
-      };
-  const bodyHtml = html && html.trim() ? html : '<p class="reader-empty">(Leeres Kapitel)</p>';
-  return `<!DOCTYPE html>
-<html lang="de">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<style>
-  :root { color-scheme: ${palette.scheme}; }
-  *, *::before, *::after { box-sizing: border-box; }
-  html, body {
-    margin: 0;
-    padding: 0;
-    background: ${palette.bg};
-    color: ${palette.ink};
-  }
-  body {
-    font-family: ${fontStack};
-    font-size: ${fontSize}px;
-    line-height: ${lineHeight};
-    padding: clamp(18px, 4vw, 44px);
-    -webkit-font-smoothing: antialiased;
-  }
-  .reader-doc {
-    max-width: ${measure};
-    margin-inline: auto;
-    overflow-wrap: break-word;
-  }
-  h1, h2, h3, h4, h5, h6 {
-    font-family: "Instrument Sans", system-ui, -apple-system, sans-serif;
-    line-height: 1.2;
-    margin: 1.3em 0 0.5em;
-    color: ${palette.ink};
-  }
-  h1 { font-size: 1.55em; }
-  h2 { font-size: 1.3em; }
-  h3 { font-size: 1.15em; }
-  p { margin: 0 0 1em; color: ${palette.ink}; }
-  a { color: ${palette.link}; text-decoration: underline; }
-  img { max-width: 100%; height: auto; display: block; margin: 1.2em auto; }
-  blockquote {
-    margin: 1.2em 0;
-    padding-left: 1em;
-    border-left: 3px solid ${palette.line};
-    color: ${palette.ink2};
-  }
-  pre, code {
-    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-    font-size: 0.88em;
-    background: ${palette.surface};
-  }
-  pre { padding: 12px; overflow-x: auto; border-radius: 4px; }
-  code { padding: 0.1em 0.3em; border-radius: 3px; }
-  pre code { padding: 0; background: none; }
-  table { border-collapse: collapse; max-width: 100%; overflow-x: auto; display: block; margin: 1em 0; }
-  th, td { border: 1px solid ${palette.line}; padding: 6px 10px; text-align: left; }
-  hr { border: 0; border-top: 1px solid ${palette.line}; margin: 1.6em 0; }
-  .reader-empty { color: ${palette.muted}; }
-  mark.hl { color: #111111; padding: 0 0.08em; border-radius: 3px; }
-  mark.hl-yellow { background: #FFE066; }
-  mark.hl-green { background: #9EE6A8; }
-  mark.hl-blue { background: #9CC8FF; }
-  mark.hl-pink { background: #FFB3D1; }
-</style>
-</head>
-<body><article class="reader-doc">${bodyHtml}</article></body>
-</html>`;
+// Styles des Kapitels als Text: Der abgeschottete Rahmen kommt nicht an den Service Worker, offline fehlte sonst das Aussehen.
+let chapterCss = null;
+function loadChapterCss() {
+  chapterCss ??= Promise.all(['/kit/css/tokens.css', '/kit/css/reader-page.css'].map(async (url) => {
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`${url}: ${resp.status}`);
+    return resp.text();
+  })).then((parts) => parts.join('\n')).catch(() => { chapterCss = null; return ''; });
+  return chapterCss;
 }
 
 export async function mountReader(container, { bookId, fileId, onProgressSaved, openChapter = null, openHighlight = null, openFind = null }) {
@@ -121,7 +38,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
   let pendingFind = openFind;
   let textView = null;
 
-  document.body.classList.add('is-reader-mode');
+  document.documentElement.classList.add('is-reading');
 
   function scrollStorageKey(idx) {
     return `mh_reader_scroll:${bookId}:${fileId}:${idx}`;
@@ -221,8 +138,9 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     const startChapter = pending && pending.fileId === fileId ? pending.chapter : (book.current_chapter || 0);
     const wantedChapter = openChapter != null ? openChapter : startChapter;
     let currentIdx = Math.min(Math.max(0, wantedChapter), Math.max(0, toc.total_chapters - 1));
-    const savedFs = Number(localStorage.getItem('mh_reader_fs') || '18');
-    let fontSize = Number.isFinite(savedFs) ? Math.min(28, Math.max(14, savedFs)) : 18;
+    let prefs = readReaderPrefs();
+    const css = await loadChapterCss();
+    if (disposed) return;
     let currentChapterHtml = '';
     let loadedChapterIdx = null;
     let chapterReady = false;
@@ -245,11 +163,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
             <button type="button" class="btn btn--outline btn--sm" id="reader-timer-btn" title="Lesezeit mit Timer erfassen">Lesen starten</button>
             <button type="button" class="btn btn--outline btn--sm" id="reader-text-toggle" aria-pressed="${textMode ? 'true' : 'false'}" title="Textansicht zum Markieren öffnen (Taste M)">${textMode ? 'Fertig' : 'Markieren'}</button>
             <button type="button" class="icon-btn" id="reader-hl-list" aria-label="Markierungen" title="Markierungen und Notizen anzeigen"><span aria-hidden="true">☰</span></button>
-            <button type="button" class="icon-btn" id="reader-ff" aria-label="Schriftart wechseln" title="Schriftart (Serif / Sans) wechseln"><span aria-hidden="true">Aa</span></button>
-            <button type="button" class="icon-btn" id="reader-lh" aria-label="Zeilenabstand wechseln" title="Zeilenabstand wechseln"><span aria-hidden="true">↕</span></button>
-            <button type="button" class="icon-btn" id="reader-w" aria-label="Textbreite wechseln" title="Textbreite wechseln"><span aria-hidden="true">↔</span></button>
-            <button type="button" class="icon-btn" id="reader-fs-dec" aria-label="Schrift verkleinern" title="Schriftgröße verkleinern"><span aria-hidden="true">A−</span></button>
-            <button type="button" class="icon-btn" id="reader-fs-inc" aria-label="Schrift vergrößern" title="Schriftgröße vergrößern"><span aria-hidden="true">A+</span></button>
+            <button type="button" class="btn btn--outline btn--sm" id="reader-settings" title="Schrift, Größe, Abstand und Breite einstellen">Schrift</button>
           </div>
         </div>
 
@@ -278,7 +192,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     const textToggle = container.querySelector('#reader-text-toggle');
     const hlListBtn = container.querySelector('#reader-hl-list');
     mountTimerButton(container.querySelector('#reader-timer-btn'), { bookId });
-    textHost.style.setProperty('--reader-fs', `${fontSize}px`);
+    textHost.style.setProperty('--reader-fs', `${prefs.size}px`);
     textView = mountTextView(textHost, {
       bookId,
       fileId,
@@ -287,20 +201,10 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       },
     });
 
-    function isNightMode() {
-      return document.body.classList.contains('is-night');
-    }
-
-    let typo = {
-      family: (() => { try { return localStorage.getItem('mh_reader_ff') || 'serif'; } catch { return 'serif'; } })(),
-      lineHeight: (() => { try { return localStorage.getItem('mh_reader_lh') || '1.72'; } catch { return '1.72'; } })(),
-      measure: (() => { try { return localStorage.getItem('mh_reader_w') || '68ch'; } catch { return '68ch'; } })(),
-    };
-
     function renderChapterFrame() {
-      textHost.style.setProperty('--reader-fs', `${fontSize}px`);
+      textHost.style.setProperty('--reader-fs', `${prefs.size}px`);
       if (!frameEl || frameEl.hidden) return;
-      frameEl.srcdoc = buildChapterSrcdoc(currentChapterHtml, fontSize, isNightMode(), typo);
+      frameEl.srcdoc = chapterDocument(currentChapterHtml, prefs, { css });
     }
 
     function saveCurrentScroll() {
@@ -334,7 +238,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
         <div class="alert-box" role="alert">
           <strong>Neuerer Lesestand auf einem anderen Gerät</strong>
           <span>Dort: ${serverCh !== null ? `Kapitel ${serverCh + 1}` : 'unbekannt'}${when}. Hier: Kapitel ${currentIdx + 1}.</span>
-          <div class="form-actions u-mt-6">
+          <div class="form-actions u-mt-s2">
             <button type="button" class="btn btn--primary btn--sm" id="reader-keep-local" title="Aktuellen Lesestand dieses Geräts behalten">Hier weiterlesen</button>
             ${serverCh !== null ? `<button type="button" class="btn btn--outline btn--sm" id="reader-use-server" title="Zum neueren Lesestand des anderen Geräts springen">Zu Kapitel ${serverCh + 1} springen</button>` : ''}
           </div>
@@ -529,41 +433,13 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       });
     });
 
-    const syncReaderTypo = () => saveUiPref({
-      readerPrefs: { fs: fontSize, ff: typo.family, lh: typo.lineHeight, w: typo.measure },
-    });
-    container.querySelector('#reader-ff')?.addEventListener('click', () => {
-      typo.family = typo.family === 'serif' ? 'sans' : 'serif';
-      try { localStorage.setItem('mh_reader_ff', typo.family); } catch {}
-      syncReaderTypo();
-      renderChapterFrame();
-    });
-    container.querySelector('#reader-lh')?.addEventListener('click', () => {
-      const steps = ['1.45', '1.72', '1.95'];
-      typo.lineHeight = steps[(steps.indexOf(typo.lineHeight) + 1) % steps.length];
-      try { localStorage.setItem('mh_reader_lh', typo.lineHeight); } catch {}
-      syncReaderTypo();
-      renderChapterFrame();
-    });
-    container.querySelector('#reader-w')?.addEventListener('click', () => {
-      const steps = ['56ch', '68ch', '82ch'];
-      typo.measure = steps[(steps.indexOf(typo.measure) + 1) % steps.length];
-      try { localStorage.setItem('mh_reader_w', typo.measure); } catch {}
-      syncReaderTypo();
-      renderChapterFrame();
-    });
-    container.querySelector('#reader-fs-dec').addEventListener('click', () => {
-      fontSize = Math.max(14, fontSize - 2);
-      try { localStorage.setItem('mh_reader_fs', String(fontSize)); } catch {}
-      syncReaderTypo();
-      renderChapterFrame();
-    });
-    container.querySelector('#reader-fs-inc').addEventListener('click', () => {
-      fontSize = Math.min(28, fontSize + 2);
-      try { localStorage.setItem('mh_reader_fs', String(fontSize)); } catch {}
-      syncReaderTypo();
-      renderChapterFrame();
-    });
+    container.querySelector('#reader-settings').addEventListener('click', () => openReaderSettings({
+      onChange: (next) => {
+        prefs = next;
+        saveUiPref({ readerPrefs: { fs: prefs.size, ff: prefs.font, lh: prefs.leading, w: prefs.measure } });
+        renderChapterFrame();
+      },
+    }));
 
     function onKey(e) {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -575,10 +451,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       else if (e.key === 'ArrowRight') loadChapter(currentIdx + 1);
     }
 
-    const themeObserver = new MutationObserver(() => {
-      renderChapterFrame();
-    });
-    themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('kit:theme', renderChapterFrame);
 
     window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -594,7 +467,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       textView?.destroy();
       chRetryAbort?.abort();
       chRetryAbort = null;
-      themeObserver.disconnect();
+      window.removeEventListener('kit:theme', renderChapterFrame);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('pagehide', saveCurrentScroll);
@@ -626,7 +499,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     retryAbort = null;
     activeCleanup?.();
     activeCleanup = null;
-    document.body.classList.remove('is-reader-mode');
+    document.documentElement.classList.remove('is-reading');
   }
 
   await loadAndMount();

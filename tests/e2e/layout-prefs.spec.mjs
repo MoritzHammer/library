@@ -87,7 +87,7 @@ test.describe('Seitenleiste: Seite und Speicherung', () => {
   test('Werte im Standard werden nicht mitgespeichert', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Einstellung');
     await page.goto('/app#/settings/darstellung');
-    await page.locator('[data-bg-choice="sanft"]').click();
+    await page.locator('[data-style="sanft"]').click();
     await page.locator('[data-sb-side="right"]').click();
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('bib_ui_prefs')));
     expect(stored).toEqual({ v: 2 });
@@ -127,14 +127,14 @@ test.describe('Hintergründe und Seitenbreite', () => {
   test('Jeder Hintergrund ist als Vorschau-Kachel wählbar', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Einstellung');
     await page.goto('/app#/settings/darstellung');
-    const choices = page.locator('[data-bg-choice]');
+    const choices = page.locator('[data-style]');
     await expect(choices).toHaveCount(6);
-    await page.locator('#bg-toggle-all').click();
+    await page.locator('#sec-hintergrund [data-all]').click();
     await expect(choices).toHaveCount(24);
     await expect(page.locator('.bg-choice .bg-tile')).toHaveCount(24);
-    await page.locator('[data-bg-choice="konfetti"]').click();
+    await page.locator('[data-style="konfetti"]').click();
     await expect(page.locator('html')).toHaveAttribute('data-bg', 'konfetti');
-    await expect(page.locator('[data-bg-choice="konfetti"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-style="konfetti"]')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('Seitenbreite wirkt sofort und bleibt nach Neuladen', async ({ page }) => {

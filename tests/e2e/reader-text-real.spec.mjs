@@ -84,7 +84,9 @@ test('Markierung bleibt nach Neuladen und Schriftgröße, Emoji und Umlaute', as
   await page.locator('#reader-text-toggle').click();
   await expect(page.locator('.reader-text mark.hl-green')).toHaveText('Brücke über den Fluss 😀');
 
-  await page.locator('#reader-fs-inc').click();
+  await page.locator('#reader-settings').click();
+  await page.locator('[data-size-step="2"]').click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.reader-text mark.hl-green')).toHaveText('Brücke über den Fluss 😀');
 });
 

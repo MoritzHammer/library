@@ -1,6 +1,11 @@
 // Setzt Hintergrund, Seitenbreite und Seitenleiste vor dem ersten Paint (kein Flackern).
 // Eigene Datei, weil die CSP keine Inline-Skripte erlaubt. Quelle: localStorage bib_ui_prefs, Regeln wie in ui-prefs.js.
 (function () {
+  // Bunt lag bis 0.3.49 unter einem eigenen Namen. Das Kit liest mh_bunt (theme-boot.js, lädt danach).
+  try {
+    if (localStorage.getItem('lib_bunt_mode') === '1') localStorage.setItem('mh_bunt', '1');
+    localStorage.removeItem('lib_bunt_mode');
+  } catch (e) { /* Speicher gesperrt: ohne Bunt */ }
   var h = document.documentElement, bg = 'sanft', n = 40, w = 'standard', p = {};
   try {
     p = JSON.parse(localStorage.getItem('bib_ui_prefs') || '{}') || {};

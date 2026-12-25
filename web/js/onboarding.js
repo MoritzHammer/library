@@ -7,7 +7,7 @@ import { esc, toast } from './ui.js';
 import { renderBackgroundBlock } from './ui-prefs.js';
 import { setCoverPrefs, getCoverPrefs } from './cover-prefs.js';
 import { modeSegmentHtml, mountUserMenus } from './user-menu.js';
-import { syncModeButtons } from './bunt-mode.js';
+import { syncModeButtons } from './theme.js';
 import { createSettingsSections } from './tools.js';
 import { brandMarkGridSvg } from './brand.js';
 import { todayIso } from './dates.js';

@@ -49,7 +49,7 @@ export function createLibraryModals({
       const todayStr = todayIso();
 
       body.innerHTML = `
-        <div class="u-flex u-between u-items-center u-gap-12">
+        <div class="u-flex u-between u-items-center u-gap-s3">
           <span class="meta-label">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</span>
           <span class="meta-label" id="qr-save-status">Änderungen speichern sofort</span>
         </div>
@@ -360,14 +360,14 @@ export function createLibraryModals({
           <p class="body-copy">Angepinnte Regale erscheinen direkt oben auf deiner Startseite. „Favoriten“ und „Kindle“ werden beim Anlegen automatisch gepinnt.</p>
 
           <section class="panel" aria-label="Intelligentes Regal (aus Filterregel)" style="margin:14px 0 18px;padding:14px;">
-            <div class="panel-head u-mb-10">
+            <div class="panel-head u-mb-s2">
               <div>
                 <h3 class="shelf-title u-text-md">Intelligentes Regal (aus Filterregel)</h3>
                 <span class="meta-label">Aktualisiert sich automatisch bei Änderungen an deinen Büchern</span>
               </div>
               <button type="button" class="btn btn--outline btn--sm" id="btn-smart-from-current" title="Aktive Filter aus der Übersicht übernehmen">Aktuelle Filter als intelligentes Regal übernehmen</button>
             </div>
-            <form class="u-flex u-col u-gap-12" id="smart-shelf-form">
+            <form class="u-flex u-col u-gap-s3" id="smart-shelf-form">
               <div class="reading-grid u-mb-0">
                 <div class="field">
                   <label for="smart-sh-name">Regalname</label>
@@ -424,7 +424,7 @@ export function createLibraryModals({
                   <input id="smart-sh-q" type="search" class="input" placeholder="Titel, Autor, Serie …" maxlength="100" />
                 </div>
               </div>
-              <div class="u-flex u-wrap u-between u-items-center u-gap-10">
+              <div class="u-flex u-wrap u-between u-items-center u-gap-s2">
                 <span class="meta-label" id="smart-sh-preview" role="status" aria-live="polite">Vorschau: Mindestens eine Filterbedingung wählen</span>
                 <button type="submit" class="btn btn--primary btn--sm" title="Intelligentes Regal speichern">Intelligentes Regal anlegen</button>
               </div>
@@ -437,7 +437,7 @@ export function createLibraryModals({
               return `
               <div class="file-row">
                 <div class="file-row-info">
-                  <span class="file-row-name">${esc(s.name)}${s.is_default ? ' <span class="badge badge--nofile u-ml-6">Standard</span>' : ''}${s.filter_rule ? ' <span class="badge badge--reading u-ml-6">Intelligent</span>' : ''}${s.is_pinned ? ' <span class="badge badge--read u-ml-6">Angepinnt</span>' : ''}</span>
+                  <span class="file-row-name">${esc(s.name)}${s.is_default ? ' <span class="badge badge--nofile u-ml-s2">Standard</span>' : ''}${s.filter_rule ? ' <span class="badge badge--reading u-ml-s2">Intelligent</span>' : ''}${s.is_pinned ? ' <span class="badge badge--read u-ml-s2">Angepinnt</span>' : ''}</span>
                   <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}${ruleHint ? `, ${esc(ruleHint)}` : ''}</span>
                 </div>
                 <div class="file-row-actions">
@@ -652,19 +652,19 @@ export function createLibraryModals({
                     : '<span class="badge badge--nofile">Verworfen</span>';
                 return `
                   <div class="panel" style="padding:16px;">
-                    <div class="u-flex u-wrap u-between u-items-center u-gap-8 u-mb-8">
+                    <div class="u-flex u-wrap u-between u-items-center u-gap-s2 u-mb-s2">
                       <span class="meta-label">Von ${esc(s.suggester_name)}, ${esc(formatDate(s.created_at))}</span>
-                      <div class="u-flex u-gap-6 u-items-center">
+                      <div class="u-flex u-gap-s2 u-items-center">
                         <span class="badge" data-sug-score="${esc(s.id)}" hidden></span>
                         ${badge}
                       </div>
                     </div>
                     <div class="result-title" style="font-size:1.0625rem;">${esc(s.title)}</div>
-                    <div class="result-meta u-mb-8">
+                    <div class="result-meta u-mb-s2">
                       ${esc(s.author || 'Unbekannter Autor')}${s.page_count ? `, ${s.page_count} Seiten` : ''}${s.isbn13 ? `, ISBN ${esc(s.isbn13)}` : ''}
                     </div>
-                    ${s.message ? `<p class="body-copy u-mb-12">„${esc(s.message)}“</p>` : ''}
-                    <div class="u-flex u-wrap u-gap-8">
+                    ${s.message ? `<p class="body-copy u-mb-s3">„${esc(s.message)}“</p>` : ''}
+                    <div class="u-flex u-wrap u-gap-s2">
                       ${s.status === 'pending' ? `
                         <button type="button" class="btn btn--primary btn--sm" data-sug-wish="${esc(s.id)}" title="Auf die Wunschliste übernehmen">+ Auf Wunschliste</button>
                         <button type="button" class="btn btn--outline btn--sm" data-sug-phys="${esc(s.id)}" title="Als physisches Buch hinzufügen">+ Physisch</button>
@@ -764,7 +764,7 @@ export function createLibraryModals({
         api.authorInfo(authorName)
           .then((info) => {
             body.innerHTML = `
-              <div class="u-flex u-wrap u-gap-18 u-items-start">
+              <div class="u-flex u-wrap u-gap-s4 u-items-start">
                 ${info.image_url ? `<img src="${api.proxyCoverUrl(info.image_url)}" alt="${esc(info.name)}" width="120" height="160" style="width:120px;height:160px;object-fit:cover;border:1px solid var(--line-strong);border-radius:var(--radius-sm);" />` : ''}
                 <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:8px;">
                   <h3 class="serif-heading" style="font-size:1.875rem;">${esc(info.name)}</h3>
@@ -773,7 +773,7 @@ export function createLibraryModals({
                   ${info.wikipedia_url ? `<a href="${esc(info.wikipedia_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm u-self-start">Wikipedia (${esc((info.wikipedia_lang || 'de').toUpperCase())}) <span aria-hidden="true">↗</span></a>` : ''}
                 </div>
               </div>
-              <section class="panel u-mt-8">
+              <section class="panel u-mt-s2">
                 <div class="panel-head">
                   <h3 class="shelf-title">In deiner Bibliothek</h3>
                   <span class="meta-label">${info.books.length} ${info.books.length === 1 ? 'Buch' : 'Bücher'}</span>
@@ -812,7 +812,7 @@ export function createLibraryModals({
     openModal(`Leseziele ${year}`, (body) => {
       body.innerHTML = `
         <form id="goal-form">
-          <div class="form-grid u-mb-14">
+          <div class="form-grid u-mb-s3">
             <div class="field">
               <label for="goal-books">Bücher (${year})</label>
               <input type="number" id="goal-books" class="input" min="0" max="5000" value="${esc(existing?.target_books ?? '')}" placeholder="z. B. 24" />
@@ -858,7 +858,7 @@ export function createLibraryModals({
               <input type="number" id="goal-continents" class="input" min="0" max="6" value="${esc(existing?.target_continents ?? '')}" placeholder="z. B. 4" />
             </div>
           </div>
-          <p class="body-copy u-mb-14">Leere Felder bleiben inaktiv. Alle leer = Ziele für ${year} entfernen.</p>
+          <p class="body-copy u-mb-s3">Leere Felder bleiben inaktiv. Alle leer = Ziele für ${year} entfernen.</p>
           <div class="form-actions">
             <button type="submit" class="btn btn--primary" title="Leseziele speichern">Ziele speichern</button>
           </div>

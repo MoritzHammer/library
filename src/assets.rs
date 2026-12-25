@@ -108,7 +108,7 @@ mod tests {
 
     #[tokio::test]
     async fn skripte_und_styles_werden_immer_geprueft() {
-        for path in ["/js/app.js", "/js/settings-pages.js", "/css/style.css", "/app"] {
+        for path in ["/js/app.js", "/js/settings-pages.js", "/css/app.css", "/kit/css/tokens.css", "/app"] {
             let resp = get(path, None).await;
             assert_eq!(resp.status(), StatusCode::OK, "{path}");
             assert_eq!(resp.headers()[header::CACHE_CONTROL], "no-cache", "{path}");

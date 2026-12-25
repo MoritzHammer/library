@@ -491,8 +491,8 @@ pub fn esc(raw: &str) -> String {
 const THEMES: &[&str] = &["tag", "nacht", "auto", "transparent"];
 
 const WIDGET_CSS: &str = r#"
-@font-face{font-family:"Big Shoulders Display";font-weight:800 900;src:url("/fonts/big-shoulders-display-latin.woff2") format("woff2")}
-@font-face{font-family:"Instrument Sans";font-weight:400 700;src:url("/fonts/instrument-sans-latin.woff2") format("woff2")}
+@font-face{font-family:"Big Shoulders Display";font-weight:800 900;src:url("/kit/fonts/big-shoulders-display-latin.woff2") format("woff2")}
+@font-face{font-family:"Instrument Sans";font-weight:400 700;src:url("/kit/fonts/instrument-sans-latin.woff2") format("woff2")}
 :root{--bg:#f5f2ec;--ink:#111;--muted:#54504a;--c0:#ddd6c9;--c1:#b9d3c3;--c2:#7fae92;--c3:#478c62;--c4:#196a3b}
 [data-theme=nacht]{--bg:#101113;--ink:#f2efe9;--muted:#a39e94;--c0:#23262d;--c1:#0e4429;--c2:#006d32;--c3:#26a641;--c4:#39d353}
 @media (prefers-color-scheme: dark){[data-theme=auto]{--bg:#101113;--ink:#f2efe9;--muted:#a39e94;--c0:#23262d;--c1:#0e4429;--c2:#006d32;--c3:#26a641;--c4:#39d353}}

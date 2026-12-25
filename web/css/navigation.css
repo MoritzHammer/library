@@ -1,0 +1,274 @@
+/* Benutzer-Menü, Einstellungen, Seitenleiste, Suche, untere Leiste. */
+/* === T74: Benutzer-Menü am Namen & Darstellung (Tag/Nacht/Bunt) === */
+/* Der Tag/Nacht/Bunt-Umschalter steht nur noch auf der öffentlichen Seite im Header. */
+.mode-switch--public { display: none; }
+.mode-row--public { display: none; }
+body.is-public-view .mode-switch--public { display: inline-flex; }
+body.is-public-view .mode-row--public { display: flex; }
+
+.user-menu-slot { display: inline-flex; }
+.user-pill:focus-visible,
+.sb-link:focus-visible,
+.mode-switch button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+@media (max-width: 960px) {
+  .nav-actions .user-menu-slot--desk { display: none; }
+}
+
+/* Konto-Abschnitt in der Seitenleiste: Name, Einstellungen, Darstellung, Links. */
+.sb-mode { width: 100%; }
+.sb-mode button { flex: 1 1 0; justify-content: center; min-height: 44px; }
+
+/* === T70: Einstellungsseiten außerhalb der Tabs (Profil & Generelle Einstellungen) === */
+.settings-back { margin-bottom: var(--space-2); align-self: flex-start; }
+.settings-stack { display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-6); }
+.settings-block { min-width: 0; }
+.settings-subblock { margin-top: var(--space-1); }
+/* Zwei Bereiche nebeneinander, durch Abstand getrennt. Keine Fläche in der Fläche. */
+.settings-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-6) var(--space-6); margin-top: var(--space-3); }
+.settings-cols > .settings-sub { margin-top: 0; }
+.settings-cols > .settings-sub > .panel-head { padding-bottom: 0; border-bottom: 0; }
+.settings-panel > .tool-list { margin-top: var(--space-2); }
+.settings-panel .tool-row .panel-title { margin: 0; }
+.settings-panel > .tool-list > .tool-row > .tool-row-main { flex: 1 1 0; min-width: 130px; }
+.tool-row-result { flex: 1 1 100%; min-width: 0; }
+.tool-row-result:empty { display: none; }
+.settings-panel { padding: var(--space-4); }
+.settings-setup-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.settings-mode { width: 100%; }
+.settings-mode button { flex: 1 1 0; justify-content: center; }
+.settings-mode .btn-lbl { display: inline; }
+.settings-version { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 2px; }
+.settings-logout {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;
+  padding-top: var(--space-3); border-top: 1px solid var(--line);
+}
+/* Einstellungen-Startseite (Liste) und Unterseiten: Handy zeigt entweder Liste oder Unterseite. */
+.settings-layout { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.settings-nav-title { margin: 0 0 var(--space-2); }
+.settings-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ink); }
+.settings-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  min-height: 44px; padding: var(--space-3) 2px; border-bottom: 1px solid var(--line);
+  color: var(--ink); text-decoration: none;
+}
+.settings-row:hover { background: var(--surface); }
+.settings-row:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+.settings-row.is-active { box-shadow: inset 3px 0 0 var(--red); padding-left: var(--space-3); }
+.settings-stack .panel-title + * { margin-top: var(--space-2); }
+.settings-row-name { font-weight: 700; font-size: var(--text-md); line-height: 1.3; }
+.settings-row-value { font-size: var(--text-sm); color: var(--muted); text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.settings-detail { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.settings-page-title { margin: 0; }
+.settings-stack { display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-6); }
+.settings-meta { margin: calc(-1 * var(--space-1)) 0 var(--space-2); }
+.settings-sub { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); margin-top: var(--space-3); border-top: 1px solid var(--line); min-width: 0; }
+.settings-sub-title { margin: 0; }
+.settings-offer { margin-top: var(--space-3); }
+.settings-more { margin-top: var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-2); min-width: 0; }
+.settings-more-sum {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  min-height: 44px; cursor: pointer; list-style: none; font-weight: 700; font-size: var(--text-md); color: var(--ink);
+}
+.settings-more-sum::-webkit-details-marker { display: none; }
+.settings-more-sum::after { content: "+"; font-size: var(--text-lg); line-height: 1; color: var(--muted); }
+.settings-more[open] > .settings-more-sum::after { content: "–"; }
+.settings-more-body { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2); min-width: 0; }
+.settings-more .settings-more-body { padding-top: var(--space-1); }
+.settings-more .settings-more-sum:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.settings-more > .settings-more-sum { margin: 0; }
+details.settings-more.panel { padding: 0; }
+details.settings-more.panel > .settings-more-sum { padding: var(--space-4) var(--space-4) 0; margin: 0; min-height: 52px; }
+details.settings-more.panel > .settings-more-body { padding: var(--space-2) var(--space-4) var(--space-4); }
+.settings-back { margin: 0; align-self: flex-start; }
+@media (min-width: 961px) {
+  .settings-layout { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: var(--space-7); align-items: start; }
+  .settings-nav { position: sticky; top: 16px; }
+  .settings-back { display: none; }
+  .settings-nav-title { display: none; }
+}
+@media (max-width: 960px) {
+  .settings-layout.is-page .settings-nav { display: none; }
+  .settings-layout.is-list .settings-detail { display: none; }
+}
+.bg-choices-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--space-2); }
+
+/* === T73: Hintergrund als leichter Farbverlauf (Tag, Nacht und Bunt folgen den Tokens) === */
+/* Verlauf auf einem fixed Pseudo-Element (kein background-attachment: fixed, das ist mobil teuer).
+   Akzentanteil je Stil max. 8 % bei Intensität 100, Standard 3,2 % (40), damit Text-Kontraste AA bleiben. */
+/* Bunt-Modus bringt eigenen Körper-Verlauf mit. Die Basisfarbe des Layers wird transparent,
+   damit der Bunt-Verlauf sichtbar bleibt und das gewählte Muster darüber liegt. */
+
+/* Weitere Verläufe (CSS, keine Bilder, keine Animation). Stärke über --bg-a (Intensität). */
+
+/* Muster-Stile (SVG, web/js/bg-patterns.js): Bild wird als --bg-svg am Wurzelelement gesetzt. */
+
+/* Auswahl als Vorschau-Kacheln */
+
+/* Seitenbreite: setzt --wrap-max für alle Inhaltsseiten (Standard = 1360px) */
+:root[data-page-width="schmal"] { --wrap-max: 960px; }
+:root[data-page-width="breit"] { --wrap-max: 1600px; }
+:root[data-page-width="voll"] { --wrap-max: none; }
+
+/* Seitenleiste: Gerüst, Abschnitte und Zeilen kommen aus dem Kit (sidebar.css). Hier steht nur, was allein die Bibliothek hat. */
+.app-sidebar-inner { display: flex; flex-direction: column; gap: var(--space-4); min-height: 100%; }
+.sb-search { position: relative; }
+.sb-shelves { max-height: min(36vh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+.sb-footer-links { margin-top: auto; }
+.sb-link { display: flex; align-items: center; min-height: var(--tap); font-size: var(--text-sm); font-weight: 700; }
+.sb-logout .btn { width: 100%; }
+
+/* Globale Suche */
+.gs-wrap { position: relative; }
+.gs-label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.gs-input { width: 100%; min-height: 44px; }
+.gs-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: var(--z-nav);
+  max-height: min(60vh, 420px); overflow-y: auto; padding: var(--space-2);
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+}
+.gs-group { display: flex; flex-direction: column; gap: 2px; padding: var(--space-1) 0 var(--space-2); }
+.gs-group + .gs-group { border-top: 1px solid var(--line); padding-top: var(--space-2); }
+.gs-group-title { padding: 2px var(--space-2); font-size: var(--text-xs); }
+.gs-item {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  min-height: 44px; padding: var(--space-2) var(--space-2); border-radius: var(--radius-sm); cursor: pointer;
+}
+.gs-item.is-active { background: var(--paper); color: var(--red); }
+@media (hover: hover) { .gs-item:hover { background: var(--paper); color: var(--red); } }
+.gs-item-label { font-size: var(--text-sm); font-weight: 700; line-height: 1.3; }
+.gs-item-sub { font-size: var(--text-xs); }
+.gs-empty { padding: var(--space-2) var(--space-2); }
+.ft-form { margin: 0 0 var(--space-3); }
+.ft-form-row { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
+.ft-form-row .input { flex: 1 1 220px; min-width: 0; min-height: 44px; }
+.ft-status { margin: var(--space-2) 0; }
+.ft-status.is-error { color: var(--red); font-weight: 700; }
+.ft-results { display: grid; gap: var(--space-3); }
+.ft-book { padding: var(--space-3); }
+.ft-book-head { display: flex; gap: var(--space-3); align-items: flex-start; }
+.ft-cover { width: 48px; height: 72px; object-fit: cover; flex: 0 0 auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.ft-cover--empty { display: block; background: var(--paper); border-left: 4px solid var(--red); }
+.ft-title { margin: 0; font-size: var(--text-lg); }
+.ft-title a { color: inherit; }
+.ft-authors, .ft-count { margin: 2px 0 0; }
+.ft-stellen { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.ft-stelle { display: block; padding: var(--space-2) var(--space-2); min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); color: inherit; text-decoration: none; }
+@media (hover: hover) { .ft-stelle:hover { border-color: var(--ink); } }
+.ft-stelle:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.ft-chapter { display: block; margin-bottom: var(--space-1); }
+.ft-snippet { display: block; line-height: 1.5; }
+.ft-snippet mark { background: var(--yellow); color: var(--on-yellow); padding: 0 0.08em; /* kit-ok: folgt der Schriftgröße im Reader */ }
+.reader-text .ft-found { background: var(--yellow); color: var(--on-yellow); box-shadow: 0 0 0 6px var(--yellow); border-radius: var(--radius-sm); }
+
+/* Die Fußzeile liegt außerhalb von .app-body und rückt deshalb selbst zur Seite. */
+@media (min-width: 961px) {
+  :root[data-sidebar="open"] body.has-app-sidebar .site-footer { padding-right: var(--sidebar-w); }
+  :root[data-sidebar="open"][data-sidebar-side="left"] body.has-app-sidebar .site-footer { padding-right: 0; padding-left: var(--sidebar-w); }
+}
+
+/* Handy (<= 960 px): keine Seitenleiste mehr. Ihre Inhalte liegen auf „Suche“, „Mehr“ und im Filter-Blatt. */
+@media (max-width: 960px) {
+  #btn-header-search { display: none; }
+  #btn-direct-upload { display: none; }
+}
+
+/* ─── HANDY: NAVIGATION NEU ORDNEN (fünf Ziele, Mehr, Suche, Filter-Blatt, Kopfzeile) ─── */
+@media (max-width: 960px) {
+  body.has-bottom-nav .menu-btn,
+  body.has-bottom-nav .nav-tabs { display: none; }
+  body.has-bottom-nav #btn-open-add { display: inline-flex; min-height: 44px; }
+  body.has-bottom-nav #btn-open-add .btn-lbl { display: inline; }
+  body.has-bottom-nav .nav-actions { margin-left: auto; }
+}
+@media (max-width: 960px) and (max-height: 479px) {
+  /* Querformat: niedrigere Leiste, Symbole entfallen, Beschriftung bleibt. */
+  body.has-bottom-nav .site-footer { padding-bottom: calc(60px + env(safe-area-inset-bottom)); /* kit-ok: Platz für die untere Leiste */ }
+}
+@media (max-width: 960px) {
+  /* Bücher-Seite: Titelsuche, Schnell-Knöpfe und Scan entfallen, „+ Buch“ steht in der Kopfzeile. */
+  body.has-bottom-nav .quick-add-bar,
+  body.has-bottom-nav .quick-add-toggle,
+  body.has-bottom-nav #btn-toggle-bulk { display: none; }
+  body.has-bottom-nav .shelf-nav [data-scroll] { display: none; }
+  /* Filter-Blatt von unten */
+  .sheet-scrim { display: none; }
+  body.has-bottom-nav .sheet-scrim:not([hidden]) {
+    display: block; position: fixed; inset: 0; z-index: var(--z-nav); background: var(--scrim);
+  }
+  :root.is-night body.has-bottom-nav .sheet-scrim:not([hidden]) { background: var(--scrim); }
+  body.has-bottom-nav .toolbar-filters {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-sheet); width: auto; box-sizing: border-box;
+    max-height: 82vh; max-height: 82dvh; overflow-y: auto; overscroll-behavior: contain;
+    padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+    background: var(--paper); border: 1px solid var(--line-strong); border-bottom: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0; box-shadow: var(--glass-shadow);
+  }
+  body.has-bottom-nav .toolbar.is-filters-open .toolbar-filters { display: flex; }
+  body.has-bottom-nav .toolbar-filters .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; }
+  body.has-bottom-nav .toolbar-filters .sheet-actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; padding-top: var(--space-3); border-top: 1px solid var(--line); }
+  body.has-bottom-nav .toolbar-filters .sheet-actions .btn { width: 100%; max-width: 100%; min-width: 0; justify-content: center; white-space: normal; }
+  body.has-bottom-nav .toolbar-filters { align-items: stretch; flex-wrap: nowrap; }
+  body.has-bottom-nav .toolbar-filters > * { min-width: 0; max-width: 100%; margin-left: 0; margin-right: 0; }
+  body.has-bottom-nav .toolbar-filters .sheet-actions .btn,
+  body.has-bottom-nav .toolbar-filters .select,
+  body.has-bottom-nav .toolbar-filters .seg-group button { min-height: 44px; }
+  body.has-bottom-nav .toolbar-filters .seg-group { flex: 0 0 auto; flex-wrap: wrap; height: auto; max-height: none; }
+  /* Übersicht: ein Hauptknopf, „Anpassen“ am Ende der Widgets. */
+  .dash-customize-foot {
+    display: block; margin: var(--space-3) auto var(--space-1); min-height: 44px; padding: 0 var(--space-3);
+    background: none; border: 0; color: var(--ink-2); font: inherit; font-size: var(--text-sm);
+    text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+  }
+}
+
+/* Seite „Mehr“: ruhige Zeilen in drei Gruppen, ohne Karten. */
+.more-page { display: flex; flex-direction: column; gap: var(--space-5); padding-bottom: var(--space-4); }
+.more-account {
+  display: flex; flex-direction: column; gap: 2px; justify-content: center; min-height: 44px;
+  color: var(--ink); text-decoration: none;
+}
+.more-account-name { font-size: var(--text-lg); font-weight: 700; overflow-wrap: anywhere; }
+.more-group { display: flex; flex-direction: column; border-top: 1px solid var(--line-strong); }
+.more-row, .more-mode {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; padding: var(--space-2) 2px;
+  background: none; border: 0; border-bottom: 1px solid var(--line);
+  color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer;
+}
+.more-row:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+.more-ico { display: inline-flex; flex: 0 0 auto; width: 24px; justify-content: center; color: var(--ink-2); }
+.more-name { flex: 1 1 auto; min-width: 0; font-size: var(--text-md); font-weight: 600; overflow-wrap: anywhere; }
+.more-count { flex: 0 0 auto; font-size: var(--text-sm); font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.more-row.is-danger, .more-row.is-danger .more-ico { color: var(--red); }
+.more-mode { cursor: default; }
+.more-mode-switch { margin-left: auto; }
+.more-mode-switch button { min-height: 44px; }
+
+/* Seite „Suche“: großes Feld, gruppierte Treffer, Aktionen darunter. */
+.search-page { display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-4); }
+.search-input { width: 100%; min-height: 52px; font-size: var(--text-lg); }
+.search-group { display: flex; flex-direction: column; gap: var(--space-1); }
+.search-group-title { margin: 0; }
+.search-list { list-style: none; margin: 0; padding: 0; }
+.search-hit {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 44px;
+  padding: var(--space-2) 2px; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none;
+}
+.search-hit:focus-visible, .search-action:focus-visible, .search-chip:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.search-hit-label { font-size: var(--text-md); font-weight: 700; overflow-wrap: anywhere; }
+.search-actions { display: flex; flex-direction: column; gap: var(--space-2); }
+.search-action {
+  display: flex; align-items: center; min-height: 44px; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+  background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer;
+}
+.search-browse { display: flex; flex-direction: column; gap: var(--space-5); }
+.search-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.search-chip {
+  display: inline-flex; align-items: center; min-height: 44px; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface);
+  color: var(--ink); font: inherit; font-weight: 700; cursor: pointer;
+}
+.search-chip-count { margin-left: var(--space-2); font-size: var(--text-sm); color: var(--ink-2); font-weight: 400; }

@@ -65,7 +65,7 @@ export function openTagsModal({ state, onFilter, onChanged }) {
     const draw = () => {
       const tags = state.tags || [];
       body.innerHTML = `
-        <form id="tag-create-form" class="form-grid u-mb-12">
+        <form id="tag-create-form" class="form-grid u-mb-s3">
           <div class="field">
             <label for="tag-new-name">Neuer Tag</label>
             <input id="tag-new-name" class="input" placeholder="z. B. Urlaubslektüre" maxlength="40" required />
@@ -80,7 +80,7 @@ export function openTagsModal({ state, onFilter, onChanged }) {
         </form>
         <p class="body-copy">Tags sind nur für dich sichtbar. Ein Klick auf einen Tag zeigt seine Bücher.</p>
         ${tags.length ? `
-          <ul class="tag-manage-list u-list-none u-p-0 u-m-0 u-flex u-col u-gap-12" id="tag-manage-list">
+          <ul class="tag-manage-list u-list-none u-p-0 u-m-0 u-flex u-col u-gap-s3" id="tag-manage-list">
             ${tags.map((t) => `
               <li class="tag-manage-row" data-tag-id="${esc(t.id)}" style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;">
                 ${tagChipHtml(t, { tag: 'button', extra: `data-tag-open="${esc(t.id)}" title="Bücher mit „${esc(t.name)}“ anzeigen"` })}

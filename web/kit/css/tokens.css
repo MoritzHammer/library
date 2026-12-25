@@ -1,0 +1,128 @@
+/* Einzige Quelle für Farben, Größen, Abstände und Ebenen. Apps ändern diese Datei nicht. */
+@font-face { font-family: "Big Shoulders Display"; font-weight: 800 900; font-display: swap; src: url("/kit/fonts/big-shoulders-display-latin.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Sans"; font-weight: 400 700; font-display: swap; src: url("/kit/fonts/instrument-sans-latin.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Sans"; font-style: italic; font-weight: 400; font-display: swap; src: url("/kit/fonts/instrument-sans-italic-latin.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-weight: 400; font-display: swap; src: url("/kit/fonts/instrument-serif-latin.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; font-weight: 400; font-display: swap; src: url("/kit/fonts/instrument-serif-italic-latin.woff2") format("woff2"); }
+
+:root {
+  color-scheme: light;
+
+  /* Flächen und Text */
+  --paper: #F5F2EC;
+  --paper-2: #EFEBE3;
+  --surface: #EAE5DC;
+  --surface-2: #DFD9CD;
+  --ink: #111111;
+  --ink-2: #2B2926;
+  --muted: #54504A;
+
+  /* Farben mit fester Bedeutung, siehe RULES.md */
+  --red: #C42222;
+  --blue: #144DB3;
+  --yellow: #F2B705;
+  --yellow-deep: #7A5400;
+  --green: #196A3B;
+  --on-color: #FFFFFF;      /* Text auf Rot, Blau, Grün */
+  --on-yellow: #111111;     /* Text auf Gelb, in beiden Modi */
+
+  /* Linien */
+  --line: rgba(17, 17, 17, 0.14);
+  --line-strong: rgba(17, 17, 17, 0.46);
+
+  /* Glas: nur schwebende Bedienflächen am Handy und in der PWA */
+  --glass-bg: rgba(245, 242, 236, 0.80);
+  --glass-bg-strong: rgba(245, 242, 236, 0.86);
+  --glass-border: rgba(17, 17, 17, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.78);
+  --glass-shadow: 0 10px 30px rgba(17, 17, 17, 0.14), 0 2px 8px rgba(17, 17, 17, 0.08);
+  --scrim: rgba(16, 17, 19, 0.72);
+
+  /* Schrift */
+  --font-display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-sans: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --text-xs: 0.6875rem;     /* untere Leiste, Badges; kleinste erlaubte Größe */
+  --text-sm: 0.8125rem;     /* Knöpfe, Etiketten, Metaangaben */
+  --text-md: 0.9375rem;     /* Fließtext, Felder */
+  --text-lg: 1.0625rem;     /* Überschrift im Panel */
+  --title-sm: clamp(1.5rem, 2.4vw, 2rem);      /* Abschnitt, Dialog */
+  --title-md: clamp(1.75rem, 3.2vw, 2.75rem);  /* Werktitel in Serif */
+  --title-lg: clamp(2rem, 4vw, 3.25rem);       /* Seitentitel, einmal je Seite */
+
+  /* Abstände */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 36px;
+
+  /* Maße */
+  --tap: 44px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --wrap-max: 1360px;
+  --wrap-pad: clamp(16px, 3.5vw, 44px);
+  --dialog: 820px;
+  --dialog-wide: 1120px;
+  --header-h: 68px;
+  --poster-min: 172px;
+  --sidebar-w: 272px;
+
+  /* Ebenen */
+  --z-sticky: 20;
+  --z-sidebar: 60;
+  --z-header: 90;
+  --z-nav: 100;
+  --z-sheet: 125;
+  --z-dialog: 200;
+  --z-toast: 300;
+
+  /* Bewegung */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --fast: 0.12s;
+  --normal: 0.15s;
+}
+
+/* Die Klasse sitzt auf <html>, damit theme-boot.js sie vor dem ersten Zeichnen setzen kann. */
+:root.is-night {
+  color-scheme: dark;
+
+  --paper: #101113;
+  --paper-2: #15171B;
+  --surface: #181A1F;
+  --surface-2: #22252C;
+  --ink: #F2EFE9;
+  --ink-2: #D5D0C6;
+  --muted: #A39E94;
+
+  --red: #F25C5C;
+  --blue: #6CA0FF;
+  --yellow: #F5C431;
+  --yellow-deep: #F5C431;
+  --green: #4CD484;
+  --on-color: #101113;
+
+  --line: rgba(242, 239, 233, 0.14);
+  --line-strong: rgba(242, 239, 233, 0.38);
+
+  --glass-bg: rgba(24, 26, 31, 0.80);
+  --glass-bg-strong: rgba(20, 22, 27, 0.86);
+  --glass-border: rgba(242, 239, 233, 0.16);
+  --glass-highlight: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), 0 2px 10px rgba(0, 0, 0, 0.34);
+}
+
+@media (max-width: 960px) { :root { --header-h: 56px; --poster-min: 136px; } }
+
+@media (prefers-contrast: more) {
+  :root { --line: rgba(17, 17, 17, 0.5); --line-strong: #111111; --muted: #2B2926; }
+  :root.is-night { --line: rgba(242, 239, 233, 0.5); --line-strong: #F2EFE9; --muted: #D5D0C6; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root, :root.is-night { --glass-bg: var(--paper); --glass-bg-strong: var(--paper); --glass-border: var(--line-strong); }
+}

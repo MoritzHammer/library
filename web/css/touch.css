@@ -1,0 +1,113 @@
+/* Bestätigungsdialoge, Tippflächen, Monatskalender, Querformat, Kontrast. */
+/* ─── T95: EIGENE BESTÄTIGUNGS- & EINGABEDIALOGE ─── */
+.confirm-backdrop {
+  z-index: var(--z-toast);
+}
+.confirm-dialog {
+  max-width: 440px;
+}
+.confirm-actions {
+  margin-top: var(--space-4);
+  justify-content: flex-end;
+}
+
+/* ─── T96: TIPPFLÄCHEN (>= 44 PX) & MOBILER MONATSKALENDER ─── */
+.tag-swatch {
+  width: 44px;
+  height: 44px;
+}
+.dash-more,
+.dash-inline-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+}
+
+.hm-mobile-calendar {
+  display: none;
+  margin-bottom: var(--space-3);
+}
+.hm-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.hm-cal-title {
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+.hm-cal-weekdays,
+.hm-cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+.hm-cal-weekdays {
+  margin-bottom: var(--space-1);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.hm-cal-day {
+  min-height: 44px;
+  min-width: 40px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.hm-cal-day--pad {
+  visibility: hidden;
+  pointer-events: none;
+}
+.hm-cal-day.hm-cell--1 { background: color-mix(in srgb, var(--green) 26%, var(--paper)); border-color: color-mix(in srgb, var(--green) 45%, var(--paper)); }
+.hm-cal-day.hm-cell--2 { background: color-mix(in srgb, var(--green) 48%, var(--paper)); border-color: color-mix(in srgb, var(--green) 65%, var(--paper)); }
+.hm-cal-day.hm-cell--3 { background: color-mix(in srgb, var(--green) 72%, var(--paper)); border-color: var(--green); color: var(--on-color); }
+.hm-cal-day.hm-cell--4 { background: var(--green); border-color: var(--green); color: var(--on-color); }
+:root.is-night .hm-cal-day.hm-cell--1 { background: #0e4429; border-color: #155c38; color: var(--ink); } /* kit-ok: Farbskala der Heatmap */
+:root.is-night .hm-cal-day.hm-cell--2 { background: #006d32; border-color: #0b8742; color: #fff; } /* kit-ok: Farbskala der Heatmap */
+:root.is-night .hm-cal-day.hm-cell--3 { background: #26a641; border-color: #32ba4f; color: #fff; } /* kit-ok: Farbskala der Heatmap */
+:root.is-night .hm-cal-day.hm-cell--4 { background: #39d353; border-color: #5ee375; color: #0b110d; } /* kit-ok: Farbskala der Heatmap */
+.hm-cal-day.is-today {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+@media (max-width: 640px) {
+  .hm-mobile-calendar {
+    display: block;
+  }
+  .heatmap-grid .hm-cell {
+    pointer-events: none;
+  }
+}
+
+/* ─── T97: QUERFORMAT & MEHR KONTRAST ─── */
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 960px) {
+  body {
+    padding-bottom: calc(var(--space-7) + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-contrast: more) {
+  .btn,
+  .input,
+  .select,
+  .textarea,
+  .panel,
+  .book-card,
+  .modal-dialog,
+  .hm-cal-day {
+    border-color: var(--line-strong);
+  }
+}

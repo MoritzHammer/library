@@ -229,15 +229,15 @@ function enrichmentParts(en, book) {
     const avgStr = en.score_avg.toFixed(2).replace('.', ',');
     const cntStr = en.score_count ? `, ${en.score_count.toLocaleString('de-DE')} Bewertungen` : '';
     parts.push(`
-      <div class="hm-streak-pills u-mb-10">
+      <div class="hm-streak-pills u-mb-s2">
         <span class="hm-pill hm-pill--hot">Community-Score <strong>★ ${esc(avgStr)} / 5</strong></span>
         <span class="meta-label">${esc(en.score_source || 'API')}${esc(cntStr)}</span>
       </div>`);
   }
   if (en.awards?.length) {
     parts.push(`
-      <div class="u-mb-10">
-        <span class="meta-label u-block u-mb-6">Auszeichnungen</span>
+      <div class="u-mb-s2">
+        <span class="meta-label u-block u-mb-s2">Auszeichnungen</span>
         <div class="continent-chips u-mt-0">
           ${en.awards.map((a) => `<span class="continent-chip">${esc(a)}</span>`).join('')}
         </div>
@@ -245,8 +245,8 @@ function enrichmentParts(en, book) {
   }
   if (en.adaptations?.length) {
     parts.push(`
-      <div class="u-mb-10">
-        <span class="meta-label u-block u-mb-6">Verfilmungen</span>
+      <div class="u-mb-s2">
+        <span class="meta-label u-block u-mb-s2">Verfilmungen</span>
         <div class="file-list">
           ${en.adaptations.map((f) => `
             <div class="file-row">
@@ -270,7 +270,7 @@ function enrichmentParts(en, book) {
     metaCells.push(`<div class="meta-cell"><span class="meta-label">Autoren-Pseudonyme</span><strong>${esc(en.author_pseudonyms.join(', '))}</strong></div>`);
   }
   if (metaCells.length) {
-    parts.push(`<div class="meta-strip u-mt-8">${metaCells.join('')}</div>`);
+    parts.push(`<div class="meta-strip u-mt-s2">${metaCells.join('')}</div>`);
   }
   return parts;
 }

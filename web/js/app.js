@@ -11,7 +11,6 @@ import { renderCircleView } from './circle.js';
 import { renderReadDetail } from './group-reads.js';
 import { mountReader } from './reader.js';
 import { renderStatsView } from './stats.js';
-import { syncFavicon } from './brand.js';
 import { formatDate, todayIso } from './dates.js';
 import { startProgressSync } from './progress-sync.js';
 import {
@@ -41,9 +40,9 @@ import {
   toast,
 } from './ui.js';
 import { createBookDetailModule } from './book-detail.js';
-import { syncModeButtons } from './bunt-mode.js';
+import { applyServerTheme, initTheme } from './theme.js';
 import { initUserMenus, mountUserMenus } from './user-menu.js';
-import { applyBackgroundPrefs, applyPageWidthPrefs } from './ui-prefs.js';
+import { applyPageWidthPrefs, initBackgroundPrefs } from './ui-prefs.js';
 import { initSidebar, refreshSidebar } from './sidebar.js';
 import { renderMoreView, syncMehrBadge } from './more.js';
 import { renderSearchPage } from './search-page.js';
@@ -119,29 +118,6 @@ registerModalBeforeClose(() => {
     state.activeScanner = null;
   }
 });
-
-// ─── THEME (SYNCED WITH MORITZHAMMER/INFO VIA localStorage.mh_theme) ───
-function applyTheme(night) {
-  document.body.classList.toggle('is-night', night);
-  syncFavicon(night);
-  try { localStorage.setItem('mh_theme', night ? 'night' : 'day'); } catch {}
-  syncModeButtons();
-}
-
-function initTheme() {
-  let saved = null;
-  try { saved = localStorage.getItem('mh_theme'); } catch {}
-  const night = saved ? saved === 'night' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-  applyTheme(night);
-  // Tag/Nacht-Umschalter überall (Header-Menü, mobiles Menü, Profileinstellungen) über data-mode-btn.
-  document.addEventListener('click', (e) => {
-    const btn = e.target instanceof Element ? e.target.closest('[data-mode-btn]') : null;
-    if (!btn || btn.dataset.modeBtn === 'bunt') return;
-    const nightMode = btn.dataset.modeBtn === 'night';
-    applyTheme(nightMode);
-    saveUiPref({ theme: nightMode ? 'night' : 'day' });
-  });
-}
 
 // ─── BOOK CARD RENDERING ───
 
@@ -510,12 +486,12 @@ function renderSeriesTrackerHtml(list) {
   const seriesList = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
 
   const headerBar = `
-    <div class="shelf-header u-mb-16">
+    <div class="shelf-header u-mb-s4">
       <div class="shelf-header-left">
         <h2 class="shelf-title">Buchserien</h2>
         <span class="meta-label">${seriesList.length} ${seriesList.length === 1 ? 'Serie' : 'Serien'}</span>
       </div>
-      <div class="u-flex u-wrap u-gap-8">
+      <div class="u-flex u-wrap u-gap-s2">
         <button type="button" class="btn btn--primary btn--sm" id="btn-new-series-manual" title="Bücher manuell einer Serie zuordnen">+ Bücher zu Serie zuordnen</button>
       </div>
     </div>`;
@@ -566,7 +542,7 @@ function renderSeriesTrackerHtml(list) {
                   ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? `, Ø ${avg} ★` : ''}${primaryAuthor ? `, ${esc(primaryAuthor)}` : ''}
                 </span>
               </div>
-              <div class="u-flex u-wrap u-gap-8 u-items-center">
+              <div class="u-flex u-wrap u-gap-s2 u-items-center">
                 ${nextUnread ? `<a href="#/book/${esc(nextUnread.id)}" class="btn btn--primary btn--sm" title="${esc(nextUnread.title)}">${nextUnread.status === 'reading' ? 'Weiterlesen' : 'Nächster Band'}${nextUnread.series_index != null ? ` #${esc(String(nextUnread.series_index).replace(/\.0$/, ''))}` : ''}</a>` : ''}
                 ${missing.length ? `<span class="badge badge--abandoned">Fehlt: Band ${missing.join(', ')}</span>` : ''}
                 <button type="button" class="btn btn--outline btn--sm" data-discover-series="${esc(grp.name)}" data-discover-book="${esc(seedBookId)}" data-discover-author="${esc(primaryAuthor)}" data-discover-idx="${idx}" title="Weitere Bände dieser Serie über API suchen">
@@ -580,7 +556,7 @@ function renderSeriesTrackerHtml(list) {
                 </button>
               </div>
             </div>
-            <div class="bar-track u-mb-16">
+            <div class="bar-track u-mb-s4">
               <div class="bar-fill bar-fill--blue" style="width:${pct}%"></div>
             </div>
             <div class="shelf-row">
@@ -1043,7 +1019,7 @@ function quoteSpotlightHtml() {
       <aside class="quote-spotlight" aria-label="Lieblingszitat">
         <div class="quote-spotlight-head">
           <span class="meta-label">${featuredQuote.is_favorite ? '<span aria-hidden="true">★</span> Lieblingszitat' : 'Zitat'}</span>
-          <div class="u-flex u-gap-6 u-items-center">
+          <div class="u-flex u-gap-s2 u-items-center">
             ${quotePoolLen > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
             <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
           </div>
@@ -1200,7 +1176,7 @@ function renderOverview() {
         <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}" title="Filter ein- oder ausblenden">
           Filter${filterCnt ? ` (${filterCnt})` : ''}
         </button>
-        <div class="seg-group only-mobile mobile-display-toggle" role="group" aria-label="Darstellung der Bücher">
+        <div class="seg-group mobile-display-toggle" role="group" aria-label="Darstellung der Bücher">
           <button type="button" data-display-mode="cover" aria-pressed="${displayMode === 'cover'}" title="Bücher als Cover anzeigen">Cover</button>
           <button type="button" data-display-mode="spines" aria-pressed="${displayMode === 'spines'}" title="Bücher als Buchrücken im Regal anzeigen">Buchrücken</button>
         </div>
@@ -1502,8 +1478,8 @@ function renderOverview() {
     const isRead = book.status === 'read';
     openModal(book.title, (body) => {
       body.innerHTML = `
-        <div class="u-flex u-col u-gap-10">
-          <p class="meta-label u-m-0 u-mb-4">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</p>
+        <div class="u-flex u-col u-gap-s2">
+          <p class="meta-label u-m-0 u-mb-s1">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</p>
           <div class="longpress-actions">
             <a href="#/book/${esc(book.id)}" class="btn btn--primary" id="lp-open-detail" title="Buchdetails öffnen">Details öffnen</a>
             <button type="button" class="btn btn--outline" id="lp-quick-rate" title="Status, Besitzart, Regale und Bewertung ändern">Schnell bewerten &amp; Regale</button>
@@ -2662,10 +2638,10 @@ function startTourFromApp() {
 }
 
 async function boot() {
-  applyBackgroundPrefs();
+  initTheme();
+  initBackgroundPrefs();
   applyPageWidthPrefs();
   initUserMenus({ onOpen: () => { location.hash = '#/settings/konto'; } });
-  initTheme();
   initImageFallback();
   initCoverPrefs();
   initBooksDisplay();
@@ -2744,7 +2720,7 @@ async function boot() {
     const [me] = await Promise.all([api.me(), refreshLibrary()]);
     state.me = me;
     applyServerUiPrefs(me.ui_prefs, {
-      onTheme: (night) => applyTheme(night),
+      onTheme: applyServerTheme,
     });
     initReadingTimer();
     initSidebar({

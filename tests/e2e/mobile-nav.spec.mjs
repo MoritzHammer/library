@@ -96,10 +96,10 @@ test.describe('Seite Mehr', () => {
   test('Tag, Nacht, Bunt in einer Zeile schaltet das Design', async ({ page }, testInfo) => {
     test.skip(!isMobile(testInfo), 'Handy');
     await page.goto('/app#/mehr');
-    await page.locator('.more-mode [data-mode-btn="night"]').click();
-    await expect(page.locator('body')).toHaveClass(/is-night/);
-    await page.locator('.more-mode [data-mode-btn="day"]').click();
-    await expect(page.locator('body')).not.toHaveClass(/is-night/);
+    await page.locator('.more-mode [data-theme="night"]').click();
+    await expect(page.locator('html')).toHaveClass(/is-night/);
+    await page.locator('.more-mode [data-theme="day"]').click();
+    await expect(page.locator('html')).not.toHaveClass(/is-night/);
   });
 
   test('Vorschläge öffnen den Dialog, Lesekreis nur mit Anmeldung', async ({ page }, testInfo) => {

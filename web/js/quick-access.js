@@ -46,22 +46,22 @@ function render(host, status, toast) {
       </div>
       <p class="hint">iPhone-Widget mit zwei Knöpfen: heute gelesene Seiten eintragen und Bücher schnell hinzufügen. Der Schlüssel kann nur das und ist vom Widget-Schlüssel getrennt.</p>
       ${statusHtml(status)}
-      <div class="settings-setup-actions u-mt-10">
+      <div class="settings-setup-actions u-mt-s2">
         <button type="button" class="btn btn--outline btn--sm" id="qk-create" title="Neuen Schlüssel erzeugen; der alte wird ungültig">${status?.active ? 'Neu erzeugen' : 'Schlüssel erzeugen'}</button>
         ${status?.active ? '<button type="button" class="btn btn--outline btn--sm" id="qk-revoke" title="Schlüssel sofort ungültig machen">Widerrufen</button>' : ''}
       </div>
       ${knownKey ? `
-        <div class="field u-mt-12">
+        <div class="field u-mt-s3">
           <label for="qk-key">Dein Schlüssel (wird nur jetzt angezeigt)</label>
           <div class="settings-setup-actions">
             <input id="qk-key" class="input" readonly value="${esc(knownKey)}" style="font-family:monospace;flex:1 1 auto;min-width:0;" />
             <button type="button" class="btn btn--outline btn--sm" id="qk-copy-key">Kopieren</button>
           </div>
         </div>
-        <div class="settings-setup-actions u-mt-10">
+        <div class="settings-setup-actions u-mt-s2">
           <button type="button" class="btn btn--primary btn--sm" id="qk-copy-script" title="Scriptable-Skript mit Serveradresse und Schlüssel kopieren">Skript mit Schlüssel kopieren</button>
         </div>` : `
-        <div class="settings-setup-actions u-mt-10">
+        <div class="settings-setup-actions u-mt-s2">
           <button type="button" class="btn btn--outline btn--sm" id="qk-copy-script" title="Skript ohne Schlüssel kopieren; Scriptable fragt beim ersten Start danach">Skript ohne Schlüssel kopieren</button>
         </div>`}
       <ol class="meta-label" style="margin:12px 0 0;padding-left:18px;line-height:1.6;">

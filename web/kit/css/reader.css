@@ -1,0 +1,15 @@
+/* Reader: Lesefläche für Texte in Kapiteln, siehe reader.js. Während des Lesens treten Kopfzeile und Leisten zurück. */
+.is-reading .site-header, .is-reading .bottom-nav, :root.is-reading[data-sidebar] .app-sidebar.app-sidebar { display: none; }
+:root.is-reading[data-sidebar] .app-body.app-body { padding-inline: 0; }
+.is-reading .main-shell { padding-block: var(--space-3) var(--space-5); }
+
+.reader-shell { display: flex; flex-direction: column; gap: var(--space-3); max-width: 860px; margin-inline: auto; }
+.reader-bar, .reader-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.reader-bar .select { flex: 1 1 100px; width: auto; }
+.reader-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-frame { display: block; width: 100%; height: calc(100dvh - 210px); min-height: 60dvh; background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius-md); }
+@media (max-width: 640px) {
+  .reader-frame { height: calc(100dvh - 230px); }
+  .reader-foot .btn { flex: 1 1 0; }
+  .reader-foot .meta-label { order: -1; flex: 1 0 100%; text-align: center; }
+}

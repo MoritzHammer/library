@@ -29,7 +29,7 @@ function cssVar(name, fallback) {
 }
 
 export function readTheme() {
-  const night = document.body.classList.contains('is-night');
+  const night = document.documentElement.classList.contains('is-night');
   return {
     night,
     paper: cssVar('--paper', night ? '#101113' : '#F5F2EC'),

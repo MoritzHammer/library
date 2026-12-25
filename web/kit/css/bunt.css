@@ -1,0 +1,68 @@
+/* Bunt: liegt über Tag oder Nacht (Klasse is-bunt an <html>, siehe theme.js). Nach allen anderen Kit-Styles laden.
+   Eigene Bausteine einer App nehmen die Töne --bunt-surface-*, --bunt-paper-* und --bunt-border-*. */
+:root.is-bunt {
+  --red: #B21B1B;
+  --yellow-deep: #734F00;
+  --ink-2: #26231F;
+  --muted: #4E4942;
+
+  --bunt-surface-blue: color-mix(in srgb, var(--surface) 93%, var(--blue));
+  --bunt-surface-red: color-mix(in srgb, var(--surface) 93%, var(--red));
+  --bunt-surface-yellow: color-mix(in srgb, var(--surface) 90%, var(--yellow));
+  --bunt-paper-blue: color-mix(in srgb, var(--paper) 94%, var(--blue));
+  --bunt-paper-red: color-mix(in srgb, var(--paper) 95%, var(--red));
+  --bunt-paper-yellow: color-mix(in srgb, var(--paper) 93%, var(--yellow));
+  --bunt-border-blue: color-mix(in srgb, var(--line-strong) 62%, var(--blue));
+  --bunt-border-red: color-mix(in srgb, var(--line-strong) 62%, var(--red));
+  --bunt-border-yellow: color-mix(in srgb, var(--line-strong) 62%, var(--yellow-deep));
+
+  --glass-bg: color-mix(in srgb, var(--bunt-paper-yellow) 84%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--bunt-paper-blue) 90%, transparent);
+  --glass-border: var(--bunt-border-blue);
+  --bg-base: transparent;     /* lässt den Verlauf von body unter dem gewählten Hintergrund sichtbar */
+}
+:root.is-bunt.is-night {
+  --red: #F56E6E;
+  --blue: #75A7FF;
+  --yellow-deep: #F5C431;
+  --ink-2: #D5D0C6;
+  --muted: #A8A399;
+
+  --bunt-surface-blue: color-mix(in srgb, var(--surface) 91%, var(--blue));
+  --bunt-surface-red: color-mix(in srgb, var(--surface) 92%, var(--red));
+  --bunt-surface-yellow: color-mix(in srgb, var(--surface) 94%, var(--yellow));
+  --bunt-paper-blue: color-mix(in srgb, var(--paper) 93%, var(--blue));
+  --bunt-paper-red: color-mix(in srgb, var(--paper) 94%, var(--red));
+  --bunt-paper-yellow: color-mix(in srgb, var(--paper) 95%, var(--yellow));
+  --glass-bg: color-mix(in srgb, var(--bunt-surface-blue) 84%, transparent);
+}
+
+.is-bunt body { background: linear-gradient(180deg, var(--bunt-paper-yellow) 0, var(--paper) 220px, var(--paper) calc(100% - 220px), var(--bunt-paper-blue) 100%) var(--paper); }
+.is-bunt.is-night body { background: linear-gradient(180deg, var(--bunt-paper-blue) 0, var(--paper) 220px, var(--paper) calc(100% - 220px), var(--bunt-paper-red) 100%) var(--paper); }
+
+/* Hülle */
+.is-bunt .site-header { background: var(--bunt-paper-yellow); border-bottom: 3px solid var(--blue); border-image: linear-gradient(90deg, var(--red) 0 33.33%, var(--blue) 33.33% 66.66%, var(--yellow) 66.66% 100%) 1; }
+.is-bunt.is-night .site-header { background: var(--bunt-paper-blue); }
+.is-bunt .wordmark { color: var(--blue); }
+.is-bunt .nav-tab[aria-current="page"] { color: var(--red); border-bottom-color: var(--blue); }
+.is-bunt .app-sidebar { background: var(--bunt-surface-yellow); border-color: var(--bunt-border-yellow); }
+@media (hover: hover) { .is-bunt .nav-tab:hover { color: var(--blue); } }
+
+/* Titel */
+.is-bunt .section-title { color: var(--blue); border-left: 5px solid var(--red); padding-left: var(--space-3); }
+.is-bunt .shelf-title { border-left: 4px solid var(--yellow); padding-left: var(--space-2); }
+.is-bunt .serif-heading { color: var(--red); }
+.is-bunt .modal-title { color: var(--blue); }
+
+/* Flächen wechseln der Reihe nach Blau, Gelb, Rot. */
+.is-bunt .panel, .is-bunt .poster-card { background: var(--bunt-surface-blue); border: 1px solid var(--bunt-border-blue); border-top: 3px solid var(--blue); }
+.is-bunt .panel:nth-of-type(3n+2), .is-bunt .poster-card:nth-child(3n+2) { background: var(--bunt-surface-yellow); border-color: var(--bunt-border-yellow); border-top-color: var(--yellow); }
+.is-bunt .panel:nth-of-type(3n+3), .is-bunt .poster-card:nth-child(3n+3) { background: var(--bunt-surface-red); border-color: var(--bunt-border-red); border-top-color: var(--red); }
+.is-bunt .panel-title { color: var(--blue); }
+.is-bunt .panel:nth-of-type(3n+2) .panel-title { color: var(--yellow-deep); }
+.is-bunt .panel:nth-of-type(3n+3) .panel-title { color: var(--red); }
+.is-bunt .poster-card { padding: var(--space-2); border-radius: var(--radius-md); }
+.is-bunt .modal-dialog { background: var(--bunt-paper-blue); border-color: var(--bunt-border-blue); border-top: 4px solid var(--red); }
+
+/* Der Umschalter selbst zeigt Bunt in Bunt. */
+.is-bunt button[data-theme="bunt"][aria-pressed="true"] { background: var(--yellow); color: var(--on-yellow); box-shadow: inset 0 -3px 0 var(--red); }

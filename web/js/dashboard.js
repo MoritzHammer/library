@@ -102,7 +102,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
       </div>
     </div>
 
-    <section class="panel dash-log-panel u-mb-24" id="dash-log-panel" ${todayDone || isMobileLayout() ? 'hidden' : ''} aria-label="Lesefortschritt eintragen">
+    <section class="panel dash-log-panel u-mb-s6" id="dash-log-panel" ${todayDone || isMobileLayout() ? 'hidden' : ''} aria-label="Lesefortschritt eintragen">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Heute gelesen</h2>
@@ -110,7 +110,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
         </div>
         <button type="button" class="icon-btn" id="dash-close-log" aria-label="Panel schließen" title="Panel schließen"><span aria-hidden="true">✕</span></button>
       </div>
-      <form class="u-flex u-col u-gap-12" id="dash-log-form">
+      <form class="u-flex u-col u-gap-s3" id="dash-log-form">
         <div class="form-grid">
           <div class="field">
             <label for="dl-book-search">Buch</label>
@@ -134,8 +134,8 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
             <input type="date" id="dl-date" class="input" value="${esc(ctxBase.todayStr)}" />
           </div>
         </div>
-        <div class="u-flex u-wrap u-gap-8 u-items-center u-between">
-          <div class="u-flex u-wrap u-gap-6">
+        <div class="u-flex u-wrap u-gap-s2 u-items-center u-between">
+          <div class="u-flex u-wrap u-gap-s2">
             <button type="button" class="btn btn--outline btn--sm" data-quick-preset="15,15" title="15 Seiten und 15 Minuten übernehmen">+15 S. / 15m</button>
             <button type="button" class="btn btn--outline btn--sm" data-quick-preset="30,30" title="30 Seiten und 30 Minuten übernehmen">+30 S. / 30m</button>
             <button type="button" class="btn btn--outline btn--sm" data-quick-preset="50,45" title="50 Seiten und 45 Minuten übernehmen">+50 S. / 45m</button>

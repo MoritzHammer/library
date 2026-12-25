@@ -1,4 +1,4 @@
-// Hintergrund-Muster (T73): SVG, das für die volle Fenstergröße deterministisch aus Startwert,
+// Hintergrund-Muster: SVG, das für die volle Fenstergröße deterministisch aus Startwert,
 // Mustergröße und Farben erzeugt wird. Keine Kachel, daher keine sichtbare Wiederholung.
 // Formen werden je Farbe zu wenigen Pfaden gebündelt, damit das SVG klein bleibt (unter ca. 60 KB).
 // Der Startwert ist der einzige Zufall: gleiche Eingaben ergeben immer dasselbe Bild.
@@ -7,8 +7,7 @@
 
 const MAX_ELEMENTS = 480; // Obergrenze für die Dichte, sonst wächst die Zahl der Formen auf großen Fenstern
 const BASE_SPACING = 150; // Abstand in px bei Mustergröße 100 %
-const DEFAULT_HEX = { ink: '#111111', paper: '#F5F2EC', blue: '#144DB3', red: '#C42222', yellow: '#F2B705', green: '#196A3B', muted: '#54504A' };
-const PAL_KEYS = Object.keys(DEFAULT_HEX);
+export const DEFAULT_HEX = { ink: '#111111', paper: '#F5F2EC', blue: '#144DB3', red: '#C42222', yellow: '#F2B705', green: '#196A3B', muted: '#54504A' };
 
 const f = (v) => Math.round(v * 10) / 10;
 
@@ -521,63 +520,3 @@ export function buildBgSvg(style, { w, h, scale = 100, seed = 1, intensity = 40,
 }
 
 function f2(v) { return Math.round(v * 100) / 100; }
-
-// Farben der aktuellen Ansicht (Tag, Nacht, Bunt) aus den CSS-Tokens. Ungültige Werte fallen auf Standard.
-export function readPalette() {
-  const cs = getComputedStyle(document.body);
-  const pal = {};
-  for (const k of PAL_KEYS) {
-    const v = cs.getPropertyValue(`--${k}`).trim();
-    pal[k] = /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : DEFAULT_HEX[k];
-  }
-  return pal;
-}
-
-const toUrl = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-
-// Vorschau-Kachel: kleiner Ausschnitt in festem Startwert, Farben der aktuellen Ansicht.
-const previewCache = new Map();
-export function previewUrl(style, pal = readPalette()) {
-  const key = `${style}|${pal.ink}|${pal.paper}|${pal.blue}|${pal.red}|${pal.yellow}|${pal.green}`;
-  if (!previewCache.has(key)) {
-    if (previewCache.size > 80) previewCache.clear();
-    previewCache.set(key, toUrl(buildBgSvg(style, { w: 300, h: 170, scale: 50, seed: 7, intensity: 100, pal })));
-  }
-  return previewCache.get(key);
-}
-
-// Setzt das Hintergrundbild am Wurzelelement. Neu erzeugt wird nur, wenn sich Einstellungen oder
-// Farben ändern oder das Fenster deutlich größer geworden ist (mindestens 10 % pro Richtung).
-let last = null;
-export function updateBgPattern({ style, intensity = 40, scale = 100, seed = 1 }) {
-  const root = document.documentElement;
-  if (!SVG_STYLES[style]) {
-    root.style.removeProperty('--bg-svg');
-    last = null;
-    return;
-  }
-  const pal = readPalette();
-  const vw = Math.max(320, root.clientWidth || window.innerWidth);
-  const vh = Math.max(320, root.clientHeight || window.innerHeight);
-  const sig = [style, intensity, scale, seed, pal.ink, pal.paper, pal.blue, pal.red, pal.yellow, pal.green].join('|');
-  if (last && last.sig === sig && vw <= last.w && vh <= last.h) return;
-  const w = Math.ceil((vw * 1.1) / 8) * 8;
-  const h = Math.ceil((vh * 1.1) / 8) * 8;
-  const svg = buildBgSvg(style, { w, h, scale, seed, intensity, pal });
-  root.style.setProperty('--bg-svg', toUrl(svg));
-  last = { sig, w, h };
-}
-
-// Beobachtet Größe und Moduswechsel (Tag, Nacht, Bunt) einmal und aktualisiert das Muster.
-// onChange() liefert die aktuellen Einstellungen (wird bei Größen- und Moduswechsel aufgerufen).
-let wired = false;
-export function wireBgPattern(onChange) {
-  if (wired) return;
-  wired = true;
-  let timer = 0;
-  window.addEventListener('resize', () => {
-    clearTimeout(timer);
-    timer = setTimeout(onChange, 250);
-  });
-  new MutationObserver(onChange).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-}
