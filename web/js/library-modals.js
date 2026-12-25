@@ -2,12 +2,12 @@
 
 import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { todayIso } from './dates.js';
+import { formatDate, todayIso } from './dates.js';
 import {
   $,
   closeModal,
   confirmDialog,
-  fmtDateDe,
+  fmtStars,
   nextStarRating,
   openModal,
   priorityConfig,
@@ -18,7 +18,6 @@ import {
   statusLabel,
   toast,
 } from './ui.js';
-import { refreshSidebar } from './sidebar.js';
 
 export function createLibraryModals({
   state,
@@ -31,6 +30,9 @@ export function createLibraryModals({
   patchOverviewBookCards,
   updateOverviewHeaderMeta,
   refreshReadingTime,
+  refreshOverviewSection,
+  refreshBooksAndShelves,
+  upsertBookInState,
   refreshLibrary,
   renderOverview,
   runUndoGroup,

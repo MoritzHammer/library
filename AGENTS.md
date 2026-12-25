@@ -72,7 +72,12 @@ web/
 ├── kit/                    # Kopie des Bauhaus-Kits: Tokens, Komponenten, Shell, Bunt, Hintergründe, Seitenleiste, Reader, Schriften (nicht ändern)
 ├── css/                    # Eigene Styles: app (Grundlagen), books, panels, tools, responsive, dashboard, insights, requests, reader, circle, bunt, navigation, covers, spines, touch, utilities; share.css nur für geteilte Seiten
 └── js/
-    ├── app.js              # Haupt-Router, Bücher-Ansicht, Detailseite, Upload, Scanner
+    ├── app.js              # Haupt-Router, Bücher-Ansicht, Upload und Start
+    ├── app-state.js        # Zustand der App, Regal-Regeln und Filter
+    ├── overview-html.js    # Bücherseite als HTML: Karten, Regale, Reihen, Raster
+    ├── book-store.js       # Bücherbestand im Zustand aktualisieren, ohne neu zu laden
+    ├── app-setup.js        # Einmalige Einrichtung beim Start
+    ├── library-modals.js, series-modals.js # Dialoge der Bücherseite. Funktionen aus app.js kommen als Parameter, nie über einen Import von app.js
     ├── api.js              # HTTP-Client + Browser-ZIP-Streaming
     ├── zip.js              # Zero-Dependency Lazy ZIP/Zip64-Entpacker im Browser
     ├── modals.js           # Öffentliche Ablage/Anfragen, Nacht-Jobs/Backups, Duplikate & Überrasch-mich

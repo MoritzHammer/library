@@ -87,19 +87,11 @@
   "src/works.rs|639 Zeilen: ab 600 aufteilen.|// Verbundene Ausgaben werden nicht mehr vorgeschlagen.",
   "web/js/add-book.js|682 Zeilen: ab 600 aufteilen.|});",
   "web/js/api.js|820 Zeilen: ab 600 aufteilen.|{",
-  "web/js/app.js|2797 Zeilen: ab 600 aufteilen.|if (f.view === 'series') {",
-  "web/js/book-manage.js|605 Zeilen: ab 600 aufteilen.|",
+  "web/js/app.js|1947 Zeilen: ab 600 aufteilen.|const runDiscover = async () => {",
   "web/js/book-reading.js|778 Zeilen: ab 600 aufteilen.|showUndoToast(undoMsg);",
-  "web/js/bookshelf-spines.js|868 Zeilen: ab 600 aufteilen.|});",
   "web/js/circle.js|785 Zeilen: ab 600 aufteilen.|circleState.selectedMemberId = null;",
-  "web/js/group-reads.js|747 Zeilen: ab 600 aufteilen.|",
-  "web/js/library-modals.js|905 Zeilen: ab 600 aufteilen.|});",
+  "web/js/library-modals.js|907 Zeilen: ab 600 aufteilen.|confirmLabel: 'Regal entfernen',",
   "web/js/modals.js|1550 Zeilen: ab 600 aufteilen.|toast('Öffentliche Ablage geleert.', 'ok');",
-  "web/js/offline-books.js|669 Zeilen: ab 600 aufteilen.|for (const name of names) {",
   "web/js/public.js|1420 Zeilen: ab 600 aufteilen.|const countEl = $('#pub-library-count', viewRoot);",
-  "web/js/quotes.js|697 Zeilen: ab 600 aufteilen.|quotesState.favoritesOnly = btn.dataset.qfilter === 'fav';",
-  "web/js/stats.js|1110 Zeilen: ab 600 aufteilen.|shareText: lines.join('\\n'),",
-  "web/js/tools.js|683 Zeilen: ab 600 aufteilen.|${unresolved.length ? html`<button type=\"button\" class=\"btn btn--primary btn--sm u-mt-s2\" id=\"btn-csv-manual-add\" title=\"Nicht gefundene CSV-Einträge manuell hinzufügen\">Nicht gefundene Bücher manuell hinzufügen (${unresolved.length})</button>` : ''}",
-  "web/js/ui.js|634 Zeilen: ab 600 aufteilen.|<label for=\"bf-desc\">Beschreibung</label>",
-  "web/js/widgets.js|635 Zeilen: ab 600 aufteilen.|if (out.length >= 30) break;"
+  "web/js/tools.js|683 Zeilen: ab 600 aufteilen.|${unresolved.length ? html`<button type=\"button\" class=\"btn btn--primary btn--sm u-mt-s2\" id=\"btn-csv-manual-add\" title=\"Nicht gefundene CSV-Einträge manuell hinzufügen\">Nicht gefundene Bücher manuell hinzufügen (${unresolved.length})</button>` : ''}"
 ]

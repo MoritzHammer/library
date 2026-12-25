@@ -8,7 +8,10 @@ export function createSeriesModals({
   state,
   applySeriesAssignToState,
   refreshLibrary,
+  refreshOverviewSection,
   renderOverview,
+  renderBookDetail,
+  openAddModal,
 }) {
   // ─── SERIES DISCOVERY & MANUAL LIBRARY BOOK PICKER ───
   function renderSeriesDiscoverContent(container, res, fallbackSeriesName, onUpdated) {

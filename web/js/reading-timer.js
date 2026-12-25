@@ -6,7 +6,6 @@ import { html, render } from '/kit/js/dom.js';
 import { api, ApiError } from './api.js';
 import { openModal, closeModal, toast } from './ui.js';
 
-const LONG_RUNNING_SECS = 4 * 3600;
 const MAX_MINUTES = 1440;
 
 // Zustand: der Server-Timer (oder null) und die Serverzeit zum Empfangszeitpunkt.
