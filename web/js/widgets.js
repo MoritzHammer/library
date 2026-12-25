@@ -1,6 +1,6 @@
 // Widget-Registry der Übersicht (#/dashboard). Jedes Widget hat eine ID, einen Titel, erlaubte
 // Größen (s = klein, m = mittel, l = breit), eine Render-Funktion und optional eine Auswahl (Regal, Tag).
-// Die Größe bestimmt die Kachelhöhe (Raster in style.css), die Covergröße die Dichte innerhalb.
+// Die Größe bestimmt die Kachelhöhe (Raster in dashboard.css), die Covergröße die Dichte innerhalb.
 // Die IDs müssen zu `WIDGET_IDS` in src/widgets.rs passen; unbekannte IDs werden ignoriert.
 
 import { coverFallbackHtml, daysUntilDue, fmtStars } from './ui.js';

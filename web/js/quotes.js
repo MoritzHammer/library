@@ -89,7 +89,7 @@ function openEditQuoteModal(quote, { circleEnabled, toast, onSaved }) {
 
   openModal('Zitat bearbeiten', (body) => {
     body.innerHTML = `
-      <form class="u-flex u-col u-gap-14" id="quote-edit-form">
+      <form class="u-flex u-col u-gap-s3" id="quote-edit-form">
         <div class="field">
           <label for="qe-text">Zitat *</label>
           <textarea id="qe-text" class="textarea" style="min-height:100px;" required>${esc(quote.quote_text)}</textarea>
@@ -245,7 +245,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
     <details class="quotes-fold" id="quote-add-box">
       <summary class="quotes-fold-head">Zitat hinzufügen</summary>
       ${sortedBooks.length ? `
-        <form class="u-flex u-col u-gap-12" id="quote-add-form">
+        <form class="u-flex u-col u-gap-s3" id="quote-add-form">
           <div class="form-grid">
             <div class="field">
               <label for="qa-book">Buch</label>
@@ -317,7 +317,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
       </div>
     </details>
 
-    <div class="toolbar u-mb-12">
+    <div class="toolbar u-mb-s3">
       <div class="search-field">
         <label class="sr-only" for="quotes-search">Zitate durchsuchen</label>
         <input type="search" id="quotes-search" class="input" value="${esc(quotesState.q)}" placeholder="Zitate, Bücher, Autoren, Kategorien oder Notizen …" aria-label="Zitate durchsuchen" />
@@ -328,7 +328,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
       </div>
     </div>
 
-    <div class="quotes-filter-row u-mb-18">
+    <div class="quotes-filter-row u-mb-s4">
       <div class="quote-cat-bar" role="group" aria-label="Nach Kategorie filtern">
         <button type="button" class="quote-cat-chip${quotesState.category === '' ? ' is-active' : ''}" data-qcat="" aria-pressed="${quotesState.category === '' ? 'true' : 'false'}" title="Filter nach Kategorie zurücksetzen">Alle Kategorien</button>
         ${usedCats.map((cat) => `
@@ -370,7 +370,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
                 <strong>${esc(q.book_title)}</strong>
                 ${q.book_authors?.length ? `<span class="meta-label">${esc(q.book_authors.join(', '))}</span>` : ''}
               </a>
-              <div class="u-flex u-gap-6 u-items-center u-wrap">
+              <div class="u-flex u-gap-s2 u-items-center u-wrap">
                 ${q.rating != null ? `<span class="quote-rating-badge" title="Bewertung ${q.rating} von 10">${q.rating}/10</span>` : ''}
                 ${quoteCats(q).map((c) => `<button type="button" class="quote-cat-chip" data-qcat="${esc(c)}" title="Nach Kategorie ${esc(c)} filtern">${esc(c)}</button>`).join('')}
                 ${circleEnabled ? `
@@ -389,7 +389,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
               <span class="meta-label">
                 ${[q.page_ref, sourceLabel(q.source), fmtDate(q.created_at)].filter(Boolean).join(', ')}
               </span>
-              <div class="u-flex u-gap-6 u-wrap">
+              <div class="u-flex u-gap-s2 u-wrap">
                 ${q.file_id && q.chapter_idx != null ? `<a class="btn btn--outline btn--sm" href="#/read/${esc(q.book_id)}/${esc(q.file_id)}?ch=${esc(q.chapter_idx)}&hl=${esc(q.id)}" title="Im Buch an dieser Stelle öffnen">Im Buch öffnen</a>` : ''}
                 ${quoteShareButtonHtml(q)}
                 <button type="button" class="btn btn--outline btn--sm" data-edit-quote="${esc(q.id)}" title="Zitat bearbeiten">Bearbeiten</button>
@@ -400,7 +400,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
         `).join('')}
       </div>
       ${visible.length > quotesState.limit ? `
-        <div class="u-flex u-justify-center u-mt-16">
+        <div class="u-flex u-justify-center u-mt-s4">
           <button type="button" class="btn btn--outline" id="btn-quotes-more">Weitere anzeigen (${visible.length - quotesState.limit} übrig)</button>
         </div>
       ` : ''}

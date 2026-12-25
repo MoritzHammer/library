@@ -1,0 +1,83 @@
+// Messbare Regeln im echten Browser. Die App ruft designTests(test, expect, ['#/', '#/mehr']) auf.
+const SIZES = [['Kleines Handy', 320, 640], ['Handy', 390, 844], ['Desktop', 1440, 900]];
+const MAX_CONTROLS = 25;
+
+/** Läuft im Browser und gibt Verstöße als Text zurück. */
+function measure(maxControls) {
+  const out = [];
+  const shown = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getClientRects().length > 0;
+  const name = (el) => `${el.tagName.toLowerCase()}.${el.className?.baseVal ?? el.className} „${(el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 30)}“`;
+  const controls = [...document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, summary')].filter(shown);
+
+  for (const el of controls) {
+    const text = el.innerText || el.getAttribute('aria-label') || el.labels?.[0]?.innerText || el.getAttribute('title');
+    if (!text?.trim()) out.push(`Ohne Namen: ${name(el)}`);
+    if (el.classList.contains('skip-link') || getComputedStyle(el).display === 'inline') continue; // Links im Fließtext
+    const target = el.matches('input[type="checkbox"], input[type="radio"]') ? el.closest('label') || el : el;
+    const r = target.getBoundingClientRect();
+    if (r.width < 43.5 || r.height < 43.5) out.push(`Zu klein (${Math.round(r.width)} x ${Math.round(r.height)}): ${name(el)}`);
+  }
+  if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`Seite ist ${document.documentElement.scrollWidth} px breit statt ${innerWidth}`);
+  const h1 = [...document.querySelectorAll('h1')].filter(shown).length;
+  if (h1 !== 1) out.push(`${h1} Hauptüberschriften statt einer`);
+  const main = document.querySelector('#main');
+  const firstView = controls.filter((el) => main.contains(el) && el.getBoundingClientRect().top < innerHeight);
+  const filled = firstView.filter((el) => el.matches('.btn--primary, .btn--accent'));
+  if (filled.length > 1) out.push(`${filled.length} gefüllte Hauptknöpfe im ersten Blick`);
+  if (firstView.length > maxControls) out.push(`${firstView.length} Bedienelemente im ersten Blick, höchstens ${maxControls}`);
+
+  // Kontrast: nur Text auf einfarbigem Grund, Bilder werden übersprungen.
+  const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  const over = (color, base) => {
+    ctx.fillStyle = `rgb(${base.join(' ')})`; ctx.fillRect(0, 0, 1, 1);
+    ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1);
+    return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  };
+  const lum = (c) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const paper = over(getComputedStyle(document.body).backgroundColor, [255, 255, 255]);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const el = walker.currentNode.parentElement;
+    if (!walker.currentNode.data.trim() || !shown(el) || el.closest(':disabled, .poster, .skip-link, script, style')) continue;
+    const chain = [];
+    for (let p = el; p && p !== document.body; p = p.parentElement) chain.unshift(getComputedStyle(p).backgroundColor);
+    const bg = chain.reduce((base, c) => over(c, base), paper);
+    const s = getComputedStyle(el);
+    const [a, b] = [lum(over(s.color, bg)), lum(bg)].sort((x, y) => y - x);
+    const ratio = (a + 0.05) / (b + 0.05);
+    const px = parseFloat(s.fontSize);
+    const need = px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700) ? 3 : 4.5;
+    if (ratio < need) out.push(`Kontrast ${ratio.toFixed(1)} statt ${need}: ${name(el)}`);
+    if (px < 10.9) out.push(`Schrift ${px} px: ${name(el)}`);
+  }
+  return [...new Set(out)];
+}
+
+export async function designProblems(page) {
+  return page.evaluate(measure, MAX_CONTROLS);
+}
+
+export function designTests(test, expect, views, { prepare } = {}) {
+  for (const [device, width, height] of SIZES) {
+    for (const colorScheme of ['light', 'dark']) {
+      test(`Design: ${device}, ${colorScheme === 'dark' ? 'Nacht' : 'Tag'}`, async ({ browser, baseURL }) => {
+        const page = await browser.newPage({ viewport: { width, height }, colorScheme, baseURL, reducedMotion: 'reduce' });
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(String(e)));
+        page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+        await prepare?.(page);
+        const problems = {};
+        for (const view of views) {
+          await page.goto(`/${view}`);
+          await expect(page.locator('#main h1').first()).toBeVisible();
+          await page.waitForLoadState('networkidle');
+          const found = await designProblems(page);
+          if (found.length) problems[view] = found;
+        }
+        expect(problems).toEqual({});
+        expect(errors).toEqual([]);
+        await page.close();
+      });
+    }
+  }
+}

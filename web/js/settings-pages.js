@@ -2,7 +2,7 @@
 // Alte Adressen (#/settings/profile, #/settings/general?sec=…) leiten auf die neue Unterseite weiter.
 // Wird per dynamischem import() aus app.js geladen. Verwaltung zeigt nur Admins; das Backend prüft zusätzlich.
 
-import { syncModeButtons } from './bunt-mode.js';
+import { syncModeButtons } from './theme.js';
 import { esc, $, toast, fmtDateDe } from './ui.js';
 import { api } from './api.js';
 import { modeSegmentHtml, logoutButtonHtml, performLogout } from './user-menu.js';
@@ -50,9 +50,9 @@ const SECTION_PAGE = {
 };
 
 const modeLabel = () => {
-  const body = document.body;
-  if (body.classList.contains('is-bunt')) return 'Bunt';
-  return body.classList.contains('is-night') ? 'Nacht' : 'Tag';
+  const root = document.documentElement;
+  if (root.classList.contains('is-bunt')) return 'Bunt';
+  return root.classList.contains('is-night') ? 'Nacht' : 'Tag';
 };
 
 const PAGES = [

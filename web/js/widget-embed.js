@@ -66,19 +66,19 @@ function render(host, status) {
       </div>
       <p class="hint">Zeigt Lesewerte auf anderen Seiten, etwa einer Homepage. Der Schlüssel kann nur lesen.</p>
       ${statusHtml(status)}
-      <div class="settings-setup-actions u-mt-10">
+      <div class="settings-setup-actions u-mt-s2">
         <button type="button" class="btn btn--outline btn--sm" id="wk-create" title="Neuen Schlüssel erzeugen; der alte wird ungültig">${status?.active ? 'Neu erzeugen' : 'Schlüssel erzeugen'}</button>
         ${status?.active ? '<button type="button" class="btn btn--outline btn--sm" id="wk-revoke" title="Schlüssel sofort ungültig machen">Widerrufen</button>' : ''}
       </div>
       ${knownKey ? `
-        <div class="field u-mt-12">
+        <div class="field u-mt-s3">
           <label for="wk-key">Dein Schlüssel (wird nur jetzt angezeigt)</label>
           <div class="settings-setup-actions">
             <input id="wk-key" class="input" readonly value="${esc(knownKey)}" style="font-family:monospace;flex:1 1 auto;min-width:0;" />
             <button type="button" class="btn btn--outline btn--sm" data-copy="${esc(knownKey)}" title="Schlüssel in die Zwischenablage kopieren">Kopieren</button>
           </div>
         </div>` : ''}
-      <div class="form-grid u-mt-14">
+      <div class="form-grid u-mt-s3">
         <div class="field">
           <label for="wk-art">Widget</label>
           <select id="wk-art" class="select u-w-full">${ARTS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select>
@@ -96,15 +96,15 @@ function render(host, status) {
       <details class="settings-more">
       <summary class="settings-more-sum"><span>Code für iframe und Homepage</span></summary>
       <div class="settings-more-body">
-      <div class="field u-mt-12">
+      <div class="field u-mt-s3">
         <label for="wk-iframe">Code für iframe</label>
         <textarea id="wk-iframe" class="textarea u-mono u-w-full" rows="3" readonly>${esc(iframeCode('lesen', 'tag', key))}</textarea>
-        <button type="button" class="btn btn--outline btn--sm u-self-start u-mt-6" data-copy-from="wk-iframe">Kopieren</button>
+        <button type="button" class="btn btn--outline btn--sm u-self-start u-mt-s2" data-copy-from="wk-iframe">Kopieren</button>
       </div>
-      <div class="field u-mt-12">
+      <div class="field u-mt-s3">
         <label for="wk-homepage">Homepage (customapi)</label>
         <textarea id="wk-homepage" class="textarea u-mono u-w-full" rows="14" readonly>${esc(homepageCode(key))}</textarea>
-        <button type="button" class="btn btn--outline btn--sm u-self-start u-mt-6" data-copy-from="wk-homepage">Kopieren</button>
+        <button type="button" class="btn btn--outline btn--sm u-self-start u-mt-s2" data-copy-from="wk-homepage">Kopieren</button>
       </div>
       <p class="meta-label" style="margin:10px 0 0;">Anleitung in SETUP.md, Abschnitt „Widgets einbinden“.</p>
       </div>

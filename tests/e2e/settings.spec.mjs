@@ -108,11 +108,11 @@ test.describe('Einstellungen: Startseite und Unterseiten (T70, Umbau)', () => {
 
   test('Darstellung: sechs Hintergründe zuerst, dann alle; Seitenbreite nur am Desktop', async ({ page }, testInfo) => {
     await page.goto('/app#/settings/darstellung');
-    await expect(page.locator('#bg-choices .bg-choice')).toHaveCount(6);
-    await page.locator('#bg-toggle-all').click();
-    await expect(page.locator('#bg-choices .bg-choice')).toHaveCount(24);
-    await page.locator('#bg-toggle-all').click();
-    await expect(page.locator('#bg-choices .bg-choice')).toHaveCount(6);
+    await expect(page.locator('#sec-hintergrund .bg-choice')).toHaveCount(6);
+    await page.locator('#sec-hintergrund [data-all]').click();
+    await expect(page.locator('#sec-hintergrund .bg-choice')).toHaveCount(24);
+    await page.locator('#sec-hintergrund [data-all]').click();
+    await expect(page.locator('#sec-hintergrund .bg-choice')).toHaveCount(6);
     if (isMobile(testInfo)) {
       await expect(page.locator('#sec-seitenbreite')).toHaveCount(0);
       await expect(page.locator('#sec-seitenleiste')).toHaveCount(0);
@@ -127,8 +127,8 @@ test.describe('Einstellungen: Startseite und Unterseiten (T70, Umbau)', () => {
       localStorage.setItem('bib_ui_prefs', JSON.stringify({ v: 2, bg: 'konfetti' }));
     });
     await page.goto('/app#/settings/darstellung');
-    await expect(page.locator('[data-bg-choice="konfetti"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#bg-toggle-all')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('[data-style="konfetti"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#sec-hintergrund [data-all]')).toHaveAttribute('aria-expanded', 'true');
   });
 
   test('Cover: Größe und Platzhalter sichtbar, Abzeichen und Schatten eingeklappt', async ({ page }) => {
@@ -207,7 +207,7 @@ test.describe('Konto in der Seitenleiste (T74)', () => {
   test('Ein Knopf für Einstellungen und Konto, Darstellung liegen in der Seitenleiste', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Spalte');
     await page.goto('/app#/');
-    await expect(page.locator('#sb-display [data-mode-btn]')).toHaveCount(3);
+    await expect(page.locator('#sb-display [data-theme]')).toHaveCount(3);
     const link = page.locator('#btn-open-tools');
     await expect(link).not.toHaveAttribute('aria-current', 'page');
     await link.click();
@@ -242,17 +242,17 @@ test.describe('Hintergrund (T73)', () => {
   test('Stil und Intensität wirken sofort und bleiben nach Reload erhalten', async ({ page }) => {
     await page.goto('/app#/settings/darstellung');
     await expect(page.locator('html')).toHaveAttribute('data-bg', 'sanft');
-    await page.locator('[data-bg-choice="warm"]').click();
+    await page.locator('[data-style="warm"]').click();
     await expect(page.locator('html')).toHaveAttribute('data-bg', 'warm');
-    await expect(page.locator('[data-bg-choice="warm"]')).toHaveAttribute('aria-pressed', 'true');
-    const range = page.locator('#bg-intensity');
+    await expect(page.locator('[data-style="warm"]')).toHaveAttribute('aria-pressed', 'true');
+    const range = page.locator('#sec-hintergrund [data-intensity]');
     await range.fill('80');
     await range.dispatchEvent('change');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-bg', 'warm');
     await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--bg-int').trim())).toBe('80');
     await page.goto('/app#/settings/darstellung');
-    await page.locator('[data-bg-choice="schlicht"]').click();
+    await page.locator('[data-style="schlicht"]').click();
     await expect(page.locator('html')).toHaveAttribute('data-bg', 'schlicht');
   });
 });

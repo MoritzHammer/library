@@ -378,9 +378,17 @@ fn html_response(status: StatusCode, body: String) -> Response {
         .into_response()
 }
 
+/// Styles der geteilten Seiten: Werte und Bausteine aus dem Kit, Platzhalter-Cover aus der App.
+const STYLES: &str = r#"<link rel="stylesheet" href="/kit/css/tokens.css">
+<link rel="stylesheet" href="/kit/css/base.css">
+<link rel="stylesheet" href="/kit/css/components.css">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/books.css">
+<link rel="stylesheet" href="/css/share.css">"#;
+
 fn not_found_page() -> Response {
-    let body = r#"<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Nicht gefunden</title><link rel="stylesheet" href="/css/style.css"></head><body><main class="share-page"><h1>Nicht gefunden</h1><p class="meta-label">Dieser Link ist nicht mehr gültig.</p></main></body></html>"#;
-    html_response(StatusCode::NOT_FOUND, body.to_string())
+    let body = format!(r#"<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Nicht gefunden</title>{STYLES}</head><body><main class="share-page"><h1>Nicht gefunden</h1><p class="meta-label">Dieser Link ist nicht mehr gültig.</p></main></body></html>"#);
+    html_response(StatusCode::NOT_FOUND, body)
 }
 
 /// Seiten-HTML: Bauhaus-Layout aus der vorhandenen Stylesheet-Datei, keine Skripte, keine Drittanbieter.
@@ -454,26 +462,7 @@ pub fn render_share_page(book: &SharedBook, base: &str, page: &str, origin: &str
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>{title} · Bibliothek</title>
-<link rel="stylesheet" href="/css/style.css">
-<style>
-.share-page {{ box-sizing: border-box; width: 100%; max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }}
-.share-head {{ display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }}
-.share-head .meta-label {{ margin: 0; }}
-.share-grid {{ display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 28px; align-items: start; }}
-.share-cover-img, .share-cover-fallback {{ width: 100%; max-width: 300px; aspect-ratio: 2 / 3; height: auto; border-radius: var(--radius-sm); display: block; }}
-.share-cover-img {{ object-fit: cover; background: var(--surface); }}
-.share-title {{ font-family: "Instrument Serif", serif; font-weight: 400; font-size: clamp(30px, 6vw, 44px); line-height: 1.1; margin: 0 0 8px; color: var(--ink); overflow-wrap: anywhere; }}
-.share-authors {{ font-size: 17px; color: var(--ink-2); margin: 0 0 16px; }}
-.share-facts {{ display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 16px; }}
-.share-facts dt {{ font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }}
-.share-facts dd {{ margin: 2px 0 0; font-variant-numeric: tabular-nums; color: var(--ink); }}
-.share-desc {{ color: var(--ink-2); line-height: 1.55; max-width: 62ch; }}
-.share-actions {{ display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 20px 0; }}
-.share-actions .btn {{ min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; text-decoration: none; }}
-.share-qr {{ margin-top: 28px; display: inline-flex; flex-direction: column; gap: 8px; }}
-.share-qr svg {{ width: 180px; height: 180px; display: block; border-radius: var(--radius-sm); }}
-@media (max-width: 640px) {{ .share-grid {{ grid-template-columns: 1fr; }} .share-cover-img, .share-cover-fallback {{ max-width: 220px; }} }}
-</style>
+{STYLES}
 </head>
 <body>
 <main class="share-page">
@@ -543,9 +532,9 @@ pub fn render_quote_page(quote: &SharedQuote, token: &str, origin: &str) -> Stri
         String::new()
     };
     let size = match quote.text.chars().count() {
-        0..=160 => "clamp(30px, 6vw, 46px)",
-        161..=500 => "clamp(24px, 4.5vw, 34px)",
-        _ => "clamp(19px, 3vw, 23px)",
+        0..=160 => "",
+        161..=500 => " sq-text--mid",
+        _ => " sq-text--long",
     };
 
     format!(
@@ -559,24 +548,13 @@ pub fn render_quote_page(quote: &SharedQuote, token: &str, origin: &str) -> Stri
 <meta property="og:title" content="{title}, {authors}">
 <meta property="og:description" content="„{excerpt}“">
 {og_image}
-<link rel="stylesheet" href="/css/style.css">
-<style>
-.sq-page {{ box-sizing: border-box; width: 100%; max-width: 820px; margin: 0 auto; padding: 24px 16px 48px; }}
-.sq-text {{ font-family: "Instrument Serif", serif; font-weight: 400; font-size: {size}; line-height: 1.3; color: var(--ink); margin: 28px 0 12px; padding: 0; border: 0; overflow-wrap: anywhere; }}
-.sq-book {{ display: flex; gap: 16px; align-items: center; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }}
-.sq-cover {{ width: 96px; height: 144px; object-fit: cover; border-radius: var(--radius-sm); flex: none; background: var(--surface); }}
-.sq-title {{ font-weight: 700; font-size: 18px; margin: 0 0 4px; color: var(--ink); overflow-wrap: anywhere; }}
-.sq-authors {{ margin: 0 0 12px; color: var(--ink-2); }}
-.sq-book .btn {{ min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; text-decoration: none; }}
-.sq-qr {{ margin: 32px 0 0; display: inline-flex; flex-direction: column; gap: 8px; }}
-.sq-qr svg {{ width: 150px; height: 150px; display: block; border-radius: var(--radius-sm); }}
-</style>
+{STYLES}
 </head>
 <body>
 <main class="sq-page">
   <p class="meta-label">Bibliothek · Geteiltes Zitat</p>
-  <h1 class="visually-hidden" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);">Zitat aus {title}</h1>
-  <blockquote class="sq-text">„{text}“</blockquote>
+  <h1 class="visually-hidden">Zitat aus {title}</h1>
+  <blockquote class="sq-text{size}">„{text}“</blockquote>
   {page_ref}
   <div class="sq-book">
     {cover}

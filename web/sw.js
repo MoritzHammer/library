@@ -1,19 +1,56 @@
 // Service Worker for Offline-PWA support (App Shell + Covers + Read-Only API Cache).
-const SHELL_CACHE = 'bibliothek-shell-v95';
-const DATA_CACHE = 'bibliothek-data-v81';
-const COVER_CACHE = 'bibliothek-covers-v67';
+const SHELL_CACHE = 'bibliothek-shell-v96';
+const DATA_CACHE = 'bibliothek-data-v82';
+const COVER_CACHE = 'bibliothek-covers-v68';
 
 const SHELL_URLS = [
   '/app',
   '/',
-  '/css/style.css',
+  '/kit/css/tokens.css',
+  '/kit/css/base.css',
+  '/kit/css/components.css',
+  '/kit/css/shell.css',
+  '/kit/css/backgrounds.css',
+  '/kit/css/sidebar.css',
+  '/kit/css/reader.css',
+  '/kit/css/bunt.css',
+  '/css/app.css',
+  '/css/books.css',
+  '/css/panels.css',
+  '/css/tools.css',
+  '/css/responsive.css',
+  '/css/dashboard.css',
+  '/css/insights.css',
+  '/css/requests.css',
+  '/css/reader.css',
+  '/css/circle.css',
+  '/css/bunt.css',
+  '/css/navigation.css',
+  '/css/covers.css',
+  '/css/spines.css',
+  '/css/touch.css',
+  '/css/utilities.css',
+  '/css/share.css',
+  '/kit/css/reader-page.css',
+  '/kit/js/backgrounds.js',
+  '/kit/js/bg-patterns.js',
+  '/kit/js/dom.js',
+  '/kit/js/reader.js',
+  '/kit/js/sidebar.js',
+  '/kit/js/theme.js',
+  '/kit/js/theme-boot.js',
+  '/kit/js/ui.js',
+  '/kit/fonts/big-shoulders-display-latin.woff2',
+  '/kit/fonts/instrument-sans-italic-latin.woff2',
+  '/kit/fonts/instrument-sans-latin.woff2',
+  '/kit/fonts/instrument-serif-italic-latin.woff2',
+  '/kit/fonts/instrument-serif-latin.woff2',
   '/js/api.js',
   '/js/brand.js',
-  '/js/bg-patterns.js',
   '/js/ui.js',
   '/js/ui-sync.js',
   '/js/app.js',
-  '/js/bunt-mode.js',
+  '/js/theme.js',
   '/js/add-book.js',
   '/js/book-detail.js',
   '/js/book-state.js',
@@ -142,7 +179,7 @@ self.addEventListener('fetch', (event) => {
 
   // 1. Covers & Fonts & Icons: Cache-First for instant offline viewing in bookstores/libraries.
   if (
-    url.pathname.startsWith('/fonts/')
+    url.pathname.startsWith('/kit/fonts/')
     || url.pathname.startsWith('/icons/')
     || /^\/api\/(public\/)?(books\/[^/]+\/cover|covers\/[^/]+)/.test(url.pathname)
   ) {

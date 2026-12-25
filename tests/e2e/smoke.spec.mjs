@@ -115,9 +115,9 @@ test.describe('Logo und Favicon (T30)', () => {
     await expect(page.locator('.logo .brand-mark')).toBeVisible();
     // T74: Darstellung liegt in der Seitenleiste, auf dem Handy unter „Mehr“.
     const scope = isMobile(testInfo) ? (await page.locator('#mobile-bottom-nav a[data-tab="mehr"]').click(), '.more-mode') : '#sb-display';
-    await page.locator(`${scope} [data-mode-btn="night"]`).click();
+    await page.locator(`${scope} [data-theme="night"]`).click();
     await expect(fav).toHaveAttribute('href', /icon-dark\.svg/);
-    await page.locator(`${scope} [data-mode-btn="day"]`).click();
+    await page.locator(`${scope} [data-theme="day"]`).click();
     await expect(fav).toHaveAttribute('href', /icon-light\.svg/);
   });
 

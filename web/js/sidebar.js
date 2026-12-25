@@ -1,12 +1,13 @@
 // Seitenleiste der angemeldeten App (T75). Nur Desktop: einblendbare Spalte links oder rechts.
 // Auf dem Handy (<= 960 px) gibt es keine Seitenleiste; ihre Inhalte liegen auf den Seiten
 // „Suche“ und „Mehr“ sowie im Filter-Blatt der Bücher-Seite.
-// Nicht auf öffentlichen Seiten und nicht im Reader (CSS: body.is-reader-mode).
+// Nicht auf öffentlichen Seiten und nicht im Reader (Kit: is-reading an <html>).
 // Reihenfolge: Darstellung oben, dann Suche, Ansicht und Aktionen, unten die Schnelllinks.
 
 import { $, esc } from './ui.js';
 import { initGlobalSearch } from './global-search.js';
-import { readPrefs, writePrefs, applySidebarPrefs } from './ui-prefs.js';
+import { getSidebar, initSidebar as initKitSidebar, setSidebar } from '/kit/js/sidebar.js';
+import { writePrefs, applySidebarPrefs } from './ui-prefs.js';
 import { modeSegmentHtml, logoutButtonHtml, performLogout } from './user-menu.js';
 import { getBooksDisplayMode, setBooksDisplayMode } from './bookshelf-spines.js';
 
@@ -28,34 +29,34 @@ function template(state) {
   const showLogout = state.me?.auth_mode !== 'none';
   return `
     <div class="app-sidebar-inner">
-      <section class="sb-section" id="sb-display" aria-label="Darstellung">
-        <span class="meta-label sb-label">Darstellung</span>
+      <section class="sidebar-section" id="sb-display" aria-label="Darstellung">
+        <span class="meta-label">Darstellung</span>
         ${modeSegmentHtml('sb-mode')}
       </section>
-      <section class="sb-section sb-search" aria-label="Suche">
+      <section class="sidebar-section sb-search" aria-label="Suche">
         <div id="gs-root"></div>
       </section>
-      <section class="sb-section" aria-label="Ansicht">
-        <span class="meta-label sb-label">Ansicht</span>
+      <section class="sidebar-section" aria-label="Ansicht">
+        <span class="meta-label">Ansicht</span>
         <div class="seg-group sb-view" role="group" aria-label="Regale oder normale Ansicht">
           <button type="button" data-sb-view="shelves" aria-pressed="false" title="Als horizontale Regale anzeigen">Regale</button>
           <button type="button" data-sb-view="grid" aria-pressed="false" title="Normale Ansicht als Cover-Raster" aria-label="Normale Ansicht">Normal</button>
         </div>
-        <nav class="sb-shelves" id="sb-shelves" aria-label="Regal auswählen" hidden></nav>
+        <nav class="sidebar-list sb-shelves" id="sb-shelves" aria-label="Regal auswählen" hidden></nav>
         <div class="seg-group sb-display" role="group" aria-label="Darstellungsart">
           <button type="button" data-sb-display="cover" aria-pressed="true" title="Bücher als Cover anzeigen">Cover</button>
           <button type="button" data-sb-display="spines" aria-pressed="false" title="Bücher als Buchrücken im Regal anzeigen">Buchrücken</button>
         </div>
       </section>
-      <section class="sb-section" aria-label="Aktionen">
-        <span class="meta-label sb-label">Aktionen</span>
-        <div class="sb-actions">
-          <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-surprise" data-sb-action="surprise" title="Zufallsauswahl">${svg('dice')}<span class="btn-lbl">Zufall</span></button>
-          <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-suggestions" data-sb-action="suggestions" title="Buchvorschläge">${svg('inbox')}<span class="btn-lbl">Vorschläge</span><span class="btn-badge" id="sb-sug-badge" hidden></span></button>
-          <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-shelves" data-sb-action="shelves" title="Regale verwalten">${svg('layers')}<span class="btn-lbl">Regale (<span id="sb-shelf-count">0</span>)</span></button>
-          <button type="button" class="btn btn--outline btn--sm sb-action" id="btn-manage-tags" data-sb-action="tags" title="Tags verwalten">${svg('tag')}<span class="btn-lbl">Tags (<span id="sb-tag-count">0</span>)</span></button>
-          ${isAdmin ? `<button type="button" class="btn btn--outline btn--sm sb-action" id="btn-open-public-requests" data-sb-action="public-requests" title="Öffentliche Buchanfragen &amp; Ablage">${svg('upload')}<span class="btn-lbl">Anfragen</span><span class="btn-badge" id="sb-req-badge" hidden></span></button>` : ''}
-          <a href="#/settings" class="btn btn--outline btn--sm sb-action" id="btn-open-tools" title="Konto und Einstellungen öffnen">${svg('sliders')}<span class="btn-lbl">Einstellungen</span></a>
+      <section class="sidebar-section" aria-label="Aktionen">
+        <span class="meta-label">Aktionen</span>
+        <div class="sidebar-list sb-actions">
+          <button type="button" class="sidebar-item" id="btn-surprise" data-sb-action="surprise" title="Zufallsauswahl">${svg('dice')}<span class="sidebar-item-label">Zufall</span></button>
+          <button type="button" class="sidebar-item" id="btn-open-suggestions" data-sb-action="suggestions" title="Buchvorschläge">${svg('inbox')}<span class="sidebar-item-label">Vorschläge</span><span class="btn-badge" id="sb-sug-badge" hidden></span></button>
+          <button type="button" class="sidebar-item" id="btn-manage-shelves" data-sb-action="shelves" title="Regale verwalten">${svg('layers')}<span class="sidebar-item-label">Regale</span><span class="sidebar-item-count" id="sb-shelf-count">0</span></button>
+          <button type="button" class="sidebar-item" id="btn-manage-tags" data-sb-action="tags" title="Tags verwalten">${svg('tag')}<span class="sidebar-item-label">Tags</span><span class="sidebar-item-count" id="sb-tag-count">0</span></button>
+          ${isAdmin ? `<button type="button" class="sidebar-item" id="btn-open-public-requests" data-sb-action="public-requests" title="Öffentliche Buchanfragen &amp; Ablage">${svg('upload')}<span class="sidebar-item-label">Anfragen</span><span class="btn-badge" id="sb-req-badge" hidden></span></button>` : ''}
+          <a href="#/settings" class="sidebar-item" id="btn-open-tools" title="Konto und Einstellungen öffnen">${svg('sliders')}<span class="sidebar-item-label">Einstellungen</span></a>
         </div>
       </section>
       <nav class="sb-links sb-footer-links" aria-label="Schnellzugriff">
@@ -111,35 +112,14 @@ function renderShelfList(state, visible) {
   if (key === shelfListKey) return;
   shelfListKey = key;
   const item = (id, label, count, pinned) => `
-    <button type="button" class="sb-shelf" data-sb-shelf="${esc(id)}" aria-pressed="${active === id}"${active === id ? ' aria-current="true"' : ''}>
-      <span class="sb-shelf-name">${pinned ? '<span aria-hidden="true">★ </span>' : ''}${esc(label)}</span>
-      ${count == null ? '' : `<span class="sb-shelf-count">${count}</span>`}
+    <button type="button" class="sidebar-item" data-sb-shelf="${esc(id)}" aria-pressed="${active === id}"${active === id ? ' aria-current="true"' : ''}>
+      <span class="sidebar-item-label">${pinned ? '<span aria-hidden="true">★ </span>' : ''}${esc(label)}</span>
+      ${count == null ? '' : `<span class="sidebar-item-count">${count}</span>`}
     </button>`;
   const total = (state.books || []).filter((b) => b.is_mine !== false).length;
   const sorted = [...shelves].sort((a, b) => (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0));
   host.innerHTML = item('all', 'Alle Regale', total, false)
     + sorted.map((sh) => item(sh.id, sh.name || 'Regal', sh.book_count ?? 0, sh.is_pinned)).join('');
-}
-
-function isDesktopOpen() {
-  return document.documentElement.dataset.sidebar !== 'closed';
-}
-
-function syncToggles() {
-  const desk = $('#btn-sidebar-toggle');
-  if (desk) {
-    const open = isDesktopOpen();
-    desk.setAttribute('aria-expanded', String(open));
-    desk.setAttribute('aria-label', open ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden');
-    desk.title = open ? 'Seitenleiste ausblenden' : 'Seitenleiste einblenden';
-  }
-}
-
-function toggleDesktop() {
-  const open = !isDesktopOpen();
-  document.documentElement.dataset.sidebar = open ? 'open' : 'closed';
-  writePrefs({ sidebarOpen: open });
-  syncToggles();
 }
 
 function onClick(e) {
@@ -173,15 +153,6 @@ function onClick(e) {
   }
 }
 
-// Die Seitenleiste beginnt direkt unter dem Header. Dessen Höhe steht in --site-header-h.
-function syncHeaderHeight() {
-  const header = document.getElementById('site-header');
-  if (!header) return;
-  const set = () => document.documentElement.style.setProperty('--site-header-h', `${header.offsetHeight}px`);
-  set();
-  if (typeof ResizeObserver === 'function') new ResizeObserver(set).observe(header);
-}
-
 // Baut die Seitenleiste einmal nach dem Login und verdrahtet die Desktop-Umschalter.
 export function initSidebar(deps) {
   ctx = deps;
@@ -190,21 +161,17 @@ export function initSidebar(deps) {
   document.body.classList.add('has-app-sidebar');
   aside.innerHTML = template(deps.state);
   aside.hidden = false;
-  syncHeaderHeight();
   initGlobalSearch({
     root: $('#gs-root', aside),
     state: deps.state,
     go: deps.go,
     ensureVisible: () => {
-      if (!isDesktopOpen()) toggleDesktop();
+      if (!getSidebar().open) setSidebar({ open: true });
     },
   });
   aside.addEventListener('click', onClick);
-  $('#btn-sidebar-toggle')?.addEventListener('click', toggleDesktop);
-  window.addEventListener('bib:sidebar-changed', () => { applySidebarPrefs(readPrefs()); syncToggles(); });
-  const desk = $('#btn-sidebar-toggle');
-  if (desk) desk.hidden = false;
-  applySidebarPrefs(readPrefs());
-  syncToggles();
+  $('#btn-sidebar-toggle').hidden = false;
+  initKitSidebar({ onChange: ({ open }) => writePrefs({ sidebarOpen: open }) });
+  applySidebarPrefs();
   refreshSidebar();
 }

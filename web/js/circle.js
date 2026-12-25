@@ -277,7 +277,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         <div class="state-box">
           <h2 class="serif-heading">Noch keine Aktivitäten im Feed</h2>
           <p class="meta-label">Folge anderen Nutzern im Tab „Lesekreis“, um ihre Lektüre, Bewertungen und Zitate hier live zu sehen.</p>
-          <button type="button" class="btn btn--outline btn--sm u-mt-12" id="circle-goto-members" title="Zur Mitgliederliste im Lesekreis wechseln">Nutzer entdecken</button>
+          <button type="button" class="btn btn--outline btn--sm u-mt-s3" id="circle-goto-members" title="Zur Mitgliederliste im Lesekreis wechseln">Nutzer entdecken</button>
         </div>
       `;
     }
@@ -367,7 +367,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
             ${c.is_following ? 'Entfolgen' : 'Folgen'}
           </button>
         </div>
-        <div class="toolbar u-mb-18">
+        <div class="toolbar u-mb-s4">
           <div class="search-field">
             <label class="sr-only" for="circle-catalog-search">Katalog durchsuchen</label>
             <input type="search" id="circle-catalog-search" class="input" value="${esc(circleState.memberSearch)}" placeholder="Katalog von ${esc(name)} durchsuchen …" aria-label="Katalog durchsuchen" />
@@ -550,7 +550,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         <div>
           <h1 class="section-title">Lesekreis</h1>
         </div>
-        <div class="u-flex u-items-center u-gap-10 u-wrap">
+        <div class="u-flex u-items-center u-gap-s2 u-wrap">
           <div class="seg-group" role="tablist" aria-label="Lesekreis-Ansichten">
             <button type="button" role="tab" data-circle-tab="feed" aria-selected="${circleState.tab === 'feed'}" aria-pressed="${circleState.tab === 'feed'}" title="Aktivitäten der gefolgten Nutzer anzeigen">Feed</button>
             <button type="button" role="tab" data-circle-tab="members" aria-selected="${circleState.tab === 'members'}" aria-pressed="${circleState.tab === 'members'}" title="Mitglieder und freigegebene Kataloge ansehen">Lesekreis (${circleState.members.length})</button>

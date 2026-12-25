@@ -112,7 +112,7 @@ test.describe('Seitenleiste (T75)', () => {
     await expect(page.locator('[data-more-action="shelves"]')).toBeVisible();
     await expect(page.locator('[data-more-action="tags"]')).toBeVisible();
     await expect(page.locator('[data-more-action="surprise"]')).toBeVisible();
-    await expect(page.locator('.more-mode [data-mode-btn]')).toHaveCount(3);
+    await expect(page.locator('.more-mode [data-theme]')).toHaveCount(3);
     await expect(page.locator('#btn-open-public-view')).toHaveCount(0);
   });
 });

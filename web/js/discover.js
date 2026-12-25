@@ -67,7 +67,7 @@ function renderSurpriseCard(b, coverProxyFn) {
       <div class="dash-reading-info">
         <strong class="disc-surprise-title">${esc(b.title)}</strong>
         <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannt')}${b.published_year ? `, ${esc(b.published_year)}` : ''}</span>
-        <span class="meta-label u-mt-4">${esc(b.reason)}</span>
+        <span class="meta-label u-mt-s1">${esc(b.reason)}</span>
         <div class="dash-reading-actions">
           <button type="button" class="btn btn--outline btn--sm" data-surprise-wish title="Dieses Buch auf deine Wunschliste setzen">+ Wunschliste</button>
           <a class="btn btn--outline btn--sm" href="${esc(b.source_url)}" target="_blank" rel="noopener noreferrer" title="Empfehlung bei der Quelle öffnen">${b.source === 'preise' ? 'Wikidata' : esc(b.source_label)} <span aria-hidden="true">↗</span></a>
@@ -86,7 +86,7 @@ function renderRecCard(b, coverUrlFn) {
       <div class="dash-reading-info">
         <a class="dash-reading-title" href="#/book/${esc(b.id)}">${esc(b.title)}</a>
         <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannt')}${b.page_count ? `, ${b.page_count} Seiten` : ''}</span>
-        <div class="continent-chips u-mt-6">
+        <div class="continent-chips u-mt-s2">
           ${(b.reasons || []).slice(0, 3).map((r) => `<span class="continent-chip" style="font-size:0.6875rem;padding:2px 7px;">${esc(r)}</span>`).join('')}
         </div>
       </div>
@@ -192,7 +192,7 @@ function renderUniverseSvg(universe, filterGenre, filterStatus) {
         ${nodesSvg}
       </svg>
     </div>
-    <div class="hm-legend u-mt-8">
+    <div class="hm-legend u-mt-s2">
       <span class="meta-label" id="uni-hover-info">Ein Tipp auf einen Punkt öffnet das Buch.</span>
       <span class="meta-label">Linien: <strong class="u-red">Reihe</strong>, <strong style="color:var(--blue);">Autor</strong>, Genre</span>
     </div>
@@ -222,7 +222,7 @@ export function renderDiscoverView(
     </div>
 
     ${(recs.top_genres?.length || recs.favorite_authors?.length) ? `
-      <div class="continent-chips u-m-0 u-mb-18">
+      <div class="continent-chips u-m-0 u-mb-s4">
         ${(recs.top_genres || []).slice(0, 4).map((g) => `<span class="continent-chip">Genre: <strong>${esc(g)}</strong></span>`).join('')}
         ${(recs.favorite_authors || []).slice(0, 3).map((a) => `<span class="continent-chip">Autor: <strong>${esc(a)}</strong></span>`).join('')}
       </div>
@@ -410,7 +410,7 @@ export function renderDiscoverView(
               <div class="dash-reading-info">
                 <span class="dash-reading-title">${esc(it.title)}</span>
                 <span class="meta-label">${esc((it.authors || []).join(', ') || 'Unbekannt')}${it.published_year ? ` · ${it.published_year}` : ''}${it.score_avg ? ` · ★ ${it.score_avg.toFixed(1)}` : ''}</span>
-                <span class="meta-label u-mt-4">${esc(it.reason)}</span>
+                <span class="meta-label u-mt-s1">${esc(it.reason)}</span>
                 <div class="dash-reading-actions">
                   <button type="button" class="btn btn--outline btn--sm" data-ext-wl="${idx}" title="Diesen Vorschlag auf deine Wunschliste setzen">+ Wunschliste</button>
                 </div>

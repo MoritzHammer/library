@@ -129,3 +129,17 @@ test('Konflikt: zum Stand des anderen Geräts springen', async ({ page }) => {
   await expect(page.locator('#reader-conflict')).toBeHidden();
   expect(await pendingIn(page)).toEqual({});
 });
+
+test('alle Knöpfe der Reader-Leiste liegen im Bild, Schrift lässt sich öffnen', async ({ page }) => {
+  await mockReader(page);
+  await page.goto(`/app#/read/${BOOK}/${FILE}`);
+  await expect(page.locator('#reader-content')).toBeVisible();
+  const width = page.viewportSize().width;
+  for (const btn of await page.locator('.reader-bar button').all()) {
+    const box = await btn.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+  }
+  await page.locator('#reader-settings').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});

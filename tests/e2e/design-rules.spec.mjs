@@ -29,6 +29,6 @@ test('Einstellungen: höchstens ein Hauptknopf sichtbar, aktiver Modus markiert,
     expect(await page.locator('#main .btn--primary:visible').count(), view).toBeLessThanOrEqual(1);
   }
   await page.goto('/app#/settings/darstellung');
-  await expect(page.locator('#sec-darstellung [data-mode-btn="day"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#sec-darstellung [data-theme="day"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.settings-back')).toBeVisible({ visible: testInfo.project.name === 'mobile-390' });
 });

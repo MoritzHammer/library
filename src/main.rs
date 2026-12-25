@@ -221,7 +221,7 @@ async fn request_logger(State(state): State<AppState>, req: Request, next: Next)
 
     let is_static = path.starts_with("/css/")
         || path.starts_with("/js/")
-        || path.starts_with("/fonts/")
+        || path.starts_with("/kit/")
         || path.starts_with("/icons/")
         || path == "/favicon.svg"
         || path == "/manifest.webmanifest"

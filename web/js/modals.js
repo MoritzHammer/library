@@ -49,8 +49,8 @@ export function createFeatureModals({
       const wlId = state.me?.wishlist_shelf_id;
 
       body.innerHTML = `
-        <form id="surprise-form" class="panel u-mb-14">
-          <div class="form-grid u-mb-12">
+        <form id="surprise-form" class="panel u-mb-s3">
+          <div class="form-grid u-mb-s3">
             <div class="field">
               <label for="surp-status">Status</label>
               <select id="surp-status" class="select">
@@ -76,11 +76,11 @@ export function createFeatureModals({
               </select>
             </div>
           </div>
-          <label class="checkbox-row u-mb-12">
+          <label class="checkbox-row u-mb-s3">
             <input type="checkbox" id="surp-owned" checked />
             <span>Nur verfügbare Bücher</span>
           </label>
-          <div class="u-flex u-gap-8 u-wrap">
+          <div class="u-flex u-gap-s2 u-wrap">
             <button type="button" class="btn btn--primary btn--sm" id="btn-surp-one" title="Ein zufälliges passendes Buch ziehen">1 Buch ziehen</button>
             <button type="button" class="btn btn--outline btn--sm" id="btn-surp-five" title="Bis zu fünf zufällige passende Bücher anzeigen">5 zur Auswahl</button>
             <span class="meta-label" id="surp-pool-count" style="align-self:center;"></span>
@@ -295,7 +295,7 @@ export function createFeatureModals({
           ` : ''}
 
           <div class="drop-mobi-info">
-            <strong>Format-Hinweis:</strong> Bitte möglichst <code>.mobi</code>-Dateien ablegen (für fremde Kindles). EPUBs aus deiner Bibliothek werden auf Wunsch automatisch nach <code>.mobi</code> konvertiert und isoliert in der Ablage gespeichert.${statusBits.length ? `<div class="meta-label u-mt-4">${esc(statusBits.join(' · '))}</div>` : ''}
+            <strong>Format-Hinweis:</strong> Bitte möglichst <code>.mobi</code>-Dateien ablegen (für fremde Kindles). EPUBs aus deiner Bibliothek werden auf Wunsch automatisch nach <code>.mobi</code> konvertiert und isoliert in der Ablage gespeichert.${statusBits.length ? `<div class="meta-label u-mt-s1">${esc(statusBits.join(' · '))}</div>` : ''}
           </div>
 
           ${lastWarnings.length ? `
@@ -321,7 +321,7 @@ export function createFeatureModals({
 
           ${libraryFileBooks.length ? `
             <div class="pub-drop-subblock">
-              <div class="panel-head u-mb-8">
+              <div class="panel-head u-mb-s2">
                 <h4 class="shelf-title u-text-sm">Aus eigener Bibliothek bereitstellen</h4>
                 <span class="meta-label">Kopiert .mobi oder konvertiert .epub -&gt; .mobi</span>
               </div>
@@ -338,7 +338,7 @@ export function createFeatureModals({
                     `).join('') || '<option value="">Kein Treffer</option>'}
                   </select>
                 </div>
-                <div class="u-flex u-gap-6 u-wrap">
+                <div class="u-flex u-gap-s2 u-wrap">
                   <button type="button" class="btn btn--outline btn--sm" id="btn-drop-lib-now" title="Ausgewähltes Buch sofort als .mobi in der Ablage bereitstellen">Sofort (.mobi)</button>
                   <button type="button" class="btn btn--outline btn--sm" id="btn-drop-lib-queue" title="Ausgewähltes Buch in die Nacht-Queue zur .mobi-Konvertierung einreihen">In Nacht-Queue</button>
                 </div>
@@ -347,7 +347,7 @@ export function createFeatureModals({
           ` : ''}
 
           <div class="pub-drop-subblock">
-            <div class="panel-head u-mb-8">
+            <div class="panel-head u-mb-s2">
               <h4 class="shelf-title u-text-sm">Offene Buchanfragen (${openReqs.length})</h4>
               ${doneReqs.length ? `<span class="meta-label">${doneReqs.length} erledigt</span>` : ''}
             </div>
@@ -388,15 +388,15 @@ export function createFeatureModals({
           </div>
 
           <div class="pub-drop-subblock">
-            <div class="panel-head u-mb-8">
+            <div class="panel-head u-mb-s2">
               <h4 class="shelf-title u-text-sm">Öffentlich bereitgestellte Dateien (${files.length})</h4>
-              <div class="u-flex u-gap-6 u-wrap u-items-center">
+              <div class="u-flex u-gap-s2 u-wrap u-items-center">
                 ${files.length ? `<a href="${api.adminDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm">ZIP testen</a>` : ''}
                 ${files.length ? `<button type="button" class="btn btn--danger btn--sm" id="btn-admin-clear-drops" title="Alle öffentlich bereitgestellten Dateien entfernen">Alle leeren</button>` : ''}
               </div>
             </div>
             ${nonMobiStored.length ? `
-              <div class="drop-mobi-warn u-mb-8">
+              <div class="drop-mobi-warn u-mb-s2">
                 <strong>Hinweis:</strong> ${nonMobiStored.length} ${nonMobiStored.length === 1 ? 'Datei ist keine .mobi-Datei' : 'Dateien sind keine .mobi-Dateien'}.
               </div>
             ` : ''}
@@ -706,8 +706,8 @@ export function createFeatureModals({
           body.innerHTML = `
             <div class="empty-state">
               <strong>Keine möglichen Duplikate gefunden.</strong>
-              <p class="meta-label u-mt-6">Alle bekannten Paare wurden bereits geprüft oder zusammengeführt.</p>
-              <button type="button" class="btn btn--outline btn--sm u-mt-10" id="btn-dup-rescan" title="Bibliothek erneut auf Duplikate prüfen">Erneut prüfen</button>
+              <p class="meta-label u-mt-s2">Alle bekannten Paare wurden bereits geprüft oder zusammengeführt.</p>
+              <button type="button" class="btn btn--outline btn--sm u-mt-s2" id="btn-dup-rescan" title="Bibliothek erneut auf Duplikate prüfen">Erneut prüfen</button>
             </div>
           `;
           $('#btn-dup-rescan', body)?.addEventListener('click', loadAndRender);
@@ -934,8 +934,8 @@ export function createFeatureModals({
           body.innerHTML = `
             <div class="empty-state">
               <strong>Keine offenen Qualitätsprobleme.</strong>
-              <p class="meta-label u-mt-6">Alle Regeln sind erfüllt oder bereits geprüft. Manuelle Korrekturen bleiben geschützt.</p>
-              <button type="button" class="btn btn--outline btn--sm u-mt-10" id="btn-quality-rescan" title="Metadaten-Qualität erneut prüfen">Erneut prüfen</button>
+              <p class="meta-label u-mt-s2">Alle Regeln sind erfüllt oder bereits geprüft. Manuelle Korrekturen bleiben geschützt.</p>
+              <button type="button" class="btn btn--outline btn--sm u-mt-s2" id="btn-quality-rescan" title="Metadaten-Qualität erneut prüfen">Erneut prüfen</button>
             </div>
           `;
           $('#btn-quality-rescan', body)?.addEventListener('click', loadAndRender);
@@ -968,7 +968,7 @@ export function createFeatureModals({
                   <div class="quality-card-head">
                     <div>
                       <a class="dup-book-title" href="#/book/${encodeURIComponent(it.book_id)}" data-qi-open>${esc(it.book_title || 'Unbenanntes Buch')}</a>
-                      <div class="meta-label u-mt-2">
+                      <div class="meta-label u-mt-s1">
                         ${esc(info.label)} · Feld: ${esc(fieldLabel)} · Herkunft: ${esc(srcLabel)}
                       </div>
                     </div>
@@ -1112,7 +1112,7 @@ export function createFeatureModals({
           body.innerHTML = `
             <div class="empty-state">
               <strong>Alle Einträge bearbeitet.</strong>
-              <p class="meta-label u-mt-6">Keine offenen Bücher mehr in der Import-Nachbearbeitung.</p>
+              <p class="meta-label u-mt-s2">Keine offenen Bücher mehr in der Import-Nachbearbeitung.</p>
             </div>`;
           return;
         }
@@ -1356,7 +1356,7 @@ export function createFeatureModals({
             <form id="jobs-settings-form" class="jobs-settings-grid">
               <div class="field">
                 <label for="job-time">Nachtlauf-Uhrzeit</label>
-                <div class="u-flex u-gap-6 u-items-center">
+                <div class="u-flex u-gap-s2 u-items-center">
                   <input type="time" id="job-time" class="input input--sm" value="${isOff ? '03:00' : esc(s.nightly_job_time || '03:00')}" ${isOff ? 'disabled' : ''} />
                   <label class="checkbox-row" style="margin:0;white-space:nowrap;">
                     <input type="checkbox" id="job-time-off" ${isOff ? 'checked' : ''} />
@@ -1394,7 +1394,7 @@ export function createFeatureModals({
           </div>
 
           <div class="pub-drop-subblock">
-            <div class="panel-head u-mb-8">
+            <div class="panel-head u-mb-s2">
               <h4 class="shelf-title u-text-sm">Warteschlange (${jobs.length})</h4>
               <span class="meta-label">${queuedCount} offen · sequentiell bei Nachtlauf</span>
             </div>
@@ -1432,7 +1432,7 @@ export function createFeatureModals({
 
           ${isAdmin ? `
             <div class="pub-drop-subblock">
-              <div class="panel-head u-mb-8">
+              <div class="panel-head u-mb-s2">
                 <h4 class="shelf-title u-text-sm">SQLite-Datenbank-Backups (${backups.length})</h4>
                 <button type="button" class="btn btn--outline btn--sm" id="btn-backup-now" title="Datenbank-Backup jetzt sofort erstellen">Jetzt sichern</button>
               </div>

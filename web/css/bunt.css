@@ -1,0 +1,334 @@
+/* Qualitätsprüfung, Bunt-Modus der eigenen Bausteine, Tierliste. */
+/* ─── QUALITY INBOX (T10) & SYNC DIAGNOSIS (T25) ─── */
+.quality-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.quality-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.quality-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.quality-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.quality-meta-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.quality-meta-cell code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  word-break: break-word;
+}
+.quality-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.quality-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.sync-diag-summary {
+  margin-bottom: var(--space-3);
+}
+.sync-diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sync-diag-row {
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .quality-edit-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .quality-actions {
+    justify-content: flex-end;
+  }
+}
+
+/* ─── T61: LIQUID-GLASS CONTROLS FOR MOBILE & PWA STANDALONE ─── */
+@media (max-width: 960px), (display-mode: standalone) {
+  .site-header {
+    border-bottom: 1px solid var(--glass-border);
+  }
+  .mobile-menu {
+    background: transparent;
+    border-top: 1px solid var(--glass-border);
+  }
+}
+
+@media (max-width: 960px) {
+  body.has-bottom-nav .site-footer {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom)); /* kit-ok: Platz für die untere Leiste */
+  }
+  body.has-bottom-nav .toast-stack {
+    bottom: calc(82px + env(safe-area-inset-bottom)); /* kit-ok: Platz für die untere Leiste */
+  }
+  body.has-bottom-nav .bulk-bar {
+    bottom: calc(78px + env(safe-area-inset-bottom)); /* kit-ok: Platz für die untere Leiste */
+  }
+}
+
+@media (max-width: 640px) {
+  .modal-dialog {
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+  }
+  .modal-dialog::before {
+    flex-shrink: 0;
+    pointer-events: none;
+  }
+  .modal-head {
+    padding-top: var(--space-2);
+  }
+}
+
+/* ─── T60: BAUHAUS BUNT-MODUS (TAG & NACHT, WCAG AA >= 4.5:1) ─── */
+
+:root.is-night.is-bunt {
+  --bunt-border-blue: color-mix(in srgb, var(--line-strong) 58%, var(--blue));
+  --bunt-border-red: color-mix(in srgb, var(--line-strong) 58%, var(--red));
+  --bunt-border-yellow: color-mix(in srgb, var(--line-strong) 58%, var(--yellow));
+  --glass-bg-strong: color-mix(in srgb, var(--bunt-paper-blue) 90%, transparent);
+  --glass-border: var(--bunt-border-blue);
+}
+
+/* Header, Footer & Navigation */
+:root.is-bunt .site-footer {
+  background: var(--bunt-paper-blue);
+  border-top: 2px solid var(--red);
+  border-image: linear-gradient(90deg, var(--yellow) 0 33.33%, var(--red) 33.33% 66.66%, var(--blue) 66.66% 100%) 1; /* kit-ok: Zeichnung auf dem Cover */
+}
+:root.is-bunt .mobile-menu {
+  background: var(--bunt-paper-blue);
+  border-top: 2px solid var(--bunt-border-blue);
+}
+:root.is-bunt .nav-tab[aria-current="page"] {
+  border-bottom: 3px solid var(--blue);
+}
+
+/* Mode-Switch im Bunt-Modus */
+:root.is-bunt .mode-switch {
+  border-color: var(--bunt-border-blue);
+}
+
+/* Überschriften & Typo-Highlights */
+:root.is-bunt .shelf-title {
+  color: var(--ink);
+}
+:root.is-bunt .detail-title {
+  color: var(--ink);
+  border-left: 5px solid var(--blue);
+  padding-left: var(--space-3);
+}
+:root.is-bunt .detail-authors {
+  color: var(--blue);
+}
+:root.is-bunt .author-link {
+  color: var(--blue);
+}
+:root.is-bunt .panel-head .meta-label,
+:root.is-bunt .kpi-card .meta-label,
+:root.is-bunt .book-foot {
+  color: var(--blue);
+}
+:root.is-bunt .btn .meta-label {
+  color: inherit;
+}
+
+/* Panels */
+:root.is-bunt .panel-head {
+  border-bottom-color: var(--bunt-border-blue);
+}
+:root.is-bunt .panel-head .shelf-title,
+:root.is-bunt .panel-head h2,
+:root.is-bunt .panel-head h3 {
+  color: var(--blue);
+}
+:root.is-bunt .panel:nth-of-type(3n+2) .panel-head {
+  border-bottom-color: var(--bunt-border-yellow);
+}
+:root.is-bunt .panel:nth-of-type(3n+2) .panel-head .shelf-title,
+:root.is-bunt .panel:nth-of-type(3n+2) .panel-head h2,
+:root.is-bunt .panel:nth-of-type(3n+2) .panel-head h3 {
+  color: var(--yellow-deep);
+}
+:root.is-bunt .panel:nth-of-type(3n+3) .panel-head {
+  border-bottom-color: var(--bunt-border-red);
+}
+:root.is-bunt .panel:nth-of-type(3n+3) .panel-head .shelf-title,
+:root.is-bunt .panel:nth-of-type(3n+3) .panel-head h2,
+:root.is-bunt .panel:nth-of-type(3n+3) .panel-head h3 {
+  color: var(--red);
+}
+
+/* KPI-Karten */
+:root.is-bunt .kpi-card {
+  background: var(--bunt-surface-blue);
+  border: 1px solid var(--bunt-border-blue);
+  border-top: 4px solid var(--blue);
+}
+:root.is-bunt .kpi-card .kpi-value {
+  color: var(--blue);
+}
+:root.is-bunt .kpi-card--blue,
+:root.is-bunt .kpi-card:not(.kpi-card--red):not(.kpi-card--yellow):nth-child(3n+1) {
+  background: var(--bunt-surface-blue);
+  border-color: var(--bunt-border-blue);
+  border-top-color: var(--blue);
+}
+:root.is-bunt .kpi-card--blue .kpi-value,
+:root.is-bunt .kpi-card:not(.kpi-card--red):not(.kpi-card--yellow):nth-child(3n+1) .kpi-value {
+  color: var(--blue);
+}
+:root.is-bunt .kpi-card--red,
+:root.is-bunt .kpi-card:not(.kpi-card--blue):not(.kpi-card--yellow):nth-child(3n+2) {
+  background: var(--bunt-surface-red);
+  border-color: var(--bunt-border-red);
+  border-top-color: var(--red);
+}
+:root.is-bunt .kpi-card--red .kpi-value,
+:root.is-bunt .kpi-card:not(.kpi-card--blue):not(.kpi-card--yellow):nth-child(3n+2) .kpi-value {
+  color: var(--red);
+}
+:root.is-bunt .kpi-card--yellow,
+:root.is-bunt .kpi-card:not(.kpi-card--red):not(.kpi-card--blue):nth-child(3n+3) {
+  background: var(--bunt-surface-yellow);
+  border-color: var(--bunt-border-yellow);
+  border-top-color: var(--yellow);
+}
+:root.is-bunt .kpi-card--yellow .kpi-value,
+:root.is-bunt .kpi-card:not(.kpi-card--red):not(.kpi-card--blue):nth-child(3n+3) .kpi-value {
+  color: var(--yellow-deep);
+}
+
+/* Buchkarten */
+:root.is-bunt .book-card {
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--bunt-surface-blue);
+  border: 1px solid var(--bunt-border-blue);
+  border-top: 3px solid var(--blue);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+:root.is-bunt .book-card .book-cover-frame {
+  border-color: var(--bunt-border-blue);
+}
+:root.is-bunt .book-card:nth-child(3n+2) {
+  background: var(--bunt-surface-yellow);
+  border-color: var(--bunt-border-yellow);
+  border-top-color: var(--yellow);
+}
+:root.is-bunt .book-card:nth-child(3n+2) .book-cover-frame {
+  border-color: var(--bunt-border-yellow);
+}
+:root.is-bunt .book-card:nth-child(3n+3) {
+  background: var(--bunt-surface-red);
+  border-color: var(--bunt-border-red);
+  border-top-color: var(--red);
+}
+:root.is-bunt .book-card:nth-child(3n+3) .book-cover-frame {
+  border-color: var(--bunt-border-red);
+}
+:root.is-bunt .book-card .book-title {
+  color: var(--ink);
+}
+@media (hover: hover) {
+  :root.is-bunt .book-card:hover .book-title { color: var(--blue); }
+  :root.is-bunt .book-card:nth-child(3n+2):hover .book-title { color: var(--yellow-deep); }
+  :root.is-bunt .book-card:nth-child(3n+3):hover .book-title { color: var(--red); }
+}
+
+/* Zitatkarten */
+:root.is-bunt .quote-card {
+  background: var(--bunt-paper-blue);
+  border: 1px solid var(--bunt-border-blue);
+  border-left: 4px solid var(--blue);
+}
+:root.is-bunt .quote-card:nth-child(3n+2) {
+  background: var(--bunt-paper-yellow);
+  border-color: var(--bunt-border-yellow);
+  border-left-color: var(--yellow);
+}
+:root.is-bunt .quote-card:nth-child(3n+3) {
+  background: var(--bunt-paper-red);
+  border-color: var(--bunt-border-red);
+  border-left-color: var(--red);
+}
+:root.is-bunt .quote-card.is-favorite {
+  background: var(--bunt-surface-yellow);
+  border-color: var(--bunt-border-yellow);
+  border-left: 5px solid var(--yellow);
+}
+:root.is-bunt .quote-card-foot {
+  border-top-color: var(--bunt-border-blue);
+}
+:root.is-bunt .quote-note {
+  border-left-color: var(--red);
+  color: var(--ink-2);
+}
+:root.is-bunt .quote-book-link strong {
+  color: var(--blue);
+}
+
+/* Werkzeug-Sektionen */
+
+/* Modals & Mobile Anpassungen */
+:root.is-bunt .modal-dialog {
+  border: 1px solid var(--bunt-border-blue);
+}
+:root.is-bunt .modal-head {
+  border-bottom-color: var(--bunt-border-blue);
+}
+
+/* Tierliste */
+.tier-board { display: flex; flex-direction: column; border: 2px solid var(--ink); }
+.tier-row { display: flex; border-bottom: 2px solid var(--ink); }
+.tier-row:last-child { border-bottom: 0; }
+.tier-label { flex: 0 0 110px; display: flex; align-items: center; padding: var(--space-1); }
+.tier-name {
+  width: 100%; background: transparent; border: 0; color: inherit;
+  font: inherit; font-weight: 800; font-size: var(--text-md); text-align: center;
+}
+.tier-name:focus-visible { outline: 2px solid currentColor; }
+.tier-drop { flex: 1; display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1); min-height: 190px; align-content: flex-start; }
+.tier-drop.is-over { outline: 3px dashed var(--red); outline-offset: -3px; }
+.tier-book {
+  width: calc(120px * var(--cover-scale)); height: calc(180px * var(--cover-scale)); padding: 0; border: 2px solid transparent; background: var(--muted);
+  cursor: grab; overflow: hidden; font-size: var(--text-sm); line-height: 1.15; color: var(--on-color); text-align: left;
+}
+.tier-book img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tier-book.is-selected { border-color: var(--red); outline: 2px solid var(--red); }
+@media (max-width: 640px) { .tier-label { flex-basis: 78px; } }
+.tier-row--removed .tier-drop { min-height: 80px; opacity: 0.8; }
+.tier-row--removed .tier-name { text-align: center; width: 100%; font-weight: 800; }
+@media (max-width: 640px) { .tier-book { width: calc(84px * var(--cover-scale)); height: calc(126px * var(--cover-scale)); } .tier-drop { min-height: 136px; } }
+
+.modal-dialog--full {
+  width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh;
+  max-height: 100vh; max-height: 100dvh; border-radius: 0; margin: 0;
+}

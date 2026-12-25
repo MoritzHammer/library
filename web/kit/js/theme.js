@@ -1,0 +1,60 @@
+// Umschalter: <div class="seg-group"> mit Knöpfen data-theme="day|night|system" und auf Wunsch "bunt".
+// Bunt liegt über Tag oder Nacht und braucht /kit/css/bunt.css. Tag, Nacht und System beenden Bunt.
+// Ereignis: 'kit:theme' nach jedem Wechsel, zum Beispiel für Hintergrund und Reader.
+const KEY = 'mh_theme';
+const BUNT_KEY = 'mh_bunt';
+const dark = matchMedia('(prefers-color-scheme: dark)');
+
+function store(key, value) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch { /* gilt dann nur bis zum Neuladen */ }
+}
+
+export function getTheme() {
+  try { return localStorage.getItem(KEY) || 'system'; } catch { return 'system'; }
+}
+
+export const isBunt = () => document.documentElement.classList.contains('is-bunt');
+
+function paint(choice) {
+  const night = choice === 'system' ? dark.matches : choice === 'night';
+  const root = document.documentElement;
+  root.classList.toggle('is-night', night);
+  const paper = getComputedStyle(root).getPropertyValue('--paper').trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', paper);
+  syncThemeButtons(choice);
+  dispatchEvent(new CustomEvent('kit:theme'));
+}
+
+export function syncThemeButtons(choice = getTheme()) {
+  const active = isBunt() ? 'bunt' : choice;
+  for (const btn of document.querySelectorAll('button[data-theme]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.theme === active));
+  }
+}
+
+export function setBunt(on) {
+  document.documentElement.classList.toggle('is-bunt', on);
+  store(BUNT_KEY, on ? '1' : null);
+  paint(getTheme());
+}
+
+export function setTheme(choice) {
+  store(KEY, choice === 'system' ? null : choice);
+  document.documentElement.classList.remove('is-bunt');
+  store(BUNT_KEY, null);
+  paint(choice);
+}
+
+export function initTheme() {
+  paint(getTheme());
+  dark.addEventListener('change', () => { if (getTheme() === 'system') paint('system'); });
+  document.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('button[data-theme]') : null;
+    if (!btn) return;
+    if (btn.dataset.theme === 'bunt') setBunt(!isBunt());
+    else setTheme(btn.dataset.theme);
+  });
+}

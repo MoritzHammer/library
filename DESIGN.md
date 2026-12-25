@@ -2,9 +2,9 @@
 
 > **Für wen:** Dieses Dokument richtet sich an Claude (und andere KI-Agenten), die entweder an der Bibliothek weiterbauen oder ein **neues Projekt in exakt derselben Designsprache** aufsetzen. Es beschreibt nicht nur, *wie* die Oberfläche aussieht, sondern *warum*, *in welcher Rangfolge* Entscheidungen getroffen werden und *welche Muster* für Tabs, Übersichten, Einstellungen und Hierarchie gelten.
 >
-> **Quelle der Wahrheit:** `web/css/style.css` (Tokens und Komponenten), `web/index.html` (App-Shell), `web/js/*.js` (Aufbau der Seiten). Wenn dieses Dokument und der Code sich widersprechen, gilt der Code, und dieses Dokument wird nachgezogen.
+> **Quelle der Wahrheit:** Das Bauhaus-Kit (`web/kit/css/`: Tokens, Komponenten, Shell, Bunt, Hintergründe, Seitenleiste, Reader; Regeln in `kit/RULES.md`), `web/css/` (eigene Styles der Bibliothek), `web/index.html` (App-Shell), `web/js/*.js` (Aufbau der Seiten). Wenn dieses Dokument und der Code sich widersprechen, gilt der Code, und dieses Dokument wird nachgezogen.
 >
-> **Stand:** 18.12.2026, nach dem Handy-Umbau (v0.3.29, T89 bis T94). Die Bilder in `docs/screenshots/` stammen teilweise von **vor** diesem Umbau (Großbuchstaben überall, sechs Ziele in der unteren Leiste, Schnell-Hinzufügen-Leiste auf dem Handy). Bei Abweichungen gelten die Regeln hier, nicht die Bilder.
+> **Stand:** 25.12.2026, nach der Umstellung auf das Bauhaus-Kit 0.6.0. Die Bilder in `docs/screenshots/` stammen teilweise von **vor** dem Handy-Umbau (v0.3.29) (Großbuchstaben überall, sechs Ziele in der unteren Leiste, Schnell-Hinzufügen-Leiste auf dem Handy). Bei Abweichungen gelten die Regeln hier, nicht die Bilder.
 
 ---
 
@@ -137,7 +137,7 @@ Diese beiden Blöcke sind das Herz der Sprache. Für ein neues Projekt **wörtli
   --ease-out:      cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-body.is-night {
+html.is-night {
   color-scheme: dark;
 
   --paper:         #101113;   /* mattes Graphit */
@@ -188,7 +188,7 @@ body.is-night {
 
 ### 3.3 Dritter Modus: „Bunt“
 
-`body.is-bunt` legt sich über Tag *oder* Nacht. Er überschreibt die Primärfarben leicht (`--red: #B21B1B` usw.) und erzeugt mit `color-mix()` getönte Varianten:
+`html.is-bunt` legt sich über Tag *oder* Nacht. Er überschreibt die Primärfarben leicht (`--red: #B21B1B` usw.) und erzeugt mit `color-mix()` getönte Varianten:
 
 ```css
 --bunt-surface-blue / -red / -yellow   /* Surface mit 7 bis 10 % Primärfarbe */
@@ -212,13 +212,13 @@ Drei selbst gehostete WOFF2-Dateien, **keine** externen Schriftquellen (DSGVO, o
 
 ```css
 @font-face { font-family: "Big Shoulders Display"; font-weight: 800 900; font-display: swap;
-  src: url("/fonts/big-shoulders-display-latin.woff2") format("woff2"); }
+  src: url("/kit/fonts/big-shoulders-display-latin.woff2") format("woff2"); }
 @font-face { font-family: "Instrument Sans"; font-weight: 400 700; font-display: swap;
-  src: url("/fonts/instrument-sans-latin.woff2") format("woff2"); }
+  src: url("/kit/fonts/instrument-sans-latin.woff2") format("woff2"); }
 @font-face { font-family: "Instrument Sans"; font-style: italic; font-weight: 400; font-display: swap;
-  src: url("/fonts/instrument-sans-italic-latin.woff2") format("woff2"); }
+  src: url("/kit/fonts/instrument-sans-italic-latin.woff2") format("woff2"); }
 @font-face { font-family: "Instrument Serif"; font-weight: 400; font-display: swap;
-  src: url("/fonts/instrument-serif-latin.woff2") format("woff2"); }
+  src: url("/kit/fonts/instrument-serif-latin.woff2") format("woff2"); }
 ```
 
 | Schrift | Gewicht | Wofür | Nie für |
@@ -283,7 +283,7 @@ Es gibt keine benannten Abstands-Tokens, aber eine feste Skala. Verwende **nur**
 
 Raster mit Karten nutzen immer `repeat(auto-fill | auto-fit, minmax(min(100%, Xpx), 1fr))`, damit bei 320 px nichts überläuft.
 
-**Keine `style`-Attribute für feste Werte.** Kleine Korrekturen laufen über die Hilfsklassen am Anfang von `style.css` (`.u-mt-10`, `.u-mb-14`, `.u-gap-8`, `.u-flex`, `.u-w-full` …), alles Größere bekommt eine eigene Klasse. `style` ist nur für berechnete Werte erlaubt (`style="width:${pct}%"`).
+**Keine `style`-Attribute für feste Werte.** Kleine Korrekturen laufen über die Hilfsklassen in `web/css/utilities.css` (`.u-mt-s1` bis `.u-mt-s4`, `.u-mb-s4`, `.u-gap-s2`, `.u-flex`, `.u-w-full` …), alles Größere bekommt eine eigene Klasse. `style` ist nur für berechnete Werte erlaubt (`style="width:${pct}%"`).
 
 ### 5.3 Breakpoints
 
@@ -332,7 +332,7 @@ Regeln: höchstens zwei bis drei Glasflächen gleichzeitig; Deckkraft 0,72 bis 0
 
 ### 6.2 Hintergrund
 
-Der Seitengrund ist ein `position: fixed`-Pseudo-Element auf `body::before` (kein `background-attachment: fixed`, das ist mobil teuer). Stile: Verläufe (`schlicht`, `sanft` = Standard, `warm`, `kuehl`, `bauhaus`, `aurora`, `sonnenuntergang`), SVG-Muster und Szenen (deterministisch erzeugt in `bg-patterns.js`). Der Farbanteil ist über `--bg-int` (Stärke 0 bis 100, Standard 40) begrenzt auf **höchstens 8 %**, damit alle Textkontraste AA bleiben.
+Der Seitengrund ist ein `position: fixed`-Pseudo-Element auf `body::before` (kein `background-attachment: fixed`, das ist mobil teuer). Stile: Verläufe (`schlicht`, `sanft` = Standard, `warm`, `kuehl`, `bauhaus`, `aurora`, `sonnenuntergang`), SVG-Muster und Szenen (deterministisch erzeugt in `web/kit/js/bg-patterns.js`). Der Farbanteil ist über `--bg-int` (Stärke 0 bis 100, Standard 40) begrenzt auf **höchstens 8 %**, damit alle Textkontraste AA bleiben.
 
 ---
 
@@ -742,7 +742,7 @@ Großes Feld (52 px, 1,0625rem). Ohne Eingabe: Schnellwahl als runde Chips (Rega
 
 ### 12.10 Reader (Vollbild)
 
-`body.is-reader-mode` blendet Kopfzeile, Fußzeile, untere Leiste und Seitenleiste aus. Inhalt max. 780 px breit, Leiste oben (`.reader-bar` als Surface-Panel: Zurück, Kapitelauswahl, Schriftgröße), Text in Serif mit Zeilenhöhe 1,72.
+`html.is-reading` blendet Kopfzeile, Fußzeile, untere Leiste und Seitenleiste aus. Inhalt max. 780 px breit, Leiste oben (`.reader-bar` aus dem Kit: Zurück, Kapitelauswahl, Aktionen, Knopf „Schrift“ für Schriftart, Größe, Abstand und Breite), Text in Serif mit Zeilenhöhe 1,72.
 
 ### 12.11 Öffentliche Seiten
 
@@ -839,7 +839,7 @@ Regeln:
 | Art | Ort | Begründung |
 | --- | --- | --- |
 | Konto, Profil, Freigaben, Dateiverhalten, Widget-Layout, Onboarding-Fortschritt | Server (`/api/me/...`) | gilt auf allen Geräten |
-| Tag/Nacht (`mh_theme`), Bunt (`lib_bunt_mode`), Hintergrund, Seitenbreite, Seitenleiste (`bib_ui_prefs`), Cover (`bib_cover_prefs`), eingeklappte Bereiche, Schriftgröße im Reader | `localStorage` | Gerätesache, kein Flackern, offline |
+| Tag/Nacht (`mh_theme`), Bunt (`mh_bunt`), Hintergrund, Seitenbreite, Seitenleiste (`bib_ui_prefs`), Cover (`bib_cover_prefs`), eingeklappte Bereiche, Schriftgröße im Reader | `localStorage` | Gerätesache, kein Flackern, offline |
 
 Gerätewerte werden **vor dem ersten Zeichnen** von einem kleinen, synchronen Skript gesetzt (`ui-boot.js`, `cover-boot.js`), das dieselben Gültigkeitsregeln wie das Modul anwendet. Eigene Datei, weil die Content-Security-Policy keine Inline-Skripte erlaubt. Gespeicherte Werte tragen eine Versionsnummer (`v: 2`), damit Standardänderungen migriert werden können.
 
@@ -855,7 +855,7 @@ Gerätewerte werden **vor dem ersten Zeichnen** von einem kleinen, synchronen Sk
 
 > **Aktionslisten in Einstellungen:** Mehrere gleichrangige Aktionen stehen als Zeilen (`.tool-list` > `.tool-row`: Name, ein Satz, rechts ein `.btn--outline`), zwei Bereiche nebeneinander in `.settings-cols`. Keine eigene Fläche im Panel, kein gefüllter Knopf je Zeile.
 
-Alle Komponenten sind in `style.css` definiert. Neue Projekte übernehmen diese Definitionen wörtlich.
+Die gemeinsamen Komponenten sind im Kit definiert (`web/kit/css/components.css`, `shell.css`), nur für die Bibliothek gedachte in `web/css/`. Neue Projekte spielen das Kit ein.
 
 ### 14.1 Knöpfe
 
@@ -1010,9 +1010,10 @@ Der Zustand der Darstellung steht an zwei Stellen und wird von CSS gelesen:
 
 | Wo | Attribut / Klasse | Werte | Gesetzt von |
 | --- | --- | --- | --- |
-| `<body>` | `.is-night` | an/aus | `app.js` (`mh_theme`, sonst System) |
-| `<body>` | `.is-bunt` | an/aus | `bunt-mode.js` (`lib_bunt_mode`) |
-| `<body>` | `.is-reader-mode`, `.is-public-view`, `.has-bottom-nav`, `.has-app-sidebar`, `.is-tour` | Ansichtszustand | Router |
+| `<html>` | `.is-night` | an/aus | Kit `theme-boot.js`, `theme.js` (`mh_theme`, sonst System) |
+| `<html>` | `.is-bunt` | an/aus | dito (`mh_bunt`) |
+| `<html>` | `.is-reading` | Reader offen | `reader.js` |
+| `<body>` | `.is-public-view`, `.has-bottom-nav`, `.has-app-sidebar`, `.is-tour` | Ansichtszustand | Router |
 | `<html>` | `data-bg`, `data-bg-kind`, `--bg-int`, `--bg-svg` | Hintergrund | `ui-boot.js`, `ui-prefs.js` |
 | `<html>` | `data-page-width` | schmal/standard/breit/voll | dito |
 | `<html>` | `data-sidebar`, `data-sidebar-side` | open/closed, left/right | dito |
@@ -1096,19 +1097,13 @@ Bevor du eine Zeile CSS schreibst, lege schriftlich fest:
 
 Die Zuordnung der Farben (Abschnitt 3.2) bleibt **gleich**: Rot = aktiv/Fortschritt/Gefahr, Blau = in Arbeit, Gelb = hinzufügen/bewerten, Grün = erledigt.
 
-### Schritt 2: Fundament wörtlich übernehmen
+### Schritt 2: Fundament aus dem Kit einspielen
 
-Kopiere aus diesem Repository:
-1. `web/fonts/*.woff2` (alle fünf Dateien) und die `@font-face`-Blöcke.
-2. Den Token-Block aus 3.1 (`:root` und `body.is-night`), optional den Bunt-Block aus `style.css` (Abschnitt „T60“).
-3. Reset, Basis (`html`, `body`, Auswahlfarbe, `cursor: pointer`-Liste, `:focus-visible`, `.skip-link`, `.wrap`, `.main-shell`, `[hidden] { display: none !important; }`).
-4. Typo-Klassen aus 4.2.
-5. Knöpfe, Felder, Segmente, Modus-Umschalter, Panels, Badges, Chips, Dialoge, Toasts, Zustände (Abschnitt 14).
-6. Kopfzeile, untere Leiste, Glas-Block (`@media (max-width: 960px), (display-mode: standalone)`), Reduced-Transparency-Fallbacks.
-7. Hintergrund-System (`body::before`, `data-bg`) und Seitenbreite.
-8. `ui-boot.js`-Prinzip (synchrones Setzen vor dem ersten Zeichnen) und die Theme-Logik (`mh_theme` darf geteilt werden, wenn beide Apps unter derselben Domain laufen und gleich aussehen sollen).
+Nichts von Hand kopieren. Das Fundament liegt im Repository Bauhaus-Kit und kommt mit `node <Bauhaus-Kit>/tools/sync.mjs <App-Ordner>` in die App: Tokens, Schriften, Komponenten, Shell, Bunt, Hintergründe, Seitenleiste und Reader nach `web/kit/`, Regeln und Prüfwerkzeug nach `kit/`.
 
-Benenne nichts um. Gleiche Klassennamen machen es leichter, später Verbesserungen zwischen den Projekten zu übertragen.
+- Reihenfolge der Styles: `tokens`, `base`, `components`, `shell`, danach nach Bedarf `backgrounds`, `sidebar`, `reader`, `bunt`, zuletzt die eigenen Dateien.
+- `kit/` und `web/kit/` werden nie in der App geändert. Verbesserungen gehen ins Kit und werden neu eingespielt.
+- `node kit/check.mjs` prüft die App gegen die Regeln in `kit/RULES.md`.
 
 ### Schritt 3: Shell bauen
 
@@ -1150,8 +1145,12 @@ Abschnitt 23 vollständig durchgehen, in Tag **und** Nacht, bei 390 x 844, 820 x
   <meta name="theme-color" content="#F5F2EC" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#101113" media="(prefers-color-scheme: dark)" />
   <title>Projektname</title>
-  <script src="/js/ui-boot.js"></script>
-  <link rel="stylesheet" href="/css/style.css" />
+  <script src="/kit/js/theme-boot.js"></script>
+  <link rel="stylesheet" href="/kit/css/tokens.css" />
+  <link rel="stylesheet" href="/kit/css/base.css" />
+  <link rel="stylesheet" href="/kit/css/components.css" />
+  <link rel="stylesheet" href="/kit/css/shell.css" />
+  <link rel="stylesheet" href="/css/app.css" />
 </head>
 <body>
   <a class="skip-link" href="#main">Zum Inhalt springen</a>
@@ -1249,7 +1248,8 @@ Vor jedem Commit mit UI-Änderung, in Tag und Nacht, bei 390 x 844 und 1440 x 90
 
 | Thema | Datei |
 | --- | --- |
-| Tokens, alle Komponenten, Responsive, Glas, Bunt | `web/css/style.css` |
+| Tokens, Komponenten, Shell, Glas, Bunt | `web/kit/css/` (Kopie aus dem Bauhaus-Kit) |
+| Eigene Styles der Bibliothek | `web/css/` |
 | Shell, Kopf, untere Leiste, Dialog-Host | `web/index.html` |
 | Router, Bücher-Seite, Navigation aktiv setzen | `web/js/app.js` (`renderRoute`, `renderOverview`, `updateNavActive`) |
 | Toast, Dialog, Tablist-Tasten, Platzhalter-Cover | `web/js/ui.js` |
@@ -1257,12 +1257,12 @@ Vor jedem Commit mit UI-Änderung, in Tag und Nacht, bei 390 x 844 und 1440 x 90
 | Detailseite und ihre Teile | `web/js/book-detail.js`, `book-state.js` (Teile, `?teil=`), `book-hero.js`, `book-overview.js`, `book-reading.js`, `book-quotes.js`, `book-manage.js` |
 | Einstellungen | `web/js/settings-pages.js` (Liste, Seiten, `SECTION_PAGE`), `ui-prefs.js` (Hintergrund, Breite, Seitenleiste), `cover-settings.js`, `cover-prefs.js` |
 | Boot vor dem ersten Zeichnen | `web/js/ui-boot.js`, `web/js/cover-boot.js` |
-| Tag / Nacht / Bunt | `web/js/app.js` (`applyTheme`), `web/js/bunt-mode.js`, `web/js/user-menu.js` |
+| Tag / Nacht / Bunt | `web/kit/js/theme.js`, `web/js/theme.js`, `web/js/user-menu.js` |
 | Seitenleiste (Desktop) | `web/js/sidebar.js`, `web/js/global-search.js` |
 | Mehr / Suche (Handy) | `web/js/more.js`, `web/js/search-page.js` |
 | Tastenbefehle | `web/js/shortcuts.js` |
 | Logo | `web/js/brand.js`, `design/icons/logo-static.svg` |
-| Hintergrundmuster | `web/js/bg-patterns.js` |
+| Hintergrundmuster | `web/kit/js/backgrounds.js`, `web/kit/js/bg-patterns.js` |
 | Einrichtung und Tour | `web/js/onboarding.js`, `web/js/tour.js` |
 | Prüfung nach Apple-Grundsätzen, offene Punkte T95 bis T98 | `docs/APPLE_DESIGN_REVIEW.md` |
 | Frühere Design-Audits (Regeln R-xx) | `anti-slop/` |

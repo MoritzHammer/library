@@ -173,7 +173,7 @@ export async function bootPublicView({ viewRoot, toast }) {
   // Höhe des klebenden Headers für die klebende Bereichsnavigation (T08).
   const siteHeader = $('#site-header');
   const syncHeaderHeight = () => {
-    if (siteHeader) document.documentElement.style.setProperty('--site-header-h', `${siteHeader.offsetHeight}px`);
+    if (siteHeader) document.documentElement.style.setProperty('--header-now', `${siteHeader.offsetHeight}px`);
   };
   syncHeaderHeight();
   window.addEventListener('resize', syncHeaderHeight);
@@ -673,7 +673,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             <div class="panel-head">
               <h2 class="shelf-title">Bücher anfragen</h2>
             </div>
-            <p class="meta-label u-m-0 u-mb-12">Trage einen oder mehrere Buchtitel mit Autor ein. Nach dem Bereitstellen erscheinen die Dateien unten zum Download.</p>
+            <p class="meta-label u-m-0 u-mb-s3">Trage einen oder mehrere Buchtitel mit Autor ein. Nach dem Bereitstellen erscheinen die Dateien unten zum Download.</p>
             ${pubState.requestSuccessMsg ? `<div class="pub-req-ok">${esc(pubState.requestSuccessMsg)}</div>` : ''}
             <form id="pub-req-form" novalidate>
               <input type="text" name="website" id="pub-req-hp" tabindex="-1" autocomplete="off" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none;" aria-hidden="true" />
@@ -697,7 +697,7 @@ export async function bootPublicView({ viewRoot, toast }) {
               <div style="margin:10px 0 14px;">
                 <button type="button" class="btn btn--outline btn--sm" id="btn-pub-req-add" title="Weiteres Buch zur Anfrage hinzufügen">+ Weiteres Buch</button>
               </div>
-              <div class="form-grid u-mb-12">
+              <div class="form-grid u-mb-s3">
                 <div class="field">
                   <label for="pub-req-name">Dein Name (optional)</label>
                   <input type="text" id="pub-req-name" class="input" maxlength="80" value="${esc(pubState.requestName)}" placeholder="z. B. Lisa" />
@@ -707,7 +707,7 @@ export async function bootPublicView({ viewRoot, toast }) {
                   <input type="text" id="pub-req-note" class="input" maxlength="500" value="${esc(pubState.requestNote)}" placeholder="z. B. Sprache oder Ausgabe" />
                 </div>
               </div>
-              <div id="pub-req-error" class="alert-box u-mb-10" hidden></div>
+              <div id="pub-req-error" class="alert-box u-mb-s2" hidden></div>
               <button type="submit" class="btn btn--primary btn--sm" id="btn-pub-req-submit" title="Buchanfrage absenden">Anfrage absenden</button>
             </form>
           </section>
@@ -724,12 +724,12 @@ export async function bootPublicView({ viewRoot, toast }) {
                     : `${drops.length === 1 ? '1 Datei verfügbar' : `${drops.length} Dateien verfügbar`}${pubState.dropsTtlDays > 0 ? ` · Ablauf nach ${pubState.dropsTtlDays} T.` : ''}`}
                 </span>
               </div>
-              <div class="u-flex u-gap-8 u-wrap">
+              <div class="u-flex u-gap-s2 u-wrap">
                 ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm" title="Alle gemeinfreien Bücher als ZIP herunterladen">Alle als ZIP herunterladen</a>` : ''}
               </div>
             </div>
             ${dropsLocked ? `
-              <form class="u-flex u-wrap u-gap-10 u-items-center" id="pub-drops-pin-form">
+              <form class="u-flex u-wrap u-gap-s2 u-items-center" id="pub-drops-pin-form">
                 <input type="password" id="pub-drops-pin-input" class="input" style="flex:0 1 220px;" placeholder="PIN eingeben …" aria-label="PIN" autocomplete="off" required />
                 <button type="submit" class="btn btn--primary btn--sm" title="Öffentliche Ablage mit PIN freischalten">Freischalten</button>
                 ${pubState.dropsPinError ? `<span class="meta-label u-red">${esc(pubState.dropsPinError)}</span>` : ''}
@@ -760,11 +760,11 @@ export async function bootPublicView({ viewRoot, toast }) {
             <span class="meta-label">${selectable.length} ${selectable.length === 1 ? 'Profil' : 'Profile'} verfügbar</span>
           </div>
           ${selectable.length ? `
-            <p class="body-copy u-mb-16">
+            <p class="body-copy u-mb-s4">
               Wähle explizit einen Benutzer aus, um dessen freigegebene Bibliothek oder Wunschliste anzusehen.
             </p>
 
-            <form class="u-flex u-wrap u-gap-10 u-items-center u-mb-16" id="pub-user-lookup-form">
+            <form class="u-flex u-wrap u-gap-s2 u-items-center u-mb-s4" id="pub-user-lookup-form">
               <label class="sr-only" for="pub-user-search">Benutzer suchen</label>
               <input type="search" id="pub-user-search" class="input" style="flex:1 1 220px;" value="${esc(pubState.userSearch)}" placeholder="Nach Name oder Benutzername filtern …" aria-label="Benutzer suchen" />
               <button type="submit" class="btn btn--outline btn--sm" title="Ausgewählte oder gesuchte Bibliothek öffnen">Öffnen</button>
@@ -958,10 +958,10 @@ export async function bootPublicView({ viewRoot, toast }) {
             <h2 class="shelf-title">Auf der Wunschliste</h2>
             ${book.wishlist_rank ? `<span class="badge badge--wish">Wunsch ${book.wishlist_rank}/10</span>` : ''}
           </div>
-          <p class="body-copy u-mb-14">
+          <p class="body-copy u-mb-s3">
             Dieses Buch steht auf der Wunschliste von ${esc(book.user.display_name)}. Reservierungen bleiben für ${esc(book.user.display_name)} unsichtbar.
           </p>
-          <div class="u-flex u-wrap u-gap-10 u-items-center">
+          <div class="u-flex u-wrap u-gap-s2 u-items-center">
             <a href="${esc(thaliaUrlFor(book))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Bei Thalia ansehen <span aria-hidden="true">↗</span></a>
             ${reserveControl}
           </div>
@@ -983,7 +983,7 @@ export async function bootPublicView({ viewRoot, toast }) {
               <p class="detail-authors">${esc(authors)}</p>
 
               ${book.rating || (book.status === 'reading' && book.progress_pct != null) ? `
-                <div class="u-flex u-wrap u-gap-12 u-items-center u-mb-18">
+                <div class="u-flex u-wrap u-gap-s3 u-items-center u-mb-s4">
                   ${book.rating ? `<span class="badge badge--read" title="Bewertung von ${esc(book.user.display_name)}">${(book.rating / 2).toFixed(1).replace('.', ',')} ★ Bewertung</span>` : ''}
                   ${book.status === 'reading' && book.progress_pct != null ? `<span class="badge badge--reading">Lesefortschritt: ${book.progress_pct}%${book.current_page && book.page_count ? ` (${book.current_page}/${book.page_count} S.)` : ''}</span>` : ''}
                 </div>
@@ -1237,21 +1237,21 @@ export async function bootPublicView({ viewRoot, toast }) {
             <h2 class="shelf-title">Buch vorschlagen</h2>
             <span class="meta-label">Bitte gib deinen Namen an.</span>
           </div>
-          <p class="body-copy u-mb-16">
+          <p class="body-copy u-mb-s4">
             Du kennst ein Buch, das in die Bibliothek von ${esc(d.user.display_name)} gehört? Suche es optional kurz heraus oder trage Titel und Autor direkt ein.
           </p>
 
-          <form class="u-flex u-wrap u-gap-10 u-items-center u-mb-14" id="pub-search-form">
+          <form class="u-flex u-wrap u-gap-s2 u-items-center u-mb-s3" id="pub-search-form">
             <label class="sr-only" for="pub-search-q">Buch für Vorschlag suchen</label>
             <input type="search" id="pub-search-q" class="input" style="flex:1 1 240px;" placeholder="Optional: Buch online suchen (Titel, Autor oder ISBN) …" aria-label="Buch für Vorschlag suchen" />
             <button type="submit" class="btn btn--outline btn--sm" title="Buch online suchen, um Felder auszufüllen">Suchen</button>
           </form>
-          <div class="u-mb-16" id="pub-search-results"></div>
+          <div class="u-mb-s4" id="pub-search-results"></div>
 
           <form id="pub-suggest-form" novalidate>
             <input type="text" name="website" id="pub-sug-hp" tabindex="-1" autocomplete="off" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none;" aria-hidden="true" />
             <input type="hidden" id="pub-sug-target" value="${esc(d.user.username)}" />
-            <div class="form-grid u-mb-14">
+            <div class="form-grid u-mb-s3">
               <div class="field">
                 <label for="pub-sug-name">Dein Name *</label>
                 <input type="text" id="pub-sug-name" class="input" required minlength="2" maxlength="80" placeholder="z. B. Lukas" autocomplete="name" />
@@ -1277,14 +1277,14 @@ export async function bootPublicView({ viewRoot, toast }) {
             <input type="hidden" id="pub-sug-publisher" />
             <input type="hidden" id="pub-sug-pubdate" />
 
-            <div class="field u-mb-14">
+            <div class="field u-mb-s3">
               <label for="pub-sug-msg">Warum empfiehlst du dieses Buch? (optional)</label>
               <textarea id="pub-sug-msg" class="textarea" maxlength="600" placeholder="Kurze Nachricht oder Begründung …"></textarea>
             </div>
             <div class="form-actions">
               <button type="submit" class="btn btn--primary" id="pub-sug-submit" title="Buchvorschlag absenden">Vorschlag einreichen</button>
             </div>
-            <div class="u-mt-12" id="pub-sug-status"></div>
+            <div class="u-mt-s3" id="pub-sug-status"></div>
           </form>
         </section>
       ` : ''}

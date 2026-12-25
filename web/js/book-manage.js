@@ -122,7 +122,7 @@ export function renderManageHtml(book, ctx) {
     <section class="panel book-block" aria-label="Teilen">
       <details class="book-fold" open>
         <summary>Teilen &amp; QR-Code</summary>
-        <div class="manage-list u-mt-10">
+        <div class="manage-list u-mt-s2">
           <button type="button" class="manage-row" id="btn-share-book"><span class="manage-row-label">Link teilen</span><span class="manage-row-hint">Öffentliche Buchseite als Link</span></button>
           <button type="button" class="manage-row" id="btn-share-qr"><span class="manage-row-label">QR-Code anzeigen</span><span class="manage-row-hint">Zum Scannen, mit Widerruf</span></button>
         </div>
@@ -133,7 +133,7 @@ export function renderManageHtml(book, ctx) {
     <section class="panel book-block" aria-label="Gemeinsam lesen">
       <details class="book-fold" open>
         <summary>Gemeinsam lesen</summary>
-        <div class="u-mt-10">
+        <div class="u-mt-s2">
           <div id="detail-circle-peers" class="circle-peers-row" hidden></div>
           <div id="detail-group-read" class="group-read-entry" hidden></div>
         </div>
@@ -149,7 +149,7 @@ export function renderManageHtml(book, ctx) {
         <div class="file-list" id="detail-files-list">
           ${fileRowsHtml(book, ctx)}
         </div>
-        <p class="meta-label u-mt-8" id="detail-offline-summary" hidden></p>
+        <p class="meta-label u-mt-s2" id="detail-offline-summary" hidden></p>
       ` : `
         <p class="meta-label book-sub">Noch keine E-Book-Datei hinterlegt.</p>
       `}

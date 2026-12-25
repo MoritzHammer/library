@@ -9,7 +9,7 @@ Dieses Repository enthält **Bibliothek**, eine leichtgewichtige, selbst gehoste
 - **Sprache & Stil:**
   - Alle UI-Texte und Nutzermeldungen auf **Deutsch** (kompakt, mobilfreundlich, wenig Beschreibungstext).
   - **Keine Gedankenstriche (`—`, Em-Dash)** in Code, UI-Texten oder Kommentaren.
-  - Bauhaus-/Swiss-Grid-Designsystem mit Tag- und Nachtmodus (`web/css/style.css`).
+  - Bauhaus-/Swiss-Grid-Designsystem mit Tag- und Nachtmodus aus dem **Bauhaus-Kit** (`web/kit/`, `kit/`, Regeln in `kit/RULES.md`). `kit/` und `web/kit/` sind Kopien: nie hier ändern, sondern im Repository Bauhaus-Kit, danach mit `node <Bauhaus-Kit>/tools/sync.mjs <Bibliothek>` neu einspielen. Eigene Styles der Bibliothek liegen in `web/css/`, Dateien bleiben unter 600 Zeilen.
 - **Sicherheit & Isolation:**
   - App unter `/app` und `/api/*` läuft hinter **Authelia ForwardAuth** (`AUTH_MODE=authelia`, Header `Remote-User`).
   - Öffentliche Seiten (`/`, `/u/{username}`, `/api/public/*`), OPDS (`/opds/*`) und KOSync (`/koreader/*`) umgehen Authelia und authentifizieren sich über eigene Tokens.
@@ -68,7 +68,8 @@ src/
 web/
 ├── index.html              # App-Shell (Auth-App + Public-View + Mobile-Bottom-Nav + Modal-Host)
 ├── sw.js                   # Service Worker (bei Frontend-Änderungen Cache-Version `vXX` erhöhen!)
-├── css/style.css           # Gesamtes Tag-/Nacht-Designsystem & Mobile-Styles
+├── kit/                    # Kopie des Bauhaus-Kits: Tokens, Komponenten, Shell, Bunt, Hintergründe, Seitenleiste, Reader, Schriften (nicht ändern)
+├── css/                    # Eigene Styles: app (Grundlagen), books, panels, tools, responsive, dashboard, insights, requests, reader, circle, bunt, navigation, covers, spines, touch, utilities; share.css nur für geteilte Seiten
 └── js/
     ├── app.js              # Haupt-Router, Bücher-Ansicht, Detailseite, Upload, Scanner
     ├── api.js              # HTTP-Client + Browser-ZIP-Streaming
@@ -95,7 +96,7 @@ web/
     ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter
     ├── ui-prefs.js         # Hintergrund und Seitenleisten-Einstellungen (localStorage)
     ├── ui-boot.js          # Setzt Hintergrund, Seitenbreite und Seitenleiste vor dem ersten Paint (CSP verbietet Inline-Skripte)
-    ├── bg-patterns.js      # Hintergrund-Muster als SVG für die volle Fenstergröße (deterministisch aus Startwert, Größe und Farben)
+    ├── theme.js            # Tag/Nacht/Bunt: Kit-Umschalter plus Favicon und Abgleich mit dem Server
     ├── cover-*.js          # Cover-Einstellungen, Format-Badges, Platzhalter-Stile
     ├── booklists.js        # Bestenlisten in Entdecken und Regale der öffentlichen Startseite
     ├── discover.js         # Empfehlungen, Überraschungsbuch, einklappbare Bereiche & interaktives SVG-Buchuniversum
@@ -155,6 +156,7 @@ SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
 2. **Pflicht-Checks vor jedem Commit:**
    ```bash
    (rg -n "—" web/ src/ || echo "ZERO_EM_DASHES")
+   node kit/check.mjs               # Kit-Regeln; Altlasten stehen in kit.baseline.json, neue Verstöße blockieren
    ./scripts/check-js.sh            # prüft jede JS-Datei einzeln
    (cd tests/e2e && npm install && npx playwright install chromium && npm test)
    touch src/assets.rs

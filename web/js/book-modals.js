@@ -63,7 +63,7 @@ export function openCoverModal(book, ctx) {
       body.querySelectorAll('[data-ctab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ctab === tab)));
       if (tab === 'web') {
         panel.innerHTML = `
-          <form id="cover-search-form" class="form-grid u-mb-16">
+          <form id="cover-search-form" class="form-grid u-mb-s4">
             <div class="field">
               <label for="cs-q">Titel / Suchbegriff</label>
               <input id="cs-q" class="input" value="${esc(book.title)}" required />

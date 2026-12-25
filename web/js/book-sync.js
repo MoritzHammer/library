@@ -72,19 +72,19 @@ export function bindSyncPanels(ctx) {
     }
 
     const pendingHtml = pending ? (pending.conflict ? `
-      <div class="alert-box u-mb-12" role="alert">
+      <div class="alert-box u-mb-s3" role="alert">
         <strong>Offline-Konflikt im Browser-Reader</strong>
         <span>Lokal vorgemerkt: Kapitel ${pending.chapter + 1}${pending.totalChapters ? ` / ${pending.totalChapters}` : ''} (${esc(fmtDateTimeDe(pending.clientUpdatedAt))}).${Number.isInteger(pending.conflict.current_chapter) ? ` Server: Kapitel ${pending.conflict.current_chapter + 1}.` : ''}</span>
-        <div class="form-actions u-mt-6">
+        <div class="form-actions u-mt-s2">
           <button type="button" class="btn btn--primary btn--sm" id="btn-diag-offline-keep" title="Vorgemerkte lokale Reader-Position auf dem Server übernehmen">Position übernehmen</button>
           <button type="button" class="btn btn--outline btn--sm" id="btn-diag-offline-server" title="Lokalen Offline-Stand verwerfen und Serverstand behalten">Serverstand behalten</button>
         </div>
       </div>
     ` : `
-      <div class="alert-box alert-box--info u-mb-12" role="status">
+      <div class="alert-box alert-box--info u-mb-s3" role="status">
         <strong>Ausstehendes Offline-Update (Browser-Reader)</strong>
         <span>Kapitel ${pending.chapter + 1}${pending.totalChapters ? ` / ${pending.totalChapters}` : ''} vorgemerkt am ${esc(fmtDateTimeDe(pending.clientUpdatedAt))}, wartet auf Übertragung.</span>
-        <div class="form-actions u-mt-6">
+        <div class="form-actions u-mt-s2">
           <button type="button" class="btn btn--outline btn--sm" id="btn-diag-offline-flush" title="Ausstehendes Offline-Update jetzt an den Server senden">Jetzt synchronisieren</button>
         </div>
       </div>
@@ -123,7 +123,7 @@ export function bindSyncPanels(ctx) {
           </div>
         </div>
         ${(diag?.has_conflict && hasRsPos) ? `
-          <div class="u-mt-10 u-flex u-justify-end">
+          <div class="u-mt-s2 u-flex u-justify-end">
             <button type="button" class="btn btn--outline btn--sm" id="btn-diag-keep-rs" title="Aktuellen Lesestand der Bibliothek bestätigen und mit KOSync abgleichen">Position übernehmen (aktueller Stand)</button>
           </div>
         ` : ''}
@@ -147,7 +147,7 @@ export function bindSyncPanels(ctx) {
           return `
             <div class="file-row sync-diag-row">
               <div class="file-row-info">
-                <div class="u-flex u-wrap u-gap-8 u-items-center">
+                <div class="u-flex u-wrap u-gap-s2 u-items-center">
                   <strong class="file-row-name">${esc(entry.device)}</strong>
                   <span class="badge ${entry.confirmed ? 'badge--read' : 'badge--abandoned'}">${entry.confirmed ? 'Bestätigt' : 'Unbestätigt'}</span>
                 </div>
@@ -161,7 +161,7 @@ export function bindSyncPanels(ctx) {
           `;
         }).join('')}
       </div>
-    ` : '<p class="meta-label u-mt-10">Noch keine externen Sync-Geräte für dieses Buch protokolliert.</p>';
+    ` : '<p class="meta-label u-mt-s2">Noch keine externen Sync-Geräte für dieses Buch protokolliert.</p>';
 
     syncDiagBody.innerHTML = pendingHtml + rsHtml + entriesHtml;
 
@@ -294,7 +294,7 @@ export function bindSyncPanels(ctx) {
         }
         const milestonesHtml = (hist.device_milestones || []).length
           ? `
-            <div class="continent-chips u-mt-0 u-mb-10">
+            <div class="continent-chips u-mt-0 u-mb-s2">
               ${hist.device_milestones.map((m) => `
                 <span class="continent-chip">
                   <strong>${Math.round(m.percentage)}%</strong>
@@ -306,7 +306,7 @@ export function bindSyncPanels(ctx) {
         const sessionsHtml = (hist.sessions || []).length
           ? `
             <details open>
-              <summary class="meta-label u-pointer u-bold u-mb-8">
+              <summary class="meta-label u-pointer u-bold u-mb-s2">
                 Lesesessionen (${hist.total_sessions})
               </summary>
               <div class="file-list">
