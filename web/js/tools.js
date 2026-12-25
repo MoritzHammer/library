@@ -1,31 +1,32 @@
 // Einstellungs-Abschnitte (T70). Jeder Abschnitt rendert in einen Host-Container und verdrahtet
 // seine Elemente selbst. Genutzt von settings-pages.js (Profil- und Generelle Einstellungen).
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { $, confirmDialog, esc, fmtRelativeAgo, toast } from './ui.js';
+import { $, confirmDialog, fmtRelativeAgo, toast } from './ui.js';
 import { setUserMenuLabel } from './user-menu.js';
 
 // Abschnitt als Panel (Standard) oder einklappbar unter „Weitere Optionen“ bzw. für Admin-Felder.
 function sectionHtml({ id, title, meta = '', open = false, bodyClass = '', body = '', collapsible = false }) {
-  const inner = bodyClass ? `<div class="${bodyClass}">${body}</div>` : body;
+  const inner = bodyClass ? html`<div class="${bodyClass}">${body}</div>` : body;
   if (collapsible) {
-    return `
+    return html`
     <details class="panel settings-panel settings-more" id="${id}"${open ? ' open' : ''}>
-      <summary class="settings-more-sum"><span class="panel-title">${title}</span>${meta ? `<span class="meta-label">${meta}</span>` : ''}</summary>
+      <summary class="settings-more-sum"><span class="panel-title">${title}</span>${meta ? html`<span class="meta-label">${meta}</span>` : ''}</summary>
       <div class="settings-more-body">${inner}</div>
     </details>`;
   }
-  return `
+  return html`
     <section class="panel settings-panel" id="${id}">
       <h2 class="panel-title">${title}</h2>
-      ${meta ? `<p class="meta-label settings-meta">${meta}</p>` : ''}
+      ${meta ? html`<p class="meta-label settings-meta">${meta}</p>` : ''}
       ${inner}
     </section>`;
 }
 
 // Einklappbarer Bereich innerhalb eines Abschnitts.
 function moreHtml(body, label = 'Weitere Optionen') {
-  return `<details class="settings-more"><summary class="settings-more-sum"><span>${label}</span></summary><div class="settings-more-body">${body}</div></details>`;
+  return html`<details class="settings-more"><summary class="settings-more-sum"><span>${label}</span></summary><div class="settings-more-body">${body}</div></details>`;
 }
 
 export function createSettingsSections(deps) {
@@ -48,7 +49,7 @@ export function createSettingsSections(deps) {
   // ─── PROFIL & ÖFFENTLICHE ANSICHT (inkl. Lesekreis-Freigaben) ───
   function renderProfileBlock(host, { open = true } = {}) {
     const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
-    const circleBody = (state.me?.auth_mode && state.me.auth_mode !== 'none') ? `
+    const circleBody = (state.me?.auth_mode && state.me.auth_mode !== 'none') ? html`
       <div id="sec-kreis" class="settings-subblock">
         <h3 class="panel-title">Lesekreis-Freigaben</h3>
         <form class="u-flex u-col u-gap-s2" id="circle-settings-form">
@@ -83,22 +84,22 @@ export function createSettingsSections(deps) {
           </div>
         </form>
       </div>` : '';
-    host.innerHTML = sectionHtml({
+    render(host, html`${sectionHtml({
       id: 'sec-profil',
       title: 'Profil',
       open,
-      body: `
+      body: html`
         <div class="file-row u-mb-s3">
-          <code class="file-row-name">${esc(pubUrl)}</code>
+          <code class="file-row-name">${pubUrl}</code>
           <div class="file-row-actions">
             <button type="button" class="btn btn--outline btn--sm" id="btn-copy-pub" title="Öffentliche Bibliotheks-Adresse kopieren">Kopieren</button>
-            <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm" aria-label="Öffentliche Ansicht öffnen" title="Öffentliche Ansicht öffnen"><span aria-hidden="true">↗</span></a>
+            <a href="${pubUrl}" class="btn btn--outline btn--sm" aria-label="Öffentliche Ansicht öffnen" title="Öffentliche Ansicht öffnen"><span aria-hidden="true">↗</span></a>
           </div>
         </div>
         <form class="u-flex u-col u-gap-s2" id="profile-settings-form">
           <div class="field">
             <label for="prof-display-name">Anzeigename</label>
-            <input type="text" id="prof-display-name" class="input" maxlength="60" value="${esc(state.me?.display_name || '')}" placeholder="${esc(state.me?.username || '')}" />
+            <input type="text" id="prof-display-name" class="input" maxlength="60" value="${state.me?.display_name || ''}" placeholder="${state.me?.username || ''}" />
           </div>
           <div class="tools-check-row">
             <label class="checkbox-row">
@@ -122,10 +123,10 @@ export function createSettingsSections(deps) {
             <button type="submit" class="btn btn--primary btn--sm" title="Profil speichern">Speichern</button>
           </div>
         </form>
-        ${moreHtml('<button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res" title="Alle anonymen Wunschlisten-Reservierungen zurücksetzen">Reservierungen leeren</button>')}
-        ${circleBody ? `${circleBody}` : ''}
+        ${moreHtml(html`<button type="button" class="btn btn--outline btn--sm" id="btn-clear-wl-res" title="Alle anonymen Wunschlisten-Reservierungen zurücksetzen">Reservierungen leeren</button>`)}
+        ${circleBody ? html`${circleBody}` : ''}
       `,
-    });
+    })}`);
     const root = host;
 
     $('#btn-copy-pub', root)?.addEventListener('click', async () => {
@@ -227,12 +228,12 @@ export function createSettingsSections(deps) {
       ? `${location.origin}/opds/u/${encodeURIComponent(syncToken)}`
       : `${location.origin}/opds`;
     const koUrl = `${location.origin}/koreader`;
-    host.innerHTML = sectionHtml({
+    render(host, html`${sectionHtml({
       id: 'sec-sync',
       title: 'E-Reader (OPDS und KOReader)',
       open,
       bodyClass: 'settings-cols',
-      body: `
+      body: html`
         <div class="settings-sub">
           <div class="panel-head u-mb-s2">
             <h3 class="panel-title">OPDS 1.2 Katalog</h3>
@@ -242,13 +243,13 @@ export function createSettingsSections(deps) {
             </div>
           </div>
           <div class="file-row u-mb-s2">
-            <code class="file-row-name" id="tools-opds-url">${esc(opdsUrl)}</code>
+            <code class="file-row-name" id="tools-opds-url">${opdsUrl}</code>
             <div class="file-row-actions">
               <button type="button" class="btn btn--outline btn--sm" id="btn-copy-opds" title="OPDS-Katalog-Adresse kopieren">Kopieren</button>
-              <a href="${esc(opdsUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds" aria-label="OPDS-Katalog im neuen Tab öffnen" title="OPDS-Katalog im neuen Tab öffnen"><span aria-hidden="true">↗</span></a>
+              <a href="${opdsUrl}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm" id="link-open-opds" aria-label="OPDS-Katalog im neuen Tab öffnen" title="OPDS-Katalog im neuen Tab öffnen"><span aria-hidden="true">↗</span></a>
             </div>
           </div>
-          ${moreHtml(`
+          ${moreHtml(html`
           <button type="button" class="btn btn--outline btn--sm" id="btn-rotate-sync-token" title="Neuen Sync-Token für OPDS und KOReader erzeugen">Token erneuern</button>`)}
         </div>
 
@@ -259,26 +260,26 @@ export function createSettingsSections(deps) {
           </div>
           <div class="file-row u-mb-s2">
             <span class="meta-label">Server</span>
-            <code class="file-row-name">${esc(koUrl)}</code>
+            <code class="file-row-name">${koUrl}</code>
             <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko" title="KOReader-Sync-URL kopieren">Kopieren</button>
           </div>
           <div class="file-row">
             <span class="meta-label">Key</span>
-            <code class="file-row-name" id="tools-ko-key">${esc(state.me?.username || '')} · ${esc(syncToken || '–')}</code>
+            <code class="file-row-name" id="tools-ko-key">${state.me?.username || ''} · ${syncToken || '–'}</code>
             <button type="button" class="btn btn--outline btn--sm" id="btn-copy-ko-key" title="Persönlichen Sync-Key kopieren">Kopieren</button>
           </div>
           <div class="continent-chips u-mt-s2" id="tools-ko-devices" hidden></div>
-          <div class="ko-plugin-box" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
+          <div class="u-mt-s3 u-split-top ko-plugin-box">
             <div class="panel-head u-mb-s2">
-              <strong style="font-size:0.8125rem;">KOReader Markierungen automatisch syncen</strong>
-              <a href="${esc(api.koreaderPluginZipUrl())}" download="library-highlights.koplugin.zip" class="btn btn--outline btn--sm" title="KOReader-Plugin als ZIP herunterladen">Plugin (.zip)</a>
+              <strong class="u-text-sm">KOReader Markierungen automatisch syncen</strong>
+              <a href="${api.koreaderPluginZipUrl()}" download="library-highlights.koplugin.zip" class="btn btn--outline btn--sm" title="KOReader-Plugin als ZIP herunterladen">Plugin (.zip)</a>
             </div>
-            <p class="meta-label" style="margin:0;line-height:1.45;">
+            <p class="u-m-0 meta-label">
               ZIP entpacken, Ordner <code>library-highlights.koplugin</code> nach <code>koreader/plugins/</code> kopieren und KOReader neu starten. Nutzt automatisch deine KOSync-Verbindung. Spätere Versionen installierst du direkt in KOReader unter Werkzeuge, Bibliothek.
             </p>
           </div>
         </div>`,
-    });
+    })}`);
     const root = host;
 
     function fmtIsoAgo(iso) {
@@ -296,27 +297,27 @@ export function createSettingsSections(deps) {
       if (opdsEl) {
         const ago = fmtIsoAgo(s.last_opds_at);
         opdsEl.className = `conn-pill ${s.opds_connected ? 'conn-pill--ok' : ''}`;
-        opdsEl.innerHTML = s.opds_connected
-          ? `<span class="conn-dot"></span>Verbunden: ${esc(s.last_opds_client || 'OPDS')}${ago ? ` (${esc(ago)})` : ''}`
-          : '<span class="conn-dot"></span>Noch nicht verbunden';
+        render(opdsEl, html`${s.opds_connected
+          ? html`<span class="conn-dot"></span>Verbunden: ${s.last_opds_client || 'OPDS'}${ago ? ` (${ago})` : ''}`
+          : html`<span class="conn-dot"></span>Noch nicht verbunden`}`);
       }
       if (koEl) {
         const ago = fmtIsoAgo(s.last_kosync_at);
         koEl.className = `conn-pill ${s.kosync_connected ? 'conn-pill--ok' : ''}`;
-        koEl.innerHTML = s.kosync_connected
-          ? `<span class="conn-dot"></span>Verbunden: ${esc(s.last_kosync_device || 'KOReader')}${ago ? ` (${esc(ago)})` : ''}`
-          : '<span class="conn-dot"></span>Noch nicht verbunden';
+        render(koEl, html`${s.kosync_connected
+          ? html`<span class="conn-dot"></span>Verbunden: ${s.last_kosync_device || 'KOReader'}${ago ? ` (${ago})` : ''}`
+          : html`<span class="conn-dot"></span>Noch nicht verbunden`}`);
       }
       if (devWrap) {
         const devs = s.kosync_devices || [];
         if (devs.length) {
           devWrap.hidden = false;
-          devWrap.innerHTML = devs.map((d) => `
+          render(devWrap, html`${devs.map((d) => html`
             <span class="continent-chip">
-              <strong>${esc(d.device)}</strong>
-              <span class="meta-label">${esc(fmtRelativeAgo(d.last_ts))}</span>
+              <strong>${d.device}</strong>
+              <span class="meta-label">${fmtRelativeAgo(d.last_ts)}</span>
             </span>
-          `).join('');
+          `)}`);
         } else {
           devWrap.hidden = true;
         }
@@ -398,11 +399,11 @@ export function createSettingsSections(deps) {
   // ─── BIBLIOTHEK & WARTUNG ───
   function renderMaintenanceBlock(host, { open = false } = {}) {
     const missingCovers = state.books.filter((b) => !b.has_cover).length;
-    host.innerHTML = sectionHtml({
+    render(host, html`${sectionHtml({
       id: 'sec-wartung',
       title: 'Wartung',
       open,
-      body: `
+      body: html`
         <ul class="tool-list">
           <li class="tool-row">
             <div class="tool-row-main"><h3 class="panel-title">Duplikate</h3><p class="tool-sub">Vergleicht Titel und führt doppelte Bücher zusammen.</p></div>
@@ -419,11 +420,11 @@ export function createSettingsSections(deps) {
           </li>
           <li class="tool-row">
             <div class="tool-row-main"><h3 class="panel-title">Inbox (BookDrop)</h3><p class="tool-sub">${state.me?.is_admin ? (state.me?.features?.inbox_watch ? 'Wird automatisch überwacht.' : 'Wird nur auf Knopfdruck gelesen.') : 'Nur der Administrator scannt die gemeinsame Inbox.'}</p></div>
-            ${state.me?.is_admin ? `<button type="button" class="btn btn--outline btn--sm" id="btn-scan-inbox" title="BookDrop-/Inbox-Ordner nach neuen E-Books durchsuchen">Scannen</button>
+            ${state.me?.is_admin ? html`<button type="button" class="btn btn--outline btn--sm" id="btn-scan-inbox" title="BookDrop-/Inbox-Ordner nach neuen E-Books durchsuchen">Scannen</button>
             <div class="tool-row-result" id="inbox-result"></div>` : ''}
           </li>
         </ul>`,
-    });
+    })}`);
     const root = host;
 
     $('#btn-tools-duplicates', root)?.addEventListener('click', () => openDuplicatesModal());
@@ -449,14 +450,14 @@ export function createSettingsSections(deps) {
       const btn = e.currentTarget;
       btn.disabled = true;
       const out = $('#backfill-result', root);
-      out.innerHTML = '<p class="meta-label">Prüfe bestehende Cover und starte Nachladen …</p>';
+      render(out, html`<p class="meta-label">Prüfe bestehende Cover und starte Nachladen …</p>`);
       try {
         const res = await api.backfillCovers();
         const cleanedTxt = res.cleaned_placeholders > 0
           ? `${res.cleaned_placeholders} Platzhalter-Cover entfernt · `
           : '';
         if (res.queued > 0) {
-          out.innerHTML = `<p class="meta-label">${cleanedTxt}${res.queued} ${res.queued === 1 ? 'Buch wird' : 'Bücher werden'} im Hintergrund nachgeladen. Die Übersicht aktualisiert sich automatisch.</p>`;
+          render(out, html`<p class="meta-label">${cleanedTxt}${res.queued} ${res.queued === 1 ? 'Buch wird' : 'Bücher werden'} im Hintergrund nachgeladen. Die Übersicht aktualisiert sich automatisch.</p>`);
           toast(`Cover-Suche für ${res.queued} Bücher gestartet.`, 'ok');
           setTimeout(async () => {
             try {
@@ -465,10 +466,10 @@ export function createSettingsSections(deps) {
             } catch {}
           }, 5000);
         } else {
-          out.innerHTML = '<p class="meta-label">Alle Bücher haben bereits gültige Cover.</p>';
+          render(out, html`<p class="meta-label">Alle Bücher haben bereits gültige Cover.</p>`);
         }
       } catch (err) {
-        out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        render(out, html`<div class="alert-box">${err.message}</div>`);
         btn.disabled = false;
       }
     });
@@ -488,10 +489,10 @@ export function createSettingsSections(deps) {
         const rep = await api.scanInbox();
         const failedList = rep.failed || [];
         const inboxEl = $('#inbox-result', root);
-        inboxEl.innerHTML = `
+        render(inboxEl, html`
           <p class="meta-label">Geprüft: ${rep.scanned} · Importiert: ${rep.imported} · Duplikate: ${rep.duplicates}${rep.waiting ? ` · Wird noch kopiert: ${rep.waiting}` : ''}${failedList.length ? ` · Fehler: ${failedList.length}` : ''}</p>
-          ${failedList.length ? `<button type="button" class="btn btn--primary btn--sm u-mt-s2" id="btn-inbox-manual" title="Nicht erkannte Inbox-Dateien manuell anlegen">Nicht erkannte manuell hinzufügen (${failedList.length})</button>` : ''}
-        `;
+          ${failedList.length ? html`<button type="button" class="btn btn--primary btn--sm u-mt-s2" id="btn-inbox-manual" title="Nicht erkannte Inbox-Dateien manuell anlegen">Nicht erkannte manuell hinzufügen (${failedList.length})</button>` : ''}
+        `);
         if (failedList.length) {
           const fallbackItems = failedList.map((entry) => {
             const [fname, ...rest] = String(entry).split(':');
@@ -520,24 +521,24 @@ export function createSettingsSections(deps) {
 
   // ─── IMPORT & EXPORT ───
   function renderTransferBlock(host, { open = false } = {}) {
-    host.innerHTML = sectionHtml({
+    render(host, html`${sectionHtml({
       id: 'sec-import',
       title: 'Import und Export',
       open,
       bodyClass: 'settings-cols',
-      body: `
+      body: html`
         <div class="settings-sub">
           <div class="panel-head u-mb-s2">
             <h3 class="panel-title">CSV-Import</h3>
             <span class="meta-label">BookBuddy+ / Goodreads</span>
           </div>
           <form class="u-flex u-wrap u-gap-s2 u-items-end" id="gr-form">
-            <div class="field" style="flex:1 1 200px;">
+            <div class="u-grow field">
               <label for="gr-file">CSV-Datei (BookBuddy+ / Goodreads)</label>
               <input type="file" id="gr-file" accept=".csv,text/csv" class="input" required />
             </div>
             <button type="submit" class="btn btn--outline btn--sm" title="Ausgewählte CSV-Datei importieren">Importieren</button>
-            ${moreHtml(`<div class="csv-phys-rule">
+            ${moreHtml(html`<div class="csv-phys-rule">
               <label class="checkbox-row u-m-0">
                 <input type="checkbox" id="gr-phys-unless" />
                 <span>Alle außer Tag/Regal als physisch markieren:</span>
@@ -545,7 +546,7 @@ export function createSettingsSections(deps) {
               <label class="sr-only" for="gr-phys-tag">Ausgenommenes Tag oder Regal</label>
               <input type="text" id="gr-phys-tag" class="input input--sm" value="Kindle" placeholder="z. B. Kindle" aria-label="Ausgenommenes Tag oder Regal" />
             </div>
-            <label class="checkbox-row" style="margin:0;flex:1 1 100%;">
+            <label class="u-m-0 u-w-full checkbox-row">
               <input type="checkbox" id="gr-only-existing" />
               <span>Nur vorhandene Bücher aktualisieren (nicht gefundene am Ende manuell hinzufügen)</span>
             </label>
@@ -565,7 +566,7 @@ export function createSettingsSections(deps) {
             <a href="/api/export/json" download="bibliothek-export.json" class="btn btn--outline btn--sm" title="Bibliothek als JSON-Datei herunterladen">JSON</a>
           </div>
         </div>`,
-    });
+    })}`);
     const root = host;
 
     $('#gr-form', root)?.addEventListener('submit', async (e) => {
@@ -576,7 +577,7 @@ export function createSettingsSections(deps) {
       const physTag = ($('#gr-phys-tag', root)?.value || '').trim() || 'Kindle';
       const onlyExisting = Boolean($('#gr-only-existing', root)?.checked);
       const out = $('#gr-result', root);
-      out.innerHTML = '<p class="meta-label">Importiere CSV …</p>';
+      render(out, html`<p class="meta-label">Importiere CSV …</p>`);
       try {
         const opts = {};
         if (physEnabled) opts.physicalUnlessTag = physTag;
@@ -594,10 +595,10 @@ export function createSettingsSections(deps) {
         if (rep.shelves_created > 0) extras.push(`Neue Regale: ${rep.shelves_created}`);
         if (rep.covers_queued > 0) extras.push(`Cover werden geladen: ${rep.covers_queued}`);
         const unresolved = rep.unresolved || [];
-        out.innerHTML = `
-          <p class="meta-label">Format: ${esc(fmt)} · Neu: ${rep.imported} · Aktualisiert: ${rep.updated} · Übersprungen: ${rep.skipped}${extras.length ? ` · ${extras.join(' · ')}` : ''}</p>
-          ${unresolved.length ? `<button type="button" class="btn btn--primary btn--sm u-mt-s2" id="btn-csv-manual-add" title="Nicht gefundene CSV-Einträge manuell hinzufügen">Nicht gefundene Bücher manuell hinzufügen (${unresolved.length})</button>` : ''}
-        `;
+        render(out, html`
+          <p class="meta-label">Format: ${fmt} · Neu: ${rep.imported} · Aktualisiert: ${rep.updated} · Übersprungen: ${rep.skipped}${extras.length ? ` · ${extras.join(' · ')}` : ''}</p>
+          ${unresolved.length ? html`<button type="button" class="btn btn--primary btn--sm u-mt-s2" id="btn-csv-manual-add" title="Nicht gefundene CSV-Einträge manuell hinzufügen">Nicht gefundene Bücher manuell hinzufügen (${unresolved.length})</button>` : ''}
+        `);
         await refreshLibrary();
         refreshOverviewIfVisible();
         toast(`${fmt}-Import abgeschlossen (${rep.imported} neu, ${rep.updated} aktualisiert${rep.physical_updated > 0 ? `, ${rep.physical_updated} physisch` : ''}).`, 'ok');
@@ -621,7 +622,7 @@ export function createSettingsSections(deps) {
           }, 3500);
         }
       } catch (err) {
-        out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        render(out, html`<div class="alert-box">${err.message}</div>`);
       }
     });
   }
@@ -629,13 +630,13 @@ export function createSettingsSections(deps) {
   // ─── ADMINISTRATION (nur Admin; Zugriff zusätzlich serverseitig geprüft) ───
   function renderAdminDropsBlock(host) {
     const hasOpenReqs = Boolean(state.me?.is_admin && (state.me?.open_public_requests || 0) > 0);
-    host.innerHTML = sectionHtml({
+    render(host, html`${sectionHtml({
       id: 'sec-admin-drops',
       title: 'Ablage und Anfragen',
       collapsible: true,
-      meta: hasOpenReqs ? `<span class="badge badge--abandoned">${state.me.open_public_requests} offen</span>` : 'Admin · .mobi &amp; ZIP',
-      body: '<div id="admin-drops-body"></div>',
-    });
+      meta: hasOpenReqs ? html`<span class="badge badge--abandoned">${state.me.open_public_requests} offen</span>` : html`Admin · .mobi &amp; ZIP`,
+      body: html`<div id="admin-drops-body"></div>`,
+    })}`);
     const root = host;
     const body = $('#admin-drops-body', root);
     let loaded = false;
@@ -651,12 +652,12 @@ export function createSettingsSections(deps) {
   }
 
   function renderAdminJobsBlock(host) {
-    host.innerHTML = sectionHtml({
+    render(host, html`${sectionHtml({
       id: 'sec-admin-jobs',
       title: 'Nacht-Jobs und Backups',
       collapsible: true,
-      body: '<div id="admin-jobs-body"></div>',
-    });
+      body: html`<div id="admin-jobs-body"></div>`,
+    })}`);
     const root = host;
     const body = $('#admin-jobs-body', root);
     let loaded = false;

@@ -265,7 +265,7 @@ function extractAssetUrls(html, bookId, fileId) {
 }
 
 async function fetchToCache(cache, url, { signal } = {}) {
-  const resp = await fetch(url, { credentials: 'same-origin', signal });
+  const resp = await fetch(url, { credentials: 'same-origin', signal }); // kit-ok: lädt Dateien für den Offline-Speicher
   if (!resp.ok) {
     if (resp.status === 401 && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('bibliothek:unauthorized', { detail: { url } }));

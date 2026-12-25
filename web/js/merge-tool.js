@@ -2,6 +2,7 @@
 // Links steht das Buch, das bleibt; rechts das Buch, das darin aufgeht und in den Papierkorb kommt.
 // Die Automatik "Duplikate erkennen" (modals.js) nutzt denselben Endpunkt.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { loadOwnBooks, mountBookPicker } from './book-picker.js';
 import { toastRestorable } from './trash-tool.js';
@@ -13,7 +14,7 @@ export function renderMergeBlock(host, { refreshLibrary }) {
   let busy = false;
   const picked = { keep: null, drop: null };
 
-  host.innerHTML = `
+  render(host, html`
     <section class="panel settings-panel" id="sec-zusammenfuehren">
       <h2 class="panel-title">Bücher zusammenführen</h2>
       <p class="hint">Zwei Bücher suchen und zu einem machen.</p>
@@ -26,7 +27,7 @@ export function renderMergeBlock(host, { refreshLibrary }) {
         <button type="button" class="btn btn--outline btn--sm" data-merge-swap title="Behaltenes und anderes Buch vertauschen" disabled>Tauschen</button>
         <button type="button" class="btn btn--primary btn--sm" data-merge-run title="Beide Bücher zusammenführen" disabled>Zusammenführen</button>
       </div>
-    </section>`;
+    </section>`);
 
   const swapBtn = $('[data-merge-swap]', host);
   const runBtn = $('[data-merge-run]', host);

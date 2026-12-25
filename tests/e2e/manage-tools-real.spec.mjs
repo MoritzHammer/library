@@ -58,7 +58,7 @@ test('Buch löschen und über die Meldung zurückholen', async ({ page, request 
   await page.getByRole('alertdialog').getByRole('button', { name: 'Buch löschen', exact: true }).click();
   await expect(page.locator('.toast', { hasText: 'Buch gelöscht.' })).toBeVisible();
   expect((await request.get(`/api/books/${books.a.id}`)).status()).toBe(404);
-  await page.locator('.toast-action', { hasText: 'Rückgängig' }).click();
+  await page.locator('.toast button', { hasText: 'Rückgängig' }).click();
   await expect(page.locator('.toast', { hasText: '„Werkzeug Alpha“ ist wieder da.' })).toBeVisible();
   await expect(page.locator('h1', { hasText: 'Werkzeug Alpha' })).toBeVisible();
 });

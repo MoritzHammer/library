@@ -1,11 +1,12 @@
 // Buchseite: lädt das Buch, setzt Kopf, Umschalter und die vier Teile zusammen und verbindet sie.
 // Die Teile liegen in web/js/book-*.js. Der gewählte Teil steht in der Adresse (?teil=).
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { navBack } from './nav-memory.js';
 import { setOfflineUser } from './offline-books.js';
 import { TAG_PALETTE } from './tags.js';
-import { bookAgeLabel, esc, wireTablistKeys } from './ui.js';
+import { bookAgeLabel, wireTablistKeys } from './ui.js';
 import { renderHeroHtml, bindHero } from './book-hero.js';
 import { renderOverviewHtml, bindOverview } from './book-overview.js';
 import { renderReadingHtml, bindReading } from './book-reading.js';
@@ -53,21 +54,21 @@ export function createBookDetailModule({
     };
     activeDetailCleanup = cleanup;
 
-    viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade Buchdetails …</p></div>';
+    render(viewRoot, html`<div class="state-box"><p class="meta-label">Lade Buchdetails …</p></div>`);
     let book;
     try {
       book = await api.getBook(bookId);
     } catch (err) {
       if (navToken !== activeDetailToken || !viewRoot.isConnected) return cleanup;
-      viewRoot.innerHTML = `
+      render(viewRoot, html`
         <div class="state-box">
           <h1 class="serif-heading">Buch nicht gefunden.</h1>
-          <p class="body-copy">${esc(err.message)}</p>
+          <p class="body-copy">${err.message}</p>
           <div class="form-actions">
             <button type="button" class="btn btn--outline" id="detail-retry" title="Buchdetails erneut laden">Erneut versuchen</button>
-            <a href="${esc(navBack().href)}" class="btn btn--primary" data-nav-back>${esc(navBack().label)}</a>
+            <a href="${navBack().href}" class="btn btn--primary" data-nav-back>${navBack().label}</a>
           </div>
-        </div>`;
+        </div>`);
       document.querySelector('#detail-retry')?.addEventListener('click', () => renderBookDetail(bookId));
       return cleanup;
     }
@@ -117,16 +118,16 @@ export function createBookDetailModule({
     };
 
     const back = navBack();
-    const panel = (p, html) => `${partPanelOpen(p, activePart)}${html}</div>`;
-    viewRoot.innerHTML = `
-      <div class="book-page" data-book-id="${esc(book.id)}">
+    const panel = (p, markup) => html`${partPanelOpen(p, activePart)}${markup}</div>`;
+    render(viewRoot, html`
+      <div class="book-page" data-book-id="${book.id}">
         ${renderHeroHtml(book, back)}
         <div class="book-tabs-wrap">${renderPartTabsHtml(activePart)}</div>
         ${panel('ueberblick', renderOverviewHtml(book, ctx))}
         ${panel('lesen', renderReadingHtml(book, ctx))}
         ${panel('zitate', renderQuotesHtml(book, ctx))}
         ${panel('verwaltung', renderManageHtml(book, ctx))}
-      </div>`;
+      </div>`);
 
     bindHero(ctx);
     bindReading(ctx);

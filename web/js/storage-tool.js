@@ -1,25 +1,26 @@
 // Einstellungsblock "Speicher": Platzverbrauch der eigenen Bücher, größte Dateien, mehrere Formate, fehlende Dateien.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { toolBlock } from './tool-block.js';
-import { $, confirmDialog, esc, fmtSize, toast } from './ui.js';
+import { $, confirmDialog, fmtSize, toast } from './ui.js';
 
 const fileCount = (n) => (n === 1 ? '1 Datei' : `${n} Dateien`);
-const bookLink = (id, title) => `<a href="#/book/${encodeURIComponent(id)}">${esc(title)}</a>`;
+const bookLink = (id, title) => html`<a href="#/book/${encodeURIComponent(id)}">${title}</a>`;
 
 function rowHtml(id, title, sub, size, action = '') {
-  return `
+  return html`
     <li class="tool-row">
-      <span class="tool-row-main">${bookLink(id, title)}<span class="tool-sub">${esc(sub)}</span></span>
+      <span class="tool-row-main">${bookLink(id, title)}<span class="tool-sub">${sub}</span></span>
       <span class="tool-row-actions"><span class="tool-size">${fmtSize(size)}</span>${action}</span>
     </li>`;
 }
 
 function foldHtml(label, rows) {
-  return rows.length ? `
+  return rows.length ? html`
     <details class="settings-more">
       <summary class="settings-more-sum"><span>${label}</span></summary>
-      <div class="settings-more-body"><ul class="tool-list">${rows.join('')}</ul></div>
+      <div class="settings-more-body"><ul class="tool-list">${rows}</ul></div>
     </details>` : '';
 }
 
@@ -29,7 +30,7 @@ export function renderStorageBlock(host) {
     title: 'Speicher',
     hint: 'Was deine Bücher an Platz brauchen und ob alle Dateien da sind.',
   }, async (body) => {
-    const render = async () => {
+    const draw = async () => {
       const r = await api.storageReport();
       const facts = [
         ['Buchdateien', `${fileCount(r.file_count)} · ${fmtSize(r.files_size)}`],
@@ -39,21 +40,21 @@ export function renderStorageBlock(host) {
         r.trash_size ? ['Papierkorb', fmtSize(r.trash_size)] : null,
         r.free != null ? ['Frei auf dem Server', fmtSize(r.free)] : null,
       ].filter(Boolean);
-      body.innerHTML = `
+      render(body, html`
         <dl class="storage-facts">
-          ${facts.map(([k, v, sub]) => `<div${sub ? ' class="is-sub"' : ''}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+          ${facts.map(([k, v, sub]) => html`<div${sub ? html` class="is-sub"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`)}
         </dl>
-        ${r.missing.length ? `
+        ${r.missing.length ? html`
           <div class="alert-box" role="alert">
             <strong>${r.missing.length === 1 ? 'Eine Datei fehlt' : `${r.missing.length} Dateien fehlen`} auf dem Server</strong>
             <span>Der Eintrag ist noch da, die Datei nicht. Lade sie neu hoch oder entferne den Eintrag.</span>
           </div>
           <ul class="tool-list">
             ${r.missing.map((f) => rowHtml(f.book_id, f.title, f.original_name, f.size,
-              `<button type="button" class="btn btn--danger btn--sm" data-missing="${esc(f.file_id)}" title="Eintrag ohne Datei entfernen">Eintrag entfernen</button>`)).join('')}
-          </ul>` : '<p class="hint">Alle Dateien sind vorhanden.</p>'}
+              html`<button type="button" class="btn btn--danger btn--sm" data-missing="${f.file_id}" title="Eintrag ohne Datei entfernen">Eintrag entfernen</button>`))}
+          </ul>` : html`<p class="hint">Alle Dateien sind vorhanden.</p>`}
         ${foldHtml('Größte Dateien', r.largest.map((f) => rowHtml(f.book_id, f.title, `${f.format.toUpperCase()} · ${f.original_name}`, f.size)))}
-        ${foldHtml(`Bücher mit mehreren Dateien (${r.multi.length})`, r.multi.map((b) => rowHtml(b.book_id, b.title, b.formats.map((f) => f.toUpperCase()).join(', '), b.size)))}`;
+        ${foldHtml(`Bücher mit mehreren Dateien (${r.multi.length})`, r.multi.map((b) => rowHtml(b.book_id, b.title, b.formats.map((f) => f.toUpperCase()).join(', '), b.size)))}`);
 
       body.querySelectorAll('[data-missing]').forEach((btn) => btn.addEventListener('click', async () => {
         const file = r.missing.find((f) => f.file_id === btn.dataset.missing);
@@ -67,12 +68,12 @@ export function renderStorageBlock(host) {
         try {
           await api.deleteFile(file.book_id, file.file_id);
           toast('Eintrag entfernt.', 'ok');
-          await render();
+          await draw();
         } catch (err) {
           toast(err.message, 'error');
         }
       }));
     };
-    await render();
+    await draw();
   });
 }

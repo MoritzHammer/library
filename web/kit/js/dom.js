@@ -16,14 +16,27 @@ const part = (v) => {
   return v === null || v === undefined || v === false ? '' : esc(v);
 };
 
-/** html`<p>${titel}</p>` maskiert jeden Wert. Verschachtelte html`` und Listen davon bleiben HTML. */
+// aria-pressed="${false}" muss "false" ergeben, sonst fehlt der Zustand für Screenreader.
+const inAria = /\saria-[a-z]+="$/;
+
+/** html`<p>${titel}</p>` maskiert jeden Wert. Verschachtelte html`` und Listen davon bleiben HTML. false und null ergeben nichts, außer in aria-Attributen. */
 export function html(strings, ...values) {
-  return new SafeHtml(strings.reduce((out, s, i) => out + s + (i < values.length ? part(values[i]) : ''), ''));
+  const value = (i) => (values[i] === false && inAria.test(strings[i]) ? 'false' : part(values[i]));
+  return new SafeHtml(strings.reduce((out, s, i) => out + s + (i < values.length ? value(i) : ''), ''));
+}
+
+/** Berechnete Werte ohne style-Attribut: data-vars="--value:${pct}%;--tone:${farbe}" wird zu CSS-Variablen am Element. */
+function applyVars(root) {
+  for (const el of root.querySelectorAll('[data-vars]')) {
+    for (const [, name, value] of el.dataset.vars.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) el.style.setProperty(name, value.trim());
+    el.removeAttribute('data-vars');
+  }
 }
 
 /** Einziger Weg, HTML in die Seite zu schreiben. Nimmt nur Ergebnisse von html``. */
 export function render(el, content) {
   if (!(content instanceof SafeHtml)) throw new TypeError('render() erwartet html`…`');
   el.innerHTML = content.text;
+  applyVars(el.content ?? el);
   return el;
 }

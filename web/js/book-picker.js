@@ -1,8 +1,9 @@
 // Buchauswahl für die Werkzeuge in den Einstellungen: Suchfeld mit Trefferliste, danach das gewählte Buch.
 // Genutzt von merge-tool.js und split-tool.js.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { $, esc } from './ui.js';
+import { $ } from './ui.js';
 
 const MAX_HITS = 8;
 const STATUS = { unread: 'Ungelesen', reading: 'Wird gelesen', read: 'Gelesen', abandoned: 'Abgebrochen' };
@@ -33,19 +34,19 @@ export async function loadOwnBooks() {
 
 function bookInfoHtml(b) {
   const cover = b.has_cover
-    ? `<img class="dup-cover" src="${esc(api.coverUrl(b, true))}" alt="" loading="lazy" width="52" height="78" />`
-    : `<span class="dup-cover dup-cover--empty" aria-hidden="true">${esc((b.title || '?').slice(0, 1).toUpperCase())}</span>`;
+    ? html`<img class="dup-cover" src="${api.coverUrl(b, true)}" alt="" loading="lazy" width="52" height="78" />`
+    : html`<span class="dup-cover dup-cover--empty" aria-hidden="true">${(b.title || '?').slice(0, 1).toUpperCase()}</span>`;
   const meta = [
     STATUS[b.status] || STATUS.unread,
     OWNERSHIP[b.ownership],
     (b.formats || []).join(' / '),
     b.page_count ? `${b.page_count} S.` : '',
   ].filter(Boolean).join(' · ');
-  return `${cover}
+  return html`${cover}
     <span class="pick-info">
-      <strong>${esc(b.title)}</strong>
-      <span class="tool-sub">${esc(authorsText(b))}</span>
-      <span class="tool-sub">${esc(meta)}</span>
+      <strong>${b.title}</strong>
+      <span class="tool-sub">${authorsText(b)}</span>
+      <span class="tool-sub">${meta}</span>
     </span>`;
 }
 
@@ -63,7 +64,7 @@ export function mountBookPicker(el, { key, label, getBooks, excludeId = () => nu
     if (!input) return;
     const list = $('[data-pick-hits]', el);
     const count = $('[data-pick-count]', el);
-    list.innerHTML = '';
+    list.replaceChildren();
     count.textContent = '';
     if (!input.value.trim()) return;
     const books = getBooks();
@@ -72,51 +73,51 @@ export function mountBookPicker(el, { key, label, getBooks, excludeId = () => nu
       return;
     }
     const hits = findBooks(books, input.value, excludeId());
-    list.innerHTML = hits.slice(0, MAX_HITS).map((b) => `
-      <li><button type="button" class="pick-hit" data-pick="${esc(b.id)}">${bookInfoHtml(b)}</button></li>`).join('');
+    render(list, html`${hits.slice(0, MAX_HITS).map((b) => html`
+      <li><button type="button" class="pick-hit" data-pick="${b.id}">${bookInfoHtml(b)}</button></li>`)}`);
     if (!hits.length) count.textContent = 'Keine passenden Bücher.';
     else if (hits.length > MAX_HITS) count.textContent = `${MAX_HITS} von ${hits.length} Treffern. Suche genauer eingrenzen.`;
     else count.textContent = hits.length === 1 ? '1 Treffer' : `${hits.length} Treffer`;
   };
 
-  const render = () => {
+  const draw = () => {
     if (book) {
-      el.innerHTML = `
-        <p class="pick-label">${esc(label)}</p>
-        <div class="pick-chosen" data-pick-chosen="${esc(book.id)}">${bookInfoHtml(book)}</div>
-        <button type="button" class="btn btn--outline btn--sm" data-pick-clear title="Anderes Buch wählen" aria-label="„${esc(book.title)}“ durch ein anderes Buch ersetzen"${locked ? ' disabled' : ''}>Ändern</button>`;
+      render(el, html`
+        <p class="pick-label">${label}</p>
+        <div class="pick-chosen" data-pick-chosen="${book.id}">${bookInfoHtml(book)}</div>
+        <button type="button" class="btn btn--outline btn--sm" data-pick-clear title="Anderes Buch wählen" aria-label="„${book.title}“ durch ein anderes Buch ersetzen"${locked ? ' disabled' : ''}>Ändern</button>`);
       $('[data-pick-clear]', el).addEventListener('click', () => {
         book = null;
-        render();
+        draw();
         onChange(null);
         $('input', el).focus();
       });
       return;
     }
-    el.innerHTML = `
+    render(el, html`
       <div class="field">
-        <label for="pick-search-${key}">${esc(label)}</label>
+        <label for="pick-search-${key}">${label}</label>
         <input type="search" id="pick-search-${key}" class="input" placeholder="Titel, Autor oder ISBN" autocomplete="off" />
       </div>
       <p class="tool-sub" data-pick-count role="status"></p>
-      <ul class="pick-hits" data-pick-hits></ul>`;
+      <ul class="pick-hits" data-pick-hits></ul>`);
     $('input', el).addEventListener('input', showHits);
     $('[data-pick-hits]', el).addEventListener('click', (e) => {
       const btn = e.target.closest('[data-pick]');
       const hit = btn && getBooks().find((b) => b.id === btn.dataset.pick);
       if (!hit) return;
       book = hit;
-      render();
+      draw();
       onChange(hit);
     });
   };
 
-  render();
+  draw();
   return {
     refresh: showHits,
     focus: () => $('input', el)?.focus(),
     isOpen: () => !book,
-    set: (b) => { book = b; render(); },
+    set: (b) => { book = b; draw(); },
     lock: (on) => {
       locked = on;
       const btn = $('[data-pick-clear]', el);

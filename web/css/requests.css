@@ -356,3 +356,6 @@ details > summary.meta-label {
     justify-content: flex-end;
   }
 }
+
+/* Fangfeld gegen automatische Einsendungen */
+.hp-field { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }

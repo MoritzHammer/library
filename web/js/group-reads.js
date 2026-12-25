@@ -2,9 +2,10 @@
 // Kommentaren mit Spoilerschutz. Der Spoilerschutz sitzt auf dem Server; dieses Modul
 // zeigt nur an, was die Antwort enthält.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { formatDate } from './dates.js';
-import { $, closeModal, confirmDialog, esc, openModal } from './ui.js';
+import { $, closeModal, confirmDialog, openModal } from './ui.js';
 
 // Aufgedeckte Kommentare (nur für diese Sitzung, nicht gespeichert): commentId -> Text.
 const revealed = new Map();
@@ -59,22 +60,22 @@ function stateLabel(state, status) {
 
 function memberBarsHtml(members, { compact = false } = {}) {
   if (!members?.length) return '';
-  return `
+  return html`
     <ul class="read-members${compact ? ' read-members--compact' : ''}" aria-label="Fortschritt der Mitglieder">
       ${members.map((m) => {
         const name = userLabel(m.display_name, m.username);
         const pct = Math.max(0, Math.min(100, Number(m.progress_percent) || 0));
-        return `
+        return html`
           <li class="read-member">
             <div class="read-member-head">
-              <span>${esc(name)}${m.is_me ? ' (du)' : ''}${m.is_owner ? ' (Ersteller)' : ''}</span>
+              <span>${name}${m.is_me ? ' (du)' : ''}${m.is_owner ? ' (Ersteller)' : ''}</span>
               <span class="read-member-pct">${pct} %${m.finished ? ', fertig' : ''}</span>
             </div>
-            <div class="read-bar" role="img" aria-label="${esc(name)}: ${pct} Prozent gelesen">
-              <div class="read-bar-fill${m.finished ? ' read-bar-fill--done' : ''}" style="width:${pct}%"></div>
+            <div class="read-bar" role="img" aria-label="${name}: ${pct} Prozent gelesen">
+              <div class="read-bar-fill${m.finished ? ' read-bar-fill--done' : ''}" data-vars="--value:${pct}%"></div>
             </div>
           </li>`;
-      }).join('')}
+      })}
     </ul>`;
 }
 
@@ -83,47 +84,47 @@ function readCardHtml(item) {
   const owner = userLabel(item.owner_display_name, item.owner_username);
   const hasCover = item.my_book_id && item.my_book_has_cover;
   const cover = hasCover
-    ? `<img class="read-cover" src="${esc(api.circleCoverUrl(item.my_book_id, item.my_book_cover_version, true))}" alt="" loading="lazy" width="56" height="84" />`
-    : `<div class="read-cover read-cover--empty" aria-hidden="true">${esc((item.title || '?').slice(0, 1).toUpperCase())}</div>`;
+    ? html`<img class="read-cover" src="${api.circleCoverUrl(item.my_book_id, item.my_book_cover_version, true)}" alt="" loading="lazy" width="56" height="84" />`
+    : html`<div class="read-cover read-cover--empty" aria-hidden="true">${(item.title || '?').slice(0, 1).toUpperCase()}</div>`;
   const invited = item.my_state === 'invited';
   const pace = invited ? '' : pagesPerDayText(item.page_count, item.my_progress_percent, item.target_date);
   const target = item.target_date
-    ? `<span class="read-target">Ziel ${esc(formatDate(item.target_date, ''))}${targetText(item.target_date) ? `, ${esc(targetText(item.target_date))}` : ''}</span>`
+    ? html`<span class="read-target">Ziel ${formatDate(item.target_date, '')}${targetText(item.target_date) ? `, ${targetText(item.target_date)}` : ''}</span>`
     : '';
-  return `
-    <a class="read-card" href="#/circle/reads/${esc(item.id)}" aria-label="${esc(item.title)}, ${esc(stateLabel(item.my_state, item.status))}">
+  return html`
+    <a class="read-card" href="#/circle/reads/${item.id}" aria-label="${item.title}, ${stateLabel(item.my_state, item.status)}">
       <div class="read-card-top">
         ${cover}
         <div class="read-card-body">
           <div class="read-card-tags">
-            <span class="chip-meta${item.my_state === 'invited' ? ' read-chip--invite' : ''}">${esc(stateLabel(item.my_state, item.status))}</span>
+            <span class="chip-meta${item.my_state === 'invited' ? ' read-chip--invite' : ''}">${stateLabel(item.my_state, item.status)}</span>
           </div>
-          <h3 class="circle-book-title">${esc(item.title)}</h3>
-          ${authors.length ? `<p class="meta-label">${esc(authors.join(', '))}</p>` : ''}
-          <p class="meta-label">Von ${esc(owner)}</p>
+          <h3 class="circle-book-title">${item.title}</h3>
+          ${authors.length ? html`<p class="meta-label">${authors.join(', ')}</p>` : ''}
+          <p class="meta-label">Von ${owner}</p>
           ${target}
-          ${pace ? `<p class="meta-label">${esc(pace)}</p>` : ''}
+          ${pace ? html`<p class="meta-label">${pace}</p>` : ''}
         </div>
       </div>
-      ${invited ? '<p class="read-card-hint">Nimm die Einladung an, um den Fortschritt zu sehen.</p>' : memberBarsHtml(item.members, { compact: true })}
+      ${invited ? html`<p class="read-card-hint">Nimm die Einladung an, um den Fortschritt zu sehen.</p>` : memberBarsHtml(item.members, { compact: true })}
     </a>`;
 }
 
 /** Tab-Inhalt „Gemeinsam lesen“ auf der Lesekreis-Seite. */
 export function readsListHtml(items) {
-  const head = `
+  const head = html`
     <div class="read-toolbar">
       <p class="meta-label">Lest ein Buch gemeinsam und seht, wer wo steht.</p>
       <button type="button" class="btn btn--primary btn--sm circle-touch-btn" id="read-new" title="Eine neue Runde mit Buch und Zieldatum anlegen">Neue Runde</button>
     </div>`;
   if (!items?.length) {
-    return `${head}
+    return html`${head}
       <div class="state-box">
         <h2 class="serif-heading">Noch keine gemeinsame Runde</h2>
         <p class="meta-label">Lege eine Runde an und lade Leute aus dem Lesekreis ein.</p>
       </div>`;
   }
-  return `${head}<div class="read-grid">${items.map(readCardHtml).join('')}</div>`;
+  return html`${head}<div class="read-grid">${items.map(readCardHtml)}</div>`;
 }
 
 /** Bindet den Knopf „Neue Runde“ im Tab. `onCreated` läuft nach dem Anlegen. */
@@ -137,44 +138,44 @@ export function bindReadsList(root, { toast, onCreated }) {
 
 function roundFormHtml(v = {}, { withBook = false, bookOptions = [], fromBook = false } = {}) {
   const authors = Array.isArray(v.authors) ? v.authors.join(', ') : (v.authors || '');
-  const bookFields = fromBook ? '<p class="meta-label">Titel, Autor, ISBN und Seiten kommen aus diesem Buch.</p>' : `
+  const bookFields = fromBook ? html`<p class="meta-label">Titel, Autor, ISBN und Seiten kommen aus diesem Buch.</p>` : html`
       <div class="field">
         <label for="read-title">Titel</label>
-        <input id="read-title" class="input" type="text" maxlength="300" required value="${esc(v.title || '')}" />
+        <input id="read-title" class="input" type="text" maxlength="300" required value="${v.title || ''}" />
       </div>
       <div class="field">
         <label for="read-authors">Autor</label>
-        <input id="read-authors" class="input" type="text" maxlength="300" placeholder="Mehrere mit Komma trennen" value="${esc(authors)}" />
+        <input id="read-authors" class="input" type="text" maxlength="300" placeholder="Mehrere mit Komma trennen" value="${authors}" />
       </div>
       <div class="form-grid">
         <div class="field">
           <label for="read-isbn">ISBN (optional)</label>
-          <input id="read-isbn" class="input" type="text" maxlength="20" value="${esc(v.isbn13 || '')}" />
+          <input id="read-isbn" class="input" type="text" maxlength="20" value="${v.isbn13 || ''}" />
         </div>
         <div class="field">
           <label for="read-pages">Seiten (optional)</label>
           <input id="read-pages" class="input" type="number" min="0" max="100000" inputmode="numeric" value="${v.page_count ?? ''}" />
         </div>
       </div>`;
-  const bookField = withBook ? `
+  const bookField = withBook ? html`
     <div class="field">
       <label for="read-book">Buch aus deiner Bibliothek</label>
       <select id="read-book" class="input">
         <option value="">Kein Buch, Titel von Hand eingeben</option>
-        ${bookOptions.map((b) => `<option value="${esc(b.id)}"${v.book_id === b.id ? ' selected' : ''}>${esc(b.title)}${(b.authors || []).length ? ` · ${esc(b.authors.join(', '))}` : ''}</option>`).join('')}
+        ${bookOptions.map((b) => html`<option value="${b.id}"${v.book_id === b.id ? ' selected' : ''}>${b.title}${(b.authors || []).length ? ` · ${b.authors.join(', ')}` : ''}</option>`)}
       </select>
     </div>` : '';
-  return `
+  return html`
     <form id="read-form" novalidate>
       ${bookField}
       ${bookFields}
       <div class="field">
         <label for="read-target">Zieldatum (optional)</label>
-        <input id="read-target" class="input" type="date" value="${esc(v.target_date || '')}" />
+        <input id="read-target" class="input" type="date" value="${v.target_date || ''}" />
       </div>
       <div class="field">
         <label for="read-note">Notiz (optional)</label>
-        <textarea id="read-note" class="input" rows="3" maxlength="2000">${esc(v.note || '')}</textarea>
+        <textarea id="read-note" class="input" rows="3" maxlength="2000">${v.note || ''}</textarea>
       </div>
       <p class="form-error" id="read-error" role="alert" hidden></p>
       <div class="form-actions">
@@ -217,7 +218,7 @@ async function ownBooksForPicker() {
 export async function openCreateReadDialog({ bookId = null, toast, onCreated } = {}) {
   const books = bookId ? [] : await ownBooksForPicker();
   openModal('Gemeinsam lesen', (body) => {
-    body.innerHTML = roundFormHtml({ submit: 'Runde anlegen' }, { withBook: !bookId, bookOptions: books, fromBook: Boolean(bookId) });
+    render(body, html`${roundFormHtml({ submit: 'Runde anlegen' }, { withBook: !bookId, bookOptions: books, fromBook: Boolean(bookId) })}`);
     const form = $('#read-form', body);
     const bookSel = $('#read-book', body);
     if (bookSel) {
@@ -268,21 +269,21 @@ function commentHtml(c, viewerIsOwner) {
   const open = revealed.get(c.id);
   const body = c.body ?? open;
   const del = c.can_delete
-    ? `<button type="button" class="btn btn--danger btn--sm read-comment-del" data-read-comment-del="${esc(c.id)}" aria-label="Kommentar löschen" title="Kommentar löschen">${viewerIsOwner && !c.is_own ? 'Entfernen' : 'Löschen'}</button>`
+    ? html`<button type="button" class="btn btn--danger btn--sm read-comment-del" data-read-comment-del="${c.id}" aria-label="Kommentar löschen" title="Kommentar löschen">${viewerIsOwner && !c.is_own ? 'Entfernen' : 'Löschen'}</button>`
     : '';
   const text = body != null
-    ? `<p class="read-comment-text">${esc(body)}</p>`
-    : `<p class="read-comment-hidden meta-label">Kommentar ab ${c.progress_percent} %. Noch verborgen, damit nichts vorab verraten wird.</p>
-       <button type="button" class="btn btn--outline btn--sm read-reveal" data-read-reveal="${esc(c.id)}" title="Diesen einen Kommentar trotz Spoilerschutz anzeigen">Trotzdem anzeigen</button>`;
-  return `
+    ? html`<p class="read-comment-text">${body}</p>`
+    : html`<p class="read-comment-hidden meta-label">Kommentar ab ${c.progress_percent} %. Noch verborgen, damit nichts vorab verraten wird.</p>
+       <button type="button" class="btn btn--outline btn--sm read-reveal" data-read-reveal="${c.id}" title="Diesen einen Kommentar trotz Spoilerschutz anzeigen">Trotzdem anzeigen</button>`;
+  return html`
     <li class="read-comment${c.hidden && body == null ? ' read-comment--hidden' : ''}">
       <div class="read-comment-head">
-        <strong>${esc(name)}${c.is_own ? ' (du)' : ''}</strong>
+        <strong>${name}${c.is_own ? ' (du)' : ''}</strong>
         <span class="chip-meta">ab ${c.progress_percent} %</span>
-        ${time ? `<span class="meta-label">${esc(time)}</span>` : ''}
+        ${time ? html`<span class="meta-label">${time}</span>` : ''}
       </div>
       ${text}
-      ${del ? `<div class="read-comment-actions">${del}</div>` : ''}
+      ${del ? html`<div class="read-comment-actions">${del}</div>` : ''}
     </li>`;
 }
 
@@ -290,13 +291,13 @@ function commentsHtml(detail, canWrite) {
   const list = detail.comments || [];
   const hiddenCount = list.filter((c) => c.body == null && !revealed.has(c.id)).length;
   const own = detail.viewer.my_progress_percent;
-  return `
+  return html`
     <section class="read-section" aria-labelledby="read-comments-title">
       <h2 class="shelf-title" id="read-comments-title">Kommentare</h2>
-      ${hiddenCount ? `<p class="meta-label">${hiddenCount} ${hiddenCount === 1 ? 'Kommentar liegt' : 'Kommentare liegen'} noch hinter deinem Fortschritt.</p>` : ''}
-      ${list.length ? `<ul class="read-comments">${list.map((c) => commentHtml(c, detail.viewer.state === 'owner')).join('')}</ul>`
-        : '<p class="meta-label">Noch keine Kommentare.</p>'}
-      ${canWrite ? `
+      ${hiddenCount ? html`<p class="meta-label">${hiddenCount} ${hiddenCount === 1 ? 'Kommentar liegt' : 'Kommentare liegen'} noch hinter deinem Fortschritt.</p>` : ''}
+      ${list.length ? html`<ul class="read-comments">${list.map((c) => commentHtml(c, detail.viewer.state === 'owner'))}</ul>`
+        : html`<p class="meta-label">Noch keine Kommentare.</p>`}
+      ${canWrite ? html`
         <form id="read-comment-form" class="read-comment-form" novalidate>
           <label for="read-comment-body" class="sr-only">Kommentar</label>
           <textarea id="read-comment-body" class="input" rows="3" maxlength="2000" placeholder="Was denkst du? Kommentare sind nur bis zu deinem Fortschritt sichtbar."></textarea>
@@ -306,20 +307,20 @@ function commentsHtml(detail, canWrite) {
             <button type="submit" class="btn btn--primary" id="read-comment-send">Kommentieren</button>
           </div>
           <p class="form-error" id="read-comment-error" role="alert" hidden></p>
-        </form>` : '<p class="meta-label">Diese Runde ist beendet. Du kannst sie nur noch lesen.</p>'}
+        </form>` : html`<p class="meta-label">Diese Runde ist beendet. Du kannst sie nur noch lesen.</p>`}
     </section>`;
 }
 
 function invitedHtml(detail) {
   const r = detail.round;
-  return `
+  return html`
     <section class="read-section">
       <p class="meta-label">Du bist zu dieser Runde eingeladen.</p>
       <div class="read-actions">
         <button type="button" class="btn btn--primary" id="read-accept">Einladung annehmen</button>
         <button type="button" class="btn btn--outline" id="read-decline">Ablehnen</button>
       </div>
-      <p class="meta-label">Eingeladen von ${esc(userLabel(r.owner_display_name, r.owner_username))}</p>
+      <p class="meta-label">Eingeladen von ${userLabel(r.owner_display_name, r.owner_username)}</p>
     </section>`;
 }
 
@@ -328,20 +329,20 @@ function detailMetaHtml(detail) {
   const authors = (r.authors || []).join(', ');
   const my = detail.viewer.my_progress_percent;
   const pace = pagesPerDayText(r.page_count, my, r.target_date);
-  return `
+  return html`
     <dl class="read-meta">
-      ${authors ? `<div><dt>Autor</dt><dd>${esc(authors)}</dd></div>` : ''}
-      ${r.isbn13 ? `<div><dt>ISBN</dt><dd>${esc(r.isbn13)}</dd></div>` : ''}
-      ${r.page_count ? `<div><dt>Seiten</dt><dd>${r.page_count}</dd></div>` : ''}
-      ${r.target_date ? `<div><dt>Zieldatum</dt><dd>${esc(formatDate(r.target_date, ''))}${targetText(r.target_date) ? `, ${esc(targetText(r.target_date))}` : ''}${pace ? `, ${esc(pace)}` : ''}</dd></div>` : ''}
+      ${authors ? html`<div><dt>Autor</dt><dd>${authors}</dd></div>` : ''}
+      ${r.isbn13 ? html`<div><dt>ISBN</dt><dd>${r.isbn13}</dd></div>` : ''}
+      ${r.page_count ? html`<div><dt>Seiten</dt><dd>${r.page_count}</dd></div>` : ''}
+      ${r.target_date ? html`<div><dt>Zieldatum</dt><dd>${formatDate(r.target_date, '')}${targetText(r.target_date) ? `, ${targetText(r.target_date)}` : ''}${pace ? `, ${pace}` : ''}</dd></div>` : ''}
     </dl>
-    ${r.note ? `<p class="read-note">${esc(r.note)}</p>` : ''}`;
+    ${r.note ? html`<p class="read-note">${r.note}</p>` : ''}`;
 }
 
 function progressPanelHtml(detail) {
   const my = detail.viewer.my_progress_percent;
   const hasBook = Boolean(detail.viewer.my_book_id);
-  return `
+  return html`
     <section class="read-section" aria-labelledby="read-progress-title">
       <h2 class="shelf-title" id="read-progress-title">Dein Fortschritt</h2>
       <p class="meta-label">Dein Fortschritt in diesem Buch wird in der Runde gezeigt. Nur der Prozentwert, sonst nichts.</p>
@@ -372,14 +373,14 @@ async function fillSuggestions(root, detail) {
     list = [];
   }
   const current = detail.viewer.my_book_id;
-  const options = [`<option value="">Ohne Buch (Prozent von Hand)</option>`];
+  const options = [html`<option value="">Ohne Buch (Prozent von Hand)</option>`];
   for (const b of list) {
-    options.push(`<option value="${esc(b.id)}"${b.id === current ? ' selected' : ''}>${esc(b.title)}${b.authors?.length ? ` · ${esc(b.authors.join(', '))}` : ''}</option>`);
+    options.push(html`<option value="${b.id}"${b.id === current ? ' selected' : ''}>${b.title}${b.authors?.length ? ` · ${b.authors.join(', ')}` : ''}</option>`);
   }
   if (current && !list.some((b) => b.id === current)) {
-    options.push(`<option value="${esc(current)}" selected>Verknüpftes Buch</option>`);
+    options.push(html`<option value="${current}" selected>Verknüpftes Buch</option>`);
   }
-  sel.innerHTML = options.join('');
+  render(sel, html`${options}`);
   if (!list.length && !current) {
     $('#read-progress-hint', root).textContent = 'Kein passendes Buch in deiner Bibliothek gefunden. Trage den Prozentwert von Hand ein.';
   }
@@ -395,21 +396,21 @@ function ownerPanelHtml(detail, candidates) {
   const r = detail.round;
   const active = r.status === 'active';
   const invitable = candidates.filter((c) => !detail.members.some((m) => m.user_id === c.user_id));
-  return `
+  return html`
     <section class="read-section read-owner" aria-labelledby="read-owner-title">
       <h2 class="shelf-title" id="read-owner-title">Ersteller</h2>
-      ${active ? `
+      ${active ? html`
         <div class="read-actions">
           <button type="button" class="btn btn--outline btn--sm" id="read-edit" title="Titel, Zieldatum und Notiz ändern">Bearbeiten</button>
           <button type="button" class="btn btn--outline btn--sm" id="read-end" title="Runde beenden. Danach ist sie nur noch lesbar">Runde beenden</button>
         </div>
         <h3 class="read-sub">Einladen</h3>
-        ${invitable.length ? `<ul class="read-invite-list">${invitable.map((c) => `
+        ${invitable.length ? html`<ul class="read-invite-list">${invitable.map((c) => html`
           <li class="read-invite-row">
-            <span>${esc(userLabel(c.display_name, c.username))}</span>
-            <button type="button" class="btn btn--outline btn--sm" data-read-invite="${c.user_id}" title="Einladung an ${esc(userLabel(c.display_name, c.username))} senden">Einladen</button>
-          </li>`).join('')}</ul>`
-          : '<p class="meta-label">Im Lesekreis gibt es gerade niemanden, den du einladen kannst.</p>'}
+            <span>${userLabel(c.display_name, c.username)}</span>
+            <button type="button" class="btn btn--outline btn--sm" data-read-invite="${c.user_id}" title="Einladung an ${userLabel(c.display_name, c.username)} senden">Einladen</button>
+          </li>`)}</ul>`
+          : html`<p class="meta-label">Im Lesekreis gibt es gerade niemanden, den du einladen kannst.</p>`}
       ` : ''}
       <button type="button" class="btn btn--danger btn--sm" id="read-delete" title="Runde und alle Kommentare löschen">Runde löschen</button>
     </section>`;
@@ -425,33 +426,33 @@ function renderPage(viewRoot, detail, ctx) {
   const canWrite = detail.viewer.can_write;
   const isInvited = detail.viewer.state === 'invited';
   const ended = r.status !== 'active';
-  viewRoot.innerHTML = `
+  render(viewRoot, html`
     <div class="page-head">
       <div>
         <a class="meta-label read-back" href="#/circle" title="Zurück zum Lesekreis"><span aria-hidden="true">←</span> Lesekreis</a>
-        <h1 class="section-title">${esc(r.title)}</h1>
-        <span class="meta-label">Von ${esc(owner)} · ${esc(stateLabel(detail.viewer.state, r.status))}</span>
+        <h1 class="section-title">${r.title}</h1>
+        <span class="meta-label">Von ${owner} · ${stateLabel(detail.viewer.state, r.status)}</span>
       </div>
     </div>
-    ${ended ? '<div class="alert-box read-ended" role="status"><strong>Beendet</strong><span>Diese Runde ist beendet und nur noch lesbar.</span></div>' : ''}
-    ${isInvited ? invitedHtml(detail) : `
+    ${ended ? html`<div class="alert-box read-ended" role="status"><strong>Beendet</strong><span>Diese Runde ist beendet und nur noch lesbar.</span></div>` : ''}
+    ${isInvited ? invitedHtml(detail) : html`
       <div class="read-layout">
         <div class="read-main">
           ${detailMetaHtml(detail)}
           <section class="read-section" aria-labelledby="read-members-title">
             <h2 class="shelf-title" id="read-members-title">Fortschritt</h2>
-            ${memberBarsHtml(detail.members) || '<p class="meta-label">Noch niemand macht mit.</p>'}
+            ${memberBarsHtml(detail.members) || html`<p class="meta-label">Noch niemand macht mit.</p>`}
           </section>
           ${commentsHtml(detail, canWrite)}
         </div>
         <aside class="read-side">
           ${canWrite ? progressPanelHtml(detail) : ''}
-          ${detail.viewer.state === 'owner' ? '<div id="read-owner-box"></div>' : ''}
-          ${detail.viewer.state !== 'owner' && canWrite ? `
+          ${detail.viewer.state === 'owner' ? html`<div id="read-owner-box"></div>` : ''}
+          ${detail.viewer.state !== 'owner' && canWrite ? html`
             <button type="button" class="btn btn--outline btn--sm" id="read-leave" title="Runde verlassen. Dein Fortschritt wird sofort entfernt">Runde verlassen</button>` : ''}
         </aside>
       </div>`}
-    `;
+    `);
   ctx.afterPaint(detail);
 }
 
@@ -459,7 +460,7 @@ function renderPage(viewRoot, detail, ctx) {
 export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
   let disposed = false;
   const state = { detail: null, candidates: [] };
-  viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade Runde …</p></div>';
+  render(viewRoot, html`<div class="state-box"><p class="meta-label">Lade Runde …</p></div>`);
 
   async function load() {
     try {
@@ -467,13 +468,13 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
     } catch (err) {
       if (disposed) return;
       const notFound = err?.status === 404;
-      viewRoot.innerHTML = `
+      render(viewRoot, html`
         <div class="page-head"><div>
           <a class="meta-label read-back" href="#/circle"><span aria-hidden="true">←</span> Lesekreis</a>
           <h1 class="section-title">Gemeinsam lesen</h1>
         </div></div>
         <div class="alert-box" role="alert"><strong>${notFound ? 'Diese Runde gibt es nicht' : 'Die Runde konnte nicht geladen werden'}</strong>
-        <span>${esc(notFound ? 'Sie existiert nicht mehr oder du hast keinen Zugriff.' : (err?.message || 'Bitte versuche es später erneut.'))}</span></div>`;
+        <span>${notFound ? 'Sie existiert nicht mehr oder du hast keinen Zugriff.' : (err?.message || 'Bitte versuche es später erneut.')}</span></div>`);
       return;
     }
     if (state.detail.viewer.state === 'owner') {
@@ -493,7 +494,7 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
         fillSuggestions(viewRoot, detail);
       }
       if (detail.viewer.state === 'owner') {
-        $('#read-owner-box', viewRoot).innerHTML = ownerPanelHtml(detail, state.candidates);
+        render($('#read-owner-box', viewRoot), html`${ownerPanelHtml(detail, state.candidates)}`);
       }
       bind(detail);
     },
@@ -529,7 +530,7 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
     // Einladung annehmen (mit klarem Hinweis zum Fortschritt)
     $('#read-accept', viewRoot)?.addEventListener('click', () => {
       openModal('Runde beitreten', (body) => {
-        body.innerHTML = `
+        render(body, html`
           <form id="read-accept-form" novalidate>
             <p class="read-consent"><strong>Dein Fortschritt in diesem Buch wird in der Runde gezeigt.</strong> Nur der Prozentwert, keine Notizen, Bewertungen oder Dateien.</p>
             <div class="field">
@@ -540,7 +541,7 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
               <button type="button" class="btn btn--outline" id="read-accept-cancel">Abbrechen</button>
               <button type="submit" class="btn btn--primary">Beitreten und Fortschritt zeigen</button>
             </div>
-          </form>`;
+          </form>`);
         $('#read-accept-cancel', body).addEventListener('click', () => closeModal());
         $('#read-accept-form', body).addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -668,7 +669,7 @@ export async function renderReadDetail(viewRoot, readId, { toast } = {}) {
     // Ersteller
     $('#read-edit', viewRoot)?.addEventListener('click', () => {
       openModal('Runde bearbeiten', (body) => {
-        body.innerHTML = editFormHtml(r);
+        render(body, html`${editFormHtml(r)}`);
         $('#read-cancel', body).addEventListener('click', () => closeModal());
         $('#read-form', body).addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -733,8 +734,8 @@ export async function mountBookReadEntry(box, book, { toast, isMounted = () => t
   }
   if (!isMounted() || !Array.isArray(members) || !members.length) return;
   box.hidden = false;
-  box.innerHTML = `
-    <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="book-read-together" title="Eine gemeinsame Runde mit diesem Buch starten">Gemeinsam lesen …</button>`;
+  render(box, html`
+    <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="book-read-together" title="Eine gemeinsame Runde mit diesem Buch starten">Gemeinsam lesen …</button>`);
   $('#book-read-together', box)?.addEventListener('click', () => {
     openCreateReadDialog({
       bookId: book.id,

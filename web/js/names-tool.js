@@ -1,10 +1,11 @@
 // Einstellungsblock "Namen aufräumen": Autoren, Genres und Reihen umbenennen oder zusammenlegen.
 // Ähnliche Schreibweisen schlägt der Server vor; eigene Auswahl geht über die Liste darunter.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { fold } from './book-picker.js';
 import { toolBlock } from './tool-block.js';
-import { $, confirmDialog, esc, toast } from './ui.js';
+import { $, confirmDialog, toast } from './ui.js';
 
 const MAX_ROWS = 40;
 const KINDS = [
@@ -44,7 +45,7 @@ export function renderNamesBlock(host, { refreshLibrary }) {
         toast(`${bookCount(res.affected)} geändert.`, 'ok');
         checked.clear();
         data = await api.listNames(kind);
-        render();
+        draw();
         await refreshLibrary();
       } catch (err) {
         toast(err.message, 'error');
@@ -55,11 +56,11 @@ export function renderNamesBlock(host, { refreshLibrary }) {
       const q = fold(query);
       const hits = data.items.filter((i) => checked.has(i.name) || fold(i.name).includes(q))
         .sort((a, b) => Number(checked.has(b.name)) - Number(checked.has(a.name)));
-      $('[data-names-list]', body).innerHTML = hits.slice(0, MAX_ROWS).map((i) => `
+      render($('[data-names-list]', body), html`${hits.slice(0, MAX_ROWS).map((i) => html`
         <li><label class="checkbox-row names-row">
-          <input type="checkbox" value="${esc(i.name)}"${checked.has(i.name) ? ' checked' : ''} />
-          <span>${esc(i.name)}</span><span class="tool-sub">${bookCount(i.count)}</span>
-        </label></li>`).join('') || '<li class="tool-sub">Keine passenden Namen.</li>';
+          <input type="checkbox" value="${i.name}"${checked.has(i.name) ? ' checked' : ''} />
+          <span>${i.name}</span><span class="tool-sub">${bookCount(i.count)}</span>
+        </label></li>`) || html`<li class="tool-sub">Keine passenden Namen.</li>`}`);
       $('[data-names-count]', body).textContent = hits.length > MAX_ROWS
         ? `${MAX_ROWS} von ${hits.length} angezeigt. Suche genauer eingrenzen.` : '';
     };
@@ -70,31 +71,31 @@ export function renderNamesBlock(host, { refreshLibrary }) {
       $('button', form).textContent = checked.size > 1 ? `${checked.size} zusammenlegen` : 'Umbenennen';
     };
 
-    const render = () => {
+    const draw = () => {
       const meta = KINDS.find((k) => k.key === kind);
-      body.innerHTML = `
+      render(body, html`
         <div class="seg-group" role="group" aria-label="Was aufräumen">
-          ${KINDS.map((k) => `<button type="button" data-names-kind="${k.key}" aria-pressed="${k.key === kind}">${k.label}</button>`).join('')}
+          ${KINDS.map((k) => html`<button type="button" data-names-kind="${k.key}" aria-pressed="${k.key === kind}">${k.label}</button>`)}
         </div>
-        ${data.groups.length ? `
+        ${data.groups.length ? html`
           <h3 class="panel-title">Vermutlich gleich</h3>
           <ul class="tool-list">
-            ${data.groups.map((g, gi) => `
+            ${data.groups.map((g, gi) => html`
               <li class="tool-row" data-names-group="${gi}">
                 <fieldset class="names-group">
                   <legend class="sr-only">Schreibweise, die bleibt</legend>
-                  ${g.map((n, i) => `
+                  ${g.map((n, i) => html`
                     <label class="checkbox-row names-row">
-                      <input type="radio" name="names-g${gi}" value="${esc(n)}"${i === 0 ? ' checked' : ''} />
-                      <span>${esc(n)}</span><span class="tool-sub">${bookCount(countOf(n))}</span>
-                    </label>`).join('')}
+                      <input type="radio" name="names-g${gi}" value="${n}"${i === 0 ? ' checked' : ''} />
+                      <span>${n}</span><span class="tool-sub">${bookCount(countOf(n))}</span>
+                    </label>`)}
                 </fieldset>
                 <span class="tool-row-actions"><button type="button" class="btn btn--outline btn--sm" data-names-join title="Alle Schreibweisen durch die gewählte ersetzen">Zusammenlegen</button></span>
-              </li>`).join('')}
+              </li>`)}
           </ul>` : ''}
         <div class="field">
-          <label for="names-search">${esc(meta.one)} suchen</label>
-          <input type="search" id="names-search" class="input" value="${esc(query)}" placeholder="${data.items.length} ${esc(meta.label)}" autocomplete="off" />
+          <label for="names-search">${meta.one} suchen</label>
+          <input type="search" id="names-search" class="input" value="${query}" placeholder="${data.items.length} ${meta.label}" autocomplete="off" />
         </div>
         <ul class="names-list" data-names-list></ul>
         <p class="tool-sub" data-names-count role="status"></p>
@@ -104,7 +105,7 @@ export function renderNamesBlock(host, { refreshLibrary }) {
             <input type="text" id="names-to" class="input" maxlength="200" autocomplete="off" />
           </div>
           <button type="submit" class="btn btn--primary btn--sm" title="Neuen Namen in allen Büchern setzen">Umbenennen</button>
-        </form>`;
+        </form>`);
 
       body.querySelectorAll('[data-names-kind]').forEach((btn) => btn.addEventListener('click', async () => {
         if (btn.dataset.namesKind === kind) return;
@@ -113,7 +114,7 @@ export function renderNamesBlock(host, { refreshLibrary }) {
           kind = btn.dataset.namesKind;
           query = '';
           checked.clear();
-          render();
+          draw();
           $(`[data-names-kind="${kind}"]`, body).focus();
         } catch (err) {
           toast(err.message, 'error');
@@ -140,6 +141,6 @@ export function renderNamesBlock(host, { refreshLibrary }) {
       renderRows();
       renderForm();
     };
-    render();
+    draw();
   });
 }

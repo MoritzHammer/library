@@ -7,6 +7,7 @@
 // Offsets: Der Server zählt Unicode-Zeichen (Codepunkte). JS-Selektionen liefern UTF-16-Positionen.
 // Umrechnung über Range.toString() und Array.from(), damit Emoji als ein Zeichen zählen.
 
+import { html, render } from '/kit/js/dom.js';
 import { api, ApiError } from './api.js';
 
 export const HIGHLIGHT_COLORS = [
@@ -71,7 +72,7 @@ export function paragraphFragment(p, marks) {
  * `onChanged()` wird nach jeder Änderung an Markierungen gerufen (die Seite lädt neu).
  */
 export function mountTextView(host, { bookId, fileId, onChanged = () => {} }) {
-  host.innerHTML = `
+  render(host, html`
     <article class="reader-text" aria-label="Kapiteltext zum Markieren"></article>
     <div class="hl-bar" hidden role="toolbar" aria-label="Markierung bearbeiten">
       <div class="hl-bar-row" data-part="swatches"></div>
@@ -82,7 +83,7 @@ export function mountTextView(host, { bookId, fileId, onChanged = () => {} }) {
         <button type="button" class="btn btn--outline btn--sm" data-act="back" title="Zurück zu den Farben">Zurück</button>
       </div>
       <p class="hl-bar-msg" role="status" aria-live="polite"></p>
-    </div>`;
+    </div>`);
   const txt = host.querySelector('.reader-text');
   const bar = host.querySelector('.hl-bar');
   const swatchRow = bar.querySelector('[data-part="swatches"]');
@@ -435,7 +436,7 @@ export function openHighlightList({ bookId, fileId, chapters = [], onJump, opene
   sheet.setAttribute('role', 'dialog');
   sheet.setAttribute('aria-modal', 'true');
   sheet.setAttribute('aria-label', 'Markierungen');
-  sheet.innerHTML = `
+  render(sheet, html`
     <div class="hl-sheet-card">
       <div class="hl-sheet-head">
         <h2 class="serif-heading">Markierungen</h2>
@@ -444,7 +445,7 @@ export function openHighlightList({ bookId, fileId, chapters = [], onJump, opene
       <label class="meta-label" for="hl-sheet-q">Suchen</label>
       <input type="search" id="hl-sheet-q" class="input" placeholder="Text oder Notiz …" />
       <ul class="hl-sheet-list" aria-live="polite"><li class="meta-label">Lade Markierungen …</li></ul>
-    </div>`;
+    </div>`);
   document.body.append(sheet);
   const list = sheet.querySelector('.hl-sheet-list');
   const search = sheet.querySelector('#hl-sheet-q');

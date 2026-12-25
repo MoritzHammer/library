@@ -2,7 +2,7 @@
 // Reine Gerätesache, kein Server-Request. ui-boot.js setzt die Werte vor dem ersten Paint
 // und muss dieselben Regeln anwenden (Version `v`, Standard Seite rechts).
 
-import { esc } from './ui.js';
+import { html, render } from '/kit/js/dom.js';
 import { applyBackground, cleanBackground, initBackground, renderBackgroundPicker } from '/kit/js/backgrounds.js';
 import { setSidebar } from '/kit/js/sidebar.js';
 import { saveUiPref } from './ui-sync.js';
@@ -93,11 +93,11 @@ export function applyPageWidthPrefs(prefs = readPrefs()) {
 }
 
 export function renderBackgroundBlock(host) {
-  host.innerHTML = `
+  render(host, html`
     <section class="panel settings-panel" id="sec-hintergrund">
       <h2 class="panel-title">Hintergrund</h2>
       <div data-bg-picker></div>
-    </section>`;
+    </section>`);
   renderBackgroundPicker(host.querySelector('[data-bg-picker]'), {
     value: savedBackground(),
     onChange: ({ style, intensity, scale, seed }) => writePrefs({ bg: style, bgIntensity: intensity, bgScale: scale, bgSeed: seed }),
@@ -108,16 +108,16 @@ export function renderBackgroundBlock(host) {
 export function renderPageWidthBlock(host) {
   const current = readPrefs().pageWidth;
   const valid = PAGE_WIDTHS.some(([v]) => v === current) ? current : 'standard';
-  host.innerHTML = `
+  render(host, html`
     <section class="panel settings-panel" id="sec-seitenbreite">
       <div class="panel-head">
         <h2 class="panel-title">Seitenbreite</h2>
       </div>
       <p class="hint">Leerraum links und rechts neben dem Inhalt. Gilt sofort.</p>
       <div class="seg-group settings-width-group" role="group" aria-label="Seitenbreite">
-        ${PAGE_WIDTHS.map(([val, lbl]) => `<button type="button" data-page-width="${val}" aria-pressed="${val === valid}">${esc(lbl)}</button>`).join('')}
+        ${PAGE_WIDTHS.map(([val, lbl]) => html`<button type="button" data-page-width="${val}" aria-pressed="${val === valid}">${lbl}</button>`)}
       </div>
-    </section>`;
+    </section>`);
   host.querySelector('.settings-width-group').addEventListener('click', (e) => {
     const btn = e.target instanceof Element ? e.target.closest('[data-page-width]') : null;
     if (!btn) return;
@@ -142,7 +142,7 @@ export function applySidebarPrefs(prefs = readPrefs()) {
 export function renderSidebarBlock(host) {
   const prefs = readPrefs();
   const right = prefs.sidebarSide !== 'left';
-  host.innerHTML = `
+  render(host, html`
     <section class="panel settings-panel" id="sec-seitenleiste">
       <div class="panel-head">
         <h2 class="panel-title">Seitenleiste</h2>
@@ -159,7 +159,7 @@ export function renderSidebarBlock(host) {
           <button type="button" data-sb-side="right" aria-pressed="${right}">Rechts</button>
         </div>
       </div>
-    </section>`;
+    </section>`);
 
   host.querySelector('#sb-default-open').addEventListener('change', (e) => {
     writePrefs({ sidebarDefault: e.target.checked ? 'open' : 'closed', sidebarOpen: null });

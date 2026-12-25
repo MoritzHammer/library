@@ -1,13 +1,14 @@
 // Sync-Diagnose und KOReader-Geräte der Buchseite (Teil „Verwaltung“). Lädt erst beim Öffnen.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { flushPending, onProgressStatus, pendingFor, resolveConflict } from './progress-sync.js';
-import { $, esc, fmtDateTimeDe, fmtDateDe, fmtRelativeAgo, statusLabel, toast } from './ui.js';
+import { $, fmtDateTimeDe, fmtDateDe, fmtRelativeAgo, statusLabel, toast } from './ui.js';
 
 export function renderSyncPanelsHtml(book, ctx) {
   const d = ctx.d;
   const showDiag = ((book.files && book.files.length > 0) || ['digital', 'both'].includes(d.ownership) || ['reading', 'read'].includes(d.status) || Boolean(pendingFor(book.id)));
-  return `
+  return html`
     <section class="manage-sub" id="detail-sync-diag-panel" ${showDiag ? '' : 'hidden'} aria-label="Sync-Diagnose">
       <div class="panel-head">
         <h3 class="panel-title">Sync-Diagnose</h3>
@@ -61,29 +62,29 @@ export function bindSyncPanels(ctx) {
     const pending = pendingFor(book.id);
     if (syncDiagBadge) {
       if (pending?.conflict || diag?.has_conflict) {
-        syncDiagBadge.innerHTML = '<span class="badge badge--abandoned">Sync-Konflikt</span>';
+        render(syncDiagBadge, html`<span class="badge badge--abandoned">Sync-Konflikt</span>`);
       } else if (pending) {
-        syncDiagBadge.innerHTML = '<span class="badge badge--reading">Offline vorgemerkt</span>';
+        render(syncDiagBadge, html`<span class="badge badge--reading">Offline vorgemerkt</span>`);
       } else if (diag?.entries?.length) {
-        syncDiagBadge.innerHTML = '<span class="badge badge--read">Synchron</span>';
+        render(syncDiagBadge, html`<span class="badge badge--read">Synchron</span>`);
       } else {
-        syncDiagBadge.innerHTML = '';
+        syncDiagBadge.replaceChildren();
       }
     }
 
-    const pendingHtml = pending ? (pending.conflict ? `
+    const pendingHtml = pending ? (pending.conflict ? html`
       <div class="alert-box u-mb-s3" role="alert">
         <strong>Offline-Konflikt im Browser-Reader</strong>
-        <span>Lokal vorgemerkt: Kapitel ${pending.chapter + 1}${pending.totalChapters ? ` / ${pending.totalChapters}` : ''} (${esc(fmtDateTimeDe(pending.clientUpdatedAt))}).${Number.isInteger(pending.conflict.current_chapter) ? ` Server: Kapitel ${pending.conflict.current_chapter + 1}.` : ''}</span>
+        <span>Lokal vorgemerkt: Kapitel ${pending.chapter + 1}${pending.totalChapters ? ` / ${pending.totalChapters}` : ''} (${fmtDateTimeDe(pending.clientUpdatedAt)}).${Number.isInteger(pending.conflict.current_chapter) ? ` Server: Kapitel ${pending.conflict.current_chapter + 1}.` : ''}</span>
         <div class="form-actions u-mt-s2">
           <button type="button" class="btn btn--primary btn--sm" id="btn-diag-offline-keep" title="Vorgemerkte lokale Reader-Position auf dem Server übernehmen">Position übernehmen</button>
           <button type="button" class="btn btn--outline btn--sm" id="btn-diag-offline-server" title="Lokalen Offline-Stand verwerfen und Serverstand behalten">Serverstand behalten</button>
         </div>
       </div>
-    ` : `
+    ` : html`
       <div class="alert-box alert-box--info u-mb-s3" role="status">
         <strong>Ausstehendes Offline-Update (Browser-Reader)</strong>
-        <span>Kapitel ${pending.chapter + 1}${pending.totalChapters ? ` / ${pending.totalChapters}` : ''} vorgemerkt am ${esc(fmtDateTimeDe(pending.clientUpdatedAt))}, wartet auf Übertragung.</span>
+        <span>Kapitel ${pending.chapter + 1}${pending.totalChapters ? ` / ${pending.totalChapters}` : ''} vorgemerkt am ${fmtDateTimeDe(pending.clientUpdatedAt)}, wartet auf Übertragung.</span>
         <div class="form-actions u-mt-s2">
           <button type="button" class="btn btn--outline btn--sm" id="btn-diag-offline-flush" title="Ausstehendes Offline-Update jetzt an den Server senden">Jetzt synchronisieren</button>
         </div>
@@ -98,12 +99,12 @@ export function bindSyncPanels(ctx) {
       last_device: null,
     };
     const hasRsPos = rs.current_page != null || rs.current_chapter != null;
-    const rsHtml = `
+    const rsHtml = html`
       <div class="sync-diag-summary">
         <div class="meta-strip u-m-0">
           <div class="meta-cell">
             <span class="meta-label">Aktueller Stand</span>
-            <strong>${esc(statusLabel(rs.status))}</strong>
+            <strong>${statusLabel(rs.status)}</strong>
           </div>
           <div class="meta-cell">
             <span class="meta-label">Seite</span>
@@ -115,14 +116,14 @@ export function bindSyncPanels(ctx) {
           </div>
           <div class="meta-cell">
             <span class="meta-label">Aktualisiert</span>
-            <strong>${rs.updated_at ? esc(fmtDateTimeDe(rs.updated_at)) : '–'}</strong>
+            <strong>${rs.updated_at ? fmtDateTimeDe(rs.updated_at) : '–'}</strong>
           </div>
           <div class="meta-cell">
             <span class="meta-label">Letztes Gerät</span>
-            <strong>${esc(rs.last_device || '–')}</strong>
+            <strong>${rs.last_device || '–'}</strong>
           </div>
         </div>
-        ${(diag?.has_conflict && hasRsPos) ? `
+        ${(diag?.has_conflict && hasRsPos) ? html`
           <div class="u-mt-s2 u-flex u-justify-end">
             <button type="button" class="btn btn--outline btn--sm" id="btn-diag-keep-rs" title="Aktuellen Lesestand der Bibliothek bestätigen und mit KOSync abgleichen">Position übernehmen (aktueller Stand)</button>
           </div>
@@ -131,7 +132,7 @@ export function bindSyncPanels(ctx) {
     `;
 
     const entries = diag?.entries || [];
-    const entriesHtml = entries.length ? `
+    const entriesHtml = entries.length ? html`
       <div class="sync-diag-list">
         ${entries.map((entry, idx) => {
           const pct = Math.round((entry.percentage || 0) * 100);
@@ -144,26 +145,26 @@ export function bindSyncPanels(ctx) {
             entry.page_estimate != null ? `ca. S. ${entry.page_estimate}` : null,
             entry.chapter_estimate != null ? `ca. Kap. ${entry.chapter_estimate + 1}` : null,
           ].filter(Boolean).join(', ');
-          return `
+          return html`
             <div class="file-row sync-diag-row">
               <div class="file-row-info">
                 <div class="u-flex u-wrap u-gap-s2 u-items-center">
-                  <strong class="file-row-name">${esc(entry.device)}</strong>
+                  <strong class="file-row-name">${entry.device}</strong>
                   <span class="badge ${entry.confirmed ? 'badge--read' : 'badge--abandoned'}">${entry.confirmed ? 'Bestätigt' : 'Unbestätigt'}</span>
                 </div>
-                <span class="meta-label">${esc(syncSourceLabel(entry.source))}, ${esc(whenText)}</span>
-                <span class="meta-label">Schätzung: ${esc(estBits)}</span>
+                <span class="meta-label">${syncSourceLabel(entry.source)}, ${whenText}</span>
+                <span class="meta-label">Schätzung: ${estBits}</span>
               </div>
               <div class="file-row-actions">
                 <button type="button" class="btn btn--outline btn--sm" data-sync-resolve-idx="${idx}" title="Position dieses Geräts als aktuellen Lesestand übernehmen">Position übernehmen</button>
               </div>
             </div>
           `;
-        }).join('')}
+        })}
       </div>
-    ` : '<p class="meta-label u-mt-s2">Noch keine externen Sync-Geräte für dieses Buch protokolliert.</p>';
+    ` : html`<p class="meta-label u-mt-s2">Noch keine externen Sync-Geräte für dieses Buch protokolliert.</p>`;
 
-    syncDiagBody.innerHTML = pendingHtml + rsHtml + entriesHtml;
+    render(syncDiagBody, html`${pendingHtml}${rsHtml}${entriesHtml}`);
 
     $('#btn-diag-offline-keep', syncDiagBody)?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
@@ -265,7 +266,7 @@ export function bindSyncPanels(ctx) {
       renderSyncDiagnosis(diag);
     } catch (err) {
       if (!isMounted()) return;
-      syncDiagBody.innerHTML = `<div class="alert-box" role="alert"><strong>Sync-Diagnose konnte nicht geladen werden</strong><span>${esc(err?.message || 'Unbekannter Fehler')}. Nutze „Aktualisieren“, um es erneut zu versuchen.</span></div>`;
+      render(syncDiagBody, html`<div class="alert-box" role="alert"><strong>Sync-Diagnose konnte nicht geladen werden</strong><span>${err?.message || 'Unbekannter Fehler'}. Nutze „Aktualisieren“, um es erneut zu versuchen.</span></div>`);
     }
   }
   ctx.loadSyncDiagnosis = loadSyncDiagnosis;
@@ -293,35 +294,35 @@ export function bindSyncPanels(ctx) {
           koLast.textContent = `Zuletzt auf ${hist.last_device}${ago ? `, ${ago}` : ''}`;
         }
         const milestonesHtml = (hist.device_milestones || []).length
-          ? `
+          ? html`
             <div class="continent-chips u-mt-0 u-mb-s2">
-              ${hist.device_milestones.map((m) => `
+              ${hist.device_milestones.map((m) => html`
                 <span class="continent-chip">
                   <strong>${Math.round(m.percentage)}%</strong>
-                  <span class="meta-label">${esc(m.device)}</span>
+                  <span class="meta-label">${m.device}</span>
                 </span>
-              `).join('')}
+              `)}
             </div>`
           : '';
         const sessionsHtml = (hist.sessions || []).length
-          ? `
+          ? html`
             <details open>
               <summary class="meta-label u-pointer u-bold u-mb-s2">
                 Lesesessionen (${hist.total_sessions})
               </summary>
               <div class="file-list">
-                ${hist.sessions.slice(0, 10).map((s) => `
+                ${hist.sessions.slice(0, 10).map((s) => html`
                   <div class="file-row">
                     <div class="file-row-info">
-                      <span class="file-row-name">${esc(fmtDateDe(s.date))}, ${esc(s.start_time)}–${esc(s.end_time)} (${s.duration_minutes} Min.)</span>
-                      <span class="meta-label">${esc(s.device)}, ${Math.round(s.start_pct)}% <span aria-hidden="true">→</span> ${Math.round(s.end_pct)}%${s.pages_delta > 0 ? `, +${s.pages_delta} S.` : ''}</span>
+                      <span class="file-row-name">${fmtDateDe(s.date)}, ${s.start_time}–${s.end_time} (${s.duration_minutes} Min.)</span>
+                      <span class="meta-label">${s.device}, ${Math.round(s.start_pct)}% <span aria-hidden="true">→</span> ${Math.round(s.end_pct)}%${s.pages_delta > 0 ? `, +${s.pages_delta} S.` : ''}</span>
                     </div>
                   </div>
-                `).join('')}
+                `)}
               </div>
             </details>`
-          : '<p class="meta-label">Noch keine zusammenhängenden Lesesessionen protokolliert.</p>';
-        koBody.innerHTML = milestonesHtml + sessionsHtml;
+          : html`<p class="meta-label">Noch keine zusammenhängenden Lesesessionen protokolliert.</p>`;
+        render(koBody, html`${milestonesHtml}${sessionsHtml}`);
       })
       .catch(() => {});
   }

@@ -283,7 +283,7 @@ Es gibt keine benannten Abstands-Tokens, aber eine feste Skala. Verwende **nur**
 
 Raster mit Karten nutzen immer `repeat(auto-fill | auto-fit, minmax(min(100%, Xpx), 1fr))`, damit bei 320 px nichts überläuft.
 
-**Keine `style`-Attribute für feste Werte.** Kleine Korrekturen laufen über die Hilfsklassen in `web/css/utilities.css` (`.u-mt-s1` bis `.u-mt-s4`, `.u-mb-s4`, `.u-gap-s2`, `.u-flex`, `.u-w-full` …), alles Größere bekommt eine eigene Klasse. `style` ist nur für berechnete Werte erlaubt (`style="width:${pct}%"`).
+**Keine `style`-Attribute für feste Werte.** Kleine Korrekturen laufen über die Hilfsklassen in `web/css/utilities.css` (`.u-mt-s1` bis `.u-mt-s4`, `.u-mb-s4`, `.u-gap-s2`, `.u-flex`, `.u-w-full` …), alles Größere bekommt eine eigene Klasse. Berechnete Werte stehen in `data-vars` (`data-vars="--value:${pct}%"`), `render()` macht daraus CSS-Variablen.
 
 ### 5.3 Breakpoints
 

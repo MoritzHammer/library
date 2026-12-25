@@ -1,6 +1,6 @@
 // Admin-Block "Textsuche in Büchern" in den Einstellungen: Schalter, Status, Index neu aufbauen.
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { esc } from './ui.js';
 
 function sizeText(bytes) {
   const n = Number(bytes) || 0;
@@ -10,7 +10,7 @@ function sizeText(bytes) {
 }
 
 export function renderFulltextAdminBlock(host, { toast = () => {} } = {}) {
-  host.innerHTML = `
+  render(host, html`
     <section class="panel settings-panel" id="sec-fulltext">
       <div class="panel-head">
         <h2 class="panel-title">Textsuche in Büchern</h2>
@@ -26,7 +26,7 @@ export function renderFulltextAdminBlock(host, { toast = () => {} } = {}) {
       <div class="settings-actions">
         <button type="button" class="btn btn--outline btn--sm" id="ft-rebuild">Index neu aufbauen</button>
       </div>
-    </section>`;
+    </section>`);
 
   const box = host.querySelector('#ft-enabled');
   const line = host.querySelector('#ft-admin-status');

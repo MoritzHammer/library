@@ -1,9 +1,10 @@
 // Einstellungsblock "Buch aufteilen": Dateien, die am falschen Buch hängen, in ein neues oder anderes Buch verschieben.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { loadOwnBooks, mountBookPicker } from './book-picker.js';
 import { toolBlock } from './tool-block.js';
-import { $, esc, fmtSize, toast } from './ui.js';
+import { $, fmtSize, toast } from './ui.js';
 
 export function renderSplitBlock(host, { refreshLibrary }) {
   toolBlock(host, {
@@ -19,7 +20,7 @@ export function renderSplitBlock(host, { refreshLibrary }) {
     let typed = false;
     let suggestFor = '';
 
-    body.innerHTML = `
+    render(body, html`
       <div class="pick-slot" data-split-source></div>
       <div data-split-rest hidden>
         <fieldset class="field">
@@ -40,7 +41,7 @@ export function renderSplitBlock(host, { refreshLibrary }) {
         <div class="form-actions">
           <button type="button" class="btn btn--primary btn--sm" data-split-run title="Gewählte Dateien verschieben" disabled>Aufteilen</button>
         </div>
-      </div>`;
+      </div>`);
     const rest = $('[data-split-rest]', body);
     const filesEl = $('[data-split-files]', body);
     const runBtn = $('[data-split-run]', body);
@@ -87,12 +88,12 @@ export function renderSplitBlock(host, { refreshLibrary }) {
         const detail = await api.getBook(book.id);
         if (source?.id !== book.id) return;
         const files = detail.files || [];
-        filesEl.innerHTML = files.map((f) => `
+        render(filesEl, html`${files.map((f) => html`
           <label class="checkbox-row names-row">
-            <input type="checkbox" value="${esc(f.id)}" />
-            <span>${esc(f.original_name)}</span>
-            <span class="tool-sub">${esc(String(f.format).toUpperCase())} · ${fmtSize(f.file_size)}</span>
-          </label>`).join('') || '<p class="hint">Dieses Buch hat keine Dateien.</p>';
+            <input type="checkbox" value="${f.id}" />
+            <span>${f.original_name}</span>
+            <span class="tool-sub">${String(f.format).toUpperCase()} · ${fmtSize(f.file_size)}</span>
+          </label>`) || html`<p class="hint">Dieses Buch hat keine Dateien.</p>`}`);
         rest.hidden = false;
         update();
       } catch (err) {

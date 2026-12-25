@@ -1,7 +1,8 @@
 // Tastenbefehle der App. Eine Datenliste beschreibt Taste, Beschreibung, Aktion und das zugehörige
 // Element. Die Elemente bekommen den Befehl im Tooltip (title) und in aria-keyshortcuts.
 // Feste Regel: `/` (Suche) und Strg+K gehören zu global-search.js, `u` (Upload) zu app.js.
-import { esc, openModal, $ } from './ui.js';
+import { html, render } from '/kit/js/dom.js';
+import { openModal, $ } from './ui.js';
 
 const CHORD_MS = 1200;
 
@@ -130,27 +131,27 @@ function onKeydown(e) {
 }
 
 function renderListHtml() {
-  return `<ul class="shortcut-list">${SHORTCUTS.map((s) => `
-    <li class="shortcut-row"><kbd class="shortcut-key">${esc(keyLabel(s.keys))}</kbd><span>${esc(s.desc)}</span></li>`).join('')}
+  return html`<ul class="shortcut-list">${SHORTCUTS.map((s) => html`
+    <li class="shortcut-row"><kbd class="shortcut-key">${keyLabel(s.keys)}</kbd><span>${s.desc}</span></li>`)}
   </ul>
-  <p class="meta-label" style="margin:12px 0 0;">Tastenbefehle wirken nicht in Eingabefeldern, bei offenem Fenster und im Reader.</p>`;
+  <p class="u-m-0 u-mt-s3 meta-label">Tastenbefehle wirken nicht in Eingabefeldern, bei offenem Fenster und im Reader.</p>`;
 }
 
 /** Öffnet die Übersicht aller Tastenbefehle. */
 export function openShortcutsDialog() {
-  openModal('Tastenbefehle', (body) => { body.innerHTML = renderListHtml(); });
+  openModal('Tastenbefehle', (body) => { render(body, html`${renderListHtml()}`); });
 }
 
 /** Block für die Generellen Einstellungen. */
 export function renderShortcutsBlock(host) {
-  host.innerHTML = `
+  render(host, html`
     <section class="panel settings-panel" id="sec-tastenbefehle">
       <div class="panel-head">
         <h2 class="panel-title">Tastenbefehle</h2>
       </div>
       <p class="hint">Schneller navigieren mit der Tastatur.</p>
       <button type="button" class="btn btn--outline btn--sm" id="btn-show-shortcuts" title="Alle Tastenbefehle anzeigen">Tastenbefehle (?)</button>
-    </section>`;
+    </section>`);
   $('#btn-show-shortcuts', host)?.addEventListener('click', () => openShortcutsDialog());
 }
 

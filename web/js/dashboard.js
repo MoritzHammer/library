@@ -1,10 +1,11 @@
 // Übersicht (#/dashboard) als Widget-Fläche. Die Widgets und ihre Daten stehen in `widgets.js`;
 // hier liegen Layout (Server: GET/PUT /api/me/widgets), Anpassen-Modus und das Lese-Panel "Heute gelesen".
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { goalProgress } from './goals.js';
 import { todayIso } from './dates.js';
-import { WIDGETS, DEFAULT_LAYOUT, SIZE_LABELS, normalizeLayout, availableSizes, canAddAgain, previewOpt, esc, fmtDate, WIDGET_IDS, isTall } from './widgets.js';
+import { WIDGETS, DEFAULT_LAYOUT, SIZE_LABELS, normalizeLayout, availableSizes, canAddAgain, previewOpt, fmtDate, WIDGET_IDS, isTall } from './widgets.js';
 import { confirmDialog } from './ui.js';
 import { openDayLog } from './day-log.js';
 
@@ -14,7 +15,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const isMobileLayout = () => window.matchMedia('(max-width: 960px)').matches;
 
 export async function renderDashboardView({ viewRoot, books, me, shelves = null, tags = null, toast, onRefresh, onOpenAdd, quoteHtml = '', quoteLong = false, wireQuote = null }) {
-  viewRoot.innerHTML = `
+  render(viewRoot, html`
     <div class="page-head">
       <div>
         <span class="meta-label">Lese-Dashboard</span>
@@ -22,7 +23,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
       </div>
     </div>
     <div class="state-box" role="status" aria-live="polite"><p class="meta-label">Lade Lese-Dashboard, Aktivität und Ziele …</p></div>
-  `;
+  `);
 
   const reading = books.filter((b) => b.status === 'reading');
   const year = new Date().getFullYear();
@@ -86,11 +87,11 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
   const activity = ctxBase.activity;
   const todayDone = activity ? (activity.today_pages > 0 || activity.today_minutes > 0 || activity.today_entries > 0) : false;
 
-  viewRoot.innerHTML = `
+  render(viewRoot, html`
     <div class="dash-root">
     <div class="page-head">
       <div class="page-head-titles">
-        <span class="meta-label">${esc(fmtDate(ctxBase.todayStr))}</span>
+        <span class="meta-label">${fmtDate(ctxBase.todayStr)}</span>
         <h1 class="section-title">ÜBERSICHT</h1>
       </div>
       <div class="page-head-meta">
@@ -117,8 +118,8 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
             <input type="search" id="dl-book-search" class="input u-w-full" list="dl-book-list" placeholder="Allgemeines Lesen (oder Buch suchen …)" autocomplete="off" />
             <input type="hidden" id="dl-book" value="" />
             <datalist id="dl-book-list">
-              ${reading.map((b) => `<option value="[Liest] ${esc(b.title)}" data-id="${esc(b.id)}"></option>`).join('')}
-              ${books.filter((b) => b.status !== 'reading').map((b) => `<option value="${esc(b.title)}" data-id="${esc(b.id)}"></option>`).join('')}
+              ${reading.map((b) => html`<option value="[Liest] ${b.title}" data-id="${b.id}"></option>`)}
+              ${books.filter((b) => b.status !== 'reading').map((b) => html`<option value="${b.title}" data-id="${b.id}"></option>`)}
             </datalist>
           </div>
           <div class="field">
@@ -131,7 +132,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
           </div>
           <div class="field">
             <label for="dl-date">Datum</label>
-            <input type="date" id="dl-date" class="input" value="${esc(ctxBase.todayStr)}" />
+            <input type="date" id="dl-date" class="input" value="${ctxBase.todayStr}" />
           </div>
         </div>
         <div class="u-flex u-wrap u-gap-s2 u-items-center u-between">
@@ -154,7 +155,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
     <div class="dash-grid" id="dash-grid" aria-label="Widgets der Übersicht"></div>
     <button type="button" class="dash-customize-foot only-mobile" id="dash-customize-foot" aria-pressed="false">Anpassen</button>
     </div>
-  `;
+  `);
 
   const root = $('.dash-root', viewRoot);
   const grid = $('#dash-grid', viewRoot);
@@ -174,11 +175,11 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
   };
   const persist = () => { save(); };
 
-  const widgetError = (id, err) => `
+  const widgetError = (id, err) => html`
     <div class="alert-box dash-w-error" role="alert">
       <strong>Dieses Widget konnte nicht geladen werden</strong>
-      <span class="meta-label">${esc(err?.message || 'Unbekannter Fehler.')}</span>
-      <button type="button" class="btn btn--outline btn--sm" data-widget-retry="${esc(id)}" title="Übersicht erneut laden">Erneut versuchen</button>
+      <span class="meta-label">${err?.message || 'Unbekannter Fehler.'}</span>
+      <button type="button" class="btn btn--outline btn--sm" data-widget-retry="${id}" title="Übersicht erneut laden">Erneut versuchen</button>
     </div>`;
 
   // Rendert den Inhalt eines Widgets. Fehler bleiben auf dieses Widget beschränkt.
@@ -199,7 +200,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
     const helpers = {
       rerenderBody: (extra) => {
         const r = renderBody(slot, extra);
-        body.innerHTML = r.html;
+        render(body, html`${r.html}`);
         if (!r.error) def.wire?.(body, { ...ctxBase, ...extra }, slot, helpers);
       },
       setOpt: (value) => {
@@ -216,13 +217,13 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
   const toolsHtml = (slot, idx) => {
     const def = WIDGETS[slot.id];
     const sizes = availableSizes(slot.id);
-    return `
-      <div class="dash-w-tools" role="group" aria-label="${esc(def.title)} anordnen">
+    return html`
+      <div class="dash-w-tools" role="group" aria-label="${def.title} anordnen">
         <span class="dash-grip" aria-hidden="true" title="Ziehen zum Verschieben">⠿</span>
-        <button type="button" class="dash-tool" data-move="-1" ${idx === 0 ? 'disabled' : ''} aria-label="${esc(def.title)} nach vorn" title="Nach vorn (Alt + ↑)"><span aria-hidden="true">↑</span></button>
-        <button type="button" class="dash-tool" data-move="1" ${idx === layout.length - 1 ? 'disabled' : ''} aria-label="${esc(def.title)} nach hinten" title="Nach hinten (Alt + ↓)"><span aria-hidden="true">↓</span></button>
-        <span class="dash-seg" role="group" aria-label="Größe">${sizes.map((s) => `<button type="button" class="dash-tool" data-size="${s}" aria-pressed="${slot.size === s}" title="Größe: ${SIZE_LABELS[s]}">${s.toUpperCase()}</button>`).join('')}</span>
-        <button type="button" class="dash-tool dash-tool--danger" data-remove aria-label="${esc(def.title)} entfernen" title="Widget entfernen"><span aria-hidden="true">✕</span></button>
+        <button type="button" class="dash-tool" data-move="-1" ${idx === 0 ? 'disabled' : ''} aria-label="${def.title} nach vorn" title="Nach vorn (Alt + ↑)"><span aria-hidden="true">↑</span></button>
+        <button type="button" class="dash-tool" data-move="1" ${idx === layout.length - 1 ? 'disabled' : ''} aria-label="${def.title} nach hinten" title="Nach hinten (Alt + ↓)"><span aria-hidden="true">↓</span></button>
+        <span class="dash-seg" role="group" aria-label="Größe">${sizes.map((s) => html`<button type="button" class="dash-tool" data-size="${s}" aria-pressed="${slot.size === s}" title="Größe: ${SIZE_LABELS[s]}">${s.toUpperCase()}</button>`)}</span>
+        <button type="button" class="dash-tool dash-tool--danger" data-remove aria-label="${def.title} entfernen" title="Widget entfernen"><span aria-hidden="true">✕</span></button>
       </div>`;
   };
 
@@ -230,9 +231,9 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
     const def = WIDGETS[slot.id];
     const r = renderBody(slot);
     const tone = def.tone ? ` dash-w--${def.tone}` : '';
-    return `
-      <section class="dash-w dash-w--${slot.size}${tone} dash-w--${slot.id}${isTall(slot, ctxBase) ? ' dash-w--tall' : ''}${editing ? ' is-editing' : ''}" data-idx="${idx}" data-widget-id="${esc(slot.id)}" ${editing ? 'draggable="true"' : ''} aria-label="${esc(def.title)}">
-        <div class="dash-w-head"><h2 class="dash-w-title">${esc(def.title)}</h2></div>
+    return html`
+      <section class="dash-w dash-w--${slot.size}${tone} dash-w--${slot.id}${isTall(slot, ctxBase) ? ' dash-w--tall' : ''}${editing ? ' is-editing' : ''}" data-idx="${idx}" data-widget-id="${slot.id}" ${editing ? html`draggable="true"` : ''} aria-label="${def.title}">
+        <div class="dash-w-head"><h2 class="dash-w-title">${def.title}</h2></div>
         <div class="dash-w-body" data-body>${r.html}</div>
         ${editing ? toolsHtml(slot, idx) : ''}
       </section>`;
@@ -241,7 +242,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
   // Galerie direkt unter der Leiste: echte Vorschauen, Regal und Tag mit Inhalt.
   const galleryHtml = () => {
     const items = WIDGET_IDS.filter((id) => canAddAgain(id) || !layout.some((s) => s.id === id));
-    return `
+    return html`
       <div class="dash-gallery" aria-label="Widget hinzufügen">
         <h2 class="dash-gallery-title">Widget hinzufügen</h2>
         <div class="dash-gallery-grid">
@@ -249,17 +250,17 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
             const def = WIDGETS[id];
             const opt = previewOpt(id, ctxBase);
             const preview = renderBody({ id, size: def.def, opt }, {});
-            return `
+            return html`
               <div class="dash-gallery-item">
                 <div class="dash-gallery-preview dash-w--${def.def}${def.tone ? ` dash-w--${def.tone}` : ''} dash-w--${id}${isTall({ id, size: def.def, opt }, ctxBase) ? ' dash-w--tall' : ''}" aria-hidden="true" inert>
                   <div class="dash-w-body">${preview.html}</div>
                 </div>
                 <div class="dash-gallery-foot">
-                  <span class="file-row-name">${esc(def.title)}</span>
-                  <button type="button" class="btn btn--outline btn--sm" data-add="${esc(id)}" aria-label="${esc(def.title)} hinzufügen" title="${esc(def.title)} hinzufügen">Hinzufügen</button>
+                  <span class="file-row-name">${def.title}</span>
+                  <button type="button" class="btn btn--outline btn--sm" data-add="${id}" aria-label="${def.title} hinzufügen" title="${def.title} hinzufügen">Hinzufügen</button>
                 </div>
               </div>`;
-          }).join('')}
+          })}
         </div>
       </div>`;
   };
@@ -274,8 +275,8 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
       customizeFoot.textContent = editing ? 'Fertig' : 'Anpassen';
       customizeFoot.setAttribute('aria-pressed', String(editing));
     }
-    galleryHost.innerHTML = editing ? galleryHtml() : '';
-    grid.innerHTML = layout.map((slot, i) => cardHtml(slot, i)).join('');
+    render(galleryHost, html`${editing ? galleryHtml() : ''}`);
+    render(grid, html`${layout.map((slot, i) => cardHtml(slot, i))}`);
     grid.querySelectorAll('[data-widget-id]').forEach((card) => {
       const idx = Number(card.dataset.idx);
       wireBody(card, layout[idx], idx);
@@ -415,7 +416,6 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
       toast?.(saved.status === 'read' ? 'Letzte Seite erreicht, Buch beendet.' : `Seite ${page} gespeichert.`, {
         kind: 'ok',
         actionLabel: 'Rückgängig',
-        actionTitle: 'Seitenstand zurücksetzen',
         onAction: async () => {
           try {
             const rep = await api.undoBooks();

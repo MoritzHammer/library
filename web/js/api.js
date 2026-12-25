@@ -1,4 +1,5 @@
 // Thin API client for the Rust/Axum backend.
+import { html } from '/kit/js/dom.js';
 import { inspectZipEbooks, isCandidateEbookPath } from './zip.js';
 
 export class ApiError extends Error {
@@ -10,7 +11,7 @@ export class ApiError extends Error {
 }
 
 async function request(url, opts = {}) {
-  const res = await fetch(url, {
+  const res = await fetch(url, { // kit-ok: eigene Regeln für öffentliche Pfade, Uploads und den Offline-Speicher
     credentials: 'same-origin',
     ...opts,
   });
@@ -587,7 +588,7 @@ export const api = {
     `/api/public/users/${encodeURIComponent(username)}/books/${encodeURIComponent(bookId)}`,
   ),
   publicCoverUrl: (book, full = false) =>
-    `/api/public/covers/${encodeURIComponent(book.id)}?v=${book.cover_version}${full ? '&size=full' : ''}`,
+    html`/api/public/covers/${encodeURIComponent(book.id)}?v=${book.cover_version}${full ? html`&size=full` : ''}`,
   publicSearch: (q) => request(`/api/public/search?q=${encodeURIComponent(q)}`),
   submitSuggestion: (payload) => request('/api/public/suggestions', {
     method: 'POST',
@@ -752,7 +753,7 @@ export const api = {
   }),
   adminDeletePublicRequest: (id) => request(`/api/admin/drops/requests/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   coverUrl: (book, thumb = true) =>
-    `/api/books/${encodeURIComponent(book.id)}/cover?v=${book.cover_version}${thumb ? '&size=thumb' : ''}`,
+    html`/api/books/${encodeURIComponent(book.id)}/cover?v=${book.cover_version}${thumb ? html`&size=thumb` : ''}`,
   proxyCoverUrl: (url) => `/api/covers/proxy?url=${encodeURIComponent(url)}`,
   fileDownloadUrl: (bookId, fileId) =>
     `/api/books/${encodeURIComponent(bookId)}/files/${encodeURIComponent(fileId)}/download`,

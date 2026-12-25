@@ -1,8 +1,9 @@
 // Teil „Lesen“ der Buchseite: Status, Seite, Bewertung, Daten, Lese-Timer, Leseplan,
 // Lesedurchgänge und Notizen. Änderungen werden automatisch gespeichert (mit Rückgängig).
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { confirmDialog, daysUntilDue, esc, $, fmtDateDe, fmtStars, nextStarRating, priorityConfig, rankAfterStatus, readingBase, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
+import { confirmDialog, daysUntilDue, $, fmtDateDe, fmtStars, nextStarRating, priorityConfig, rankAfterStatus, readingBase, renderHalfStars, renderPriorityOptions, renderRatingHistoryHtml, statusLabel, toast } from './ui.js';
 import { todayIso } from './dates.js';
 import { syncBookInState } from './book-state.js';
 
@@ -12,7 +13,7 @@ export function renderReadingHtml(book, ctx) {
   const prio = priorityConfig(d.status, d.ownership, Boolean(wl));
   const history = renderRatingHistoryHtml(book.rating_history);
   const hasHistory = Array.isArray(book.rating_history) && book.rating_history.length > 0;
-  return `
+  return html`
     <section class="panel book-block" aria-label="Lesestand und Bewertung">
       <div class="panel-head">
         <h2 class="shelf-title">Lesestand</h2>
@@ -49,15 +50,15 @@ export function renderReadingHtml(book, ctx) {
         <div class="reading-grid">
           <div class="field">
             <label for="input-started">Begonnen am</label>
-            <input type="date" id="input-started" class="input" value="${esc(book.started_at || '')}" />
+            <input type="date" id="input-started" class="input" value="${book.started_at || ''}" />
           </div>
           <div class="field">
             <label for="input-finished">Beendet am</label>
-            <input type="date" id="input-finished" class="input" value="${esc(book.finished_at || '')}" />
+            <input type="date" id="input-finished" class="input" value="${book.finished_at || ''}" />
           </div>
           <div class="field">
             <label for="input-curpage">Aktuelle Seite${book.page_count ? ` (von ${book.page_count})` : ''}</label>
-            <input type="number" id="input-curpage" class="input" min="0" max="${book.page_count || 100000}" value="${esc(book.current_page ?? '')}" placeholder="optional" />
+            <input type="number" id="input-curpage" class="input" min="0" max="${book.page_count || 100000}" value="${book.current_page ?? ''}" placeholder="optional" />
           </div>
           <fieldset class="field-group">
             <legend class="field-legend">Gelesene Seiten zählen für</legend>
@@ -70,7 +71,7 @@ export function renderReadingHtml(book, ctx) {
 
         <div class="reading-grid u-items-end" id="detail-wl-rank-row" ${prio.hideField ? 'hidden' : ''}>
           <div class="field" id="detail-wl-rank-wrap" ${prio.hideField ? 'hidden' : ''}>
-            <label for="input-wishlist-rank" id="detail-wl-rank-label">${esc(prio.label)}</label>
+            <label for="input-wishlist-rank" id="detail-wl-rank-label">${prio.label}</label>
             <select id="input-wishlist-rank" class="select u-w-full">
               ${renderPriorityOptions(d.wishlistRank, prio)}
             </select>
@@ -83,10 +84,10 @@ export function renderReadingHtml(book, ctx) {
     <section class="panel book-block" id="detail-plan-panel" aria-label="Leseplan" ${d.status === 'unread' || d.status === 'reading' ? '' : 'hidden'}>
       <details class="book-fold" ${d.planTargetDate ? 'open' : ''}>
         <summary>Leseplan <span class="u-ml-s2" id="detail-plan-badge"></span></summary>
-        <div class="reading-grid" style="align-items:end;margin:10px 0;">
+        <div class="u-items-end u-mt-s3 u-mb-s3 reading-grid">
           <div class="field">
             <label for="input-plan-target">Zieldatum</label>
-            <input type="date" id="input-plan-target" class="input" value="${esc(d.planTargetDate)}" />
+            <input type="date" id="input-plan-target" class="input" value="${d.planTargetDate}" />
           </div>
           <div class="u-flex u-wrap u-gap-s2 u-items-center">
             <button type="button" class="btn btn--outline btn--sm" id="btn-plan-pause" aria-pressed="${d.planPaused ? 'true' : 'false'}" title="${d.planPaused ? 'Pausierten Leseplan fortsetzen' : 'Leseplan pausieren'}" ${d.planTargetDate ? '' : 'hidden'}>${d.planPaused ? 'Fortsetzen' : 'Pausieren'}</button>
@@ -116,7 +117,7 @@ export function renderReadingHtml(book, ctx) {
             <label for="ses-rating">Bewertung (optional)</label>
             <select id="ses-rating" class="select u-w-full">
               <option value="">Ohne Bewertung</option>
-              ${[10, 9, 8, 7, 6, 5, 4, 3, 2].map((v) => `<option value="${v}">${(v / 2).toFixed(1).replace('.', ',')} ★</option>`).join('')}
+              ${[10, 9, 8, 7, 6, 5, 4, 3, 2].map((v) => html`<option value="${v}">${(v / 2).toFixed(1).replace('.', ',')} ★</option>`)}
             </select>
           </div>
         </div>
@@ -137,7 +138,7 @@ export function renderReadingHtml(book, ctx) {
     <section class="panel book-block" aria-label="Notizen">
       <div class="field">
         <label for="input-notes">Persönliche Notizen</label>
-        <textarea id="input-notes" class="textarea" placeholder="Eindrücke, Zitate oder Gedanken zum Buch …">${esc(book.notes || '')}</textarea>
+        <textarea id="input-notes" class="textarea" placeholder="Eindrücke, Zitate oder Gedanken zum Buch …">${book.notes || ''}</textarea>
       </div>
       <div class="form-actions u-mt-s2">
         <button type="submit" form="reading-form" class="btn btn--outline btn--sm" title="Lesestatus und Notizen jetzt speichern">Notizen sichern</button>
@@ -151,23 +152,23 @@ export function renderReadingHtml(book, ctx) {
 }
 
 function sessionsHtml(sessions) {
-  return (sessions && sessions.length) ? `
+  return (sessions && sessions.length) ? html`
     <ol class="rating-history-list">
-      ${sessions.map((ses, idx) => `
+      ${sessions.map((ses, idx) => html`
         <li class="rating-history-item">
           <div>
             <strong>${sessions.length - idx}. Durchgang</strong>
             <span class="meta-label u-ml-s2">
               ${ses.started_at ? fmtDateDe(ses.started_at) : '?'} – ${ses.finished_at ? fmtDateDe(ses.finished_at) : 'offen'}
             </span>
-            ${ses.notes ? `<p class="result-meta" style="margin-top:3px;">${esc(ses.notes)}</p>` : ''}
+            ${ses.notes ? html`<p class="u-mt-s1 result-meta">${ses.notes}</p>` : ''}
           </div>
           <div class="u-flex u-items-center u-gap-s2">
-            ${ses.rating ? `<span class="star-inline">${fmtStars(ses.rating)}</span>` : ''}
-            <button type="button" class="btn btn--danger btn--sm" data-del-session="${esc(ses.id)}" title="Diesen Lesedurchgang löschen">Entfernen</button>
+            ${ses.rating ? html`<span class="star-inline">${fmtStars(ses.rating)}</span>` : ''}
+            <button type="button" class="btn btn--danger btn--sm" data-del-session="${ses.id}" title="Diesen Lesedurchgang löschen">Entfernen</button>
           </div>
         </li>
-      `).join('')}
+      `)}
     </ol>
   ` : '';
 }
@@ -216,7 +217,7 @@ export function bindReading(ctx) {
     const el = q('#detail-undo-alert');
     if (!el) return;
     el.hidden = true;
-    el.innerHTML = '';
+    el.replaceChildren();
   }
   ctx.clearUndoAlert = clearUndoAlert;
 
@@ -224,14 +225,14 @@ export function bindReading(ctx) {
     const el = q('#detail-undo-alert');
     if (!el || !isMounted()) return;
     el.hidden = false;
-    el.innerHTML = `
+    render(el, html`
       <div class="u-flex u-between u-items-start u-gap-s2 u-w-full">
         <div>
           <strong>Rückgängig nicht möglich</strong>
-          <div class="meta-label" style="margin-top:4px;text-transform:none;letter-spacing:0;">${esc(message)}</div>
+          <div class="u-mt-s1 meta-label">${message}</div>
         </div>
         <button type="button" class="icon-btn" id="btn-close-undo-alert" aria-label="Hinweis schließen" title="Hinweis schließen"><span aria-hidden="true">✕</span></button>
-      </div>`;
+      </div>`);
     $('#btn-close-undo-alert', el)?.addEventListener('click', clearUndoAlert);
   }
 
@@ -243,7 +244,6 @@ export function bindReading(ctx) {
     toast(message, {
       kind: 'ok',
       actionLabel: 'Rückgängig',
-      actionTitle: 'Letzte Änderung rückgängig machen',
       onAction: async () => {
         clearUndoAlert();
         try {
@@ -282,14 +282,14 @@ export function bindReading(ctx) {
     if (wrap) wrap.hidden = Boolean(cfg.hideField);
     if (row) row.hidden = Boolean(cfg.hideField);
     if (label) label.textContent = cfg.label;
-    if (sel) sel.innerHTML = renderPriorityOptions(d.wishlistRank, cfg);
+    if (sel) render(sel, html`${renderPriorityOptions(d.wishlistRank, cfg)}`);
   }
   ctx.syncDetailPriorityUi = syncDetailPriorityUi;
 
   function renderSessionsBox(sessions) {
     const box = q('#sessions-list-box');
     if (!box) return;
-    box.innerHTML = sessionsHtml(sessions);
+    render(box, html`${sessionsHtml(sessions)}`);
     box.querySelectorAll('[data-del-session]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const ok = await confirmDialog({
@@ -340,7 +340,7 @@ export function bindReading(ctx) {
 
     if (planSummaryEl) planSummaryEl.hidden = !hasPlan;
     if (!hasPlan) {
-      if (planBadgeEl) planBadgeEl.innerHTML = '';
+      if (planBadgeEl) planBadgeEl.replaceChildren();
       return;
     }
 
@@ -350,7 +350,7 @@ export function bindReading(ctx) {
     const diff = daysUntilDue(d.planTargetDate);
 
     if (d.planPaused) {
-      if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--nofile">Pausiert</span>';
+      if (planBadgeEl) render(planBadgeEl, html`<span class="badge badge--nofile">Pausiert</span>`);
       if (planSummaryEl) {
         planSummaryEl.textContent = remainingPages !== null
           ? `Leseplan pausiert, Ziel: ${fmtDateDe(d.planTargetDate)}, noch ${remainingPages} ${remainingPages === 1 ? 'Seite' : 'Seiten'} offen.`
@@ -360,13 +360,13 @@ export function bindReading(ctx) {
     }
 
     if (diff === null) {
-      if (planBadgeEl) planBadgeEl.innerHTML = '';
+      if (planBadgeEl) planBadgeEl.replaceChildren();
       if (planSummaryEl) planSummaryEl.textContent = `Ziel: ${fmtDateDe(d.planTargetDate)}.`;
       return;
     }
 
     if (diff < 0) {
-      if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--abandoned">Überschritten</span>';
+      if (planBadgeEl) render(planBadgeEl, html`<span class="badge badge--abandoned">Überschritten</span>`);
       if (planSummaryEl) {
         planSummaryEl.textContent = remainingPages !== null
           ? `Zieldatum am ${fmtDateDe(d.planTargetDate)} überschritten (${remainingPages} Restseiten). Datum oben einfach verschieben.`
@@ -376,7 +376,7 @@ export function bindReading(ctx) {
     }
 
     if (diff === 0) {
-      if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--library">Heute</span>';
+      if (planBadgeEl) render(planBadgeEl, html`<span class="badge badge--library">Heute</span>`);
       if (planSummaryEl) {
         if (remainingPages === 0) {
           planSummaryEl.textContent = `Zieldatum heute (${fmtDateDe(d.planTargetDate)}), alle Seiten erreicht.`;
@@ -389,7 +389,7 @@ export function bindReading(ctx) {
       return;
     }
 
-    if (planBadgeEl) planBadgeEl.innerHTML = '<span class="badge badge--reading">Aktiv</span>';
+    if (planBadgeEl) render(planBadgeEl, html`<span class="badge badge--reading">Aktiv</span>`);
     if (planSummaryEl) {
       if (remainingPages === 0) {
         planSummaryEl.textContent = `Alle Seiten erreicht, Ziel: ${fmtDateDe(d.planTargetDate)} (noch ${diff} ${diff === 1 ? 'Tag' : 'Tage'}).`;
@@ -613,7 +613,7 @@ export function bindReading(ctx) {
           });
           syncDetailPriorityUi();
           const histBox = q('#rating-history-box');
-          if (histBox) histBox.innerHTML = renderRatingHistoryHtml(freshDetail.rating_history);
+          if (histBox) render(histBox, html`${renderRatingHistoryHtml(freshDetail.rating_history)}`);
           const histSec = q('#rating-history-section');
           if (histSec) histSec.hidden = !(freshDetail.rating_history || []).length;
           renderSessionsBox(freshDetail.sessions);
@@ -633,7 +633,7 @@ export function bindReading(ctx) {
 
   function bindStarPicker() {
     const picker = q('#star-picker');
-    picker.innerHTML = renderHalfStars(d.rating || 0);
+    render(picker, html`${renderHalfStars(d.rating || 0)}`);
     q('#rating-readout').textContent = d.rating ? fmtStars(d.rating) : '–';
     q('#btn-clear-rating').hidden = !d.rating;
     picker.querySelectorAll('[data-star]').forEach((b) => {

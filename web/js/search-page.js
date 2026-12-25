@@ -1,7 +1,7 @@
 // Seite „Suche“ (#/suche?q=) für das Handy. Nutzt denselben Index wie die Seitenleisten-Suche
 // (searchGroups aus global-search.js), zeigt die Treffer aber als große Liste.
 
-import { esc } from './ui.js';
+import { html, render } from '/kit/js/dom.js';
 import { searchGroups } from './global-search.js';
 
 const DEBOUNCE_MS = 120;
@@ -17,20 +17,20 @@ function browseHtml(state) {
   const shelves = state.shelves || [];
   const tags = state.tags || [];
   if (!shelves.length && !tags.length) return '';
-  return `
+  return html`
     <div class="search-browse">
-      ${shelves.length ? `
+      ${shelves.length ? html`
         <section class="search-browse-group" aria-label="Regale">
           <h2 class="meta-label search-group-title">Regale</h2>
           <div class="search-chips">
-            ${shelves.map((s) => `<button type="button" class="search-chip" data-search-shelf="${esc(s.id)}">${esc(s.name || 'Regal')} <span class="search-chip-count">${s.book_count ?? 0}</span></button>`).join('')}
+            ${shelves.map((s) => html`<button type="button" class="search-chip" data-search-shelf="${s.id}">${s.name || 'Regal'} <span class="search-chip-count">${s.book_count ?? 0}</span></button>`)}
           </div>
         </section>` : ''}
-      ${tags.length ? `
+      ${tags.length ? html`
         <section class="search-browse-group" aria-label="Tags">
           <h2 class="meta-label search-group-title">Tags</h2>
           <div class="search-chips">
-            ${tags.map((t) => `<button type="button" class="search-chip" data-search-tag="${esc(t.id)}">${esc(t.name)} <span class="search-chip-count">${t.book_count ?? 0}</span></button>`).join('')}
+            ${tags.map((t) => html`<button type="button" class="search-chip" data-search-tag="${t.id}">${t.name} <span class="search-chip-count">${t.book_count ?? 0}</span></button>`)}
           </div>
         </section>` : ''}
     </div>`;
@@ -39,39 +39,39 @@ function browseHtml(state) {
 function resultsHtml(query, groups) {
   const q = query.trim();
   const local = groups.filter((g) => g.title !== 'Volltext');
-  const groupsHtml = local.map((g) => `
-    <section class="search-group" aria-label="${esc(g.title)}">
-      <h2 class="meta-label search-group-title">${esc(g.title)}</h2>
+  const groupsHtml = local.map((g) => html`
+    <section class="search-group" aria-label="${g.title}">
+      <h2 class="meta-label search-group-title">${g.title}</h2>
       <ul class="search-list">
-        ${g.items.map((it) => `
-          <li><a class="search-hit" href="${esc(it.hash || '#/')}" ${it.shelfId ? `data-search-shelf-hit="${esc(it.shelfId)}"` : ''} ${it.tagId ? `data-search-tag-hit="${esc(it.tagId)}"` : ''}>
-            <span class="search-hit-label">${esc(it.label)}</span>
-            ${it.sub ? `<span class="search-hit-sub meta-label">${esc(it.sub)}</span>` : ''}
-          </a></li>`).join('')}
+        ${g.items.map((it) => html`
+          <li><a class="search-hit" href="${it.hash || '#/'}" ${it.shelfId ? html`data-search-shelf-hit="${it.shelfId}"` : ''} ${it.tagId ? html`data-search-tag-hit="${it.tagId}"` : ''}>
+            <span class="search-hit-label">${it.label}</span>
+            ${it.sub ? html`<span class="search-hit-sub meta-label">${it.sub}</span>` : ''}
+          </a></li>`)}
       </ul>
-    </section>`).join('');
-  const none = local.length ? '' : `<p class="hint search-empty">Keine Treffer für „${esc(q)}“.</p>`;
+    </section>`);
+  const none = local.length ? '' : html`<p class="hint search-empty">Keine Treffer für „${q}“.</p>`;
   const textHit = q.length >= 3 && !q.startsWith('#')
-    ? `<a class="search-action" href="#/textsuche?q=${encodeURIComponent(q)}">In Büchern nach „${esc(q)}“ suchen</a>`
+    ? html`<a class="search-action" href="#/textsuche?q=${encodeURIComponent(q)}">In Büchern nach „${q}“ suchen</a>`
     : '';
   const addHit = q && !q.startsWith('#')
-    ? `<button type="button" class="search-action" data-search-add="${esc(q)}">„${esc(q)}“ neu hinzufügen</button>`
+    ? html`<button type="button" class="search-action" data-search-add="${q}">„${q}“ neu hinzufügen</button>`
     : '';
-  return `${none}${groupsHtml}${q ? `<div class="search-actions">${textHit}${addHit}</div>` : ''}`;
+  return html`${none}${groupsHtml}${q ? html`<div class="search-actions">${textHit}${addHit}</div>` : ''}`;
 }
 
 // `go` navigiert, `openAdd(term)` öffnet den Buch-Dialog mit Suchbegriff.
 export function renderSearchPage({ viewRoot, hash, state, go, openAdd }) {
   const initial = queryFromHash(hash);
-  viewRoot.innerHTML = `
+  render(viewRoot, html`
     <div class="search-page">
       <h1 class="section-title">SUCHE</h1>
       <form class="search-form" id="search-form" role="search">
         <label class="sr-only" for="search-input">Suchen in Büchern, Regalen, Tags und Einstellungen</label>
-        <input type="search" id="search-input" class="input search-input" placeholder="Titel, Autor, Tag oder Einstellung" autocomplete="off" value="${esc(initial)}" />
+        <input type="search" id="search-input" class="input search-input" placeholder="Titel, Autor, Tag oder Einstellung" autocomplete="off" value="${initial}" />
       </form>
       <div id="search-results" aria-live="polite"></div>
-    </div>`;
+    </div>`);
 
   const input = viewRoot.querySelector('#search-input');
   const results = viewRoot.querySelector('#search-results');
@@ -80,10 +80,10 @@ export function renderSearchPage({ viewRoot, hash, state, go, openAdd }) {
   function paint() {
     const q = input.value;
     if (!q.trim()) {
-      results.innerHTML = browseHtml(state);
+      render(results, html`${browseHtml(state)}`);
       return;
     }
-    results.innerHTML = resultsHtml(q, searchGroups(q, state));
+    render(results, html`${resultsHtml(q, searchGroups(q, state))}`);
   }
 
   input.addEventListener('input', () => {

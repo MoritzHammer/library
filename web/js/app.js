@@ -1,3 +1,5 @@
+import { html, render } from '/kit/js/dom.js';
+import { fragment } from './html.js';
 import { api, ApiError } from './api.js';
 import { renderDashboardView } from './dashboard.js';
 import { renderDiscoverView } from './discover.js';
@@ -22,7 +24,6 @@ import {
   coverFallbackHtml,
   daysSince,
   daysUntilDue,
-  esc,
   fmtDateDe,
   fmtSize,
   fmtStars,
@@ -123,11 +124,11 @@ registerModalBeforeClose(() => {
 
 function renderBookCard(book) {
   const statusBadge = book.status === 'reading'
-    ? '<span class="badge badge--reading">Liest</span>'
+    ? html`<span class="badge badge--reading">Liest</span>`
     : book.status === 'read'
-      ? `<span class="badge badge--read">Gelesen${book.read_count > 1 ? ` ×${book.read_count}` : ''}</span>`
+      ? html`<span class="badge badge--read">Gelesen${book.read_count > 1 ? ` ×${book.read_count}` : ''}</span>`
       : book.status === 'abandoned'
-        ? '<span class="badge badge--abandoned">Abgebrochen</span>'
+        ? html`<span class="badge badge--abandoned">Abgebrochen</span>`
         : '';
   const wlId = state.me?.wishlist_shelf_id;
   const onWishlist = Boolean(wlId && (book.shelf_ids || []).includes(wlId));
@@ -139,31 +140,31 @@ function renderBookCard(book) {
   const formatBadge = hasFormats
     ? ''
     : book.ownership === 'physical'
-      ? '<span class="badge badge--nofile">Physisch</span>'
+      ? html`<span class="badge badge--nofile">Physisch</span>`
       : book.ownership === 'both'
-        ? '<span class="badge badge--nofile">Beides</span>'
+        ? html`<span class="badge badge--nofile">Beides</span>`
         : book.ownership === 'digital'
-          ? '<span class="badge badge--nofile">Digital</span>'
+          ? html`<span class="badge badge--nofile">Digital</span>`
           : book.ownership === 'library'
-            ? (dueBadge || '<span class="badge badge--library" title="Geliehen aus der Bücherei">Bücherei</span>')
+            ? (dueBadge || html`<span class="badge badge--library" title="Geliehen aus der Bücherei">Bücherei</span>`)
             : onWishlist
               ? (prioCfg.showOnCover && book.wishlist_rank
-                  ? `<span class="badge badge--wish" title="${esc(prioCfg.badgeTitlePrefix)} ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
-                  : '<span class="badge badge--wish">Wunsch</span>')
-              : '<span class="badge badge--nofile">Ohne Datei</span>';
+                  ? html`<span class="badge badge--wish" title="${prioCfg.badgeTitlePrefix} ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
+                  : html`<span class="badge badge--wish">Wunsch</span>`)
+              : html`<span class="badge badge--nofile">Ohne Datei</span>`;
   const priorityBadge = (!isWishlistOnly && prioCfg.showOnCover && book.wishlist_rank)
-    ? `<span class="badge badge--prio" title="${esc(prioCfg.badgeTitlePrefix)} ${book.wishlist_rank} von 10">${esc(prioCfg.badgePrefix)} ${book.wishlist_rank}/10</span>`
+    ? html`<span class="badge badge--prio" title="${prioCfg.badgeTitlePrefix} ${book.wishlist_rank} von 10">${prioCfg.badgePrefix} ${book.wishlist_rank}/10</span>`
     : '';
   const privateBadge = book.is_private
-    ? '<span class="badge badge--private" title="Privat (nicht öffentlich sichtbar)">Privat</span>'
+    ? html`<span class="badge badge--private" title="Privat (nicht öffentlich sichtbar)">Privat</span>`
     : '';
   const sharedBadge = book.is_mine === false
-    ? `<span class="badge badge--foreign" title="Freigegeben von ${esc(book.owner_name || 'einem anderen Nutzer')}">von ${esc(book.owner_name || 'anderem Nutzer')}</span>`
+    ? html`<span class="badge badge--foreign" title="Freigegeben von ${book.owner_name || 'einem anderen Nutzer'}">von ${book.owner_name || 'anderem Nutzer'}</span>`
     : (book.is_shared
-      ? '<span class="badge badge--shared" title="Für andere Nutzer freigegeben">Geteilt</span>'
+      ? html`<span class="badge badge--shared" title="Für andere Nutzer freigegeben">Geteilt</span>`
       : '');
   const lentBadge = book.lent_to
-    ? `<span class="badge badge--lent" title="Verliehen an ${esc(book.lent_to)}${book.lent_at ? ` seit ${fmtDateDe(book.lent_at)}` : ''}">Verliehen</span>`
+    ? html`<span class="badge badge--lent" title="Verliehen an ${book.lent_to}${book.lent_at ? ` seit ${fmtDateDe(book.lent_at)}` : ''}">Verliehen</span>`
     : '';
   const pct = progressPercent(book);
   const selected = state.bulkMode && state.selectedIds.has(book.id);
@@ -174,13 +175,13 @@ function renderBookCard(book) {
       ? fmtDateDe(book.added_at)
       : (book.page_count ? `${book.page_count} Seiten` : '');
 
-  return `
-    <article class="book-card${selected ? ' is-selected' : ''}" data-card-id="${esc(book.id)}">
-      <a class="book-card-link book-card-link--stretched" href="#/book/${esc(book.id)}" data-card-link="${esc(book.id)}">
-        <div class="book-title">${esc(book.title)}</div>
-        <div class="book-author">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</div>
+  return html`
+    <article class="book-card${selected ? ' is-selected' : ''}" data-card-id="${book.id}">
+      <a class="book-card-link book-card-link--stretched" href="#/book/${book.id}" data-card-link="${book.id}">
+        <div class="book-title">${book.title}</div>
+        <div class="book-author">${(book.authors || []).join(', ') || 'Unbekannter Autor'}</div>
         <div class="book-foot">
-          <span>${esc(footLeft)}</span>
+          <span>${footLeft}</span>
           <span class="star-inline">${fmtStars(book.rating)}</span>
         </div>
       </a>
@@ -190,12 +191,12 @@ function renderBookCard(book) {
           ${formatChipHtml(book)}
           ${coverMetaHtml(book)}
           ${coverTimeHtml(book)}
-          ${state.bulkMode ? `<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
+          ${state.bulkMode ? html`<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
           <div class="cover-badges">
-            <span class="cover-badge-stack">${state.bulkMode ? '' : `${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}${workBadgeHtml(book, editionsGrouped())}`}</span>
+            <span class="cover-badge-stack">${state.bulkMode ? '' : html`${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}${workBadgeHtml(book, editionsGrouped())}`}</span>
           </div>
-          ${hasFormats || !formatBadge ? '' : `<span class="cover-own">${formatBadge}</span>`}
-          ${pct !== null ? `<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" style="width:${pct}%"></div></div>` : ''}
+          ${hasFormats || !formatBadge ? '' : html`<span class="cover-own">${formatBadge}</span>`}
+          ${pct !== null ? html`<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" data-vars="--value:${pct}%"></div></div>` : ''}
         </div>
       </div>
     </article>`;
@@ -382,10 +383,10 @@ function ownerFilterHtml(f) {
     if (b.is_mine === false && b.owner_id != null) owners.set(String(b.owner_id), b.owner_name || `Nutzer ${b.owner_id}`);
   }
   if (f.owner !== 'all' && !owners.has(String(f.owner))) owners.set(String(f.owner), 'Gewählter Besitzer');
-  return `
+  return html`
         <select id="filter-owner" class="select" aria-label="Nach Besitzer filtern">
           <option value="all">Alle Besitzer</option>
-          ${[...owners.entries()].map(([id, name]) => `<option value="${esc(id)}" ${String(f.owner) === id ? 'selected' : ''}>${esc(name)}</option>`).join('')}
+          ${[...owners.entries()].map(([id, name]) => html`<option value="${id}" ${String(f.owner) === id ? 'selected' : ''}>${name}</option>`)}
         </select>`;
 }
 
@@ -426,7 +427,7 @@ function resetGridLimit() {
 function gridMoreButtonHtml(shown, total, step) {
   if (shown >= total) return '';
   const next = Math.min(step, total - shown);
-  return `<div class="pub-more" id="overview-grid-more-wrap"><button type="button" class="btn btn--outline btn--sm" id="overview-grid-more" title="Weitere Bücher im Raster laden">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
+  return html`<div class="pub-more" id="overview-grid-more-wrap"><button type="button" class="btn btn--outline btn--sm" id="overview-grid-more" title="Weitere Bücher im Raster laden">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
 }
 
 // Ausgaben zusammenfassen (T16): eine Karte je Werk; Zähler und „Weitere“ rechnen mit Karten.
@@ -438,28 +439,28 @@ function overviewGridHtml(list) {
   const limit = state.gridLimit ?? defaultGridLimit();
   const cards = collapseEditions(list, editionsGrouped());
   const shown = cards.slice(0, limit);
-  return `<div class="book-grid" id="overview-book-grid">${shown.map(renderBookCard).join('')}</div>${gridMoreButtonHtml(shown.length, cards.length, gridStepSize())}`;
+  return html`<div class="book-grid" id="overview-book-grid">${shown.map(renderBookCard)}</div>${gridMoreButtonHtml(shown.length, cards.length, gridStepSize())}`;
 }
 
 function renderShelf(title, subtitle, books, opts = {}) {
   if (!books.length) return '';
   const shown = opts.limit && books.length > opts.limit ? books.slice(0, opts.limit) : books;
   const allBtn = opts.openAll && books.length > shown.length
-    ? `<button type="button" class="btn btn--outline btn--sm" data-shelf-open="${esc(opts.openAll.type)}" data-shelf-val="${esc(opts.openAll.value)}" title="Alle ${books.length} Bücher in diesem Bereich anzeigen">Alle ${books.length}</button>`
+    ? html`<button type="button" class="btn btn--outline btn--sm" data-shelf-open="${opts.openAll.type}" data-shelf-val="${opts.openAll.value}" title="Alle ${books.length} Bücher in diesem Bereich anzeigen">Alle ${books.length}</button>`
     : '';
   const pinBtn = opts.shelfId
-    ? `<button type="button" class="btn btn--outline btn--sm shelf-pin-btn" data-toggle-pin="${esc(opts.shelfId)}" data-pinned="${opts.isPinned ? '1' : '0'}" aria-pressed="${opts.isPinned ? 'true' : 'false'}" title="${opts.isPinned ? 'Regal lösen' : 'Regal anpinnen'}">${opts.isPinned ? 'Angepinnt' : 'Anpinnen'}</button>`
+    ? html`<button type="button" class="btn btn--outline btn--sm shelf-pin-btn" data-toggle-pin="${opts.shelfId}" data-pinned="${opts.isPinned ? '1' : '0'}" aria-pressed="${opts.isPinned ? 'true' : 'false'}" title="${opts.isPinned ? 'Regal lösen' : 'Regal anpinnen'}">${opts.isPinned ? 'Angepinnt' : 'Anpinnen'}</button>`
     : '';
   const smartBadge = opts.isSmart
-    ? '<span class="badge badge--reading">Intelligent</span>'
+    ? html`<span class="badge badge--reading">Intelligent</span>`
     : '';
-  return `
+  return html`
     <section class="shelf-section">
       <div class="shelf-header">
         <div class="shelf-header-left">
-          <h2 class="shelf-title">${esc(title)}</h2>
+          <h2 class="shelf-title">${title}</h2>
           ${smartBadge}
-          <span class="meta-label">${esc(subtitle)}</span>
+          <span class="meta-label">${subtitle}</span>
         </div>
         <div class="shelf-nav">
           ${allBtn}
@@ -469,7 +470,7 @@ function renderShelf(title, subtitle, books, opts = {}) {
         </div>
       </div>
       <div class="shelf-row">
-        ${shown.map(renderBookCard).join('')}
+        ${shown.map(renderBookCard)}
       </div>
     </section>`;
 }
@@ -485,7 +486,7 @@ function renderSeriesTrackerHtml(list) {
   }
   const seriesList = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
 
-  const headerBar = `
+  const headerBar = html`
     <div class="shelf-header u-mb-s4">
       <div class="shelf-header-left">
         <h2 class="shelf-title">Buchserien</h2>
@@ -497,7 +498,7 @@ function renderSeriesTrackerHtml(list) {
     </div>`;
 
   if (!seriesList.length) {
-    return `
+    return html`
       ${headerBar}
       <div class="state-box">
         <h2 class="serif-heading">Noch keine Buchserien gepflegt.</h2>
@@ -507,7 +508,7 @@ function renderSeriesTrackerHtml(list) {
         </div>
       </div>`;
   }
-  return `
+  return html`
     ${headerBar}
     <div class="series-tracker-list">
       ${seriesList.map((grp, idx) => {
@@ -533,43 +534,43 @@ function renderSeriesTrackerHtml(list) {
         const nextVol = maxVol > 0 ? maxVol + 1 : sorted.length + 1;
         const nextUnread = sorted.find((b) => b.status === 'reading') || sorted.find((b) => b.status === 'unread');
 
-        return `
-          <section class="panel series-card" aria-label="Buchserie ${esc(grp.name)}">
+        return html`
+          <section class="panel series-card" aria-label="Buchserie ${grp.name}">
             <div class="series-card-head">
               <div>
-                <h2 class="shelf-title">${esc(grp.name)}</h2>
+                <h2 class="shelf-title">${grp.name}</h2>
                 <span class="meta-label">
-                  ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? `, Ø ${avg} ★` : ''}${primaryAuthor ? `, ${esc(primaryAuthor)}` : ''}
+                  ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? `, Ø ${avg} ★` : ''}${primaryAuthor ? `, ${primaryAuthor}` : ''}
                 </span>
               </div>
               <div class="u-flex u-wrap u-gap-s2 u-items-center">
-                ${nextUnread ? `<a href="#/book/${esc(nextUnread.id)}" class="btn btn--primary btn--sm" title="${esc(nextUnread.title)}">${nextUnread.status === 'reading' ? 'Weiterlesen' : 'Nächster Band'}${nextUnread.series_index != null ? ` #${esc(String(nextUnread.series_index).replace(/\.0$/, ''))}` : ''}</a>` : ''}
-                ${missing.length ? `<span class="badge badge--abandoned">Fehlt: Band ${missing.join(', ')}</span>` : ''}
-                <button type="button" class="btn btn--outline btn--sm" data-discover-series="${esc(grp.name)}" data-discover-book="${esc(seedBookId)}" data-discover-author="${esc(primaryAuthor)}" data-discover-idx="${idx}" title="Weitere Bände dieser Serie über API suchen">
+                ${nextUnread ? html`<a href="#/book/${nextUnread.id}" class="btn btn--primary btn--sm" title="${nextUnread.title}">${nextUnread.status === 'reading' ? 'Weiterlesen' : 'Nächster Band'}${nextUnread.series_index != null ? ` #${String(nextUnread.series_index).replace(/\.0$/, '')}` : ''}</a>` : ''}
+                ${missing.length ? html`<span class="badge badge--abandoned">Fehlt: Band ${missing.join(', ')}</span>` : ''}
+                <button type="button" class="btn btn--outline btn--sm" data-discover-series="${grp.name}" data-discover-book="${seedBookId}" data-discover-author="${primaryAuthor}" data-discover-idx="${idx}" title="Weitere Bände dieser Serie über API suchen">
                   Weitere Bände (API)
                 </button>
-                <button type="button" class="btn btn--outline btn--sm" data-edit-series="${esc(grp.name)}" title="Bücher dieser Serie bearbeiten">
+                <button type="button" class="btn btn--outline btn--sm" data-edit-series="${grp.name}" title="Bücher dieser Serie bearbeiten">
                   Bücher auswählen
                 </button>
-                <button type="button" class="btn btn--outline btn--sm" data-search-series="${esc(`${grp.name} ${missing.length ? missing[0] : nextVol}`)}" title="Fehlenden Band online suchen">
+                <button type="button" class="btn btn--outline btn--sm" data-search-series="${`${grp.name} ${missing.length ? missing[0] : nextVol}`}" title="Fehlenden Band online suchen">
                   Band ${missing.length ? missing[0] : nextVol} suchen
                 </button>
               </div>
             </div>
             <div class="bar-track u-mb-s4">
-              <div class="bar-fill bar-fill--blue" style="width:${pct}%"></div>
+              <div class="bar-fill bar-fill--blue" data-vars="--value:${pct}%"></div>
             </div>
             <div class="shelf-row">
-              ${sorted.map((b) => `
+              ${sorted.map((b) => html`
                 <div class="series-item-wrap">
-                  ${b.series_index != null ? `<span class="meta-label series-vol-tag">Band ${esc(String(b.series_index).replace(/\.0$/, ''))}</span>` : ''}
+                  ${b.series_index != null ? html`<span class="meta-label series-vol-tag">Band ${String(b.series_index).replace(/\.0$/, '')}</span>` : ''}
                   ${renderBookCard(b)}
                 </div>
-              `).join('')}
+              `)}
             </div>
-            <div class="series-discover-box" id="series-discover-${idx}" hidden style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);"></div>
+            <div class="u-mt-s4 u-split-top series-discover-box" id="series-discover-${idx}" hidden></div>
           </section>`;
-      }).join('')}
+      })}
     </div>`;
 }
 
@@ -577,7 +578,7 @@ function buildOverviewContentHtml(list) {
   const f = state.filter;
   const total = state.books.length;
   if (total === 0) {
-    return `
+    return html`
       <div class="state-box">
         <h2 class="serif-heading">Deine Bibliothek ist noch leer.</h2>
         <p class="body-copy">Es sind noch keine Bücher hinterlegt. Lade EPUB/MOBI-Dateien hoch, scanne eine ISBN oder importiere bestehende Listen.</p>
@@ -589,7 +590,7 @@ function buildOverviewContentHtml(list) {
       </div>`;
   }
   if (list.length === 0) {
-    return `
+    return html`
       <div class="state-box">
         <h2 class="serif-heading">Keine Treffer für diesen Filter.</h2>
         <p class="body-copy">Die gewählte Kombination aus Suchbegriff, Regal oder Status trifft auf kein Buch zu. Setze die Filter zurück, um wieder deinen Bestand zu sehen.</p>
@@ -646,7 +647,7 @@ function buildOverviewContentHtml(list) {
       });
     });
 
-    const otherShelvesStrip = unpinnedShelves.length ? `
+    const otherShelvesStrip = unpinnedShelves.length ? html`
       <section class="shelf-section shelf-strip-section" aria-label="Weitere Regale">
         <div class="shelf-header">
           <div class="shelf-header-left">
@@ -661,8 +662,8 @@ function buildOverviewContentHtml(list) {
             const tip = sh.filter_rule
               ? `Intelligentes Regal${ruleHint ? `: ${ruleHint}` : ''}`
               : `Regal ${sh.name} filtern`;
-            return `<button type="button" class="shelf-toggle" data-quick-shelf="${esc(sh.id)}" title="${esc(tip)}">${sh.filter_rule ? '[Auto] ' : ''}${esc(sh.name)} (${sh.book_count})</button>`;
-          }).join('')}
+            return html`<button type="button" class="shelf-toggle" data-quick-shelf="${sh.id}" title="${tip}">${sh.filter_rule ? '[Auto] ' : ''}${sh.name} (${sh.book_count})</button>`;
+          })}
         </div>
       </section>` : '';
 
@@ -699,7 +700,7 @@ function buildOverviewContentHtml(list) {
         state.books.filter((b) => (b.genres || []).includes(g)),
         { limit: SHELF_PREVIEW_LIMIT, openAll: { type: 'genre', value: g } },
       )),
-      `
+      html`
       <section class="shelf-section">
         <div class="shelf-header">
           <div class="shelf-header-left">
@@ -709,20 +710,20 @@ function buildOverviewContentHtml(list) {
         </div>
         ${overviewGridHtml(list)}
       </section>`,
-    ].join('');
+    ];
   }
 
   const activeShelf = f.shelf !== 'all' ? state.shelves.find((s) => s.id === f.shelf) : null;
   const activeRuleHint = activeShelf?.filter_rule ? smartRuleSummary(activeShelf.filter_rule) : '';
-  return `
+  return html`
     <div class="shelf-header">
       <div class="shelf-header-left">
-        <h2 class="shelf-title">${activeShelf ? esc(activeShelf.name) : (hasActiveFilter() ? 'Suchergebnis' : 'Alle Bücher')}</h2>
-        ${activeShelf?.filter_rule ? '<span class="badge badge--reading">Intelligent</span>' : ''}
-        <span class="meta-label">${list.length} von ${total}${activeRuleHint ? `, ${esc(activeRuleHint)}` : ''}</span>
+        <h2 class="shelf-title">${activeShelf ? activeShelf.name : (hasActiveFilter() ? 'Suchergebnis' : 'Alle Bücher')}</h2>
+        ${activeShelf?.filter_rule ? html`<span class="badge badge--reading">Intelligent</span>` : ''}
+        <span class="meta-label">${list.length} von ${total}${activeRuleHint ? `, ${activeRuleHint}` : ''}</span>
       </div>
-      ${activeShelf ? `
-        <button type="button" class="btn btn--outline btn--sm" data-toggle-pin="${esc(activeShelf.id)}" data-pinned="${activeShelf.is_pinned ? '1' : '0'}" aria-pressed="${activeShelf.is_pinned ? 'true' : 'false'}" title="${activeShelf.is_pinned ? 'Regal lösen' : 'Regal anpinnen'}">
+      ${activeShelf ? html`
+        <button type="button" class="btn btn--outline btn--sm" data-toggle-pin="${activeShelf.id}" data-pinned="${activeShelf.is_pinned ? '1' : '0'}" aria-pressed="${activeShelf.is_pinned ? 'true' : 'false'}" title="${activeShelf.is_pinned ? 'Regal lösen' : 'Regal anpinnen'}">
           ${activeShelf.is_pinned ? 'Angepinnt' : 'Anpinnen'}
         </button>
       ` : ''}
@@ -915,9 +916,8 @@ function patchOverviewBookCards(bookId) {
   if (!content) return false;
   const cards = [...content.querySelectorAll(`.book-card[data-card-id="${CSS.escape(bookId)}"]`)];
   if (!cards.length) return false;
-  const html = renderBookCard(fresh);
   for (const card of cards) {
-    card.outerHTML = html;
+    card.replaceWith(fragment(renderBookCard(fresh)));
   }
   return true;
 }
@@ -992,7 +992,6 @@ function showBulkResultToast(msg, res, requestedCount) {
   if (res?.undo_group_id) {
     toast(fullMsg, 'ok', {
       actionLabel: 'Rückgängig',
-      actionTitle: 'Letzte Stapel-Aktion rückgängig machen',
       onAction: () => runUndoGroup(res.undo_group_id),
     });
   } else {
@@ -1015,21 +1014,21 @@ function quoteSpotlightHtml() {
   if (!featuredQuote) return '';
   const quotePoolLen = pool.length;
   const isLong = featuredQuote.quote_text.length > LONG_QUOTE;
-  return `
+  return html`
       <aside class="quote-spotlight" aria-label="Lieblingszitat">
         <div class="quote-spotlight-head">
-          <span class="meta-label">${featuredQuote.is_favorite ? '<span aria-hidden="true">★</span> Lieblingszitat' : 'Zitat'}</span>
+          <span class="meta-label">${featuredQuote.is_favorite ? html`<span aria-hidden="true">★</span> Lieblingszitat` : 'Zitat'}</span>
           <div class="u-flex u-gap-s2 u-items-center">
-            ${quotePoolLen > 1 ? `<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
+            ${quotePoolLen > 1 ? html`<button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-next-quote" aria-label="Nächstes Zitat" title="Nächstes Zitat">${ICO.refresh}<span class="btn-lbl">Weiter</span></button>` : ''}
             <a href="#/quotes" class="btn btn--outline btn--sm" title="Alle Zitate öffnen">Alle</a>
           </div>
         </div>
-        <blockquote class="quote-spotlight-text${isLong ? ' is-long' : ''}">„${esc(featuredQuote.quote_text)}“</blockquote>
-        ${isLong ? '<button type="button" class="dash-quote-more" id="btn-quote-more" aria-expanded="false" hidden>Ganzes Zitat</button>' : ''}
+        <blockquote class="quote-spotlight-text${isLong ? ' is-long' : ''}">„${featuredQuote.quote_text}“</blockquote>
+        ${isLong ? html`<button type="button" class="dash-quote-more" id="btn-quote-more" aria-expanded="false" hidden>Ganzes Zitat</button>` : ''}
         <div class="quote-spotlight-meta">
-          <a href="#/book/${esc(featuredQuote.book_id)}" style="font-weight:700;text-decoration:underline;text-underline-offset:0.2em;">${esc(featuredQuote.book_title)}</a>
-          ${featuredQuote.book_authors?.length ? `<span class="meta-label">${esc(featuredQuote.book_authors.join(', '))}</span>` : ''}
-          ${featuredQuote.page_ref ? `<span class="meta-label">${esc(featuredQuote.page_ref)}</span>` : ''}
+          <a class="u-link" href="#/book/${featuredQuote.book_id}">${featuredQuote.book_title}</a>
+          ${featuredQuote.book_authors?.length ? html`<span class="meta-label">${featuredQuote.book_authors.join(', ')}</span>` : ''}
+          ${featuredQuote.page_ref ? html`<span class="meta-label">${featuredQuote.page_ref}</span>` : ''}
         </div>
       </aside>
 `;
@@ -1056,7 +1055,7 @@ function wireQuoteSpotlight(host) {
     }
     if (!(e.target instanceof Element) || !e.target.closest('#btn-next-quote')) return;
     state.featuredQuoteIdx = (state.featuredQuoteIdx + 1) % Math.max(1, quotePool().length);
-    host.innerHTML = quoteSpotlightHtml();
+    render(host, html`${quoteSpotlightHtml()}`);
     showMore();
     $('#btn-next-quote', host)?.focus();
   });
@@ -1092,7 +1091,7 @@ function renderOverview() {
 
   const selCount = state.selectedIds.size;
 
-  viewRoot.innerHTML = `
+  render(viewRoot, html`
     <div class="page-head">
       <div>
         <p class="meta-label" id="overview-head-meta">${total} Bücher</p>
@@ -1106,49 +1105,49 @@ function renderOverview() {
     </div>
 
 
-    ${(state.me?.pending_suggestions || 0) > 0 ? `
-      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--red);padding:12px 14px;">
+    ${(state.me?.pending_suggestions || 0) > 0 ? html`
+      <div class="u-mb-s4 u-p-s3 u-flex u-wrap u-items-center u-between u-gap-s3 u-mark-red panel">
         <strong class="u-text-sm">${state.me.pending_suggestions} ${state.me.pending_suggestions === 1 ? 'neuer Buchvorschlag' : 'neue Buchvorschläge'}</strong>
         <button type="button" class="btn btn--primary btn--sm" id="btn-banner-suggestions" title="Offene Buchvorschläge ansehen">Ansehen</button>
       </div>
     ` : ''}
 
-    ${(state.me?.is_admin && (state.me?.open_public_requests || 0) > 0) ? `
-      <div class="panel" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-left:4px solid var(--blue);padding:12px 14px;">
+    ${(state.me?.is_admin && (state.me?.open_public_requests || 0) > 0) ? html`
+      <div class="u-mb-s4 u-p-s3 u-flex u-wrap u-items-center u-between u-gap-s3 u-mark-blue panel">
         <strong class="u-text-sm">${state.me.open_public_requests} ${state.me.open_public_requests === 1 ? 'offene Buchanfrage zum Herunterladen' : 'offene Buchanfragen zum Herunterladen'}</strong>
         <button type="button" class="btn btn--primary btn--sm" id="btn-banner-public-requests" title="Offene Buchanfragen ansehen und ablegen">Ansehen &amp; ablegen</button>
       </div>
     ` : ''}
 
-    ${dueSoonBooks.length ? `
+    ${dueSoonBooks.length ? html`
       <div class="panel due-alert-strip" role="region" aria-label="Bücherei-Leihfristen">
         <div class="due-alert-left">
           <span class="badge badge--abandoned">Leihfrist</span>
           <div class="due-alert-items">
-            ${dueSoonBooks.map(({ book, diff }) => `
-              <a href="#/book/${esc(book.id)}" class="due-alert-link">
-                <strong>${esc(book.title)}</strong>
+            ${dueSoonBooks.map(({ book, diff }) => html`
+              <a href="#/book/${book.id}" class="due-alert-link">
+                <strong>${book.title}</strong>
                 <span class="meta-label">
                   ${diff < 0 ? `überfällig (${Math.abs(diff)} T.)` : diff === 0 ? 'heute' : `noch ${diff} T.`} (${fmtDateDe(book.library_due_at)})
                 </span>
               </a>
-            `).join('')}
+            `)}
           </div>
         </div>
       </div>
     ` : ''}
 
-    ${overdueLentBooks.length ? `
-      <div class="panel due-alert-strip" role="region" aria-label="Lange verliehene Bücher" style="border-left:4px solid var(--yellow);">
+    ${overdueLentBooks.length ? html`
+      <div class="u-mark-yellow panel due-alert-strip" role="region" aria-label="Lange verliehene Bücher">
         <div class="due-alert-left">
           <span class="badge badge--wish">Verliehen &gt; 60 T.</span>
           <div class="due-alert-items">
-            ${overdueLentBooks.map(({ book, daysOut }) => `
-              <a href="#/book/${esc(book.id)}" class="due-alert-link">
-                <strong>${esc(book.title)}</strong>
-                <span class="meta-label">an ${esc(book.lent_to)}, seit ${daysOut} Tagen</span>
+            ${overdueLentBooks.map(({ book, daysOut }) => html`
+              <a href="#/book/${book.id}" class="due-alert-link">
+                <strong>${book.title}</strong>
+                <span class="meta-label">an ${book.lent_to}, seit ${daysOut} Tagen</span>
               </a>
-            `).join('')}
+            `)}
           </div>
         </div>
         <button type="button" class="btn btn--outline btn--sm" id="btn-filter-lent-banner" title="Alle verliehenen Bücher filtern">Alle verliehenen</button>
@@ -1157,7 +1156,7 @@ function renderOverview() {
 
     <div class="quick-add-bar" id="quick-add-bar" role="region" aria-label="Schnell hinzufügen"${isQuickAddHidden() ? ' hidden' : ''}>
       <form class="quick-add-form" id="quick-add-form">
-        <input type="search" id="quick-add-input" class="input" placeholder="Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" value="${esc(state.quickAddDraft)}" />
+        <input type="search" id="quick-add-input" class="input" placeholder="Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" value="${state.quickAddDraft}" />
         <button type="submit" class="btn btn--outline btn--sm btn-icon-mob" aria-label="Suchen" title="Suchen">${ICO.search}<span class="btn-lbl">Suchen</span></button>
       </form>
       <div class="quick-add-btns">
@@ -1171,7 +1170,7 @@ function renderOverview() {
     <div class="toolbar${state.mobileFiltersOpen ? ' is-filters-open' : ''}">
       <div class="toolbar-primary">
         <div class="search-field">
-          <input type="search" id="filter-q" class="input" placeholder="In deinen Büchern suchen …" value="${esc(f.q)}" aria-label="In deinen Büchern suchen" />
+          <input type="search" id="filter-q" class="input" placeholder="In deinen Büchern suchen …" value="${f.q}" aria-label="In deinen Büchern suchen" />
         </div>
         <button type="button" class="btn btn--outline btn--sm mobile-filter-toggle" id="btn-mobile-filters" aria-expanded="${state.mobileFiltersOpen}" title="Filter ein- oder ausblenden">
           Filter${filterCnt ? ` (${filterCnt})` : ''}
@@ -1187,7 +1186,7 @@ function renderOverview() {
         </button>
       </div>
       <div class="sheet-scrim" id="filter-sheet-scrim" aria-hidden="true"${state.mobileFiltersOpen ? '' : ' hidden'}></div>
-      <div class="toolbar-filters" id="filter-sheet"${state.mobileFiltersOpen ? ' role="dialog" aria-modal="false" aria-label="Filter"' : ''}>
+      <div class="toolbar-filters" id="filter-sheet"${state.mobileFiltersOpen ? html` role="dialog" aria-modal="false" aria-label="Filter"` : ''}>
         <div class="sheet-head only-mobile">
           <h2 class="panel-title">Filter</h2>
           <button type="button" class="btn btn--outline btn--sm" id="btn-filter-sheet-close" title="Filter schließen">Fertig</button>
@@ -1197,7 +1196,7 @@ function renderOverview() {
             ['mine', 'Meine Bücher'],
             ['shared', 'Geteilt'],
             ['all', 'Alle'],
-          ].map(([val, lbl]) => `<button type="button" data-scope="${val}" aria-pressed="${f.scope === val}" title="${val === 'mine' ? 'Nur deine eigenen Bücher' : val === 'shared' ? 'Von anderen Nutzern freigegebene Bücher' : 'Eigene und freigegebene Bücher'}">${lbl}</button>`).join('')}
+          ].map(([val, lbl]) => html`<button type="button" data-scope="${val}" aria-pressed="${f.scope === val}" title="${val === 'mine' ? 'Nur deine eigenen Bücher' : val === 'shared' ? 'Von anderen Nutzern freigegebene Bücher' : 'Eigene und freigegebene Bücher'}">${lbl}</button>`)}
         </div>
         ${f.scope !== 'mine' ? ownerFilterHtml(f) : ''}
         <div class="seg-group" role="group" aria-label="Statusfilter">
@@ -1207,29 +1206,29 @@ function renderOverview() {
             ['unread', 'Ungelesen', 'Nur ungelesene Bücher'],
             ['read', 'Gelesen', 'Nur gelesene Bücher'],
             ['abandoned', 'Abgebrochen', 'Nur abgebrochene Bücher'],
-          ].map(([val, lbl, tip]) => `<button type="button" data-status="${val}" aria-pressed="${f.status === val}" title="${tip}">${lbl}</button>`).join('')}
+          ].map(([val, lbl, tip]) => html`<button type="button" data-status="${val}" aria-pressed="${f.status === val}" title="${tip}">${lbl}</button>`)}
         </div>
-        ${state.shelves.length ? `
+        ${state.shelves.length ? html`
           <select id="filter-shelf" class="select" aria-label="Regal filtern">
             <option value="all">Alle Regale</option>
-            ${state.shelves.map((s) => `<option value="${esc(s.id)}" ${f.shelf === s.id ? 'selected' : ''}>${s.is_pinned ? '★ ' : ''}${s.filter_rule ? '[Auto] ' : ''}${esc(s.name)} (${s.book_count})</option>`).join('')}
+            ${state.shelves.map((s) => html`<option value="${s.id}" ${f.shelf === s.id ? 'selected' : ''}>${s.is_pinned ? '★ ' : ''}${s.filter_rule ? '[Auto] ' : ''}${s.name} (${s.book_count})</option>`)}
           </select>
         ` : ''}
         <select id="filter-genre" class="select" aria-label="Genre filtern">
           <option value="all">Alle Genres</option>
-          ${genres.map((g) => `<option value="${esc(g)}" ${f.genre === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+          ${genres.map((g) => html`<option value="${g}" ${f.genre === g ? 'selected' : ''}>${g}</option>`)}
         </select>
-        ${(state.tags || []).length ? `
+        ${(state.tags || []).length ? html`
           <select id="filter-tag" class="select" aria-label="Nach Tag filtern">
             <option value="">Tag wählen …</option>
-            ${state.tags.filter((t) => !f.tags.includes(t.id)).map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${t.book_count})</option>`).join('')}
+            ${state.tags.filter((t) => !f.tags.includes(t.id)).map((t) => html`<option value="${t.id}">${t.name} (${t.book_count})</option>`)}
           </select>
-          ${f.tags.length ? `<div class="tag-filter-active" role="group" aria-label="Aktive Tag-Filter">
+          ${f.tags.length ? html`<div class="tag-filter-active" role="group" aria-label="Aktive Tag-Filter">
             ${f.tags.map((tid) => state.tags.find((t) => t.id === tid)).filter(Boolean).map((t) => tagChipHtml(t, {
               tag: 'button',
-              extra: `data-tag-remove="${esc(t.id)}" title="Tag-Filter entfernen" aria-label="Tag-Filter ${esc(t.name)} entfernen"`,
-              after: ' <span aria-hidden="true">×</span>',
-            })).join('')}
+              extra: html`data-tag-remove="${t.id}" title="Tag-Filter entfernen" aria-label="Tag-Filter ${t.name} entfernen"`,
+              after: html` <span aria-hidden="true">×</span>`,
+            }))}
           </div>` : ''}
         ` : ''}
         <select id="filter-files" class="select" aria-label="Besitz und Dateien">
@@ -1274,12 +1273,12 @@ function renderOverview() {
 
     <div id="overview-content">${contentHtml}</div>
 
-    ${state.bulkMode ? `
+    ${state.bulkMode ? html`
       <div class="bulk-bar" role="region" aria-label="Mehrfachbearbeitung">
         <div class="bulk-bar-group">
           <strong>${selCount} ausgewählt</strong>
           <button type="button" class="btn btn--outline btn--sm" id="bulk-select-all" title="Alle aktuell gefilterten Bücher auswählen">Alle sichtbaren (${list.length})</button>
-          ${selCount ? '<button type="button" class="btn btn--outline btn--sm" id="bulk-clear" title="Auswahl aufheben">Leeren</button>' : ''}
+          ${selCount ? html`<button type="button" class="btn btn--outline btn--sm" id="bulk-clear" title="Auswahl aufheben">Leeren</button>` : ''}
         </div>
         <div class="bulk-bar-group">
           <button type="button" class="btn btn--outline btn--sm" data-bulk-status="read" title="Ausgewählte Bücher als gelesen markieren" ${selCount ? '' : 'disabled'}>Gelesen</button>
@@ -1291,16 +1290,16 @@ function renderOverview() {
           <button type="button" class="btn btn--outline btn--sm" data-bulk-own="library" title="Besitzart auf Bücherei setzen" ${selCount ? '' : 'disabled'}>Bücherei</button>
           <button type="button" class="btn btn--outline btn--sm" data-bulk-private="1" title="Ausgewählte Bücher als privat markieren" ${selCount ? '' : 'disabled'}>Privat</button>
           <button type="button" class="btn btn--outline btn--sm" data-bulk-private="0" title="Ausgewählte Bücher öffentlich sichtbar machen" ${selCount ? '' : 'disabled'}>Öffentlich</button>
-          ${state.shelves.some((s) => !s.filter_rule) ? `
+          ${state.shelves.some((s) => !s.filter_rule) ? html`
             <select id="bulk-shelf-sel" class="select" aria-label="Zu Regal hinzufügen" ${selCount ? '' : 'disabled'}>
               <option value="">In Regal …</option>
-              ${state.shelves.filter((s) => !s.filter_rule).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
+              ${state.shelves.filter((s) => !s.filter_rule).map((s) => html`<option value="${s.id}">${s.name}</option>`)}
             </select>
           ` : ''}
-          ${state.tags.length ? `
+          ${state.tags.length ? html`
             <select id="bulk-tag-sel" class="select" aria-label="Tag zuweisen" ${selCount ? '' : 'disabled'}>
               <option value="">Tag zuweisen …</option>
-              ${state.tags.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}
+              ${state.tags.map((t) => html`<option value="${t.id}">${t.name}</option>`)}
             </select>
           ` : ''}
           <button type="button" class="btn btn--outline btn--sm" id="bulk-fields" title="Autor, Genres, Reihe, Verlag oder Sprache setzen" ${selCount ? '' : 'disabled'}>Angaben …</button>
@@ -1308,7 +1307,7 @@ function renderOverview() {
         </div>
       </div>
     ` : ''}
-  `;
+  `);
 
   const overviewContent = $('#overview-content', viewRoot);
 
@@ -1322,14 +1321,14 @@ function renderOverview() {
       state.gridLimit = prev + step;
       const nextSlice = currentList.slice(prev, state.gridLimit);
       if (nextSlice.length) {
-        grid.insertAdjacentHTML('beforeend', nextSlice.map(renderBookCard).join(''));
+        grid.append(fragment(html`${nextSlice.map(renderBookCard)}`));
       }
       const wrap = $('#overview-grid-more-wrap', container);
       const shown = Math.min(state.gridLimit, currentList.length);
       if (shown >= currentList.length) {
         wrap?.remove();
       } else if (wrap) {
-        wrap.outerHTML = gridMoreButtonHtml(shown, currentList.length, step);
+        wrap.replaceWith(fragment(gridMoreButtonHtml(shown, currentList.length, step)));
         wireOverviewMore(container);
       }
       const target = grid.children[prev]?.querySelector('a, button');
@@ -1405,7 +1404,7 @@ function renderOverview() {
         const box = $(`#series-discover-${idx}`, container);
         if (!box) return;
         box.hidden = false;
-        box.innerHTML = '<p class="meta-label" role="status" aria-live="polite">Suche weitere Bände dieser Serie über Wikidata &amp; OpenLibrary …</p>';
+        render(box, html`<p class="meta-label" role="status" aria-live="polite">Suche weitere Bände dieser Serie über Wikidata &amp; OpenLibrary …</p>`);
         btn.disabled = true;
         try {
           const res = await api.discoverSeries({
@@ -1417,15 +1416,15 @@ function renderOverview() {
             refreshOverviewSection();
           });
         } catch (err) {
-          box.innerHTML = `
+          render(box, html`
             <div class="alert-box" role="alert">
               <strong>Serienabfrage fehlgeschlagen</strong>
-              <span>Ursache: ${esc(err?.message || 'Externe Suche nicht erreichbar.')}</span>
-              <div class="form-actions" style="justify-content:flex-start;padding-top:4px;">
+              <span>Ursache: ${err?.message || 'Externe Suche nicht erreichbar.'}</span>
+              <div class="u-justify-start u-pt-s1 form-actions">
                 <button type="button" class="btn btn--outline btn--sm" data-retry-discover>Erneut versuchen</button>
                 <button type="button" class="btn btn--outline btn--sm" data-manual-discover>Manuell zuordnen</button>
               </div>
-            </div>`;
+            </div>`);
           box.querySelector('[data-retry-discover]')?.addEventListener('click', runDiscover);
           box.querySelector('[data-manual-discover]')?.addEventListener('click', () => {
             openSeriesAssignModal(btn.dataset.discoverSeries || '');
@@ -1461,7 +1460,7 @@ function renderOverview() {
       return;
     }
     const nextList = filteredBooks();
-    overviewContent.innerHTML = buildOverviewContentHtml(nextList);
+    render(overviewContent, html`${buildOverviewContentHtml(nextList)}`);
     wireOverviewContent(overviewContent);
     const selectAllBtn = $('#bulk-select-all', viewRoot);
     if (selectAllBtn) selectAllBtn.textContent = `Alle sichtbaren (${nextList.length})`;
@@ -1477,18 +1476,18 @@ function renderOverview() {
     const isReading = book.status === 'reading';
     const isRead = book.status === 'read';
     openModal(book.title, (body) => {
-      body.innerHTML = `
+      render(body, html`
         <div class="u-flex u-col u-gap-s2">
-          <p class="meta-label u-m-0 u-mb-s1">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</p>
+          <p class="meta-label u-m-0 u-mb-s1">${(book.authors || []).join(', ') || 'Unbekannter Autor'}</p>
           <div class="longpress-actions">
-            <a href="#/book/${esc(book.id)}" class="btn btn--primary" id="lp-open-detail" title="Buchdetails öffnen">Details öffnen</a>
+            <a href="#/book/${book.id}" class="btn btn--primary" id="lp-open-detail" title="Buchdetails öffnen">Details öffnen</a>
             <button type="button" class="btn btn--outline" id="lp-quick-rate" title="Status, Besitzart, Regale und Bewertung ändern">Schnell bewerten &amp; Regale</button>
-            ${!isReading ? `<button type="button" class="btn btn--outline" id="lp-mark-reading" title="Lesestatus auf Wird gelesen setzen">Als „Wird gelesen“ markieren</button>` : ''}
-            ${!isRead ? `<button type="button" class="btn btn--outline" id="lp-mark-read" title="Lesestatus auf Gelesen setzen">Als „Gelesen“ markieren</button>` : ''}
+            ${!isReading ? html`<button type="button" class="btn btn--outline" id="lp-mark-reading" title="Lesestatus auf Wird gelesen setzen">Als „Wird gelesen“ markieren</button>` : ''}
+            ${!isRead ? html`<button type="button" class="btn btn--outline" id="lp-mark-read" title="Lesestatus auf Gelesen setzen">Als „Gelesen“ markieren</button>` : ''}
             <button type="button" class="btn btn--outline" id="lp-select-bulk" title="Mehrfachauswahl mit diesem Buch starten">Für Mehrfachauswahl auswählen</button>
           </div>
         </div>
-      `;
+      `);
       $('#lp-open-detail', body)?.addEventListener('click', () => closeModal());
       $('#lp-quick-rate', body)?.addEventListener('click', () => {
         closeModal();
@@ -1800,7 +1799,6 @@ function renderOverview() {
         } else {
           toast(res.affected === 1 ? '1 Buch gelöscht.' : `${res.affected} Bücher gelöscht.`, 'ok', {
             actionLabel: 'Papierkorb',
-            actionTitle: 'Papierkorb öffnen, um Bücher wiederherzustellen',
             onAction: () => { location.hash = '#/settings/bibliothek?sec=sec-papierkorb'; },
           });
         }
@@ -1953,7 +1951,6 @@ const {
   openModal,
   closeModal,
   toast,
-  esc,
   fmtSize,
   todayIso,
   bookAgeLabel,
@@ -2015,7 +2012,7 @@ const settingsDeps = {
 // ─── STATISTICS TAB ───
 async function renderStatsRoute(root = viewRoot) {
   if (!root.isConnected) return;
-  root.innerHTML = '<div class="state-box" role="status" aria-live="polite"><p class="meta-label">Berechne Lesestatistik …</p></div>';
+  render(root, html`<div class="state-box" role="status" aria-live="polite"><p class="meta-label">Berechne Lesestatistik …</p></div>`);
   try {
     let [data, activity] = await Promise.all([
       api.getStats(state.stats.year, state.stats.mode),
@@ -2064,12 +2061,12 @@ async function renderStatsRoute(root = viewRoot) {
       },
     });
   } catch (err) {
-    root.innerHTML = `
+    render(root, html`
       <div class="alert-box" role="alert">
         <strong>Statistik konnte nicht geladen werden</strong>
-        <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
+        <span>Ursache: ${err?.message || 'Verbindung zum Server fehlgeschlagen.'}</span>
         <button type="button" class="btn btn--outline btn--sm u-self-start" id="stats-retry" title="Statistik erneut laden">Erneut versuchen</button>
-      </div>`;
+      </div>`);
     $('#stats-retry', root)?.addEventListener('click', () => renderStatsRoute(root));
   }
 }
@@ -2127,7 +2124,7 @@ async function renderDiscoverRoute() {
   // Späte Antworten einer alten Ansicht dürfen eine neuere (z. B. Übersicht nach Sprung) nicht überschreiben.
   const seq = ++discoverRenderSeq;
   const stale = () => seq !== discoverRenderSeq || !(location.hash || '').startsWith('#/discover');
-  viewRoot.innerHTML = '<div class="state-box" role="status" aria-live="polite"><p class="meta-label">Berechne Empfehlungen &amp; Buchuniversum …</p></div>';
+  render(viewRoot, html`<div class="state-box" role="status" aria-live="polite"><p class="meta-label">Berechne Empfehlungen &amp; Buchuniversum …</p></div>`);
   try {
     const [recs, universe] = await Promise.all([
       api.discoverRecommendations(state.discoverMood),
@@ -2166,7 +2163,7 @@ async function renderDiscoverRoute() {
     if (linksHost) {
       import('./link-collection.js')
         .then(({ mountLinkCollection }) => mountLinkCollection(linksHost))
-        .catch(() => { linksHost.innerHTML = '<p class="meta-label">Linksammlung konnte nicht geladen werden.</p>'; });
+        .catch(() => { render(linksHost, html`<p class="meta-label">Linksammlung konnte nicht geladen werden.</p>`); });
     }
     // Bestenlisten laden erst nach dem Rendern des Entdecken-Bereichs (eigenes Modul, dynamisch).
     const booklistsHost = viewRoot.querySelector('#booklists-host');
@@ -2177,17 +2174,17 @@ async function renderDiscoverRoute() {
           onBookCreated: (book) => upsertBookInState(book),
         }))
         .catch(() => {
-          booklistsHost.innerHTML = '<p class="meta-label">Bestenlisten konnten nicht geladen werden.</p>';
+          render(booklistsHost, html`<p class="meta-label">Bestenlisten konnten nicht geladen werden.</p>`);
         });
     }
   } catch (err) {
     if (stale()) return;
-    viewRoot.innerHTML = `
+    render(viewRoot, html`
       <div class="alert-box" role="alert">
         <strong>Entdecken konnte nicht geladen werden</strong>
-        <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
+        <span>Ursache: ${err?.message || 'Verbindung zum Server fehlgeschlagen.'}</span>
         <button type="button" class="btn btn--outline btn--sm u-self-start" id="disc-retry" title="Entdecken-Ansicht erneut laden">Erneut versuchen</button>
-      </div>`;
+      </div>`);
     $('#disc-retry')?.addEventListener('click', renderDiscoverRoute);
   }
 }
@@ -2226,12 +2223,12 @@ function freshViewRoot() {
 
 // Ein Klick darf nie folgenlos bleiben: Scheitert eine Ansicht, steht der Grund auf der Seite.
 function showRouteError(err) {
-  viewRoot.innerHTML = `
+  render(viewRoot, html`
     <div class="alert-box" role="alert">
       <strong>Diese Seite konnte nicht geöffnet werden</strong>
-      <span>Ursache: ${esc(err?.message || 'Unbekannter Fehler')}</span>
+      <span>Ursache: ${err?.message || 'Unbekannter Fehler'}</span>
       <button type="button" class="btn btn--outline btn--sm u-self-start" id="route-reload" title="Bibliothek neu laden">Neu laden</button>
-    </div>`;
+    </div>`);
   $('#route-reload')?.addEventListener('click', () => location.reload());
 }
 
@@ -2460,11 +2457,11 @@ function initOfflineSupport() {
       el.id = 'sw-update-banner';
       el.className = 'sw-update-banner';
       el.setAttribute('role', 'status');
-      el.innerHTML = '<span>Neue Version verfügbar.</span>'
-        + '<div class="sw-update-actions">'
-        + '<button type="button" class="btn btn--primary btn--sm" data-sw-reload>Jetzt aktualisieren</button>'
-        + '<button type="button" class="btn btn--outline btn--sm" data-sw-dismiss>Später</button>'
-        + '</div>';
+      render(el, html`${[html`<span>Neue Version verfügbar.</span>`,
+        html`<div class="sw-update-actions">`,
+        html`<button type="button" class="btn btn--primary btn--sm" data-sw-reload>Jetzt aktualisieren</button>`,
+        html`<button type="button" class="btn btn--outline btn--sm" data-sw-dismiss>Später</button>`,
+        html`</div>`]}`);
       el.querySelector('[data-sw-reload]')?.addEventListener('click', () => {
         reloadNow = true;
         worker.postMessage({ type: 'SKIP_WAITING' });
@@ -2562,25 +2559,19 @@ function initImageFallback() {
     if (img.classList.contains('book-cover-img')) {
       // Platzhalter gemäß Cover-Einstellungen (T71); das Typografie-Cover bleibt der Standard.
       const tpl = document.createElement('template');
-      tpl.innerHTML = coverFallbackHtml({
+      render(tpl, html`${coverFallbackHtml({
         id: img.dataset.bookId || '',
         title: img.dataset.title || img.alt.replace(/^Cover von\s+/i, '') || 'Buch',
         author: img.dataset.author || 'Ohne Autor',
         accent: img.dataset.accent || 'ink',
-      });
+      })}`);
       img.replaceWith(tpl.content);
     } else if (img.closest('.cover-option')) {
       // Remove broken external cover preview options from the cover picker grid.
       img.closest('.cover-option').remove();
     } else if (img.classList.contains('result-thumb')) {
       const fb = document.createElement('div');
-      fb.className = 'result-thumb';
-      fb.style.display = 'flex';
-      fb.style.alignItems = 'center';
-      fb.style.justifyContent = 'center';
-      fb.style.fontFamily = 'var(--font-serif)';
-      fb.style.fontSize = '22px';
-      fb.style.color = 'var(--muted)';
+      fb.className = 'result-thumb result-thumb--letter';
       fb.textContent = (img.alt || '?').trim().slice(0, 1).toUpperCase() || '?';
       img.replaceWith(fb);
     }
@@ -2788,12 +2779,12 @@ async function boot() {
     }
   } catch (err) {
     const isUnauth = err instanceof ApiError && err.status === 401;
-    viewRoot.innerHTML = `
+    render(viewRoot, html`
       <div class="alert-box" role="alert">
         <strong>${isUnauth ? 'Sitzung abgelaufen' : 'Verbindung fehlgeschlagen'}</strong>
-        <span>Ursache: ${esc(err?.message || 'Bibliothek konnte nicht geladen werden.')}</span>
+        <span>Ursache: ${err?.message || 'Bibliothek konnte nicht geladen werden.'}</span>
         <button type="button" class="btn btn--outline btn--sm u-self-start" id="${isUnauth ? 'boot-relogin' : 'boot-retry'}" title="${isUnauth ? 'Neu anmelden' : 'Verbindung erneut versuchen'}">${isUnauth ? 'Neu anmelden' : 'Erneut versuchen'}</button>
-      </div>`;
+      </div>`);
     if (isUnauth) {
       $('#boot-relogin')?.addEventListener('click', () => window.location.assign('/app'));
     } else {

@@ -1,5 +1,6 @@
 // Einstellungsoberfläche "COVER & FORMATE" (T71). Wird vom Koordinator in die Seite
 // "Generelle Einstellungen" eingehängt: mountCoverSettings(hostEl) baut das Formular und die Live-Vorschau neu auf.
+import { html, render } from '/kit/js/dom.js';
 import {
   getCoverPrefs,
   setCoverPrefs,
@@ -60,42 +61,42 @@ const SAMPLES = [
 function sampleFrame(s, prefs) {
   const showImage = Boolean(s.image) && !prefs.placeholdersForAll;
   const cover = showImage
-    ? `<img class="book-cover-img" src="${s.image}" alt="Beispielcover" data-title="${s.title}" data-author="${s.author}" width="360" height="540" />`
+    ? html`<img class="book-cover-img" src="${s.image}" alt="Beispielcover" data-title="${s.title}" data-author="${s.author}" width="360" height="540" />`
     : coverFallbackHtml({ id: s.id, title: s.title, author: s.author, accent: 'red' });
   const status = s.status === 'reading'
-    ? '<span class="badge badge--reading">Liest</span>'
-    : s.status === 'read' ? '<span class="badge badge--read">Gelesen</span>' : '';
+    ? html`<span class="badge badge--reading">Liest</span>`
+    : s.status === 'read' ? html`<span class="badge badge--read">Gelesen</span>` : '';
   const progress = s.pct
-    ? `<div class="cover-progress"><div class="cover-progress-fill" style="width:${s.pct}%"></div></div>`
+    ? html`<div class="cover-progress"><div class="cover-progress-fill" data-vars="--value:${s.pct}%"></div></div>`
     : '';
-  return `<div class="book-cover-frame">${cover}${formatChipHtml(s)}${coverMetaHtml(s)}<div class="cover-badges"><span class="cover-badge-stack">${status}</span></div>${progress}</div>`;
+  return html`<div class="book-cover-frame">${cover}${formatChipHtml(s)}${coverMetaHtml(s)}<div class="cover-badges"><span class="cover-badge-stack">${status}</span></div>${progress}</div>`;
 }
 
 function renderPreviewItems(prefs) {
-  return SAMPLES.map((s) => `<div class="cs-preview-item">${sampleFrame(s, prefs)}<span class="cs-preview-caption">${s.caption}</span></div>`).join('');
+  return SAMPLES.map((s) => html`<div class="cs-preview-item">${sampleFrame(s, prefs)}<span class="cs-preview-caption">${s.caption}</span></div>`);
 }
 
 function checkbox(key, value, checked, label) {
-  return `<label class="cs-check"><input type="checkbox" data-cs="${key}" value="${value}" ${checked ? 'checked' : ''} /> ${label}</label>`;
+  return html`<label class="cs-check"><input type="checkbox" data-cs="${key}" value="${value}" ${checked ? 'checked' : ''} /> ${label}</label>`;
 }
 
 function radio(name, key, value, checked, label) {
-  return `<label class="cs-radio"><input type="radio" name="${name}" data-cs="${key}" value="${value}" ${checked ? 'checked' : ''} /> ${label}</label>`;
+  return html`<label class="cs-radio"><input type="radio" name="${name}" data-cs="${key}" value="${value}" ${checked ? 'checked' : ''} /> ${label}</label>`;
 }
 
 function formTemplate(p) {
   const legend = FORMAT_LEGEND.map((f) => {
     const bg = { epub: 'var(--blue)', pdf: 'var(--red)', cbz: 'var(--yellow)', mobi: 'var(--green)', audio: 'var(--ink-2)', other: 'var(--muted)' }[f.group];
-    return `<span class="cs-legend-item"><span class="cs-legend-swatch" style="--fc:${bg}"></span>${f.label}</span>`;
-  }).join('');
-  const overlays = OVERLAYS.map((o) => checkbox('overlay', o, p.overlays.includes(o), OVERLAY_OPTIONS[o])).join('');
-  const tiles = STYLE_OPTIONS.map(([value, label]) => `
+    return html`<span class="cs-legend-item"><span class="cs-legend-swatch" data-vars="--fc:${bg}"></span>${f.label}</span>`;
+  });
+  const overlays = OVERLAYS.map((o) => checkbox('overlay', o, p.overlays.includes(o), OVERLAY_OPTIONS[o]));
+  const tiles = STYLE_OPTIONS.map(([value, label]) => html`
       <label class="cs-tile">
         <input type="radio" name="cs-ph" data-cs="ph" value="${value}" ${p.placeholderStyle === value ? 'checked' : ''} />
         <span class="cs-tile-thumb">${coverPlaceholderHtml({ style: value, id: 'cs-tile', title: 'Beispiel', author: 'Autor', accent: 'blue' })}</span>
         <span class="cs-tile-name">${label}</span>
-      </label>`).join('');
-  return `
+      </label>`);
+  return html`
   <div class="cs-root" data-cover-settings>
     <h2 class="panel-title cs-heading">Cover und Formate</h2>
     <div class="cs-preview" data-cs-preview>${renderPreviewItems(p)}</div>
@@ -129,7 +130,7 @@ function formTemplate(p) {
 
         <fieldset class="field">
           <legend class="field-legend">Darstellung bei mehreren Formaten</legend>
-          <div class="cs-options">${MODE_OPTIONS.map(([v, l]) => radio('cs-mode', 'mode', v, p.formatMode === v, l)).join('')}</div>
+          <div class="cs-options">${MODE_OPTIONS.map(([v, l]) => radio('cs-mode', 'mode', v, p.formatMode === v, l))}</div>
         </fieldset>
 
         <fieldset class="field">
@@ -168,11 +169,11 @@ export function mountCoverSettings(hostEl) {
   let previewEl = null;
 
   const build = () => {
-    hostEl.innerHTML = formTemplate(getCoverPrefs());
+    render(hostEl, html`${formTemplate(getCoverPrefs())}`);
     previewEl = hostEl.querySelector('[data-cs-preview]');
   };
   const renderPreview = () => {
-    if (previewEl) previewEl.innerHTML = renderPreviewItems(getCoverPrefs());
+    if (previewEl) render(previewEl, html`${renderPreviewItems(getCoverPrefs())}`);
   };
 
   const onChange = (e) => {
@@ -221,7 +222,7 @@ export function mountCoverSettings(hostEl) {
       hostEl.removeEventListener('change', onChange);
       hostEl.removeEventListener('click', onClick);
       document.removeEventListener('bib:cover-prefs', onPrefs);
-      hostEl.innerHTML = '';
+      hostEl.replaceChildren();
     },
   };
 }

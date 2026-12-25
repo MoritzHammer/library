@@ -1,10 +1,11 @@
 // Teil „Überblick“ der Buchseite: Beschreibung, wichtigste Fakten, Reihe, Ausgaben, Regale,
 // Tags und Score/Auszeichnungen. Leere Bereiche werden nicht gezeigt.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { readingTimeSummary } from './reading-time.js';
 import { safeTagColor, tagChipHtml, tagPaletteHtml, TAG_PALETTE } from './tags.js';
-import { $, esc, fmtDateDe, toast } from './ui.js';
+import { $, fmtDateDe, toast } from './ui.js';
 import { syncBookInState } from './book-state.js';
 
 const DESC_SHORT = 360;
@@ -16,13 +17,13 @@ function goalListYears() {
 }
 
 function goalYearTogglesHtml(bookId) {
-  return `
-    <div class="goal-year-toggles" id="book-goal-years" data-book="${esc(bookId)}">
+  return html`
+    <div class="goal-year-toggles" id="book-goal-years" data-book="${bookId}">
       <span class="meta-label">Leseliste</span>
       <div class="shelf-chip-group">
-        ${goalListYears().map((y) => `
+        ${goalListYears().map((y) => html`
           <button type="button" class="shelf-toggle" data-goal-year="${y}" aria-pressed="false" disabled title="Für ${y} zum Lesen vormerken oder entfernen">${y}</button>
-        `).join('')}
+        `)}
       </div>
     </div>`;
 }
@@ -74,7 +75,7 @@ async function loadBookListsInto(root, bookId) {
     const el = root.querySelector(`#detail-booklists[data-book="${CSS.escape(bookId)}"]`);
     if (el && hits.length) {
       el.hidden = false;
-      el.innerHTML = `In Bestenlisten: ${bookListsSummary(hits)}`;
+      render(el, html`${`In Bestenlisten: ${bookListsSummary(hits)}`}`);
     }
   } catch {
     // Der Hinweis ist optional.
@@ -101,28 +102,28 @@ export function renderOverviewHtml(book, ctx) {
   const d = ctx.d;
   const blocks = [];
 
-  blocks.push(`<p class="meta-label detail-booklists" id="detail-booklists" data-book="${esc(book.id)}" hidden></p>`);
+  blocks.push(html`<p class="meta-label detail-booklists" id="detail-booklists" data-book="${book.id}" hidden></p>`);
 
   if (book.suggested_by && book.suggested_by.length) {
-    blocks.push(`
+    blocks.push(html`
       <div class="suggestion-origin-box">
-        ${book.suggested_by.map((sg) => `
+        ${book.suggested_by.map((sg) => html`
           <div class="suggestion-origin-item">
-            <span class="meta-label">Vorgeschlagen von <strong>${esc(sg.suggester_name)}</strong>${sg.created_at ? `, ${esc(fmtDateDe(sg.created_at))}` : ''}</span>
-            ${sg.message ? `<p class="suggestion-origin-msg">„${esc(sg.message)}“</p>` : ''}
+            <span class="meta-label">Vorgeschlagen von <strong>${sg.suggester_name}</strong>${sg.created_at ? `, ${fmtDateDe(sg.created_at)}` : ''}</span>
+            ${sg.message ? html`<p class="suggestion-origin-msg">„${sg.message}“</p>` : ''}
           </div>
-        `).join('')}
+        `)}
       </div>`);
   }
 
   if (book.description) {
     const long = book.description.length > DESC_SHORT;
     const text = long ? `${book.description.slice(0, DESC_SHORT).replace(/\s+\S*$/, '')} …` : book.description;
-    blocks.push(`
+    blocks.push(html`
       <section class="panel book-block" aria-label="Beschreibung">
         <h2 class="panel-title">Beschreibung</h2>
-        <p class="body-copy book-desc" id="detail-desc" data-full="${esc(book.description)}" data-short="${esc(text)}">${esc(text)}</p>
-        ${long ? '<button type="button" class="btn btn--outline btn--sm" id="btn-desc-more" aria-expanded="false" title="Ganze Beschreibung anzeigen">Mehr lesen</button>' : ''}
+        <p class="body-copy book-desc" id="detail-desc" data-full="${book.description}" data-short="${text}">${text}</p>
+        ${long ? html`<button type="button" class="btn btn--outline btn--sm" id="btn-desc-more" aria-expanded="false" title="Ganze Beschreibung anzeigen">Mehr lesen</button>` : ''}
       </section>`);
   }
 
@@ -131,70 +132,70 @@ export function renderOverviewHtml(book, ctx) {
   if (book.isbn13) extra.push(['ISBN-13', book.isbn13]);
   if (book.added_at || book.created_at) extra.push(['Hinzugefügt am', [fmtDateDe(book.added_at || book.created_at), ctx.ageLabel].filter(Boolean).join(', ')]);
   if (rows.length || extra.length) {
-    blocks.push(`
+    blocks.push(html`
       <section class="panel book-block" aria-label="Fakten">
         <dl class="book-facts">
-          ${rows.map(([k, v]) => `<div class="book-fact"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+          ${rows.map(([k, v]) => html`<div class="book-fact"><dt>${k}</dt><dd>${v}</dd></div>`)}
         </dl>
-        ${extra.length ? `
+        ${extra.length ? html`
           <details class="book-more-facts book-fold">
             <summary>Weitere Angaben</summary>
             <dl class="book-facts">
-              ${extra.map(([k, v]) => `<div class="book-fact"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+              ${extra.map(([k, v]) => html`<div class="book-fact"><dt>${k}</dt><dd>${v}</dd></div>`)}
             </dl>
           </details>` : ''}
       </section>`);
   }
 
   if (book.series_books && book.series_books.length) {
-    blocks.push(`
+    blocks.push(html`
       <section class="panel book-block" aria-label="Weitere Bände dieser Reihe">
         <div class="panel-head">
-          <h2 class="panel-title">Reihe: ${esc(book.series)}</h2>
+          <h2 class="panel-title">Reihe: ${book.series}</h2>
           <span class="meta-label">${book.series_books.length} weitere</span>
         </div>
-        <div class="shelf-row">${book.series_books.map(ctx.renderBookCard).join('')}</div>
+        <div class="shelf-row">${book.series_books.map(ctx.renderBookCard)}</div>
       </section>`);
   }
 
   const shelves = (ctx.state.shelves || []).filter((sh) => !sh.filter_rule);
-  blocks.push(`
+  blocks.push(html`
     <section class="panel book-block" aria-label="Eigene Regale">
       <div class="panel-head">
         <h2 class="panel-title">Regale</h2>
         <button type="button" class="btn btn--outline btn--sm" id="btn-new-shelf-inline" title="Neues Regal anlegen">Neues Regal</button>
       </div>
-      ${shelves.length ? `
+      ${shelves.length ? html`
         <div class="shelf-chip-group" id="book-shelf-chips">
-          ${shelves.map((sh) => `
-            <button type="button" class="shelf-toggle" data-sid="${esc(sh.id)}" aria-pressed="${d.shelves.has(sh.id)}" title="Regal „${esc(sh.name)}“ zuordnen oder entfernen">
-              ${esc(sh.name)}
+          ${shelves.map((sh) => html`
+            <button type="button" class="shelf-toggle" data-sid="${sh.id}" aria-pressed="${d.shelves.has(sh.id)}" title="Regal „${sh.name}“ zuordnen oder entfernen">
+              ${sh.name}
             </button>
-          `).join('')}
+          `)}
         </div>
-      ` : '<p class="meta-label">Noch keine eigenen Regale angelegt.</p>'}
+      ` : html`<p class="meta-label">Noch keine eigenen Regale angelegt.</p>`}
       ${goalYearTogglesHtml(book.id)}
     </section>`);
 
-  blocks.push(`
+  blocks.push(html`
     <section class="panel book-block" aria-label="Tags" id="book-tag-card">
       <div class="panel-head">
         <h2 class="panel-title">Tags</h2>
         <span class="meta-label">Nur für dich sichtbar</span>
       </div>
       <div class="genre-list" id="book-genre-list" ${(book.genres?.length || d.tags.size) ? '' : 'hidden'}>
-        ${(book.genres || []).map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('')}
-        ${(ctx.state.tags || []).filter((t) => d.tags.has(t.id)).map((t) => tagChipHtml(t, { tag: 'button', extra: `data-tag-filter="${esc(t.id)}" title="Alle Bücher mit „${esc(t.name)}“ anzeigen"` })).join('')}
+        ${(book.genres || []).map((g) => html`<span class="genre-chip">${g}</span>`)}
+        ${(ctx.state.tags || []).filter((t) => d.tags.has(t.id)).map((t) => tagChipHtml(t, { tag: 'button', extra: html`data-tag-filter="${t.id}" title="Alle Bücher mit „${t.name}“ anzeigen"` }))}
       </div>
-      ${(ctx.state.tags || []).length ? `
+      ${(ctx.state.tags || []).length ? html`
         <div class="shelf-chip-group" id="book-tag-toggles">
-          ${ctx.state.tags.map((t) => `
-            <button type="button" class="shelf-toggle tag-toggle" data-tag-toggle="${esc(t.id)}" aria-pressed="${d.tags.has(t.id)}" title="Tag „${esc(t.name)}“ zuordnen oder entfernen">
-              <span class="tag-dot" style="--tag-bg:${safeTagColor(t.color)}" aria-hidden="true"></span>${esc(t.name)}
+          ${ctx.state.tags.map((t) => html`
+            <button type="button" class="shelf-toggle tag-toggle" data-tag-toggle="${t.id}" aria-pressed="${d.tags.has(t.id)}" title="Tag „${t.name}“ zuordnen oder entfernen">
+              <span class="tag-dot" data-vars="--tag-bg:${safeTagColor(t.color)}" aria-hidden="true"></span>${t.name}
             </button>
-          `).join('')}
+          `)}
         </div>
-      ` : '<p class="meta-label">Noch keine Tags angelegt.</p>'}
+      ` : html`<p class="meta-label">Noch keine Tags angelegt.</p>`}
       <details class="tag-new-details book-fold">
         <summary>Neuen Tag anlegen</summary>
         <form id="book-tag-form" class="tag-inline-form">
@@ -211,7 +212,7 @@ export function renderOverviewHtml(book, ctx) {
       </details>
     </section>`);
 
-  blocks.push(`
+  blocks.push(html`
     <section class="panel book-block" id="detail-enrichment-panel" aria-label="Score und Auszeichnungen" hidden>
       <div class="panel-head">
         <h2 class="panel-title">Score &amp; Auszeichnungen</h2>
@@ -220,7 +221,7 @@ export function renderOverviewHtml(book, ctx) {
       <div id="detail-enrichment-body"></div>
     </section>`);
 
-  return blocks.join('\n');
+  return blocks;
 }
 
 function enrichmentParts(en, book) {
@@ -228,49 +229,49 @@ function enrichmentParts(en, book) {
   if (en.score_avg) {
     const avgStr = en.score_avg.toFixed(2).replace('.', ',');
     const cntStr = en.score_count ? `, ${en.score_count.toLocaleString('de-DE')} Bewertungen` : '';
-    parts.push(`
+    parts.push(html`
       <div class="hm-streak-pills u-mb-s2">
-        <span class="hm-pill hm-pill--hot">Community-Score <strong>★ ${esc(avgStr)} / 5</strong></span>
-        <span class="meta-label">${esc(en.score_source || 'API')}${esc(cntStr)}</span>
+        <span class="hm-pill hm-pill--hot">Community-Score <strong>★ ${avgStr} / 5</strong></span>
+        <span class="meta-label">${en.score_source || 'API'}${cntStr}</span>
       </div>`);
   }
   if (en.awards?.length) {
-    parts.push(`
+    parts.push(html`
       <div class="u-mb-s2">
         <span class="meta-label u-block u-mb-s2">Auszeichnungen</span>
         <div class="continent-chips u-mt-0">
-          ${en.awards.map((a) => `<span class="continent-chip">${esc(a)}</span>`).join('')}
+          ${en.awards.map((a) => html`<span class="continent-chip">${a}</span>`)}
         </div>
       </div>`);
   }
   if (en.adaptations?.length) {
-    parts.push(`
+    parts.push(html`
       <div class="u-mb-s2">
         <span class="meta-label u-block u-mb-s2">Verfilmungen</span>
         <div class="file-list">
-          ${en.adaptations.map((f) => `
+          ${en.adaptations.map((f) => html`
             <div class="file-row">
               <div class="file-row-info">
-                <span class="file-row-name">${esc(f.title)}${f.year ? ` (${esc(f.year)})` : ''}</span>
-                ${f.director ? `<span class="meta-label">Regie: ${esc(f.director)}</span>` : ''}
+                <span class="file-row-name">${f.title}${f.year ? ` (${f.year})` : ''}</span>
+                ${f.director ? html`<span class="meta-label">Regie: ${f.director}</span>` : ''}
               </div>
             </div>
-          `).join('')}
+          `)}
         </div>
       </div>`);
   }
   const metaCells = [];
   if (en.original_title && en.original_title.toLowerCase() !== book.title.toLowerCase()) {
-    metaCells.push(`<div class="meta-cell"><span class="meta-label">Originaltitel</span><strong>${esc(en.original_title)}</strong></div>`);
+    metaCells.push(html`<div class="meta-cell"><span class="meta-label">Originaltitel</span><strong>${en.original_title}</strong></div>`);
   }
   if (en.original_language) {
-    metaCells.push(`<div class="meta-cell"><span class="meta-label">Originalsprache</span><strong>${esc(en.original_language)}</strong></div>`);
+    metaCells.push(html`<div class="meta-cell"><span class="meta-label">Originalsprache</span><strong>${en.original_language}</strong></div>`);
   }
   if (en.author_pseudonyms?.length) {
-    metaCells.push(`<div class="meta-cell"><span class="meta-label">Autoren-Pseudonyme</span><strong>${esc(en.author_pseudonyms.join(', '))}</strong></div>`);
+    metaCells.push(html`<div class="meta-cell"><span class="meta-label">Autoren-Pseudonyme</span><strong>${en.author_pseudonyms.join(', ')}</strong></div>`);
   }
   if (metaCells.length) {
-    parts.push(`<div class="meta-strip u-mt-s2">${metaCells.join('')}</div>`);
+    parts.push(html`<div class="meta-strip u-mt-s2">${metaCells}</div>`);
   }
   return parts;
 }
@@ -334,13 +335,13 @@ export function bindOverview(ctx) {
 
   // ─── Tags: Chips oben und Karte teilen sich `d.tags`; Änderungen werden sofort gespeichert. ───
   const tagsNow = () => (ctx.state.tags || []).filter((t) => d.tags.has(t.id));
-  const genreChipsHtml = (book.genres || []).map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('');
+  const genreChipsHtml = (book.genres || []).map((g) => html`<span class="genre-chip">${g}</span>`);
   function refreshDetailTagChips() {
     const host = $('#book-genre-list', root);
     if (!host) return;
     const tags = tagsNow();
     host.hidden = !((book.genres || []).length || tags.length);
-    host.innerHTML = genreChipsHtml + tags.map((t) => tagChipHtml(t, { tag: 'button', extra: `data-tag-filter="${esc(t.id)}" title="Alle Bücher mit „${esc(t.name)}“ anzeigen"` })).join('');
+    render(host, html`${genreChipsHtml}${tags.map((t) => tagChipHtml(t, { tag: 'button', extra: html`data-tag-filter="${t.id}" title="Alle Bücher mit „${t.name}“ anzeigen"` }))}`);
   }
   function updateTagToggles() {
     root.querySelectorAll('[data-tag-toggle]').forEach((b) => {
@@ -418,7 +419,7 @@ export function bindOverview(ctx) {
     const enrichBody = $('#detail-enrichment-body', root);
     const panel = $('#detail-enrichment-panel', root);
     if (!enrichBody || !isMounted()) return;
-    if (refresh) enrichBody.innerHTML = '<p class="meta-label">Aktualisiere über OpenLibrary &amp; Wikidata …</p>';
+    if (refresh) render(enrichBody, html`<p class="meta-label">Aktualisiere über OpenLibrary &amp; Wikidata …</p>`);
     try {
       const en = await api.bookEnrichment(book.id, refresh);
       if (!isMounted() || !document.body.contains(enrichBody)) return;
@@ -428,7 +429,7 @@ export function bindOverview(ctx) {
         if (panel) panel.hidden = true;
         return;
       }
-      enrichBody.innerHTML = parts.join('');
+      render(enrichBody, html`${parts}`);
       if (panel) panel.hidden = false;
     } catch {
       if (panel && isMounted()) panel.hidden = true;

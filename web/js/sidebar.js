@@ -4,7 +4,8 @@
 // Nicht auf öffentlichen Seiten und nicht im Reader (Kit: is-reading an <html>).
 // Reihenfolge: Darstellung oben, dann Suche, Ansicht und Aktionen, unten die Schnelllinks.
 
-import { $, esc } from './ui.js';
+import { html, render } from '/kit/js/dom.js';
+import { $ } from './ui.js';
 import { initGlobalSearch } from './global-search.js';
 import { getSidebar, initSidebar as initKitSidebar, setSidebar } from '/kit/js/sidebar.js';
 import { writePrefs, applySidebarPrefs } from './ui-prefs.js';
@@ -14,20 +15,20 @@ import { getBooksDisplayMode, setBooksDisplayMode } from './bookshelf-spines.js'
 let ctx = null;
 
 const ICO = {
-  dice: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="16" cy="16" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
-  inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
-  tag: '<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
-  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
-  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
-  sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>',
+  dice: html`<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="16" cy="16" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>`,
+  inbox: html`<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>`,
+  tag: html`<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>`,
+  layers: html`<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>`,
+  upload: html`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>`,
+  sliders: html`<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>`,
 };
-const svg = (name) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[name]}</svg>`;
+const svg = (name) => html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[name]}</svg>`;
 
 function template(state) {
   const isAdmin = Boolean(state.me?.is_admin);
   const pubHref = `/u/${encodeURIComponent(state.me?.username || '')}`;
   const showLogout = state.me?.auth_mode !== 'none';
-  return `
+  return html`
     <div class="app-sidebar-inner">
       <section class="sidebar-section" id="sb-display" aria-label="Darstellung">
         <span class="meta-label">Darstellung</span>
@@ -55,15 +56,15 @@ function template(state) {
           <button type="button" class="sidebar-item" id="btn-open-suggestions" data-sb-action="suggestions" title="Buchvorschläge">${svg('inbox')}<span class="sidebar-item-label">Vorschläge</span><span class="btn-badge" id="sb-sug-badge" hidden></span></button>
           <button type="button" class="sidebar-item" id="btn-manage-shelves" data-sb-action="shelves" title="Regale verwalten">${svg('layers')}<span class="sidebar-item-label">Regale</span><span class="sidebar-item-count" id="sb-shelf-count">0</span></button>
           <button type="button" class="sidebar-item" id="btn-manage-tags" data-sb-action="tags" title="Tags verwalten">${svg('tag')}<span class="sidebar-item-label">Tags</span><span class="sidebar-item-count" id="sb-tag-count">0</span></button>
-          ${isAdmin ? `<button type="button" class="sidebar-item" id="btn-open-public-requests" data-sb-action="public-requests" title="Öffentliche Buchanfragen &amp; Ablage">${svg('upload')}<span class="sidebar-item-label">Anfragen</span><span class="btn-badge" id="sb-req-badge" hidden></span></button>` : ''}
+          ${isAdmin ? html`<button type="button" class="sidebar-item" id="btn-open-public-requests" data-sb-action="public-requests" title="Öffentliche Buchanfragen &amp; Ablage">${svg('upload')}<span class="sidebar-item-label">Anfragen</span><span class="btn-badge" id="sb-req-badge" hidden></span></button>` : ''}
           <a href="#/settings" class="sidebar-item" id="btn-open-tools" title="Konto und Einstellungen öffnen">${svg('sliders')}<span class="sidebar-item-label">Einstellungen</span></a>
         </div>
       </section>
       <nav class="sb-links sb-footer-links" aria-label="Schnellzugriff">
-        <a href="${esc(pubHref)}" target="_blank" rel="noopener" class="sb-link" title="Öffentliche Seite im neuen Tab öffnen">Öffentliche Seite <span aria-hidden="true">↗</span></a>
+        <a href="${pubHref}" target="_blank" rel="noopener" class="sb-link" title="Öffentliche Seite im neuen Tab öffnen">Öffentliche Seite <span aria-hidden="true">↗</span></a>
         <a href="/" class="sb-link" title="Öffentliche Startseite der Bibliothek">Startseite</a>
       </nav>
-      ${showLogout ? `<div class="sb-logout">${logoutButtonHtml('btn-sb-logout')}</div>` : ''}
+      ${showLogout ? html`<div class="sb-logout">${logoutButtonHtml('btn-sb-logout')}</div>` : ''}
     </div>`;
 }
 
@@ -111,15 +112,14 @@ function renderShelfList(state, visible) {
   const key = active + '|' + shelves.map((sh) => `${sh.id}:${sh.name}:${sh.book_count}:${sh.is_pinned ? 1 : 0}`).join(',');
   if (key === shelfListKey) return;
   shelfListKey = key;
-  const item = (id, label, count, pinned) => `
-    <button type="button" class="sidebar-item" data-sb-shelf="${esc(id)}" aria-pressed="${active === id}"${active === id ? ' aria-current="true"' : ''}>
-      <span class="sidebar-item-label">${pinned ? '<span aria-hidden="true">★ </span>' : ''}${esc(label)}</span>
-      ${count == null ? '' : `<span class="sidebar-item-count">${count}</span>`}
+  const item = (id, label, count, pinned) => html`
+    <button type="button" class="sidebar-item" data-sb-shelf="${id}" aria-pressed="${active === id}"${active === id ? html` aria-current="true"` : ''}>
+      <span class="sidebar-item-label">${pinned ? html`<span aria-hidden="true">★ </span>` : ''}${label}</span>
+      ${count == null ? '' : html`<span class="sidebar-item-count">${count}</span>`}
     </button>`;
   const total = (state.books || []).filter((b) => b.is_mine !== false).length;
   const sorted = [...shelves].sort((a, b) => (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0));
-  host.innerHTML = item('all', 'Alle Regale', total, false)
-    + sorted.map((sh) => item(sh.id, sh.name || 'Regal', sh.book_count ?? 0, sh.is_pinned)).join('');
+  render(host, html`${item('all', 'Alle Regale', total, false)}${sorted.map((sh) => item(sh.id, sh.name || 'Regal', sh.book_count ?? 0, sh.is_pinned))}`);
 }
 
 function onClick(e) {
@@ -159,7 +159,7 @@ export function initSidebar(deps) {
   const aside = $('#app-sidebar');
   if (!aside) return;
   document.body.classList.add('has-app-sidebar');
-  aside.innerHTML = template(deps.state);
+  render(aside, html`${template(deps.state)}`);
   aside.hidden = false;
   initGlobalSearch({
     root: $('#gs-root', aside),

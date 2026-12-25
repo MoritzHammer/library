@@ -309,7 +309,7 @@
 .tier-board { display: flex; flex-direction: column; border: 2px solid var(--ink); }
 .tier-row { display: flex; border-bottom: 2px solid var(--ink); }
 .tier-row:last-child { border-bottom: 0; }
-.tier-label { flex: 0 0 110px; display: flex; align-items: center; padding: var(--space-1); }
+.tier-label { flex: 0 0 110px; display: flex; align-items: center; padding: var(--space-1); background: var(--tier, var(--ink-2)); color: var(--tier-ink, var(--paper)); }
 .tier-name {
   width: 100%; background: transparent; border: 0; color: inherit;
   font: inherit; font-weight: 800; font-size: var(--text-md); text-align: center;

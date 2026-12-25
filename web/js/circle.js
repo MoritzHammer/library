@@ -1,9 +1,10 @@
 // Interne Bibliotheks-Kreise & Sharing (#/circle):
 // Feed (mit Live-SSE), Lesekreis (Mitglieder & Kataloge) und Anfragen.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { formatDate } from './dates.js';
-import { $, confirmDialog, esc, ICO, statusLabel } from './ui.js';
+import { $, confirmDialog, ICO, statusLabel } from './ui.js';
 import { bindReadsList, readsListHtml } from './group-reads.js';
 
 function fmtStars(rating) {
@@ -82,14 +83,14 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
   let sse = null;
   let searchTimer = null;
 
-  viewRoot.innerHTML = `
+  render(viewRoot, html`
     <div class="page-head">
       <div>
         <h1 class="section-title">Lesekreis</h1>
       </div>
     </div>
     <div class="state-box"><p class="meta-label">Lade Lesekreis …</p></div>
-  `;
+  `);
 
   async function loadInitial() {
     const [feedRes, membersRes, reqRes, settingsRes] = await Promise.all([
@@ -118,7 +119,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
     const msg = offline
       ? 'Der Lesekreis ist offline nicht verfügbar. Bitte Verbindung prüfen.'
       : (err?.message || 'Unbekannter Fehler.');
-    viewRoot.innerHTML = `
+    render(viewRoot, html`
       <div class="page-head">
         <div>
           <h1 class="section-title">Lesekreis</h1>
@@ -126,9 +127,9 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       </div>
       <div class="alert-box" role="alert">
         <strong>${offline ? 'Offline' : 'Der Lesekreis konnte nicht geladen werden'}</strong>
-        <span>${esc(msg)}</span>
+        <span>${msg}</span>
       </div>
-    `;
+    `);
     return () => {};
   }
 
@@ -273,7 +274,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
 
   function renderFeedHtml() {
     if (!circleState.feed.length) {
-      return `
+      return html`
         <div class="state-box">
           <h2 class="serif-heading">Noch keine Aktivitäten im Feed</h2>
           <p class="meta-label">Folge anderen Nutzern im Tab „Lesekreis“, um ihre Lektüre, Bewertungen und Zitate hier live zu sehen.</p>
@@ -281,7 +282,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         </div>
       `;
     }
-    return `
+    return html`
       <div class="circle-feed-grid">
         ${circleState.feed.map((ev) => {
           const actor = ev.is_own ? 'Du' : userLabel(ev.actor_display_name, ev.actor_username);
@@ -293,55 +294,55 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
           const pendingLoan = hasPendingOutgoing(ev.book_id, 'physical_loan');
           const pendingEbook = hasPendingOutgoing(ev.book_id, 'ebook_copy');
           const coverHtml = (ev.book_id && ev.has_cover)
-            ? `<img class="circle-feed-cover" src="${esc(api.circleCoverUrl(ev.book_id, ev.cover_version, true))}" alt="" loading="lazy" width="56" height="84" />`
-            : `<div class="circle-feed-cover circle-feed-cover--empty" aria-hidden="true">${esc(title.slice(0, 1).toUpperCase())}</div>`;
+            ? html`<img class="circle-feed-cover" src="${api.circleCoverUrl(ev.book_id, ev.cover_version, true)}" alt="" loading="lazy" width="56" height="84" />`
+            : html`<div class="circle-feed-cover circle-feed-cover--empty" aria-hidden="true">${title.slice(0, 1).toUpperCase()}</div>`;
 
-          return `
+          return html`
             <article class="circle-card${ev.is_own ? ' circle-card--own' : ''}">
               <div class="circle-card-top">
                 ${coverHtml}
                 <div class="circle-card-body">
                   <div class="circle-card-meta">
-                    <strong>${esc(actor)}</strong>
-                    <span>${esc(ev.is_own ? ownEventActionText(ev) : eventActionText(ev))}</span>
-                    <span class="meta-label">${esc(fmtTime(ev.created_at))}</span>
+                    <strong>${actor}</strong>
+                    <span>${ev.is_own ? ownEventActionText(ev) : eventActionText(ev)}</span>
+                    <span class="meta-label">${fmtTime(ev.created_at)}</span>
                   </div>
-                  <h3 class="circle-book-title">${esc(title)}</h3>
-                  ${authors.length ? `<p class="meta-label">${esc(authors.join(', '))}</p>` : ''}
-                  ${(ev.is_lent || pendingLoan) ? `
+                  <h3 class="circle-book-title">${title}</h3>
+                  ${authors.length ? html`<p class="meta-label">${authors.join(', ')}</p>` : ''}
+                  ${(ev.is_lent || pendingLoan) ? html`
                     <div class="circle-pill-row">
-                      ${ev.is_lent ? '<span class="chip-meta">Aktuell verliehen</span>' : ''}
-                      ${!ev.is_lent && pendingLoan ? '<span class="chip-meta">Leihanfrage offen</span>' : ''}
+                      ${ev.is_lent ? html`<span class="chip-meta">Aktuell verliehen</span>` : ''}
+                      ${!ev.is_lent && pendingLoan ? html`<span class="chip-meta">Leihanfrage offen</span>` : ''}
                     </div>
                   ` : ''}
-                  ${rating ? `<p class="circle-stars" aria-label="Bewertung ${(p.rating / 2).toFixed(1).replace('.', ',')} von 5 Sternen">${esc(rating)}</p>` : ''}
-                  ${quoteText ? `<blockquote class="circle-quote">„${esc(quoteText)}“</blockquote>` : ''}
+                  ${rating ? html`<p class="circle-stars" aria-label="Bewertung ${(p.rating / 2).toFixed(1).replace('.', ',')} von 5 Sternen">${rating}</p>` : ''}
+                  ${quoteText ? html`<blockquote class="circle-quote">„${quoteText}“</blockquote>` : ''}
                 </div>
               </div>
-              ${ev.is_own ? `
+              ${ev.is_own ? html`
                 <div class="circle-card-actions">
-                  <button type="button" class="btn btn--danger btn--sm btn-icon-only" data-feed-delete="${esc(ev.id)}" aria-label="Beitrag löschen" title="Beitrag löschen">${ICO.trash}</button>
+                  <button type="button" class="btn btn--danger btn--sm btn-icon-only" data-feed-delete="${ev.id}" aria-label="Beitrag löschen" title="Beitrag löschen">${ICO.trash}</button>
                 </div>
               ` : ''}
-              ${ev.book_id && !ev.is_own ? `
+              ${ev.book_id && !ev.is_own ? html`
                 <div class="circle-card-actions">
-                  ${ev.can_direct_clone ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-clone-book="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="Buch inklusive Datei direkt in eigene Bibliothek übernehmen">Übernehmen</button>` : ''}
+                  ${ev.can_direct_clone ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-clone-book="${ev.book_id}" data-book-title="${title}" title="Buch inklusive Datei direkt in eigene Bibliothek übernehmen">Übernehmen</button>` : ''}
                   ${ev.can_request_ebook ? (pendingEbook
-                    ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine Kopier-Anfrage ist noch offen">Kopie angefragt</button>'
-                    : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="E-Book-Kopie beim Besitzer anfragen">Kopie anfragen</button>`) : ''}
+                    ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine Kopier-Anfrage ist noch offen">Kopie angefragt</button>`
+                    : html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${ev.book_id}" data-book-title="${title}" title="E-Book-Kopie beim Besitzer anfragen">Kopie anfragen</button>`) : ''}
                   ${ev.can_request_loan ? (ev.is_lent
-                    ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Dieses Buch ist aktuell bereits verliehen">Aktuell verliehen</button>'
+                    ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Dieses Buch ist aktuell bereits verliehen">Aktuell verliehen</button>`
                     : (pendingLoan
-                      ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine Ausleih-Anfrage ist noch offen">Ausleihe angefragt</button>'
-                      : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(ev.book_id)}" data-book-title="${esc(title)}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>`)) : ''}
-                  ${(!ev.already_owned && !ev.is_own) ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(title)}" data-wl-authors="${esc(JSON.stringify(authors))}" title="Buch auf deine Wunschliste setzen">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
+                      ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine Ausleih-Anfrage ist noch offen">Ausleihe angefragt</button>`
+                      : html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${ev.book_id}" data-book-title="${title}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>`)) : ''}
+                  ${(!ev.already_owned && !ev.is_own) ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${title}" data-wl-authors="${JSON.stringify(authors)}" title="Buch auf deine Wunschliste setzen">+ Wunschliste</button>` : html`<span class="meta-label">Bereits in deiner Bibliothek</span>`}
                 </div>
               ` : ''}
             </article>
           `;
-        }).join('')}
+        })}
       </div>
-      ${circleState.nextCursor ? `
+      ${circleState.nextCursor ? html`
         <div class="circle-load-more">
           <button type="button" class="btn btn--outline" id="circle-feed-more" title="Weitere Aktivitäten aus dem Lesekreis laden">Ältere Aktivitäten laden</button>
         </div>
@@ -352,16 +353,16 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
   function renderMembersHtml() {
     if (circleState.selectedMemberId !== null) {
       if (!circleState.catalog) {
-        return '<div class="state-box"><p class="meta-label">Lade Katalog …</p></div>';
+        return html`<div class="state-box"><p class="meta-label">Lade Katalog …</p></div>`;
       }
       const c = circleState.catalog;
       const name = userLabel(c.display_name, c.username);
-      return `
+      return html`
         <div class="circle-catalog-head">
           <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-back-members" title="Zurück zur Mitgliederübersicht"><span aria-hidden="true">←</span> Zurück zum Lesekreis</button>
           <div>
-            <h2 class="shelf-title">${esc(name)}</h2>
-            <span class="meta-label">${c.books.length} Bücher, ${esc(catalogModeBadge(c.catalog_mode))}</span>
+            <h2 class="shelf-title">${name}</h2>
+            <span class="meta-label">${c.books.length} Bücher, ${catalogModeBadge(c.catalog_mode)}</span>
           </div>
           <button type="button" class="btn ${c.is_following ? 'btn--outline' : 'btn--primary'} btn--sm circle-touch-btn" data-toggle-follow="${c.user_id}" data-following="${c.is_following ? '1' : '0'}" title="${c.is_following ? 'Diesem Nutzer nicht mehr folgen' : 'Diesem Nutzer folgen'}">
             ${c.is_following ? 'Entfolgen' : 'Folgen'}
@@ -370,57 +371,57 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
         <div class="toolbar u-mb-s4">
           <div class="search-field">
             <label class="sr-only" for="circle-catalog-search">Katalog durchsuchen</label>
-            <input type="search" id="circle-catalog-search" class="input" value="${esc(circleState.memberSearch)}" placeholder="Katalog von ${esc(name)} durchsuchen …" aria-label="Katalog durchsuchen" />
+            <input type="search" id="circle-catalog-search" class="input" value="${circleState.memberSearch}" placeholder="Katalog von ${name} durchsuchen …" aria-label="Katalog durchsuchen" />
           </div>
         </div>
-        ${c.books.length ? `
+        ${c.books.length ? html`
           <div class="circle-catalog-grid">
             ${c.books.map((b) => {
               const pendingLoan = hasPendingOutgoing(b.id, 'physical_loan');
               const pendingEbook = hasPendingOutgoing(b.id, 'ebook_copy');
               const cover = b.has_cover
-                ? `<img class="circle-feed-cover" src="${esc(api.circleCoverUrl(b.id, b.cover_version, true))}" alt="" loading="lazy" width="56" height="84" />`
-                : `<div class="circle-feed-cover circle-feed-cover--empty" aria-hidden="true">${esc(b.title.slice(0, 1).toUpperCase())}</div>`;
-              return `
+                ? html`<img class="circle-feed-cover" src="${api.circleCoverUrl(b.id, b.cover_version, true)}" alt="" loading="lazy" width="56" height="84" />`
+                : html`<div class="circle-feed-cover circle-feed-cover--empty" aria-hidden="true">${b.title.slice(0, 1).toUpperCase()}</div>`;
+              return html`
                 <article class="circle-card">
                   <div class="circle-card-top">
                     ${cover}
                     <div class="circle-card-body">
-                      <h3 class="circle-book-title">${esc(b.title)}</h3>
-                      ${b.authors?.length ? `<p class="meta-label">${esc(b.authors.join(', '))}</p>` : ''}
+                      <h3 class="circle-book-title">${b.title}</h3>
+                      ${b.authors?.length ? html`<p class="meta-label">${b.authors.join(', ')}</p>` : ''}
                       <div class="circle-pill-row">
-                        ${b.status ? `<span class="chip-meta">${esc(statusLabel(b.status))}${b.progress_percent != null && b.status === 'reading' ? ` · ${b.progress_percent}%` : ''}</span>` : ''}
-                        ${b.rating ? `<span class="circle-stars" aria-label="Bewertung ${(b.rating / 2).toFixed(1).replace('.', ',')} von 5 Sternen">${esc(fmtStars(b.rating))}</span>` : ''}
-                        ${b.formats?.length ? `<span class="chip-meta">${esc(b.formats.join(' / ').toUpperCase())}</span>` : ''}
-                        ${b.ownership === 'physical' || b.ownership === 'both' ? '<span class="chip-meta">Physisch</span>' : ''}
-                        ${b.is_lent ? '<span class="chip-meta">Aktuell verliehen</span>' : ''}
-                        ${!b.is_lent && pendingLoan ? '<span class="chip-meta">Leihanfrage offen</span>' : ''}
+                        ${b.status ? html`<span class="chip-meta">${statusLabel(b.status)}${b.progress_percent != null && b.status === 'reading' ? ` · ${b.progress_percent}%` : ''}</span>` : ''}
+                        ${b.rating ? html`<span class="circle-stars" aria-label="Bewertung ${(b.rating / 2).toFixed(1).replace('.', ',')} von 5 Sternen">${fmtStars(b.rating)}</span>` : ''}
+                        ${b.formats?.length ? html`<span class="chip-meta">${b.formats.join(' / ').toUpperCase()}</span>` : ''}
+                        ${b.ownership === 'physical' || b.ownership === 'both' ? html`<span class="chip-meta">Physisch</span>` : ''}
+                        ${b.is_lent ? html`<span class="chip-meta">Aktuell verliehen</span>` : ''}
+                        ${!b.is_lent && pendingLoan ? html`<span class="chip-meta">Leihanfrage offen</span>` : ''}
                       </div>
-                      ${b.notes ? `<p class="quote-note">${esc(b.notes)}</p>` : ''}
+                      ${b.notes ? html`<p class="quote-note">${b.notes}</p>` : ''}
                     </div>
                   </div>
                   <div class="circle-card-actions">
-                    ${b.can_direct_clone ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-clone-book="${esc(b.id)}" data-book-title="${esc(b.title)}" title="Buch inklusive Datei direkt in eigene Bibliothek übernehmen">Übernehmen</button>` : ''}
+                    ${b.can_direct_clone ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-clone-book="${b.id}" data-book-title="${b.title}" title="Buch inklusive Datei direkt in eigene Bibliothek übernehmen">Übernehmen</button>` : ''}
                     ${b.can_request_ebook ? (pendingEbook
-                      ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine E-Book-Anfrage ist noch offen">E-Book angefragt</button>'
-                      : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${esc(b.id)}" data-book-title="${esc(b.title)}" title="E-Book-Kopie beim Besitzer anfragen">E-Book anfragen</button>`) : ''}
+                      ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine E-Book-Anfrage ist noch offen">E-Book angefragt</button>`
+                      : html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-ebook="${b.id}" data-book-title="${b.title}" title="E-Book-Kopie beim Besitzer anfragen">E-Book anfragen</button>`) : ''}
                     ${b.can_request_loan ? (b.is_lent
-                      ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Dieses Buch ist aktuell bereits verliehen">Aktuell verliehen</button>'
+                      ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Dieses Buch ist aktuell bereits verliehen">Aktuell verliehen</button>`
                       : (pendingLoan
-                        ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine Ausleih-Anfrage ist noch offen">Ausleihe angefragt</button>'
-                        : `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${esc(b.id)}" data-book-title="${esc(b.title)}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>`)) : ''}
-                    ${!b.already_owned ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${esc(b.title)}" data-wl-authors="${esc(JSON.stringify(b.authors || []))}" data-wl-isbn="${esc(b.isbn13 || '')}" title="Buch auf deine Wunschliste setzen">+ Wunschliste</button>` : '<span class="meta-label">Bereits in deiner Bibliothek</span>'}
+                        ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" disabled title="Deine Ausleih-Anfrage ist noch offen">Ausleihe angefragt</button>`
+                        : html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-loan="${b.id}" data-book-title="${b.title}" title="Physische Ausleihe beim Besitzer anfragen">Ausleihe anfragen</button>`)) : ''}
+                    ${!b.already_owned ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-wl-title="${b.title}" data-wl-authors="${JSON.stringify(b.authors || [])}" data-wl-isbn="${b.isbn13 || ''}" title="Buch auf deine Wunschliste setzen">+ Wunschliste</button>` : html`<span class="meta-label">Bereits in deiner Bibliothek</span>`}
                   </div>
                 </article>
               `;
-            }).join('')}
+            })}
           </div>
-        ` : '<div class="state-box"><p class="meta-label">Keine passenden Bücher gefunden. Passe den Suchbegriff an oder leere das Suchfeld.</p></div>'}
+        ` : html`<div class="state-box"><p class="meta-label">Keine passenden Bücher gefunden. Passe den Suchbegriff an oder leere das Suchfeld.</p></div>`}
       `;
     }
 
     if (!circleState.members.length) {
-      return `
+      return html`
         <div class="state-box">
           <h2 class="serif-heading">Noch niemand im Lesekreis aktiv</h2>
           <p class="meta-label">Sobald andere Nutzer dieser Instanz in den Einstellungen unter „Internes Sharing“ Freigaben aktivieren, erscheinen sie hier.</p>
@@ -428,35 +429,35 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
       `;
     }
 
-    return `
+    return html`
       <div class="circle-members-grid">
         ${circleState.members.map((m) => {
           const name = userLabel(m.display_name, m.username);
           const cur = m.currently_reading;
           const canOpenCatalog = m.catalog_mode !== 'private';
-          return `
+          return html`
             <article class="circle-member-card">
               <div class="circle-member-head">
                 <div>
-                  <h3 class="shelf-title">${esc(name)}</h3>
-                  <span class="meta-label">@${esc(m.username)} · ${esc(catalogModeBadge(m.catalog_mode))}${canOpenCatalog ? ` · ${m.book_count} Bücher` : ''}</span>
+                  <h3 class="shelf-title">${name}</h3>
+                  <span class="meta-label">@${m.username} · ${catalogModeBadge(m.catalog_mode)}${canOpenCatalog ? ` · ${m.book_count} Bücher` : ''}</span>
                 </div>
                 <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-toggle-follow="${m.user_id}" data-following="${m.is_following ? '1' : '0'}" title="${m.is_following ? 'Diesem Nutzer nicht mehr folgen' : 'Diesem Nutzer folgen'}">
                   ${m.is_following ? 'Entfolgen' : 'Folgen'}
                 </button>
               </div>
-              ${cur ? `
+              ${cur ? html`
                 <div class="circle-reading-now">
                   <span class="meta-label">Liest gerade</span>
-                  <strong>${esc(cur.title)}${cur.progress_percent != null ? ` · ${cur.progress_percent}%` : ''}</strong>
+                  <strong>${cur.title}${cur.progress_percent != null ? ` · ${cur.progress_percent}%` : ''}</strong>
                 </div>
               ` : ''}
               <div class="circle-member-foot">
-                ${canOpenCatalog ? `<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-open-catalog="${m.user_id}" title="Freigegebenen Katalog von ${esc(name)} öffnen">Katalog ansehen</button>` : '<span class="meta-label">Katalog privat</span>'}
+                ${canOpenCatalog ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-open-catalog="${m.user_id}" title="Freigegebenen Katalog von ${name} öffnen">Katalog ansehen</button>` : html`<span class="meta-label">Katalog privat</span>`}
               </div>
             </article>
           `;
-        }).join('')}
+        })}
       </div>
     `;
   }
@@ -464,65 +465,65 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
   function renderRequestsHtml() {
     const incoming = circleState.requests.incoming || [];
     const outgoing = circleState.requests.outgoing || [];
-    return `
+    return html`
       <div class="circle-requests-layout">
         <section class="panel">
           <div class="panel-head">
             <h2 class="shelf-title">Eingehende Anfragen (${incoming.length})</h2>
           </div>
-          ${incoming.length ? `
+          ${incoming.length ? html`
             <div class="circle-req-list">
               ${incoming.map((r) => {
                 const blockedByLoan = r.status === 'pending' && r.request_type === 'physical_loan' && r.book_is_lent;
-                return `
+                return html`
                 <div class="circle-req-item">
                   <div class="circle-req-info">
-                    <strong>${esc(r.book_title)}</strong>
+                    <strong>${r.book_title}</strong>
                     <span class="meta-label">
-                      ${esc(userLabel(r.requester_display_name, r.requester_username))} ·
+                      ${userLabel(r.requester_display_name, r.requester_username)} ·
                       ${r.request_type === 'ebook_copy' ? 'E-Book-Kopie' : 'Physische Ausleihe'} ·
-                      ${esc(requestStatusLabel(r.status))} · ${esc(fmtTime(r.created_at))}
+                      ${requestStatusLabel(r.status)} · ${fmtTime(r.created_at)}
                     </span>
-                    ${blockedByLoan ? '<span class="chip-meta">Aktuell verliehen</span>' : ''}
-                    ${r.note ? `<p class="quote-note">${esc(r.note)}</p>` : ''}
+                    ${blockedByLoan ? html`<span class="chip-meta">Aktuell verliehen</span>` : ''}
+                    ${r.note ? html`<p class="quote-note">${r.note}</p>` : ''}
                   </div>
                   <div class="circle-req-actions">
-                    ${r.status === 'pending' ? `
-                      <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="approve" ${blockedByLoan ? 'disabled title="Dieses Buch ist aktuell bereits verliehen"' : 'title="Anfrage annehmen"'}>Annehmen</button>
+                    ${r.status === 'pending' ? html`
+                      <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="approve" ${blockedByLoan ? html`disabled title="Dieses Buch ist aktuell bereits verliehen"` : html`title="Anfrage annehmen"`}>Annehmen</button>
                       <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="decline" title="Anfrage ablehnen">Ablehnen</button>
                     ` : ''}
-                    ${r.status === 'approved' && r.request_type === 'physical_loan' ? `
+                    ${r.status === 'approved' && r.request_type === 'physical_loan' ? html`
                       <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-req-respond="${r.id}" data-req-action="return" title="Physische Ausleihe als zurückgegeben markieren">Zurückgegeben</button>
                     ` : ''}
                   </div>
                 </div>
               `;
-              }).join('')}
+              })}
             </div>
-          ` : '<p class="meta-label">Keine eingehenden Anfragen. Wenn andere Mitglieder im Lesekreis ein Buch von dir anfragen, erscheint es hier.</p>'}
+          ` : html`<p class="meta-label">Keine eingehenden Anfragen. Wenn andere Mitglieder im Lesekreis ein Buch von dir anfragen, erscheint es hier.</p>`}
         </section>
 
         <section class="panel">
           <div class="panel-head">
             <h2 class="shelf-title">Ausgehende Anfragen (${outgoing.length})</h2>
           </div>
-          ${outgoing.length ? `
+          ${outgoing.length ? html`
             <div class="circle-req-list">
-              ${outgoing.map((r) => `
+              ${outgoing.map((r) => html`
                 <div class="circle-req-item">
                   <div class="circle-req-info">
-                    <strong>${esc(r.book_title)}</strong>
+                    <strong>${r.book_title}</strong>
                     <span class="meta-label">
-                      An ${esc(userLabel(r.owner_display_name, r.owner_username))} ·
+                      An ${userLabel(r.owner_display_name, r.owner_username)} ·
                       ${r.request_type === 'ebook_copy' ? 'E-Book-Kopie' : 'Physische Ausleihe'} ·
-                      ${esc(fmtTime(r.created_at))}
+                      ${fmtTime(r.created_at)}
                     </span>
                   </div>
-                  <span class="chip-meta circle-status-${esc(r.status)}">${esc(requestStatusLabel(r.status))}</span>
+                  <span class="chip-meta circle-status-${r.status}">${requestStatusLabel(r.status)}</span>
                 </div>
-              `).join('')}
+              `)}
             </div>
-          ` : '<p class="meta-label">Du hast noch keine Anfragen gestellt. Im Tab „Lesekreis“ kannst du Kopien oder Ausleihen anfragen.</p>'}
+          ` : html`<p class="meta-label">Du hast noch keine Anfragen gestellt. Im Tab „Lesekreis“ kannst du Kopien oder Ausleihen anfragen.</p>`}
         </section>
       </div>
     `;
@@ -545,7 +546,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
 
     const pendingIn = (circleState.requests.incoming || []).filter((r) => r.status === 'pending').length;
     const isPrivateCatalog = circleState.mySettings?.catalog_mode === 'private';
-    viewRoot.innerHTML = `
+    render(viewRoot, html`
       <div class="page-head">
         <div>
           <h1 class="section-title">Lesekreis</h1>
@@ -559,24 +560,24 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
               Anfragen <span class="nav-badge" id="circle-subtab-req-badge" ${pendingIn > 0 ? '' : 'hidden'}>${pendingIn > 0 ? pendingIn : ''}</span>
             </button>
           </div>
-          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-open-settings" data-circle-open-settings title="Lesekreis-Freigaben und Sichtbarkeit einstellen">Einstellungen</button>' : ''}
+          ${typeof onOpenSettings === 'function' ? html`<button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-open-settings" data-circle-open-settings title="Lesekreis-Freigaben und Sichtbarkeit einstellen">Einstellungen</button>` : ''}
         </div>
       </div>
 
-      ${isPrivateCatalog ? `
-        <div class="circle-privacy-hint" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:16px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);">
+      ${isPrivateCatalog ? html`
+        <div class="circle-privacy-hint">
           <span class="meta-label">Dein eigener Katalog ist im Lesekreis auf <strong>Privat</strong> gestellt. Andere sehen deine Bücher erst nach Freigabe.</span>
-          ${typeof onOpenSettings === 'function' ? '<button type="button" class="btn btn--outline btn--sm" data-circle-open-settings title="Lesekreis-Freigaben und Sichtbarkeit einstellen">Freigabe anpassen</button>' : ''}
+          ${typeof onOpenSettings === 'function' ? html`<button type="button" class="btn btn--outline btn--sm" data-circle-open-settings title="Lesekreis-Freigaben und Sichtbarkeit einstellen">Freigabe anpassen</button>` : ''}
         </div>
       ` : ''}
 
       <div id="circle-body">
         ${circleState.tab === 'feed' ? renderFeedHtml() : ''}
         ${circleState.tab === 'members' ? renderMembersHtml() : ''}
-        ${circleState.tab === 'reads' ? (circleState.reads ? readsListHtml(circleState.reads) : '<div class="state-box"><p class="meta-label">Lade gemeinsame Runden …</p></div>') : ''}
+        ${circleState.tab === 'reads' ? (circleState.reads ? readsListHtml(circleState.reads) : html`<div class="state-box"><p class="meta-label">Lade gemeinsame Runden …</p></div>`) : ''}
         ${circleState.tab === 'requests' ? renderRequestsHtml() : ''}
       </div>
-    `;
+    `);
 
     viewRoot.querySelectorAll('[data-circle-open-settings]').forEach((btn) => {
       btn.addEventListener('click', () => {

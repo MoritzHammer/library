@@ -10,6 +10,7 @@ Dieses Repository enthält **Bibliothek**, eine leichtgewichtige, selbst gehoste
   - Alle UI-Texte und Nutzermeldungen auf **Deutsch** (kompakt, mobilfreundlich, wenig Beschreibungstext).
   - **Keine Gedankenstriche (`—`, Em-Dash)** in Code, UI-Texten oder Kommentaren.
   - Bauhaus-/Swiss-Grid-Designsystem mit Tag- und Nachtmodus aus dem **Bauhaus-Kit** (`web/kit/`, `kit/`, Regeln in `kit/RULES.md`). `kit/` und `web/kit/` sind Kopien: nie hier ändern, sondern im Repository Bauhaus-Kit, danach mit `node <Bauhaus-Kit>/tools/sync.mjs <Bibliothek>` neu einspielen. Eigene Styles der Bibliothek liegen in `web/css/`, Dateien bleiben unter 600 Zeilen.
+- **HTML in Skripten:** Nur ``render(el, html`…`)`` aus `/kit/js/dom.js`, nie `innerHTML`. ``html`…` `` maskiert jeden Wert selbst, `esc()` gibt es nicht mehr. Auch Teilstücke mit Attributen oder Tags brauchen ``html`…` ``. Listen direkt einsetzen (ohne `.join('')`), mit Trenner über `joinHtml`. Eine leere Liste ist wahr, deshalb `liste.length` prüfen. Berechnete Werte über `data-vars="--value:${pct}%"` statt `style`.
 - **Sicherheit & Isolation:**
   - App unter `/app` und `/api/*` läuft hinter **Authelia ForwardAuth** (`AUTH_MODE=authelia`, Header `Remote-User`).
   - Öffentliche Seiten (`/`, `/u/{username}`, `/api/public/*`), OPDS (`/opds/*`) und KOSync (`/koreader/*`) umgehen Authelia und authentifizieren sich über eigene Tokens.
@@ -96,6 +97,7 @@ web/
     ├── user-menu.js        # Name im Header, Tag/Nacht/Bunt-Umschalter
     ├── ui-prefs.js         # Hintergrund und Seitenleisten-Einstellungen (localStorage)
     ├── ui-boot.js          # Setzt Hintergrund, Seitenbreite und Seitenleiste vor dem ersten Paint (CSP verbietet Inline-Skripte)
+    ├── html.js             # joinHtml und fragment als Ergänzung zu html`…` und render() aus dem Kit
     ├── theme.js            # Tag/Nacht/Bunt: Kit-Umschalter plus Favicon und Abgleich mit dem Server
     ├── cover-*.js          # Cover-Einstellungen, Format-Badges, Platzhalter-Stile
     ├── booklists.js        # Bestenlisten in Entdecken und Regale der öffentlichen Startseite

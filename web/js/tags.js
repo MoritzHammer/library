@@ -1,8 +1,9 @@
 // Eigene farbige Tags: Chips, Farbpalette und Verwaltungsdialog. Tags gehören dem Nutzer.
 // Die Palette steckt nur hier; der Server erzwingt lediglich das Format #RRGGBB.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { confirmDialog, esc, openModal, closeModal, toast } from './ui.js';
+import { confirmDialog, openModal, closeModal, toast } from './ui.js';
 import { refreshSidebar } from './sidebar.js';
 
 export const TAG_PALETTE = [
@@ -39,19 +40,19 @@ export function tagChipHtml(tag, { tag: el = 'span', extra = '', after = '' } = 
   const fg = tagTextColor(bg);
   const style = `--tag-bg:${bg};--tag-fg:${fg}`;
   if (el === 'button') {
-    return `<button type="button" class="tag-chip" style="${style}" ${extra}>${esc(tag.name)}${after}</button>`;
+    return html`<button type="button" class="tag-chip" data-vars="${style}" ${extra}>${tag.name}${after}</button>`;
   }
-  return `<span class="tag-chip" style="${style}" ${extra}>${esc(tag.name)}${after}</span>`;
+  return html`<span class="tag-chip" data-vars="${style}" ${extra}>${tag.name}${after}</span>`;
 }
 
-export function tagPaletteHtml(label, selected) {
+export function tagPaletteHtml(label, selected, tagId = '') {
   const sel = safeTagColor(selected);
-  return `<div class="tag-palette" role="radiogroup" aria-label="Farbe für ${esc(label)}">
-    ${TAG_PALETTE.map((c) => `<button type="button" class="tag-swatch" role="radio" data-tag-color="${c}"
-      style="--sw:${c}" aria-checked="${c === sel ? 'true' : 'false'}" aria-label="Farbe ${c}" title="${c}"></button>`).join('')}
+  return html`<div class="tag-palette" role="radiogroup" aria-label="Farbe für ${label}">
+    ${TAG_PALETTE.map((c) => html`<button type="button" class="tag-swatch" role="radio" data-tag-color="${c}"
+      data-vars="--sw:${c}" aria-checked="${c === sel ? 'true' : 'false'}" aria-label="Farbe ${c}" title="${c}"></button>`)}
     <label class="tag-swatch tag-swatch--free" title="Freie Farbwahl">
-      <span class="sr-only">Freie Farbwahl für ${esc(label)}</span>
-      <input type="color" class="tag-color-free" data-tag-free value="${sel}" aria-label="Freie Farbwahl für ${esc(label)}" />
+      <span class="sr-only">Freie Farbwahl für ${label}</span>
+      <input type="color" class="tag-color-free" ${tagId ? html`data-tag-free-for="${tagId}"` : ''} data-tag-free value="${sel}" aria-label="Freie Farbwahl für ${label}" />
     </label>
   </div>`;
 }
@@ -64,7 +65,7 @@ export function openTagsModal({ state, onFilter, onChanged }) {
 
     const draw = () => {
       const tags = state.tags || [];
-      body.innerHTML = `
+      render(body, html`
         <form id="tag-create-form" class="form-grid u-mb-s3">
           <div class="field">
             <label for="tag-new-name">Neuer Tag</label>
@@ -79,17 +80,17 @@ export function openTagsModal({ state, onFilter, onChanged }) {
           </div>
         </form>
         <p class="body-copy">Tags sind nur für dich sichtbar. Ein Klick auf einen Tag zeigt seine Bücher.</p>
-        ${tags.length ? `
+        ${tags.length ? html`
           <ul class="tag-manage-list u-list-none u-p-0 u-m-0 u-flex u-col u-gap-s3" id="tag-manage-list">
-            ${tags.map((t) => `
-              <li class="tag-manage-row" data-tag-id="${esc(t.id)}" style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;">
-                ${tagChipHtml(t, { tag: 'button', extra: `data-tag-open="${esc(t.id)}" title="Bücher mit „${esc(t.name)}“ anzeigen"` })}
+            ${tags.map((t) => html`
+              <li class="u-flex u-wrap u-gap-s2 u-items-center tag-manage-row" data-tag-id="${t.id}">
+                ${tagChipHtml(t, { tag: 'button', extra: html`data-tag-open="${t.id}" title="Bücher mit „${t.name}“ anzeigen"` })}
                 <span class="meta-label">${t.book_count} ${t.book_count === 1 ? 'Buch' : 'Bücher'}</span>
-                <input class="input tag-name-input" value="${esc(t.name)}" maxlength="40" aria-label="Name von ${esc(t.name)}" data-tag-rename="${esc(t.id)}" style="max-width:220px;" />
-                ${tagPaletteHtml(t.name, t.color).replace('data-tag-free', `data-tag-free-for="${esc(t.id)}" data-tag-free`)}
-                <button type="button" class="btn btn--danger btn--sm" data-tag-delete="${esc(t.id)}" title="Tag „${esc(t.name)}“ löschen">Löschen</button>
-              </li>`).join('')}
-          </ul>` : '<p class="meta-label">Noch keine Tags angelegt.</p>'}`;
+                <input class="u-w-field input tag-name-input" value="${t.name}" maxlength="40" aria-label="Name von ${t.name}" data-tag-rename="${t.id}" />
+                ${tagPaletteHtml(t.name, t.color, t.id)}
+                <button type="button" class="btn btn--danger btn--sm" data-tag-delete="${t.id}" title="Tag „${t.name}“ löschen">Löschen</button>
+              </li>`)}
+          </ul>` : html`<p class="meta-label">Noch keine Tags angelegt.</p>`}`);
     };
 
     const reload = async () => {

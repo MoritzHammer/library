@@ -2,8 +2,9 @@
 // Vorschau und fertiger Code für iframe und Homepage (customapi). Der Schlüssel wird nur direkt
 // nach dem Erzeugen im Klartext gezeigt; danach stehen Platzhalter im Code.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { confirmDialog, esc, $ } from './ui.js';
+import { confirmDialog, $ } from './ui.js';
 
 const ARTS = [
   ['lesen', 'Gerade am Lesen'],
@@ -25,7 +26,7 @@ function fmt(ts) {
 }
 
 function iframeCode(art, theme, key) {
-  return `<iframe src="${location.origin}/widget/${art}?theme=${theme}&key=${key}" width="100%" height="180" style="border:0" loading="lazy" title="Lesewidget"></iframe>`;
+  return `<iframe src="${location.origin}/widget/${art}?theme=${theme}&key=${key}" width="100%" height="180" style="border:0" loading="lazy" title="Lesewidget"></iframe>`; // kit-ok: Code zum Einfügen in fremde Seiten
 }
 
 function homepageCode(key) {
@@ -51,15 +52,15 @@ function homepageCode(key) {
 
 function statusHtml(status) {
   if (!status?.active) {
-    return '<p class="meta-label u-m-0">Noch kein Widget-Schlüssel. Erzeuge einen, um Widgets einzubinden.</p>';
+    return html`<p class="meta-label u-m-0">Noch kein Widget-Schlüssel. Erzeuge einen, um Widgets einzubinden.</p>`;
   }
-  return `<p class="meta-label u-m-0">Schlüssel aktiv seit ${esc(fmt(status.created_at))}${status.last_used_at ? ` · zuletzt genutzt ${esc(fmt(status.last_used_at))}` : ' · noch nicht genutzt'}.</p>`;
+  return html`<p class="meta-label u-m-0">Schlüssel aktiv seit ${fmt(status.created_at)}${status.last_used_at ? ` · zuletzt genutzt ${fmt(status.last_used_at)}` : ' · noch nicht genutzt'}.</p>`;
 }
 
-function render(host, status) {
+function draw(host, status) {
   const key = knownKey || PLACEHOLDER;
   const hasKey = Boolean(knownKey);
-  host.innerHTML = `
+  render(host, html`
     <section class="panel settings-panel" id="sec-widgets" aria-label="Widgets einbinden">
       <div class="panel-head">
         <h2 class="panel-title">Widgets einbinden</h2>
@@ -68,48 +69,48 @@ function render(host, status) {
       ${statusHtml(status)}
       <div class="settings-setup-actions u-mt-s2">
         <button type="button" class="btn btn--outline btn--sm" id="wk-create" title="Neuen Schlüssel erzeugen; der alte wird ungültig">${status?.active ? 'Neu erzeugen' : 'Schlüssel erzeugen'}</button>
-        ${status?.active ? '<button type="button" class="btn btn--outline btn--sm" id="wk-revoke" title="Schlüssel sofort ungültig machen">Widerrufen</button>' : ''}
+        ${status?.active ? html`<button type="button" class="btn btn--outline btn--sm" id="wk-revoke" title="Schlüssel sofort ungültig machen">Widerrufen</button>` : ''}
       </div>
-      ${knownKey ? `
+      ${knownKey ? html`
         <div class="field u-mt-s3">
           <label for="wk-key">Dein Schlüssel (wird nur jetzt angezeigt)</label>
           <div class="settings-setup-actions">
-            <input id="wk-key" class="input" readonly value="${esc(knownKey)}" style="font-family:monospace;flex:1 1 auto;min-width:0;" />
-            <button type="button" class="btn btn--outline btn--sm" data-copy="${esc(knownKey)}" title="Schlüssel in die Zwischenablage kopieren">Kopieren</button>
+            <input id="wk-key" class="u-mono u-grow-auto u-min-0 input" readonly value="${knownKey}" />
+            <button type="button" class="btn btn--outline btn--sm" data-copy="${knownKey}" title="Schlüssel in die Zwischenablage kopieren">Kopieren</button>
           </div>
         </div>` : ''}
       <div class="form-grid u-mt-s3">
         <div class="field">
           <label for="wk-art">Widget</label>
-          <select id="wk-art" class="select u-w-full">${ARTS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select>
+          <select id="wk-art" class="select u-w-full">${ARTS.map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select>
         </div>
         <div class="field">
           <label for="wk-theme">Farbschema</label>
-          <select id="wk-theme" class="select u-w-full">${THEMES.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select>
+          <select id="wk-theme" class="select u-w-full">${THEMES.map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select>
         </div>
       </div>
       <div class="dash-embed-preview" id="wk-preview">
         ${hasKey
-          ? `<iframe id="wk-frame" title="Vorschau des Widgets" src="${location.origin}/widget/lesen?theme=tag&key=${encodeURIComponent(knownKey)}" style="width:100%;height:200px;border:0;"></iframe>`
-          : '<p class="meta-label" style="margin:0;padding:14px;">Die Vorschau erscheint, sobald ein Schlüssel erzeugt wurde.</p>'}
+          ? html`<iframe class="embed-frame" id="wk-frame" title="Vorschau des Widgets" src="${location.origin}/widget/lesen?theme=tag&key=${encodeURIComponent(knownKey)}"></iframe>`
+          : html`<p class="u-m-0 u-p-s3 meta-label">Die Vorschau erscheint, sobald ein Schlüssel erzeugt wurde.</p>`}
       </div>
       <details class="settings-more">
       <summary class="settings-more-sum"><span>Code für iframe und Homepage</span></summary>
       <div class="settings-more-body">
       <div class="field u-mt-s3">
         <label for="wk-iframe">Code für iframe</label>
-        <textarea id="wk-iframe" class="textarea u-mono u-w-full" rows="3" readonly>${esc(iframeCode('lesen', 'tag', key))}</textarea>
+        <textarea id="wk-iframe" class="textarea u-mono u-w-full" rows="3" readonly>${iframeCode('lesen', 'tag', key)}</textarea>
         <button type="button" class="btn btn--outline btn--sm u-self-start u-mt-s2" data-copy-from="wk-iframe">Kopieren</button>
       </div>
       <div class="field u-mt-s3">
         <label for="wk-homepage">Homepage (customapi)</label>
-        <textarea id="wk-homepage" class="textarea u-mono u-w-full" rows="14" readonly>${esc(homepageCode(key))}</textarea>
+        <textarea id="wk-homepage" class="textarea u-mono u-w-full" rows="14" readonly>${homepageCode(key)}</textarea>
         <button type="button" class="btn btn--outline btn--sm u-self-start u-mt-s2" data-copy-from="wk-homepage">Kopieren</button>
       </div>
-      <p class="meta-label" style="margin:10px 0 0;">Anleitung in SETUP.md, Abschnitt „Widgets einbinden“.</p>
+      <p class="u-m-0 u-mt-s3 meta-label">Anleitung in SETUP.md, Abschnitt „Widgets einbinden“.</p>
       </div>
       </details>
-    </section>`;
+    </section>`);
 
   const sync = () => {
     const art = $('#wk-art', host).value;
@@ -141,7 +142,7 @@ function render(host, status) {
       const res = await api.createWidgetKey();
       knownKey = res.key;
       status = { active: true, created_at: new Date().toISOString(), last_used_at: null };
-      render(host, status);
+      draw(host, status);
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -158,7 +159,7 @@ function render(host, status) {
       await api.revokeWidgetKey();
       knownKey = null;
       status = { active: false };
-      render(host, status);
+      draw(host, status);
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -181,13 +182,13 @@ async function copyText(text, btn) {
 
 export async function renderWidgetEmbedBlock(host, toast = null) {
   notifier = toast;
-  host.innerHTML = '<section class="panel settings-panel"><p class="meta-label">Lade Widget-Einstellungen …</p></section>';
+  render(host, html`<section class="panel settings-panel"><p class="meta-label">Lade Widget-Einstellungen …</p></section>`);
   let status;
   try {
     status = await api.getWidgetKey();
   } catch (err) {
-    host.innerHTML = `<section class="panel settings-panel"><p class="meta-label">Widget-Einstellungen konnten nicht geladen werden: ${esc(err.message)}</p></section>`;
+    render(host, html`<section class="panel settings-panel"><p class="meta-label">Widget-Einstellungen konnten nicht geladen werden: ${err.message}</p></section>`);
     return;
   }
-  render(host, status);
+  draw(host, status);
 }

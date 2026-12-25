@@ -1,6 +1,7 @@
 // Öffentlicher Link für Bücher und Zitate: teilen, QR-Code anzeigen, widerrufen.
 
-import { $, closeModal, confirmDialog, esc, openModal, promptDialog, toast } from './ui.js';
+import { html, render } from '/kit/js/dom.js';
+import { $, closeModal, confirmDialog, openModal, promptDialog, toast } from './ui.js';
 
 /** Teilen-Dialog des Geräts, sonst Zwischenablage. */
 export async function shareLink(path, title) {
@@ -39,17 +40,17 @@ export function openShareDialog({ heading, path, title, alt, hint = '', expiresA
   };
   let curExpiry = expiresAt;
   openModal(heading, (body) => {
-    body.innerHTML = `
+    render(body, html`
       <div class="share-qr-modal">
-        ${hint ? `<p class="body-copy">${esc(hint)}</p>` : ''}
-        <img class="share-qr-img" src="${esc(path)}/qr.svg" width="320" height="320" alt="${esc(alt)}" decoding="async" />
-        <p class="meta-label share-qr-url">${esc(url)}</p>
-        <p class="meta-label" id="share-expiry-status">${esc(fmtExpiry(curExpiry))}</p>
-        ${setExpiry ? `
+        ${hint ? html`<p class="body-copy">${hint}</p>` : ''}
+        <img class="share-qr-img" src="${path}/qr.svg" width="320" height="320" alt="${alt}" decoding="async" />
+        <p class="meta-label share-qr-url">${url}</p>
+        <p class="meta-label" id="share-expiry-status">${fmtExpiry(curExpiry)}</p>
+        ${setExpiry ? html`
           <div class="field u-mt-s2">
             <label for="share-expiry-sel">Gültigkeit ändern</label>
             <div class="u-flex u-gap-s2 u-items-center u-wrap">
-              <select id="share-expiry-sel" class="select" style="flex:1 1 160px;">
+              <select id="share-expiry-sel" class="u-grow select">
                 <option value="0"${!curExpiry ? ' selected' : ''}>Unbegrenzt</option>
                 <option value="7">7 Tage ab jetzt</option>
                 <option value="30">30 Tage ab jetzt</option>
@@ -60,10 +61,10 @@ export function openShareDialog({ heading, path, title, alt, hint = '', expiresA
           </div>` : ''}
         <div class="form-actions">
           <button type="button" class="btn btn--primary btn--sm" id="btn-share-link" title="Link verschicken oder kopieren">Link teilen</button>
-          <a class="btn btn--outline btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Seite öffnen <span aria-hidden="true">↗</span></a>
+          <a class="btn btn--outline btn--sm" href="${url}" target="_blank" rel="noopener noreferrer">Seite öffnen <span aria-hidden="true">↗</span></a>
           <button type="button" class="btn btn--danger btn--sm" id="btn-share-revoke" title="Link und QR-Code ungültig machen">Freigabe widerrufen</button>
         </div>
-      </div>`;
+      </div>`);
     $('#btn-share-link', body).addEventListener('click', () => shareLink(path, title));
     $('#btn-share-expiry-save', body)?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;

@@ -1,15 +1,15 @@
 // Einstellungsblock "Papierkorb": gelöschte und zusammengeführte Bücher wiederherstellen oder endgültig löschen.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { formatDate } from './dates.js';
 import { toolBlock } from './tool-block.js';
-import { $, confirmDialog, esc, fmtSize, toast } from './ui.js';
+import { $, confirmDialog, fmtSize, toast } from './ui.js';
 
 /** Meldung nach dem Löschen oder Zusammenführen mit „Rückgängig“. */
 export function toastRestorable(message, bookId, onRestored) {
   toast(message, 'ok', {
     actionLabel: 'Rückgängig',
-    actionTitle: 'Buch aus dem Papierkorb wiederherstellen',
     onAction: async () => {
       const res = await api.restoreTrashedBook(bookId);
       toast(`„${res.title}“ ist wieder da.`, 'ok');
@@ -20,16 +20,16 @@ export function toastRestorable(message, bookId, onRestored) {
 
 function itemHtml(t) {
   const how = t.kind === 'merge'
-    ? `Zusammengeführt mit „${esc(t.keep_title || '')}“`
+    ? `Zusammengeführt mit „${t.keep_title || ''}“`
     : 'Gelöscht';
   const files = t.file_count ? ` · ${t.file_count === 1 ? '1 Datei' : `${t.file_count} Dateien`}, ${fmtSize(t.file_size)}` : '';
   const left = t.days_left === 1 ? 'noch 1 Tag' : `noch ${t.days_left} Tage`;
-  return `
-    <li class="tool-row" data-trash-id="${esc(t.id)}">
+  return html`
+    <li class="tool-row" data-trash-id="${t.id}">
       <span class="tool-row-main">
-        <strong>${esc(t.title)}</strong>
-        <span class="tool-sub">${esc((t.authors || []).join(', ') || 'Unbekannter Autor')}</span>
-        <span class="tool-sub">${how} am ${esc(formatDate(t.deleted_at.slice(0, 10)))}${files} · ${left}</span>
+        <strong>${t.title}</strong>
+        <span class="tool-sub">${(t.authors || []).join(', ') || 'Unbekannter Autor'}</span>
+        <span class="tool-sub">${how} am ${formatDate(t.deleted_at.slice(0, 10))}${files} · ${left}</span>
       </span>
       <span class="tool-row-actions">
         <button type="button" class="btn btn--outline btn--sm" data-trash-restore title="${t.kind === 'merge' ? 'Zusammenführen rückgängig machen' : 'Buch wiederherstellen'}">Wiederherstellen</button>
@@ -44,24 +44,24 @@ export function renderTrashBlock(host, { refreshLibrary }) {
     title: 'Papierkorb',
     hint: 'Gelöschte und zusammengeführte Bücher bleiben hier 30 Tage.',
   }, async (body) => {
-    const render = async () => {
+    const draw = async () => {
       const items = await api.listTrash();
       if (!items.length) {
-        body.innerHTML = '<p class="hint">Der Papierkorb ist leer.</p>';
+        render(body, html`<p class="hint">Der Papierkorb ist leer.</p>`);
         return;
       }
-      body.innerHTML = `
-        <ul class="tool-list">${items.map(itemHtml).join('')}</ul>
+      render(body, html`
+        <ul class="tool-list">${items.map(itemHtml)}</ul>
         <div class="form-actions">
           <button type="button" class="btn btn--danger btn--sm" data-trash-empty title="Alle Einträge endgültig löschen">Papierkorb leeren</button>
-        </div>`;
+        </div>`);
 
       const run = async (btn, action) => {
         const row = btn.closest('[data-trash-id]') || body;
         row.querySelectorAll('button').forEach((b) => { b.disabled = true; });
         try {
           await action();
-          await render();
+          await draw();
         } catch (err) {
           row.querySelectorAll('button').forEach((b) => { b.disabled = false; });
           toast(err.message, 'error');
@@ -99,6 +99,6 @@ export function renderTrashBlock(host, { refreshLibrary }) {
         if (ok) run(btn, () => api.emptyTrash());
       });
     };
-    await render();
+    await draw();
   });
 }

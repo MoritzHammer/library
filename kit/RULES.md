@@ -54,7 +54,7 @@ Text auf Rot, Blau und Grün ist `--on-color`, auf Gelb `--on-yellow`.
 | Fehlendes Maskieren in HTML | HTML nur mit ``render(el, html`…`)``. **Geprüft.** | `dom.js` |
 | `confirm` und `prompt` des Browsers | Dialoge und Meldungen nur aus `ui.js`. **Geprüft.** | `ui.js` |
 | Riesige Dateien, doppelte Helfer | Höchstens 600 Zeilen je Datei, Helfer aus dem Kit. **Geprüft.** | `check.mjs` |
-| Fehlende Tokens, `style`-Attribute überall | `style`-Attribute blockiert die CSP. Berechnete Werte über `el.style.setProperty('--value', …)`. **Geprüft.** | `server.rs` |
+| Fehlende Tokens, `style`-Attribute überall | `style`-Attribute blockiert die CSP. Berechnete Werte in ``html`…` `` mit `data-vars="--value:${pct}%"`, sonst über `el.style.setProperty('--value', …)`. **Geprüft.** | `server.rs`, `dom.js` |
 
 ## 4. Ausnahmen und Änderungen
 

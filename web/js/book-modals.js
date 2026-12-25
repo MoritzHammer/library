@@ -1,13 +1,13 @@
 // Dialoge der Buchseite: Teilen & QR-Code, Cover ändern, Metadaten bearbeiten und abgleichen.
 // Die Aufrufer geben `ctx` mit `state` und `rerender()` weiter, damit die Seite nach dem Speichern neu zeichnet.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { syncBookInState } from './book-state.js';
 import { openShareDialog, shareLink } from './share-dialog.js';
 import {
   $,
   closeModal,
-  esc,
   openModal,
   readBookForm,
   renderBookFormHtml,
@@ -47,40 +47,40 @@ export async function showShareQr(book) {
 // ─── COVER CHANGER MODAL (WEB SEARCH, UPLOAD, URL, REMOVE) ───
 export function openCoverModal(book, ctx) {
   openModal('Cover ändern', (body) => {
-    body.innerHTML = `
+    render(body, html`
       <div class="modal-tabs" role="tablist" aria-label="Cover-Quelle">
         <button type="button" role="tab" class="modal-tab" data-ctab="web" aria-selected="true" title="Cover im Internet suchen">Web-Suche</button>
         <button type="button" role="tab" class="modal-tab" data-ctab="upload" aria-selected="false" title="Eigenes Bild als Cover hochladen">Bild hochladen</button>
         <button type="button" role="tab" class="modal-tab" data-ctab="url" aria-selected="false" title="Cover über direkte Bild-URL laden">Bild-URL</button>
       </div>
       <div id="cover-tab-panel" role="tabpanel"></div>
-      ${book.has_cover ? '<div class="form-actions"><button type="button" class="btn btn--danger btn--sm" id="btn-rm-cover" title="Aktuelles Cover entfernen">Aktuelles Cover entfernen</button></div>' : ''}
-    `;
+      ${book.has_cover ? html`<div class="form-actions"><button type="button" class="btn btn--danger btn--sm" id="btn-rm-cover" title="Aktuelles Cover entfernen">Aktuelles Cover entfernen</button></div>` : ''}
+    `);
 
     const panel = $('#cover-tab-panel', body);
 
     function showTab(tab) {
       body.querySelectorAll('[data-ctab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ctab === tab)));
       if (tab === 'web') {
-        panel.innerHTML = `
+        render(panel, html`
           <form id="cover-search-form" class="form-grid u-mb-s4">
             <div class="field">
               <label for="cs-q">Titel / Suchbegriff</label>
-              <input id="cs-q" class="input" value="${esc(book.title)}" required />
+              <input id="cs-q" class="input" value="${book.title}" required />
             </div>
             <div class="field">
               <label for="cs-author">Autor (optional)</label>
-              <input id="cs-author" class="input" value="${esc((book.authors || [])[0] || '')}" />
+              <input id="cs-author" class="input" value="${(book.authors || [])[0] || ''}" />
             </div>
             <div class="field u-justify-end">
               <button type="submit" class="btn btn--primary" title="Cover-Suche starten">Cover suchen</button>
             </div>
           </form>
           <div id="cover-results"><p class="meta-label">Suche nach Covern …</p></div>
-        `;
+        `);
         async function runSearch() {
           const resBox = $('#cover-results', panel);
-          resBox.innerHTML = '<p class="meta-label">Suche läuft (Goodreads, Apple Books, Hardcover, Google Books, OpenLibrary) …</p>';
+          render(resBox, html`<p class="meta-label">Suche läuft (Goodreads, Apple Books, Hardcover, Google Books, OpenLibrary) …</p>`);
           try {
             const list = await api.searchCovers({
               q: $('#cs-q', panel).value,
@@ -88,18 +88,18 @@ export function openCoverModal(book, ctx) {
               isbn: book.isbn13 || '',
             });
             if (!list.length) {
-              resBox.innerHTML = '<p class="body-copy">Keine Cover gefunden. Passe den Suchbegriff an oder lade ein eigenes Bild hoch.</p>';
+              render(resBox, html`<p class="body-copy">Keine Cover gefunden. Passe den Suchbegriff an oder lade ein eigenes Bild hoch.</p>`);
               return;
             }
-            resBox.innerHTML = `
+            render(resBox, html`
               <div class="cover-picker-grid">
-                ${list.map((c, idx) => `
-                  <button type="button" class="cover-option" data-cidx="${idx}" title="${esc(c.source)}: Dieses Cover übernehmen">
-                    <img src="${api.proxyCoverUrl(c.thumb_url)}" alt="${esc(c.title)}" loading="lazy" width="240" height="360" />
-                    <span>${esc(c.source)}</span>
+                ${list.map((c, idx) => html`
+                  <button type="button" class="cover-option" data-cidx="${idx}" title="${c.source}: Dieses Cover übernehmen">
+                    <img src="${api.proxyCoverUrl(c.thumb_url)}" alt="${c.title}" loading="lazy" width="240" height="360" />
+                    <span>${c.source}</span>
                   </button>
-                `).join('')}
-              </div>`;
+                `)}
+              </div>`);
             resBox.querySelectorAll('[data-cidx]').forEach((btn) => {
               btn.addEventListener('click', async () => {
                 const chosen = list[Number(btn.dataset.cidx)];
@@ -116,18 +116,18 @@ export function openCoverModal(book, ctx) {
               });
             });
           } catch (err) {
-            resBox.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+            render(resBox, html`<div class="alert-box">${err.message}</div>`);
           }
         }
         $('#cover-search-form', panel).addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
         runSearch();
       } else if (tab === 'upload') {
-        panel.innerHTML = `
+        render(panel, html`
           <form id="cover-upload-form" class="field">
             <label for="cu-file">Bilddatei (JPEG, PNG, WebP)</label>
             <input type="file" id="cu-file" accept="image/*" class="input" required />
             <div class="form-actions"><button type="submit" class="btn btn--primary" title="Ausgewählte Bilddatei als Cover hochladen">Cover hochladen</button></div>
-          </form>`;
+          </form>`);
         $('#cover-upload-form', panel).addEventListener('submit', async (e) => {
           e.preventDefault();
           const file = $('#cu-file', panel).files?.[0];
@@ -142,12 +142,12 @@ export function openCoverModal(book, ctx) {
           }
         });
       } else if (tab === 'url') {
-        panel.innerHTML = `
+        render(panel, html`
           <form id="cover-url-form" class="field">
             <label for="curl-input">Direkte Bild-URL</label>
             <input type="url" id="curl-input" class="input" placeholder="https://…" required />
             <div class="form-actions"><button type="submit" class="btn btn--primary" title="Cover von dieser URL herunterladen">Cover laden</button></div>
-          </form>`;
+          </form>`);
         $('#cover-url-form', panel).addEventListener('submit', async (e) => {
           e.preventDefault();
           try {
@@ -181,7 +181,7 @@ export function openCoverModal(book, ctx) {
 // ─── EDIT METADATA MODAL ───
 export function openEditMetaModal(book, ctx) {
   openModal('Metadaten bearbeiten', (body) => {
-    body.innerHTML = renderBookFormHtml(book, 'Änderungen speichern');
+    render(body, html`${renderBookFormHtml(book, 'Änderungen speichern')}`);
     $('#book-meta-form', body).addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
@@ -201,18 +201,18 @@ export function openEditMetaModal(book, ctx) {
 // ─── ENRICH EXISTING BOOK FROM GOOGLE BOOKS / DNB / OPENLIBRARY ───
 export function openEnrichModal(book, ctx) {
   openModal('Metadaten abgleichen', (body) => {
-    body.innerHTML = `
+    render(body, html`
       <form id="enrich-form" class="form-grid">
-        <div class="field"><label for="en-title">Titel</label><input id="en-title" class="input" value="${esc(book.title)}" /></div>
-        <div class="field"><label for="en-author">Autor</label><input id="en-author" class="input" value="${esc((book.authors || [])[0] || '')}" /></div>
-        <div class="field"><label for="en-isbn">ISBN</label><input id="en-isbn" class="input" value="${esc(book.isbn13 || '')}" /></div>
+        <div class="field"><label for="en-title">Titel</label><input id="en-title" class="input" value="${book.title}" /></div>
+        <div class="field"><label for="en-author">Autor</label><input id="en-author" class="input" value="${(book.authors || [])[0] || ''}" /></div>
+        <div class="field"><label for="en-isbn">ISBN</label><input id="en-isbn" class="input" value="${book.isbn13 || ''}" /></div>
         <div class="field u-justify-end"><button type="submit" class="btn btn--primary" title="Metadaten erneut suchen">Suchen</button></div>
       </form>
       <div id="enrich-results" class="result-list"><p class="meta-label">Suche läuft …</p></div>
-    `;
+    `);
     async function run() {
       const box = $('#enrich-results', body);
-      box.innerHTML = '<p class="meta-label">Abfrage läuft …</p>';
+      render(box, html`<p class="meta-label">Abfrage läuft …</p>`);
       try {
         const list = await api.searchMetadata({
           title: $('#en-title', body).value,
@@ -220,10 +220,10 @@ export function openEnrichModal(book, ctx) {
           isbn: $('#en-isbn', body).value,
         });
         if (!list.length) {
-          box.innerHTML = '<p class="body-copy">Keine Treffer gefunden. Passe Titel, Autor oder ISBN in den Suchfeldern oben an.</p>';
+          render(box, html`<p class="body-copy">Keine Treffer gefunden. Passe Titel, Autor oder ISBN in den Suchfeldern oben an.</p>`);
           return;
         }
-        box.innerHTML = list.map((c, idx) => renderMetaResultCard(c, idx, 'Übernehmen', false)).join('');
+        render(box, html`${list.map((c, idx) => renderMetaResultCard(c, idx, 'Übernehmen', false))}`);
         box.querySelectorAll('[data-midx]').forEach((btn) => {
           btn.addEventListener('click', async () => {
             const c = list[Number(btn.dataset.midx)];
@@ -257,7 +257,7 @@ export function openEnrichModal(book, ctx) {
           });
         });
       } catch (err) {
-        box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        render(box, html`<div class="alert-box">${err.message}</div>`);
       }
     }
     $('#enrich-form', body).addEventListener('submit', (e) => { e.preventDefault(); run(); });

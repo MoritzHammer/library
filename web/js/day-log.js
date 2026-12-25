@@ -1,9 +1,10 @@
 // Dialog „Leseeinträge eines Tages“: ansehen, korrigieren, ergänzen, löschen.
 // Geöffnet aus der Lesewoche und der letzten Aktivität. Ändert nie den Seitenstand im Buch.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { formatDate, todayIso } from './dates.js';
-import { esc, openModal, toast } from './ui.js';
+import { openModal, toast } from './ui.js';
 
 const SOURCES = { koreader: 'KOReader', timer: 'Timer', page: 'Seitenstand', quick: 'Schnellzugriff' };
 const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
@@ -19,38 +20,38 @@ function dayTitle(ymd) {
 }
 
 function bookOptions(books, item) {
-  const opt = (b) => `<option value="${esc(b.id)}" ${b.id === item?.book_id ? 'selected' : ''}>${esc(b.title)}</option>`;
+  const opt = (b) => html`<option value="${b.id}" ${b.id === item?.book_id ? 'selected' : ''}>${b.title}</option>`;
   const byTitle = (a, b) => String(a.title).localeCompare(String(b.title), 'de');
   const reading = books.filter((b) => b.status === 'reading').sort(byTitle);
   const rest = books.filter((b) => b.status !== 'reading').sort(byTitle);
   const missing = item?.book_id && !books.some((b) => b.id === item.book_id)
     ? opt({ id: item.book_id, title: item.book_title || 'Buch' })
     : '';
-  return `<option value="">Ohne Buch</option>${missing}
-    ${reading.length ? `<optgroup label="Wird gelesen">${reading.map(opt).join('')}</optgroup>` : ''}
-    ${rest.length ? `<optgroup label="Weitere Bücher">${rest.map(opt).join('')}</optgroup>` : ''}`;
+  return html`<option value="">Ohne Buch</option>${missing}
+    ${reading.length ? html`<optgroup label="Wird gelesen">${reading.map(opt)}</optgroup>` : ''}
+    ${rest.length ? html`<optgroup label="Weitere Bücher">${rest.map(opt)}</optgroup>` : ''}`;
 }
 
 function formHtml(books, date, item = null) {
   const key = item ? item.id : 'neu';
-  return `
-    <form class="day-log-form" data-form="${esc(key)}" novalidate>
+  return html`
+    <form class="day-log-form" data-form="${key}" novalidate>
       <div class="field">
-        <label for="dayl-book-${esc(key)}">Buch</label>
-        <select class="select" id="dayl-book-${esc(key)}" name="book">${bookOptions(books, item)}</select>
+        <label for="dayl-book-${key}">Buch</label>
+        <select class="select" id="dayl-book-${key}" name="book">${bookOptions(books, item)}</select>
       </div>
       <div class="day-log-fields">
         <div class="field">
-          <label for="dayl-pages-${esc(key)}">Seiten</label>
-          <input class="input" id="dayl-pages-${esc(key)}" name="pages" type="number" inputmode="numeric" min="0" max="10000" value="${item?.pages_read || ''}" />
+          <label for="dayl-pages-${key}">Seiten</label>
+          <input class="input" id="dayl-pages-${key}" name="pages" type="number" inputmode="numeric" min="0" max="10000" value="${item?.pages_read || ''}" />
         </div>
         <div class="field">
-          <label for="dayl-minutes-${esc(key)}">Minuten</label>
-          <input class="input" id="dayl-minutes-${esc(key)}" name="minutes" type="number" inputmode="numeric" min="0" max="1440" value="${item?.minutes_read || ''}" />
+          <label for="dayl-minutes-${key}">Minuten</label>
+          <input class="input" id="dayl-minutes-${key}" name="minutes" type="number" inputmode="numeric" min="0" max="1440" value="${item?.minutes_read || ''}" />
         </div>
         <div class="field">
-          <label for="dayl-date-${esc(key)}">Datum</label>
-          <input class="input" id="dayl-date-${esc(key)}" name="date" type="date" max="${todayIso()}" value="${esc(item?.log_date || date)}" />
+          <label for="dayl-date-${key}">Datum</label>
+          <input class="input" id="dayl-date-${key}" name="date" type="date" max="${todayIso()}" value="${item?.log_date || date}" />
         </div>
       </div>
       <p class="rt-error" role="alert" data-error hidden></p>
@@ -86,26 +87,26 @@ export function openDayLog({ date, books = [], estimated = new Set(), onChanged 
       const isToday = day >= todayIso();
       const pages = items.reduce((s, i) => s + i.pages_read, 0);
       let list = '';
-      if (state === 'laden') list = '<p class="meta-label" role="status">Lädt …</p>';
-      else if (state === 'fehler') list = `<div class="alert-box" role="alert"><strong>Einträge nicht geladen</strong><span>${esc(message)}</span><button type="button" class="btn btn--outline btn--sm" data-retry>Erneut versuchen</button></div>`;
-      else if (!items.length) list = `<p class="hint">${estimated.has(day) ? 'Kein Eintrag. Die Seiten an diesem Tag sind aus dem Lesebeginn geschätzt.' : 'Für diesen Tag ist nichts eingetragen.'}</p>`;
+      if (state === 'laden') list = html`<p class="meta-label" role="status">Lädt …</p>`;
+      else if (state === 'fehler') list = html`<div class="alert-box" role="alert"><strong>Einträge nicht geladen</strong><span>${message}</span><button type="button" class="btn btn--outline btn--sm" data-retry>Erneut versuchen</button></div>`;
+      else if (!items.length) list = html`<p class="hint">${estimated.has(day) ? 'Kein Eintrag. Die Seiten an diesem Tag sind aus dem Lesebeginn geschätzt.' : 'Für diesen Tag ist nichts eingetragen.'}</p>`;
       else {
-        list = `<ul class="day-log-list">${items.map((i) => `<li>${editing === i.id ? formHtml(books, day, i) : `
+        list = html`<ul class="day-log-list">${items.map((i) => html`<li>${editing === i.id ? formHtml(books, day, i) : html`
           <div class="day-log-row">
-            <span class="day-log-info"><strong>${esc(i.book_title || 'Allgemeines Lesen')}</strong><span class="meta-label">${esc(amount(i))}</span></span>
-            <button type="button" class="btn btn--outline btn--sm" data-edit="${esc(i.id)}" aria-label="${esc(i.book_title || 'Allgemeines Lesen')} bearbeiten">Bearbeiten</button>
-            <button type="button" class="icon-btn" data-delete="${esc(i.id)}" aria-label="Eintrag löschen: ${esc(i.book_title || 'Allgemeines Lesen')}" title="Eintrag löschen"><span aria-hidden="true">✕</span></button>
-          </div>`}</li>`).join('')}</ul>`;
+            <span class="day-log-info"><strong>${i.book_title || 'Allgemeines Lesen'}</strong><span class="meta-label">${amount(i)}</span></span>
+            <button type="button" class="btn btn--outline btn--sm" data-edit="${i.id}" aria-label="${i.book_title || 'Allgemeines Lesen'} bearbeiten">Bearbeiten</button>
+            <button type="button" class="icon-btn" data-delete="${i.id}" aria-label="Eintrag löschen: ${i.book_title || 'Allgemeines Lesen'}" title="Eintrag löschen"><span aria-hidden="true">✕</span></button>
+          </div>`}</li>`)}</ul>`;
       }
-      body.innerHTML = `
+      render(body, html`
         <div class="day-log-nav">
           <button type="button" class="icon-btn" data-day="-1" aria-label="Tag davor" title="Tag davor"><span aria-hidden="true">←</span></button>
-          <span class="day-log-day" aria-live="polite"><strong>${esc(dayTitle(day))}</strong><span class="meta-label">${pages} Seiten eingetragen</span></span>
+          <span class="day-log-day" aria-live="polite"><strong>${dayTitle(day)}</strong><span class="meta-label">${pages} Seiten eingetragen</span></span>
           <button type="button" class="icon-btn" data-day="1" aria-label="Tag danach" title="Tag danach" ${isToday ? 'disabled' : ''}><span aria-hidden="true">→</span></button>
         </div>
         ${list}
-        ${editing === 'neu' ? formHtml(books, day) : state === 'ok' ? '<button type="button" class="btn btn--outline" data-new>Eintrag hinzufügen</button>' : ''}
-        <p class="hint">Der Seitenstand im Buch bleibt dabei unverändert.</p>`;
+        ${editing === 'neu' ? formHtml(books, day) : state === 'ok' ? html`<button type="button" class="btn btn--outline" data-new>Eintrag hinzufügen</button>` : ''}
+        <p class="hint">Der Seitenstand im Buch bleibt dabei unverändert.</p>`);
     };
 
     const load = async () => {

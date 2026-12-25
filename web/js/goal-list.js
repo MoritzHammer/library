@@ -2,8 +2,9 @@
 // Wird im Abschnitt „Leseziele“ der Statistik eingehängt. Erledigt ist ein
 // Eintrag, wenn das Buch im Zieljahr beendet wurde (Server liefert `done`).
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { esc, openModal, closeModal, toast } from './ui.js';
+import { openModal, closeModal, toast } from './ui.js';
 
 function authorsText(authors) {
   if (Array.isArray(authors)) return authors.join(', ');
@@ -26,7 +27,7 @@ function yearChoices(baseYear) {
 
 /** Platzhalter, den `mountGoalList` füllt. */
 export function goalListHtml() {
-  return '<div class="goal-list" id="goal-list" aria-live="polite"></div>';
+  return html`<div class="goal-list" id="goal-list" aria-live="polite"></div>`;
 }
 
 /**
@@ -41,57 +42,57 @@ export function mountGoalList(el, { year, books, initial = null }) {
   let activeYear = year;
   let items = Array.isArray(initial) ? initial : null;
 
-  const render = () => {
+  const draw = () => {
     const list = items || [];
     const done = list.filter((i) => i.done).length;
     const pct = list.length ? Math.round((done / list.length) * 100) : 0;
-    el.innerHTML = `
+    render(el, html`
       <div class="goal-list-head">
         <div class="goal-list-title">
           <strong>Leseliste</strong>
-          ${choices.length > 1 ? `
+          ${choices.length > 1 ? html`
             <div class="seg-group" role="group" aria-label="Jahr der Leseliste">
-              ${choices.map((y) => `<button type="button" data-gl-year="${y}" aria-pressed="${y === activeYear}">${y}</button>`).join('')}
+              ${choices.map((y) => html`<button type="button" data-gl-year="${y}" aria-pressed="${y === activeYear}">${y}</button>`)}
             </div>
-          ` : `<span class="meta-label">${activeYear}</span>`}
+          ` : html`<span class="meta-label">${activeYear}</span>`}
         </div>
         <button type="button" class="btn btn--outline btn--sm" id="btn-goal-list-add" title="Buch zur Leseliste ${activeYear} hinzufügen">Buch hinzufügen</button>
       </div>
-      ${items === null ? '<p class="meta-label">Lädt …</p>' : list.length ? `
+      ${items === null ? html`<p class="meta-label">Lädt …</p>` : list.length ? html`
         <div class="bar-item">
           <div class="bar-item-head">
             <strong>${done} / ${list.length} gelesen</strong>
             <span class="meta-label">${pct}%</span>
           </div>
-          <div class="bar-track"><div class="bar-fill bar-fill--red" style="width:${pct}%"></div></div>
+          <div class="bar-track"><div class="bar-fill bar-fill--red" data-vars="--value:${pct}%"></div></div>
         </div>
         <ol class="goal-list-items">
-          ${list.map((i) => `
+          ${list.map((i) => html`
             <li class="goal-list-item${i.done ? ' is-done' : ''}">
               <span class="goal-list-mark" aria-hidden="true">${i.done ? '✓' : ''}</span>
               <span class="goal-list-text">
-                <a href="#/book/${esc(i.book_id)}">${esc(i.title)}</a>
-                <span class="meta-label">${esc(authorsText(i.authors) || '–')} · ${esc(statusLabel(i))}</span>
+                <a href="#/book/${i.book_id}">${i.title}</a>
+                <span class="meta-label">${authorsText(i.authors) || '–'} · ${statusLabel(i)}</span>
               </span>
-              <button type="button" class="btn btn--outline btn--sm" data-gl-remove="${esc(i.book_id)}" title="Von der Leseliste ${activeYear} entfernen" aria-label="„${esc(i.title)}“ entfernen">Entfernen</button>
+              <button type="button" class="btn btn--outline btn--sm" data-gl-remove="${i.book_id}" title="Von der Leseliste ${activeYear} entfernen" aria-label="„${i.title}“ entfernen">Entfernen</button>
             </li>
-          `).join('')}
+          `)}
         </ol>
-      ` : `<p class="body-copy">Noch keine Bücher für ${activeYear} geplant. Lege fest, welche Bücher du lesen willst.</p>`}
-    `;
+      ` : html`<p class="body-copy">Noch keine Bücher für ${activeYear} geplant. Lege fest, welche Bücher du lesen willst.</p>`}
+    `);
     bind();
   };
 
   const load = async () => {
     items = null;
-    render();
+    draw();
     try {
       items = await api.getGoalBooks(activeYear);
     } catch (err) {
       items = [];
       toast(err.message, 'error');
     }
-    if (el.isConnected) render();
+    if (el.isConnected) draw();
   };
 
   const bind = () => {
@@ -108,7 +109,7 @@ export function mountGoalList(el, { year, books, initial = null }) {
         btn.disabled = true;
         try {
           items = await api.removeGoalBook(activeYear, btn.dataset.glRemove);
-          render();
+          draw();
         } catch (err) {
           btn.disabled = false;
           toast(err.message, 'error');
@@ -120,26 +121,26 @@ export function mountGoalList(el, { year, books, initial = null }) {
         year: activeYear,
         books: books || [],
         exclude: new Set((items || []).map((i) => i.book_id)),
-        onAdded: (fresh) => { items = fresh; if (el.isConnected) render(); },
+        onAdded: (fresh) => { items = fresh; if (el.isConnected) draw(); },
       });
     });
   };
 
   if (items === null) load();
-  else render();
+  else draw();
 }
 
 /** Auswahldialog: durchsucht die geladene Bibliothek (Titel und Autor). */
 export function openGoalBookPicker({ year, books, exclude, onAdded }) {
   openModal(`Leseliste ${year}`, (body) => {
-    body.innerHTML = `
+    render(body, html`
       <div class="field">
         <label for="gl-search">Buch suchen</label>
         <input type="search" id="gl-search" class="input" placeholder="Titel oder Autor" autocomplete="off" />
       </div>
       <p class="meta-label">Auch Bücher von der Wunschliste lassen sich wählen. <span id="gl-count"></span></p>
       <ul class="goal-pick-list" id="gl-results"></ul>
-    `;
+    `);
     const input = body.querySelector('#gl-search');
     const results = body.querySelector('#gl-results');
     const count = body.querySelector('#gl-count');
@@ -157,14 +158,14 @@ export function openGoalBookPicker({ year, books, exclude, onAdded }) {
           return ra - rb || String(a.title).localeCompare(String(b.title), 'de');
         });
       count.textContent = `${hits.length} ${hits.length === 1 ? 'Buch' : 'Bücher'}`;
-      results.innerHTML = hits.length ? hits.map((b) => `
+      render(results, html`${hits.length ? hits.map((b) => html`
         <li>
-          <button type="button" class="goal-pick" data-gl-add="${esc(b.id)}">
-            <strong>${esc(b.title)}</strong>
-            <span class="meta-label">${esc(authorsText(b.authors) || '–')}</span>
+          <button type="button" class="goal-pick" data-gl-add="${b.id}">
+            <strong>${b.title}</strong>
+            <span class="meta-label">${authorsText(b.authors) || '–'}</span>
           </button>
         </li>
-      `).join('') : '<li class="meta-label">Keine passenden Bücher.</li>';
+      `) : html`<li class="meta-label">Keine passenden Bücher.</li>`}`);
     };
 
     results.addEventListener('click', async (e) => {

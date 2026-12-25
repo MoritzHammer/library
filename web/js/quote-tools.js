@@ -1,8 +1,9 @@
 // Gemeinsames für Zitate auf der Zitate- und der Buchseite: Kategorien wählen und verwalten, öffentlich teilen.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { openShareDialog } from './share-dialog.js';
-import { $, confirmDialog, esc, openModal, toast } from './ui.js';
+import { $, confirmDialog, openModal, toast } from './ui.js';
 
 /** Vorschläge, solange jemand sie nicht übernommen hat. */
 const SUGGESTED = ['Weisheit', 'Stil', 'Charakter', 'Weltbau', 'Humor', 'Merksatz', 'Kritik'];
@@ -23,17 +24,17 @@ function splitNames(raw) {
 export function mountCategoryPicker(host, { inputId, all = [], selected = [] }) {
   let names = [];
   let chosen = [...selected];
-  host.innerHTML = `
+  render(host, html`
     <div class="quote-cat-bar" role="group" aria-label="Kategorien wählen" data-cat-chips></div>
     <div class="quote-cat-new">
-      <input type="text" id="${esc(inputId)}" class="input" maxlength="200" placeholder="Neue Kategorie, mehrere mit Komma" enterkeyhint="done" autocomplete="off" />
+      <input type="text" id="${inputId}" class="input" maxlength="200" placeholder="Neue Kategorie, mehrere mit Komma" enterkeyhint="done" autocomplete="off" />
       <button type="button" class="btn btn--outline btn--sm" data-cat-add title="Kategorie hinzufügen">Hinzufügen</button>
-    </div>`;
+    </div>`);
   const chips = $('[data-cat-chips]', host);
   const input = $('input', host);
 
   const paint = () => {
-    chips.innerHTML = names.map((n) => `<button type="button" class="quote-cat-chip" data-cat-pick="${esc(n)}" aria-pressed="${has(chosen, n)}">${esc(n)}</button>`).join('');
+    render(chips, html`${names.map((n) => html`<button type="button" class="quote-cat-chip" data-cat-pick="${n}" aria-pressed="${has(chosen, n)}">${n}</button>`)}`);
   };
   const setAll = (list) => {
     names = list.length ? [...list] : [...SUGGESTED];
@@ -73,25 +74,25 @@ export function openCategoryManager({ categories, onChanged }) {
     const paint = (cats) => {
       const names = cats.map((c) => c.name);
       const missing = SUGGESTED.filter((n) => !has(names, n));
-      body.innerHTML = `
+      render(body, html`
         <form class="quote-cat-new" id="cat-add-form">
           <input type="text" id="cat-add-input" class="input" maxlength="200" placeholder="Neue Kategorie, mehrere mit Komma" aria-label="Neue Kategorien" autocomplete="off" />
           <button type="submit" class="btn btn--primary btn--sm" title="Kategorien anlegen">Hinzufügen</button>
         </form>
-        ${missing.length ? `
+        ${missing.length ? html`
           <div class="quote-cat-bar" role="group" aria-label="Vorschläge">
-            ${missing.map((n) => `<button type="button" class="quote-cat-chip" data-cat-suggest="${esc(n)}" title="${esc(n)} anlegen"><span aria-hidden="true">+&nbsp;</span>${esc(n)}</button>`).join('')}
+            ${missing.map((n) => html`<button type="button" class="quote-cat-chip" data-cat-suggest="${n}" title="${n} anlegen"><span aria-hidden="true">+&nbsp;</span>${n}</button>`)}
           </div>` : ''}
-        ${cats.length ? `
+        ${cats.length ? html`
           <ul class="quote-cat-list">
-            ${cats.map((c) => `
+            ${cats.map((c) => html`
               <li>
-                <input type="text" class="input" data-cat-rename="${c.id}" value="${esc(c.name)}" maxlength="48" aria-label="Name von ${esc(c.name)}" autocomplete="off" />
+                <input type="text" class="input" data-cat-rename="${c.id}" value="${c.name}" maxlength="48" aria-label="Name von ${c.name}" autocomplete="off" />
                 <span class="meta-label">${c.count} ${c.count === 1 ? 'Zitat' : 'Zitate'}</span>
-                <button type="button" class="btn btn--danger btn--sm" data-cat-del="${c.id}" title="${esc(c.name)} löschen, Zitate bleiben erhalten">Löschen</button>
-              </li>`).join('')}
+                <button type="button" class="btn btn--danger btn--sm" data-cat-del="${c.id}" title="${c.name} löschen, Zitate bleiben erhalten">Löschen</button>
+              </li>`)}
           </ul>
-          <p class="meta-label">Zum Umbenennen den Namen ändern und Enter drücken.</p>` : '<p class="body-copy">Noch keine eigenen Kategorien.</p>'}`;
+          <p class="meta-label">Zum Umbenennen den Namen ändern und Enter drücken.</p>` : html`<p class="body-copy">Noch keine eigenen Kategorien.</p>`}`);
 
       const run = async (fn, msg) => {
         try {
@@ -149,7 +150,7 @@ export function openCategoryManager({ categories, onChanged }) {
 }
 
 export function quoteShareButtonHtml(q) {
-  return `<button type="button" class="btn btn--outline btn--sm" data-public-quote="${esc(q.id)}" aria-pressed="${q.is_public ? 'true' : 'false'}" title="${q.is_public ? 'Öffentlicher Link ist aktiv: anzeigen oder widerrufen' : 'Öffentliche Seite mit Zitat und Buch erstellen'}">${q.is_public ? 'Öffentlich geteilt' : 'Öffentlich teilen'}</button>`;
+  return html`<button type="button" class="btn btn--outline btn--sm" data-public-quote="${q.id}" aria-pressed="${q.is_public ? 'true' : 'false'}" title="${q.is_public ? 'Öffentlicher Link ist aktiv: anzeigen oder widerrufen' : 'Öffentliche Seite mit Zitat und Buch erstellen'}">${q.is_public ? 'Öffentlich geteilt' : 'Öffentlich teilen'}</button>`;
 }
 
 /** Holt oder erstellt den Link und zeigt ihn. `onChange(isPublic)` hält die Liste aktuell. */
