@@ -2,6 +2,7 @@
 // Cover und Metadaten, Serie, Abgleich, Sync-Diagnose und Geräte, ganz unten „Buch löschen“.
 // Aktionen stehen als Zeilen mit Text. Nicht eigene Bücher zeigen nur das, was dort erlaubt ist.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { toastRestorable } from './trash-tool.js';
 import { removeBookOffline, downloadBookOffline, getOfflineBookInfo, getOfflineStorageEstimate, getTotalOfflineBytes } from './offline-books.js';
@@ -10,7 +11,7 @@ import { mountEditionsPanel } from './works.js';
 import { openCoverModal, openEditMetaModal, openEnrichModal, shareBook, showShareQr } from './book-modals.js';
 import { bindSyncPanels, renderSyncPanelsHtml } from './book-sync.js';
 import { formatName } from './book-state.js';
-import { $, confirmDialog, esc, fmtSize, fmtStars, toast } from './ui.js';
+import { $, confirmDialog, fmtSize, fmtStars, toast } from './ui.js';
 
 function isOwnBook(book) {
   return book.is_mine !== false;
@@ -24,7 +25,7 @@ function ownershipButtons(d) {
     ['both', 'Beides', 'Physisch und als E-Book vorhanden'],
     ['library', 'Bücherei', 'Aus der Bücherei ausgeliehen'],
   ];
-  return items.map(([v, label, title]) => `<button type="button" data-own="${v}" aria-pressed="${d.ownership === v}" title="${esc(title)}">${label}</button>`).join('');
+  return items.map(([v, label, title]) => html`<button type="button" data-own="${v}" aria-pressed="${d.ownership === v}" title="${title}">${label}</button>`);
 }
 
 function fileRowsHtml(book, ctx) {
@@ -34,41 +35,41 @@ function fileRowsHtml(book, ctx) {
     const isFileOffline = Boolean(offlineInfo && offlineInfo.fileId === f.id);
     const rows = [];
     if (f.format === 'epub') {
-      rows.push(`<a class="manage-row" href="#/read/${esc(book.id)}/${esc(f.id)}" title="EPUB im integrierten Browser-Reader öffnen"><span class="manage-row-label">Lesen</span></a>`);
+      rows.push(html`<a class="manage-row" href="#/read/${book.id}/${f.id}" title="EPUB im integrierten Browser-Reader öffnen"><span class="manage-row-label">Lesen</span></a>`);
       rows.push(isFileOffline
-        ? `<button type="button" class="manage-row" data-offline-remove="${esc(f.id)}" title="Offline gespeichertes Buch entfernen"><span class="manage-row-label">Offline entfernen</span><span class="manage-row-hint">${esc(fmtSize(offlineInfo.bytes))} auf diesem Gerät</span></button>`
-        : `<button type="button" class="manage-row" data-offline-save="${esc(f.id)}" title="Alle Kapitel und Bilder dieses EPUBs für die Offline-Nutzung speichern"><span class="manage-row-label">Offline speichern</span></button>`);
+        ? html`<button type="button" class="manage-row" data-offline-remove="${f.id}" title="Offline gespeichertes Buch entfernen"><span class="manage-row-label">Offline entfernen</span><span class="manage-row-hint">${fmtSize(offlineInfo.bytes)} auf diesem Gerät</span></button>`
+        : html`<button type="button" class="manage-row" data-offline-save="${f.id}" title="Alle Kapitel und Bilder dieses EPUBs für die Offline-Nutzung speichern"><span class="manage-row-label">Offline speichern</span></button>`);
     }
-    rows.push(`<a class="manage-row" href="${api.fileDownloadUrl(book.id, f.id)}" aria-label="Datei ${esc(f.original_name)} herunterladen"><span class="manage-row-label">Herunterladen</span></a>`);
+    rows.push(html`<a class="manage-row" href="${api.fileDownloadUrl(book.id, f.id)}" aria-label="Datei ${f.original_name} herunterladen"><span class="manage-row-label">Herunterladen</span></a>`);
     if (f.format === 'epub' && own) {
-      rows.push(`<button type="button" class="manage-row" data-write-meta="${esc(f.id)}" title="Titel, Autoren, Serie, Sprache, ISBN, Beschreibung und Cover in die Datei schreiben"><span class="manage-row-label">In Datei schreiben</span></button>`);
-      rows.push(`<button type="button" class="manage-row" data-repair-check="${esc(f.id)}" title="EPUB auf typische Fehler prüfen, ändert nichts"><span class="manage-row-label">Prüfen</span></button>`);
-      if (f.has_original) rows.push(`<button type="button" class="manage-row" data-restore-orig="${esc(f.id)}" title="Die gesicherte Originaldatei zurückholen"><span class="manage-row-label">Original wiederherstellen</span></button>`);
+      rows.push(html`<button type="button" class="manage-row" data-write-meta="${f.id}" title="Titel, Autoren, Serie, Sprache, ISBN, Beschreibung und Cover in die Datei schreiben"><span class="manage-row-label">In Datei schreiben</span></button>`);
+      rows.push(html`<button type="button" class="manage-row" data-repair-check="${f.id}" title="EPUB auf typische Fehler prüfen, ändert nichts"><span class="manage-row-label">Prüfen</span></button>`);
+      if (f.has_original) rows.push(html`<button type="button" class="manage-row" data-restore-orig="${f.id}" title="Die gesicherte Originaldatei zurückholen"><span class="manage-row-label">Original wiederherstellen</span></button>`);
     }
-    if (own) rows.push(`<button type="button" class="manage-row manage-row--danger" data-del-file="${esc(f.id)}" title="Datei aus diesem Buch entfernen"><span class="manage-row-label">Entfernen</span></button>`);
-    return `
+    if (own) rows.push(html`<button type="button" class="manage-row manage-row--danger" data-del-file="${f.id}" title="Datei aus diesem Buch entfernen"><span class="manage-row-label">Entfernen</span></button>`);
+    return html`
       <div class="file-block">
         <div class="file-row-info">
-          <span class="file-row-name">${esc(f.original_name)}</span>
-          <span class="meta-label file-meta"><span>${esc(formatName(f.format))}</span><span>${fmtSize(f.file_size)}</span></span>
+          <span class="file-row-name">${f.original_name}</span>
+          <span class="meta-label file-meta"><span>${formatName(f.format)}</span><span>${fmtSize(f.file_size)}</span></span>
         </div>
-        <div class="manage-list">${rows.join('')}</div>
+        <div class="manage-list">${rows}</div>
       </div>`;
-  }).join('');
+  });
 }
 
 export function renderManageHtml(book, ctx) {
   const d = ctx.d;
   const mine = isOwnBook(book);
   const auth = ctx.state.me?.auth_mode && ctx.state.me.auth_mode !== 'none';
-  return `
+  return html`
     <section class="panel book-block" aria-label="Besitzart">
       <div class="panel-head"><h2 class="panel-title">Besitzart</h2></div>
       <div class="seg-group" id="ownership-seg" role="group" aria-label="Besitzart">${ownershipButtons(d)}</div>
       <div class="reading-grid book-sub" id="detail-library-due-wrap" ${d.ownership === 'library' || book.library_due_at ? '' : 'hidden'}>
         <div class="field">
           <label for="input-library-due">Bücherei-Leihfrist (Rückgabe bis)</label>
-          <input type="date" id="input-library-due" class="input" value="${esc(book.library_due_at || '')}" />
+          <input type="date" id="input-library-due" class="input" value="${book.library_due_at || ''}" />
         </div>
         <div class="book-inline-action">
           <a href="${api.bookDueIcsUrl(book.id)}" class="btn btn--outline btn--sm" id="btn-due-ics" ${book.library_due_at ? '' : 'hidden'}>Als Termin (.ics)</a>
@@ -77,11 +78,11 @@ export function renderManageHtml(book, ctx) {
       <div class="reading-grid book-sub" id="detail-lent-wrap" ${d.ownership === 'physical' || d.ownership === 'both' || book.lent_to ? '' : 'hidden'}>
         <div class="field">
           <label for="input-lent-to">Verliehen an</label>
-          <input type="text" id="input-lent-to" class="input" maxlength="120" value="${esc(book.lent_to || '')}" placeholder="Name (leer = im eigenen Regal)" />
+          <input type="text" id="input-lent-to" class="input" maxlength="120" value="${book.lent_to || ''}" placeholder="Name (leer = im eigenen Regal)" />
         </div>
         <div class="field">
           <label for="input-lent-at">Verliehen am</label>
-          <input type="date" id="input-lent-at" class="input" value="${esc(book.lent_at || '')}" />
+          <input type="date" id="input-lent-at" class="input" value="${book.lent_at || ''}" />
         </div>
         <div class="book-inline-action">
           <button type="button" class="btn btn--outline btn--sm" id="btn-return-lent" title="Buch als zurückerhalten markieren" ${book.lent_to ? '' : 'hidden'}>Zurückerhalten</button>
@@ -95,12 +96,12 @@ export function renderManageHtml(book, ctx) {
         <input type="checkbox" id="input-private" ${d.private ? 'checked' : ''} />
         <span class="check-text"><span class="check-title">Privat</span><span class="hint">Nicht auf der öffentlichen Seite zeigen.</span></span>
       </label>
-      ${mine ? `
+      ${mine ? html`
       <label class="checkbox-row">
         <input type="checkbox" id="input-shared" ${book.is_shared ? 'checked' : ''} />
         <span class="check-text"><span class="check-title">Für andere freigeben</span><span class="hint">In der Bibliothek sichtbar. Ohne Haken siehst nur du dieses Buch. Der Lesekreis ist getrennt.</span></span>
       </label>
-      ${auth ? `
+      ${auth ? html`
       <div class="field book-sub">
         <label for="input-internal-vis">Sichtbarkeit im Lesekreis</label>
         <select id="input-internal-vis" class="select u-w-full">
@@ -111,7 +112,7 @@ export function renderManageHtml(book, ctx) {
       </div>` : ''}` : ''}
     </section>
 
-    ${mine ? `
+    ${mine ? html`
     <section class="panel book-block" aria-label="Ausgaben">
       <details class="book-fold" id="detail-editions-fold">
         <summary>Ausgaben dieses Werks</summary>
@@ -129,7 +130,7 @@ export function renderManageHtml(book, ctx) {
       </details>
     </section>` : ''}
 
-    ${auth ? `
+    ${auth ? html`
     <section class="panel book-block" aria-label="Gemeinsam lesen">
       <details class="book-fold" open>
         <summary>Gemeinsam lesen</summary>
@@ -145,25 +146,25 @@ export function renderManageHtml(book, ctx) {
         <h2 class="panel-title">Dateien</h2>
         <span class="meta-label">${book.files.length}</span>
       </div>
-      ${book.files.length ? `
+      ${book.files.length ? html`
         <div class="file-list" id="detail-files-list">
           ${fileRowsHtml(book, ctx)}
         </div>
         <p class="meta-label u-mt-s2" id="detail-offline-summary" hidden></p>
-      ` : `
+      ` : html`
         <p class="meta-label book-sub">Noch keine E-Book-Datei hinterlegt.</p>
       `}
-      ${mine ? `
+      ${mine ? html`
       <div class="manage-list book-sub">
         <button type="button" class="manage-row" id="btn-attach-file"><span class="manage-row-label">Datei hochladen</span><span class="manage-row-hint">EPUB, MOBI oder AZW3</span></button>
         <input type="file" id="attach-file-input" multiple hidden />
         ${(ctx.state.me?.is_admin && book.files.some((f) => f.format === 'epub' || f.format === 'mobi'))
-          ? `<button type="button" class="manage-row" id="btn-queue-drop-book"><span class="manage-row-label">Als .mobi in die öffentliche Ablage</span><span class="manage-row-hint">Wird über Nacht konvertiert</span></button>`
+          ? html`<button type="button" class="manage-row" id="btn-queue-drop-book"><span class="manage-row-label">Als .mobi in die öffentliche Ablage</span><span class="manage-row-hint">Wird über Nacht konvertiert</span></button>`
           : ''}
       </div>` : ''}
     </section>
 
-    ${mine ? `
+    ${mine ? html`
     <section class="panel book-block" aria-label="Cover und Metadaten">
       <div class="panel-head"><h2 class="panel-title">Cover &amp; Metadaten</h2></div>
       <div class="manage-list">
@@ -186,7 +187,7 @@ export function renderManageHtml(book, ctx) {
       ${renderSyncPanelsHtml(book, ctx)}
     </details>
 
-    ${mine ? `
+    ${mine ? html`
     <div class="manage-danger">
       <button type="button" class="btn btn--danger" id="btn-delete-book" title="Buch löschen">Buch löschen</button>
     </div>` : ''}`;
@@ -306,11 +307,11 @@ export function bindManage(ctx) {
       api.circleBookPeers(book.id).then((peers) => {
         if (!isMounted() || !Array.isArray(peers) || !peers.length) return;
         peersBox.hidden = false;
-        peersBox.innerHTML = `<span class="meta-label">Auch im Lesekreis bei</span>` + peers.map((p) => {
+        render(peersBox, html`${[html`<span class="meta-label">Auch im Lesekreis bei</span>`, peers.map((p) => {
           const name = (p.display_name && p.display_name.trim()) ? p.display_name.trim() : p.username;
           const stars = p.rating ? ` (${fmtStars(p.rating)})` : '';
-          return `<a href="#/circle" class="chip-meta">${esc(name)}${esc(stars)}</a>`;
-        }).join('');
+          return html`<a href="#/circle" class="chip-meta">${name}${stars}</a>`;
+        })]}`);
       }).catch(() => {});
     }
     mountBookReadEntry(q('#detail-group-read'), book, { toast, isMounted }).catch(() => {});
@@ -340,14 +341,14 @@ export function bindManage(ctx) {
     if (!rowEl) return;
     rowEl.nextElementSibling?.classList.contains('file-repair-report') && rowEl.nextElementSibling.remove();
     const items = rep.issues.length
-      ? rep.issues.map((i) => `<li>${i.fixed ? 'Behebbar' : 'Nicht automatisch behebbar'}: ${esc(i.detail)}</li>`).join('')
-      : '<li>Keine Probleme gefunden.</li>';
+      ? rep.issues.map((i) => html`<li>${i.fixed ? 'Behebbar' : 'Nicht automatisch behebbar'}: ${i.detail}</li>`)
+      : html`<li>Keine Probleme gefunden.</li>`;
     const box = document.createElement('div');
     box.className = 'file-repair-report';
-    box.innerHTML = `
+    render(box, html`
       <p class="meta-label">${rep.fixable} ${rep.fixable === 1 ? 'Problem' : 'Probleme'} behebbar, ${rep.unfixable} nicht automatisch behebbar</p>
-      <ul class="meta-label" style="margin:6px 0 8px 18px;">${items}</ul>
-      ${rep.fixable ? `<button type="button" class="btn btn--primary btn--sm" data-repair-apply="${esc(fileId)}" title="Behebbare Probleme korrigieren, das Original bleibt als Sicherung erhalten">Reparieren</button>` : ''}`;
+      <ul class="u-m-0 u-mt-s2 u-mb-s2 u-ml-s4 meta-label">${items}</ul>
+      ${rep.fixable ? html`<button type="button" class="btn btn--primary btn--sm" data-repair-apply="${fileId}" title="Behebbare Probleme korrigieren, das Original bleibt als Sicherung erhalten">Reparieren</button>` : ''}`);
     rowEl.after(box);
     box.querySelector('[data-repair-apply]')?.addEventListener('click', async (ev) => {
       ev.currentTarget.disabled = true;
@@ -365,7 +366,7 @@ export function bindManage(ctx) {
   function refreshFileList() {
     const listEl = q('#detail-files-list');
     if (!listEl || !isMounted()) return;
-    listEl.innerHTML = fileRowsHtml(book, ctx);
+    render(listEl, html`${fileRowsHtml(book, ctx)}`);
     bindFileListHandlers();
     updateOfflineSummary();
   }
@@ -458,7 +459,7 @@ export function bindManage(ctx) {
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
         cancelBtn.className = 'manage-row';
-        cancelBtn.innerHTML = '<span class="manage-row-label">Abbrechen</span>';
+        render(cancelBtn, html`<span class="manage-row-label">Abbrechen</span>`);
         cancelBtn.title = 'Laufenden Offline-Download abbrechen';
         cancelBtn.addEventListener('click', () => {
           cancelBtn.disabled = true;

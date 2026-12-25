@@ -1,7 +1,8 @@
 // Tierliste: gelesene Bücher nach Wertung in 6 Ranks, anpassbare Namen, PNG-Export per Canvas.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { confirmDialog, esc } from './ui.js';
+import { confirmDialog } from './ui.js';
 
 const DEFAULT_NAMES = ['Abgebrochen', '0 bis 1 ★', '1 bis 2 ★', '2 bis 3 ★', '3 bis 4 ★', '4 bis 5 ★'];
 const COLORS = ['#6b6b6b', '#d62828', '#f77f00', '#fcbf49', '#7cb518', '#1d9a6c'];
@@ -180,31 +181,31 @@ export async function mountTierlist(container, allBooks, year) {
   let timer = null;
   let status = 'Gespeichert';
 
-  container.innerHTML = `
+  render(container, html`
     <div class="panel-head">
       <h2 class="shelf-title">Tierliste ${year}</h2>
       <span class="meta-label" id="tier-status" role="status">Gespeichert</span>
     </div>
     <p class="meta-label">Bücher ziehen oder antippen, dann Ziel-Buch oder Rank antippen. Entfernte Bücher unten ablegen.</p>
     <div class="tier-board">
-      ${ORDER.map((i) => [i, names[i]]).map(([i, n]) => `
+      ${ORDER.map((i) => [i, names[i]]).map(([i, n]) => html`
         <div class="tier-row">
-          <div class="tier-label" style="background:${COLORS[i]};color:${i === 3 ? '#111' : '#fff'}">
-            <input class="tier-name" maxlength="30" value="${esc(n)}" aria-label="Name von Rank ${i + 1}" />
+          <div class="tier-label" data-vars="--tier:${COLORS[i]};--tier-ink:${i === 3 ? '#111' : '#fff'}">
+            <input class="tier-name" maxlength="30" value="${n}" aria-label="Name von Rank ${i + 1}" />
           </div>
           <div class="tier-drop" data-tier="${i}"></div>
-        </div>`).join('')}
+        </div>`)}
       <div class="tier-row tier-row--removed">
-        <div class="tier-label" style="background:#444;color:#fff"><span class="tier-name">Entfernt</span></div>
+        <div class="tier-label"><span class="tier-name">Entfernt</span></div>
         <div class="tier-drop" data-tier="6"></div>
       </div>
     </div>
-    ${unrated ? `<p class="meta-label">${unrated} gelesene ohne Wertung nicht enthalten</p>` : ''}
+    ${unrated ? html`<p class="meta-label">${unrated} gelesene ohne Wertung nicht enthalten</p>` : ''}
     <div class="form-actions">
       <button type="button" class="btn btn--outline" id="tier-reset">Automatisch sortieren</button>
       <button type="button" class="btn" id="tier-go">PNG erstellen</button>
     </div>
-    <div id="tier-preview"></div>`;
+    <div id="tier-preview"></div>`);
 
   const inputs = [0, 1, 2, 3, 4, 5].map((i) => container.querySelector(`.tier-drop[data-tier="${i}"]`).closest('.tier-row').querySelector('input.tier-name'));
   const zones = [...container.querySelectorAll('.tier-drop')];
@@ -227,10 +228,10 @@ export async function mountTierlist(container, allBooks, year) {
 
   const draw = () => {
     zones.forEach((z) => {
-      z.innerHTML = tiers[Number(z.dataset.tier)].map((b) => `
-        <button type="button" class="tier-book${selected === b.id ? ' is-selected' : ''}" draggable="true" data-id="${esc(b.id)}" title="${esc(b.title)}">
-          ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="${esc(b.title)}" width="120" height="180" loading="lazy" draggable="false" />` : `<span>${esc(b.title)}</span>`}
-        </button>`).join('');
+      render(z, html`${tiers[Number(z.dataset.tier)].map((b) => html`
+        <button type="button" class="tier-book${selected === b.id ? ' is-selected' : ''}" draggable="true" data-id="${b.id}" title="${b.title}">
+          ${b.has_cover ? html`<img src="${api.coverUrl(b, true)}" alt="${b.title}" width="120" height="180" loading="lazy" draggable="false" />` : html`<span>${b.title}</span>`}
+        </button>`)}`);
     });
   };
   // Verschiebt Buch `id` in Rank `to`, vor dem Buch `beforeId` (oder ans Ende).
@@ -302,13 +303,13 @@ export async function mountTierlist(container, allBooks, year) {
       const blob = await renderTierlistPng(tiers.slice(0, 6), currentNames(), year);
       if (!blob) throw new Error('PNG konnte nicht erzeugt werden.');
       const url = URL.createObjectURL(blob);
-      prev.innerHTML = `
-        <img src="${url}" alt="Tierliste ${year}" style="width:100%;height:auto" />
-        <a class="btn" id="tier-dl" href="${url}" download="tierliste-${year}.png">Herunterladen</a>`;
+      render(prev, html`
+        <img class="u-img-fit" src="${url}" alt="Tierliste ${year}" />
+        <a class="btn" id="tier-dl" href="${url}" download="tierliste-${year}.png">Herunterladen</a>`);
       prev.scrollIntoView({ behavior: 'smooth', block: 'start' });
       prev.querySelector('#tier-dl').click();
     } catch (err) {
-      prev.innerHTML = `<p class="meta-label" role="alert">Fehler: ${esc(err.message || err)}</p>`;
+      render(prev, html`<p class="meta-label" role="alert">Fehler: ${err.message || err}</p>`);
     } finally {
       go.disabled = false;
       go.textContent = 'PNG erstellen';

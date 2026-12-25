@@ -1,12 +1,12 @@
 // Ausgelagerte Bibliotheks-Dialoge: Schnellbewertung, Regale, Vorschläge, Autor & Jahresziele.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { todayIso } from './dates.js';
 import {
   $,
   closeModal,
   confirmDialog,
-  esc,
   fmtDateDe,
   nextStarRating,
   openModal,
@@ -48,9 +48,9 @@ export function createLibraryModals({
       const wlId = state.me?.wishlist_shelf_id;
       const todayStr = todayIso();
 
-      body.innerHTML = `
+      render(body, html`
         <div class="u-flex u-between u-items-center u-gap-s3">
-          <span class="meta-label">${esc((book.authors || []).join(', ') || 'Unbekannter Autor')}</span>
+          <span class="meta-label">${(book.authors || []).join(', ') || 'Unbekannter Autor'}</span>
           <span class="meta-label" id="qr-save-status">Änderungen speichern sofort</span>
         </div>
 
@@ -91,21 +91,21 @@ export function createLibraryModals({
         <div class="reading-grid u-mb-0">
           <div class="field">
             <label for="qr-started">Begonnen am</label>
-            <input type="date" id="qr-started" class="input" value="${esc(book.started_at || '')}" />
+            <input type="date" id="qr-started" class="input" value="${book.started_at || ''}" />
           </div>
           <div class="field">
             <label for="qr-finished">Beendet am</label>
-            <input type="date" id="qr-finished" class="input" value="${esc(book.finished_at || '')}" />
+            <input type="date" id="qr-finished" class="input" value="${book.finished_at || ''}" />
           </div>
           <div class="field">
             <label for="qr-page">Aktuelle Seite${book.page_count ? ` / ${book.page_count}` : ''}</label>
-            <input type="number" id="qr-page" class="input" min="0" max="${book.page_count || 100000}" value="${esc(book.current_page ?? '')}" placeholder="optional" />
+            <input type="number" id="qr-page" class="input" min="0" max="${book.page_count || 100000}" value="${book.current_page ?? ''}" placeholder="optional" />
           </div>
         </div>
 
         <div class="reading-grid u-mb-0 u-items-end">
           <div class="field" id="qr-wl-rank-wrap" ${priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).hideField ? 'hidden' : ''}>
-            <label for="qr-wishlist-rank" id="qr-wl-rank-label">${esc(priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).label)}</label>
+            <label for="qr-wishlist-rank" id="qr-wl-rank-label">${priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))).label}</label>
             <select id="qr-wishlist-rank" class="select u-w-full">
               ${renderPriorityOptions(draftWishlistRank, priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId))))}
             </select>
@@ -116,22 +116,22 @@ export function createLibraryModals({
           </label>
         </div>
 
-        ${state.shelves.some((sh) => !sh.filter_rule) ? `
+        ${state.shelves.some((sh) => !sh.filter_rule) ? html`
           <fieldset class="field-group">
             <legend class="field-legend">Regale</legend>
             <div class="shelf-chip-group">
-              ${state.shelves.filter((sh) => !sh.filter_rule).map((sh) => `
-                <button type="button" class="shelf-toggle" data-qr-sid="${esc(sh.id)}" aria-pressed="${assignedShelves.has(sh.id)}" title="Regal ${esc(sh.name)} umschalten">${esc(sh.name)}</button>
-              `).join('')}
+              ${state.shelves.filter((sh) => !sh.filter_rule).map((sh) => html`
+                <button type="button" class="shelf-toggle" data-qr-sid="${sh.id}" aria-pressed="${assignedShelves.has(sh.id)}" title="Regal ${sh.name} umschalten">${sh.name}</button>
+              `)}
             </div>
           </fieldset>
         ` : ''}
 
         <div class="form-actions u-between">
-          <a href="#/book/${esc(book.id)}" class="btn btn--outline btn--sm" id="qr-open-detail" title="Buchdetailseite öffnen">Alle Details öffnen</a>
+          <a href="#/book/${book.id}" class="btn btn--outline btn--sm" id="qr-open-detail" title="Buchdetailseite öffnen">Alle Details öffnen</a>
           <button type="button" class="btn btn--primary btn--sm" id="qr-done" title="Dialog schließen">Fertig</button>
         </div>
-      `;
+      `);
 
       const statusHint = $('#qr-save-status', body);
       const startedEl = $('#qr-started', body);
@@ -146,7 +146,7 @@ export function createLibraryModals({
         const cfg = priorityConfig(draftStatus, draftOwnership, Boolean(wlId && assignedShelves.has(wlId)));
         if (rankWrapEl) rankWrapEl.hidden = Boolean(cfg.hideField);
         if (rankLabelEl) rankLabelEl.textContent = cfg.label;
-        if (rankEl) rankEl.innerHTML = renderPriorityOptions(draftWishlistRank, cfg);
+        if (rankEl) render(rankEl, html`${renderPriorityOptions(draftWishlistRank, cfg)}`);
       }
 
       let savedBase = readingBase(book);
@@ -195,7 +195,7 @@ export function createLibraryModals({
 
       function drawStars() {
         const picker = $('#qr-stars', body);
-        picker.innerHTML = renderHalfStars(draftRating || 0);
+        render(picker, html`${renderHalfStars(draftRating || 0)}`);
         $('#qr-readout', body).textContent = draftRating ? fmtStars(draftRating) : '–';
         $('#qr-clear', body).hidden = !draftRating;
         picker.querySelectorAll('[data-star]').forEach((b) => {
@@ -347,7 +347,7 @@ export function createLibraryModals({
       }
 
       function draw() {
-        body.innerHTML = `
+        render(body, html`
           <form id="shelf-create-form" class="form-grid">
             <div class="field">
               <label for="sh-name">Neues Regal</label>
@@ -359,7 +359,7 @@ export function createLibraryModals({
           </form>
           <p class="body-copy">Angepinnte Regale erscheinen direkt oben auf deiner Startseite. „Favoriten“ und „Kindle“ werden beim Anlegen automatisch gepinnt.</p>
 
-          <section class="panel" aria-label="Intelligentes Regal (aus Filterregel)" style="margin:14px 0 18px;padding:14px;">
+          <section class="u-mt-s3 u-mb-s5 u-p-s3 panel" aria-label="Intelligentes Regal (aus Filterregel)">
             <div class="panel-head u-mb-s2">
               <div>
                 <h3 class="shelf-title u-text-md">Intelligentes Regal (aus Filterregel)</h3>
@@ -402,21 +402,21 @@ export function createLibraryModals({
                   <label for="smart-sh-min-rating">Min. Bewertung</label>
                   <select id="smart-sh-min-rating" class="select">
                     <option value="">Alle Bewertungen</option>
-                    ${[2, 4, 5, 6, 7, 8, 9, 10].map((v) => `<option value="${v}">ab ${(v / 2).toFixed(1).replace('.', ',')} ★</option>`).join('')}
+                    ${[2, 4, 5, 6, 7, 8, 9, 10].map((v) => html`<option value="${v}">ab ${(v / 2).toFixed(1).replace('.', ',')} ★</option>`)}
                   </select>
                 </div>
                 <div class="field">
                   <label for="smart-sh-min-rank">Min. Priorität</label>
                   <select id="smart-sh-min-rank" class="select">
                     <option value="">Alle Prioritäten</option>
-                    ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => `<option value="${v}">ab ${v}/10</option>`).join('')}
+                    ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => html`<option value="${v}">ab ${v}/10</option>`)}
                   </select>
                 </div>
                 <div class="field">
                   <label for="smart-sh-genre">Genre</label>
                   <select id="smart-sh-genre" class="select">
                     <option value="all">Alle Genres</option>
-                    ${genres.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}
+                    ${genres.map((g) => html`<option value="${g}">${g}</option>`)}
                   </select>
                 </div>
                 <div class="field">
@@ -434,21 +434,21 @@ export function createLibraryModals({
           <div class="file-list">
             ${state.shelves.length ? state.shelves.map((s) => {
               const ruleHint = s.filter_rule ? smartRuleSummary(s.filter_rule) : '';
-              return `
+              return html`
               <div class="file-row">
                 <div class="file-row-info">
-                  <span class="file-row-name">${esc(s.name)}${s.is_default ? ' <span class="badge badge--nofile u-ml-s2">Standard</span>' : ''}${s.filter_rule ? ' <span class="badge badge--reading u-ml-s2">Intelligent</span>' : ''}${s.is_pinned ? ' <span class="badge badge--read u-ml-s2">Angepinnt</span>' : ''}</span>
-                  <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}${ruleHint ? `, ${esc(ruleHint)}` : ''}</span>
+                  <span class="file-row-name">${s.name}${s.is_default ? html` <span class="badge badge--nofile u-ml-s2">Standard</span>` : ''}${s.filter_rule ? html` <span class="badge badge--reading u-ml-s2">Intelligent</span>` : ''}${s.is_pinned ? html` <span class="badge badge--read u-ml-s2">Angepinnt</span>` : ''}</span>
+                  <span class="meta-label">${s.book_count} ${s.book_count === 1 ? 'Buch' : 'Bücher'}${ruleHint ? `, ${ruleHint}` : ''}</span>
                 </div>
                 <div class="file-row-actions">
-                  <button type="button" class="btn btn--outline btn--sm" data-pin-shelf="${esc(s.id)}" data-pinned="${s.is_pinned ? '1' : '0'}" aria-pressed="${s.is_pinned ? 'true' : 'false'}" title="${s.is_pinned ? 'Regal von der Startseite lösen' : 'Regal auf der Startseite anpinnen'}">${s.is_pinned ? 'Lösen' : 'Anpinnen'}</button>
-                  ${s.is_default ? '' : `<button type="button" class="btn btn--danger btn--sm" data-del-shelf="${esc(s.id)}" title="Regal löschen">Löschen</button>`}
+                  <button type="button" class="btn btn--outline btn--sm" data-pin-shelf="${s.id}" data-pinned="${s.is_pinned ? '1' : '0'}" aria-pressed="${s.is_pinned ? 'true' : 'false'}" title="${s.is_pinned ? 'Regal von der Startseite lösen' : 'Regal auf der Startseite anpinnen'}">${s.is_pinned ? 'Lösen' : 'Anpinnen'}</button>
+                  ${s.is_default ? '' : html`<button type="button" class="btn btn--danger btn--sm" data-del-shelf="${s.id}" title="Regal löschen">Löschen</button>`}
                 </div>
               </div>
             `;
-            }).join('') : '<div class="empty-state"><strong>Noch keine eigenen Regale angelegt.</strong><span class="meta-label">Gib oben einen Namen ein, um dein erstes Regal anzulegen.</span></div>'}
+            }) : html`<div class="empty-state"><strong>Noch keine eigenen Regale angelegt.</strong><span class="meta-label">Gib oben einen Namen ein, um dein erstes Regal anzulegen.</span></div>`}
           </div>
-        `;
+        `);
 
         $('#shelf-create-form', body).addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -626,7 +626,7 @@ export function createLibraryModals({
   function openSuggestionsModal() {
     openModal('Buchvorschläge von Besuchern', (body) => {
       async function loadAndDraw() {
-        body.innerHTML = '<p class="meta-label" role="status" aria-live="polite">Lade Buchvorschläge …</p>';
+        render(body, html`<p class="meta-label" role="status" aria-live="polite">Lade Buchvorschläge …</p>`);
         try {
           const items = await api.listSuggestions();
           if (state.me) {
@@ -634,49 +634,49 @@ export function createLibraryModals({
           }
           const pubUrl = `${location.origin}/u/${encodeURIComponent(state.me?.username || '')}`;
           if (!items.length) {
-            body.innerHTML = `
+            render(body, html`
               <p class="body-copy">Noch keine Buchvorschläge eingegangen. Teile deine öffentliche Seite, damit Freunde dir Bücher vorschlagen können:</p>
               <div class="file-row">
-                <code class="file-row-name">${esc(pubUrl)}</code>
-                <a href="${esc(pubUrl)}" class="btn btn--outline btn--sm" title="Öffentliche Seite öffnen">Öffnen <span aria-hidden="true">↗</span></a>
-              </div>`;
+                <code class="file-row-name">${pubUrl}</code>
+                <a href="${pubUrl}" class="btn btn--outline btn--sm" title="Öffentliche Seite öffnen">Öffnen <span aria-hidden="true">↗</span></a>
+              </div>`);
             return;
           }
-          body.innerHTML = `
+          render(body, html`
             <div class="result-list">
               ${items.map((s) => {
                 const badge = s.status === 'pending'
-                  ? '<span class="badge badge--reading">Offen</span>'
+                  ? html`<span class="badge badge--reading">Offen</span>`
                   : s.status === 'accepted'
-                    ? '<span class="badge badge--read">Übernommen</span>'
-                    : '<span class="badge badge--nofile">Verworfen</span>';
-                return `
-                  <div class="panel" style="padding:16px;">
+                    ? html`<span class="badge badge--read">Übernommen</span>`
+                    : html`<span class="badge badge--nofile">Verworfen</span>`;
+                return html`
+                  <div class="u-p-s4 panel">
                     <div class="u-flex u-wrap u-between u-items-center u-gap-s2 u-mb-s2">
-                      <span class="meta-label">Von ${esc(s.suggester_name)}, ${esc(formatDate(s.created_at))}</span>
+                      <span class="meta-label">Von ${s.suggester_name}, ${formatDate(s.created_at)}</span>
                       <div class="u-flex u-gap-s2 u-items-center">
-                        <span class="badge" data-sug-score="${esc(s.id)}" hidden></span>
+                        <span class="badge" data-sug-score="${s.id}" hidden></span>
                         ${badge}
                       </div>
                     </div>
-                    <div class="result-title" style="font-size:1.0625rem;">${esc(s.title)}</div>
+                    <div class="u-text-lg result-title">${s.title}</div>
                     <div class="result-meta u-mb-s2">
-                      ${esc(s.author || 'Unbekannter Autor')}${s.page_count ? `, ${s.page_count} Seiten` : ''}${s.isbn13 ? `, ISBN ${esc(s.isbn13)}` : ''}
+                      ${s.author || 'Unbekannter Autor'}${s.page_count ? `, ${s.page_count} Seiten` : ''}${s.isbn13 ? `, ISBN ${s.isbn13}` : ''}
                     </div>
-                    ${s.message ? `<p class="body-copy u-mb-s3">„${esc(s.message)}“</p>` : ''}
+                    ${s.message ? html`<p class="body-copy u-mb-s3">„${s.message}“</p>` : ''}
                     <div class="u-flex u-wrap u-gap-s2">
-                      ${s.status === 'pending' ? `
-                        <button type="button" class="btn btn--primary btn--sm" data-sug-wish="${esc(s.id)}" title="Auf die Wunschliste übernehmen">+ Auf Wunschliste</button>
-                        <button type="button" class="btn btn--outline btn--sm" data-sug-phys="${esc(s.id)}" title="Als physisches Buch hinzufügen">+ Physisch</button>
-                        <button type="button" class="btn btn--outline btn--sm" data-sug-dig="${esc(s.id)}" title="Als digitales Buch hinzufügen">+ Digital</button>
-                        <button type="button" class="btn btn--outline btn--sm" data-sug-dismiss="${esc(s.id)}" title="Vorschlag verwerfen">Verwerfen</button>
+                      ${s.status === 'pending' ? html`
+                        <button type="button" class="btn btn--primary btn--sm" data-sug-wish="${s.id}" title="Auf die Wunschliste übernehmen">+ Auf Wunschliste</button>
+                        <button type="button" class="btn btn--outline btn--sm" data-sug-phys="${s.id}" title="Als physisches Buch hinzufügen">+ Physisch</button>
+                        <button type="button" class="btn btn--outline btn--sm" data-sug-dig="${s.id}" title="Als digitales Buch hinzufügen">+ Digital</button>
+                        <button type="button" class="btn btn--outline btn--sm" data-sug-dismiss="${s.id}" title="Vorschlag verwerfen">Verwerfen</button>
                       ` : ''}
-                      ${s.accepted_book_id ? `<a href="#/book/${esc(s.accepted_book_id)}" class="btn btn--outline btn--sm" data-close-modal title="Übernommenes Buch öffnen">Zum Buch</a>` : ''}
-                      <button type="button" class="btn btn--danger btn--sm" data-sug-del="${esc(s.id)}" title="Vorschlag löschen">Löschen</button>
+                      ${s.accepted_book_id ? html`<a href="#/book/${s.accepted_book_id}" class="btn btn--outline btn--sm" data-close-modal title="Übernommenes Buch öffnen">Zum Buch</a>` : ''}
+                      <button type="button" class="btn btn--danger btn--sm" data-sug-del="${s.id}" title="Vorschlag löschen">Löschen</button>
                     </div>
                   </div>`;
-              }).join('')}
-            </div>`;
+              })}
+            </div>`);
 
           // Lazy-load cached external Book-Score for each suggestion without blocking modal render
           items.slice(0, 12).forEach((s) => {
@@ -744,12 +744,12 @@ export function createLibraryModals({
             });
           });
         } catch (err) {
-          body.innerHTML = `
+          render(body, html`
             <div class="alert-box" role="alert">
               <strong>Buchvorschläge konnten nicht geladen werden</strong>
-              <span>Ursache: ${esc(err?.message || 'Verbindung zum Server fehlgeschlagen.')}</span>
+              <span>Ursache: ${err?.message || 'Verbindung zum Server fehlgeschlagen.'}</span>
               <button type="button" class="btn btn--outline btn--sm u-self-start" id="sug-retry">Erneut versuchen</button>
-            </div>`;
+            </div>`);
           $('#sug-retry', body)?.addEventListener('click', loadAndDraw);
         }
       }
@@ -760,17 +760,17 @@ export function createLibraryModals({
   function openAuthorModal(authorName) {
     openModal(`Autor: ${authorName}`, (body) => {
       const loadAuthor = () => {
-        body.innerHTML = '<p class="meta-label" role="status" aria-live="polite">Lade Autorenprofil (Wikipedia) …</p>';
+        render(body, html`<p class="meta-label" role="status" aria-live="polite">Lade Autorenprofil (Wikipedia) …</p>`);
         api.authorInfo(authorName)
           .then((info) => {
-            body.innerHTML = `
+            render(body, html`
               <div class="u-flex u-wrap u-gap-s4 u-items-start">
-                ${info.image_url ? `<img src="${api.proxyCoverUrl(info.image_url)}" alt="${esc(info.name)}" width="120" height="160" style="width:120px;height:160px;object-fit:cover;border:1px solid var(--line-strong);border-radius:var(--radius-sm);" />` : ''}
-                <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:8px;">
-                  <h3 class="serif-heading" style="font-size:1.875rem;">${esc(info.name)}</h3>
-                  ${info.description ? `<p class="meta-label">${esc(info.description)}</p>` : ''}
-                  <p class="body-copy">${esc(info.bio || 'Kein Wikipedia-Eintrag gefunden.')}</p>
-                  ${info.wikipedia_url ? `<a href="${esc(info.wikipedia_url)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm u-self-start">Wikipedia (${esc((info.wikipedia_lang || 'de').toUpperCase())}) <span aria-hidden="true">↗</span></a>` : ''}
+                ${info.image_url ? html`<img class="cover-large" src="${api.proxyCoverUrl(info.image_url)}" alt="${info.name}" width="120" height="160" />` : ''}
+                <div class="u-grow u-flex u-col u-gap-s2">
+                  <h3 class="u-title-md serif-heading">${info.name}</h3>
+                  ${info.description ? html`<p class="meta-label">${info.description}</p>` : ''}
+                  <p class="body-copy">${info.bio || 'Kein Wikipedia-Eintrag gefunden.'}</p>
+                  ${info.wikipedia_url ? html`<a href="${info.wikipedia_url}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm u-self-start">Wikipedia (${(info.wikipedia_lang || 'de').toUpperCase()}) <span aria-hidden="true">↗</span></a>` : ''}
                 </div>
               </div>
               <section class="panel u-mt-s2">
@@ -779,27 +779,27 @@ export function createLibraryModals({
                   <span class="meta-label">${info.books.length} ${info.books.length === 1 ? 'Buch' : 'Bücher'}</span>
                 </div>
                 <div class="file-list">
-                  ${info.books.map((b) => `
+                  ${info.books.map((b) => html`
                     <div class="file-row">
                       <div class="file-row-info">
-                        <span class="file-row-name">${esc(b.title)}</span>
-                        <span class="meta-label">${esc(statusLabel(b.status))}${b.rating ? `, ${fmtStars(b.rating)}` : ''}</span>
+                        <span class="file-row-name">${b.title}</span>
+                        <span class="meta-label">${statusLabel(b.status)}${b.rating ? `, ${fmtStars(b.rating)}` : ''}</span>
                       </div>
-                      <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
+                      <a href="#/book/${b.id}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
                     </div>
-                  `).join('')}
+                  `)}
                 </div>
               </section>
-            `;
+            `);
             body.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', () => closeModal(false)));
           })
           .catch((err) => {
-            body.innerHTML = `
+            render(body, html`
               <div class="alert-box" role="alert">
                 <strong>Autorenprofil konnte nicht geladen werden</strong>
-                <span>Ursache: ${esc(err?.message || 'Wikipedia-Abfrage fehlgeschlagen.')}</span>
+                <span>Ursache: ${err?.message || 'Wikipedia-Abfrage fehlgeschlagen.'}</span>
                 <button type="button" class="btn btn--outline btn--sm u-self-start" id="author-retry">Erneut versuchen</button>
-              </div>`;
+              </div>`);
             $('#author-retry', body)?.addEventListener('click', loadAuthor);
           });
       };
@@ -810,52 +810,52 @@ export function createLibraryModals({
   // ─── READING GOAL MODAL (MULTI-GOALS) ───
   function openGoalModal(year, existing) {
     openModal(`Leseziele ${year}`, (body) => {
-      body.innerHTML = `
+      render(body, html`
         <form id="goal-form">
           <div class="form-grid u-mb-s3">
             <div class="field">
               <label for="goal-books">Bücher (${year})</label>
-              <input type="number" id="goal-books" class="input" min="0" max="5000" value="${esc(existing?.target_books ?? '')}" placeholder="z. B. 24" />
+              <input type="number" id="goal-books" class="input" min="0" max="5000" value="${existing?.target_books ?? ''}" placeholder="z. B. 24" />
             </div>
             <div class="field">
               <label for="goal-pages">Seiten (${year})</label>
-              <input type="number" id="goal-pages" class="input" min="0" max="1000000" value="${esc(existing?.target_pages ?? '')}" placeholder="z. B. 8000" />
+              <input type="number" id="goal-pages" class="input" min="0" max="1000000" value="${existing?.target_pages ?? ''}" placeholder="z. B. 8000" />
             </div>
             <div class="field">
               <label for="goal-pages-day">Seiten pro Tag</label>
-              <input type="number" id="goal-pages-day" class="input" min="0" max="5000" value="${esc(existing?.target_pages_per_day ?? '')}" placeholder="z. B. 30" />
+              <input type="number" id="goal-pages-day" class="input" min="0" max="5000" value="${existing?.target_pages_per_day ?? ''}" placeholder="z. B. 30" />
             </div>
             <div class="field">
               <label for="goal-pages-month">Seiten pro Monat</label>
-              <input type="number" id="goal-pages-month" class="input" min="0" max="100000" value="${esc(existing?.target_pages_per_month ?? '')}" placeholder="z. B. 800" />
+              <input type="number" id="goal-pages-month" class="input" min="0" max="100000" value="${existing?.target_pages_per_month ?? ''}" placeholder="z. B. 800" />
             </div>
             <div class="field">
               <label for="goal-streak">Lesestreak (Tage)</label>
-              <input type="number" id="goal-streak" class="input" min="0" max="3660" value="${esc(existing?.target_streak ?? '')}" placeholder="z. B. 14" />
+              <input type="number" id="goal-streak" class="input" min="0" max="3660" value="${existing?.target_streak ?? ''}" placeholder="z. B. 14" />
             </div>
             <div class="field">
               <label for="goal-series">Serien beendet</label>
-              <input type="number" id="goal-series" class="input" min="0" max="500" value="${esc(existing?.target_series ?? '')}" placeholder="z. B. 3" />
+              <input type="number" id="goal-series" class="input" min="0" max="500" value="${existing?.target_series ?? ''}" placeholder="z. B. 3" />
             </div>
             <div class="field">
               <label for="goal-backlog">Backlog abgearbeitet (Bücher)</label>
-              <input type="number" id="goal-backlog" class="input" min="0" max="5000" value="${esc(existing?.target_backlog ?? '')}" placeholder="z. B. 5" />
+              <input type="number" id="goal-backlog" class="input" min="0" max="5000" value="${existing?.target_backlog ?? ''}" placeholder="z. B. 5" />
             </div>
             <div class="field">
               <label for="goal-high-rated">Bücher über 4 Sterne</label>
-              <input type="number" id="goal-high-rated" class="input" min="0" max="5000" value="${esc(existing?.target_high_rated ?? '')}" placeholder="z. B. 6" />
+              <input type="number" id="goal-high-rated" class="input" min="0" max="5000" value="${existing?.target_high_rated ?? ''}" placeholder="z. B. 6" />
             </div>
             <div class="field">
               <label for="goal-authors">Verschiedene Autoren</label>
-              <input type="number" id="goal-authors" class="input" min="0" max="5000" value="${esc(existing?.target_authors ?? '')}" placeholder="z. B. 15" />
+              <input type="number" id="goal-authors" class="input" min="0" max="5000" value="${existing?.target_authors ?? ''}" placeholder="z. B. 15" />
             </div>
             <div class="field">
               <label for="goal-genres">Verschiedene Genres</label>
-              <input type="number" id="goal-genres" class="input" min="0" max="200" value="${esc(existing?.target_genres ?? '')}" placeholder="z. B. 6" />
+              <input type="number" id="goal-genres" class="input" min="0" max="200" value="${existing?.target_genres ?? ''}" placeholder="z. B. 6" />
             </div>
             <div class="field">
               <label for="goal-continents">Kontinente (1–6)</label>
-              <input type="number" id="goal-continents" class="input" min="0" max="6" value="${esc(existing?.target_continents ?? '')}" placeholder="z. B. 4" />
+              <input type="number" id="goal-continents" class="input" min="0" max="6" value="${existing?.target_continents ?? ''}" placeholder="z. B. 4" />
             </div>
           </div>
           <p class="body-copy u-mb-s3">Leere Felder bleiben inaktiv. Alle leer = Ziele für ${year} entfernen.</p>
@@ -863,7 +863,7 @@ export function createLibraryModals({
             <button type="submit" class="btn btn--primary" title="Leseziele speichern">Ziele speichern</button>
           </div>
         </form>
-      `;
+      `);
       $('#goal-form', body).addEventListener('submit', async (e) => {
         e.preventDefault();
         const numOrNull = (sel) => {

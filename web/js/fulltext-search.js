@@ -1,6 +1,6 @@
 // Textsuche in den eigenen EPUBs (#/textsuche?q=...): Treffer nach Buch, Ausschnitte mit Hervorhebung.
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { esc } from './ui.js';
 
 const MIN_CHARS = 3;
 const PAGE = 10;
@@ -15,12 +15,10 @@ export function snippetHtml(text, marks) {
   let pos = 0;
   for (const [s, e] of sorted) {
     if (s < pos || e <= s || e > chars.length) continue;
-    out += esc(chars.slice(pos, s).join(''));
-    out += `<mark>${esc(chars.slice(s, e).join(''))}</mark>`;
+    out = html`${out}${chars.slice(pos, s).join('')}<mark>${chars.slice(s, e).join('')}</mark>`;
     pos = e;
   }
-  out += esc(chars.slice(pos).join(''));
-  return out;
+  return html`${out}${chars.slice(pos).join('')}`;
 }
 
 function status(host, msg, tone = '') {
@@ -35,27 +33,27 @@ function offlineMessage() {
 }
 
 function bookCard(b) {
-  const authors = Array.isArray(b.authors) && b.authors.length ? `<p class="ft-authors meta-label">${esc(b.authors.join(', '))}</p>` : '';
+  const authors = Array.isArray(b.authors) && b.authors.length ? html`<p class="ft-authors meta-label">${b.authors.join(', ')}</p>` : '';
   const cover = b.has_cover
-    ? `<img class="ft-cover" src="/api/books/${encodeURIComponent(b.book_id)}/cover?v=${encodeURIComponent(b.cover_version ?? 0)}" alt="" width="48" height="72" loading="lazy" />`
-    : '<span class="ft-cover ft-cover--empty" aria-hidden="true"></span>';
+    ? html`<img class="ft-cover" src="/api/books/${encodeURIComponent(b.book_id)}/cover?v=${encodeURIComponent(b.cover_version ?? 0)}" alt="" width="48" height="72" loading="lazy" />`
+    : html`<span class="ft-cover ft-cover--empty" aria-hidden="true"></span>`;
   const stellen = (b.stellen || []).map((s) => {
     const [start, end] = [s.chapter_start ?? 0, s.chapter_end ?? 0];
     const href = `#/read/${encodeURIComponent(b.book_id)}/${encodeURIComponent(s.file_id)}?ch=${encodeURIComponent(s.chapter_idx)}&find=${start}-${end}`;
-    return `<li class="ft-stelle-item">
-      <a class="ft-stelle" href="${esc(href)}" title="Im Buch an dieser Stelle öffnen">
-        <span class="ft-chapter meta-label">${esc(s.chapter_title || `Kapitel ${Number(s.chapter_idx) + 1}`)}</span>
+    return html`<li class="ft-stelle-item">
+      <a class="ft-stelle" href="${href}" title="Im Buch an dieser Stelle öffnen">
+        <span class="ft-chapter meta-label">${s.chapter_title || `Kapitel ${Number(s.chapter_idx) + 1}`}</span>
         <span class="ft-snippet">${snippetHtml(s.text, s.marks)}</span>
       </a>
     </li>`;
-  }).join('');
+  });
   const count = Number(b.chapter_count) || 0;
-  return `
-    <article class="ft-book panel" aria-label="${esc(b.title)}">
+  return html`
+    <article class="ft-book panel" aria-label="${b.title}">
       <div class="ft-book-head">
         ${cover}
         <div class="ft-book-titles">
-          <h2 class="ft-title"><a href="#/book/${encodeURIComponent(b.book_id)}">${esc(b.title)}</a></h2>
+          <h2 class="ft-title"><a href="#/book/${encodeURIComponent(b.book_id)}">${b.title}</a></h2>
           ${authors}
           <p class="ft-count meta-label">${count} Kapitel mit Treffer</p>
         </div>
@@ -68,7 +66,7 @@ export async function renderFulltextSearch({ viewRoot, hash, toast = () => {} })
   const query = new URLSearchParams(String(hash).split('?')[1] || '');
   const q = (query.get('q') || '').trim();
 
-  viewRoot.innerHTML = `
+  render(viewRoot, html`
     <div class="page-head">
       <div class="page-head-titles">
         <h1 class="section-title">In Büchern suchen</h1>
@@ -78,12 +76,12 @@ export async function renderFulltextSearch({ viewRoot, hash, toast = () => {} })
     <form class="ft-form" id="ft-form" role="search">
       <label class="meta-label" for="ft-input">Suchbegriff</label>
       <div class="ft-form-row">
-        <input type="search" id="ft-input" class="input" value="${esc(q)}" autocomplete="off" placeholder="z. B. Bücherei oder „genaue Wortfolge“" />
+        <input type="search" id="ft-input" class="input" value="${q}" autocomplete="off" placeholder="z. B. Bücherei oder „genaue Wortfolge“" />
         <button type="submit" class="btn btn--primary">Suchen</button>
       </div>
     </form>
     <p class="ft-status meta-label" id="ft-status" role="status" aria-live="polite"></p>
-    <div id="ft-results" class="ft-results"></div>`;
+    <div id="ft-results" class="ft-results"></div>`);
 
   const form = viewRoot.querySelector('#ft-form');
   const input = viewRoot.querySelector('#ft-input');
@@ -113,7 +111,7 @@ export async function renderFulltextSearch({ viewRoot, hash, toast = () => {} })
 async function runSearch(host, q, offset, previous, toast) {
   const results = host.querySelector('#ft-results');
   if (offset === 0) {
-    results.innerHTML = '';
+    results.replaceChildren();
     status(host, 'Suche läuft …');
   }
   let data;
@@ -144,14 +142,14 @@ async function runSearch(host, q, offset, previous, toast) {
       ? `Keine Treffer für „${q}“. Die Suche wird noch aufgebaut, daher fehlen vielleicht Bücher.`
       : `Keine Treffer für „${q}“.`;
     status(host, msg);
-    results.innerHTML = '';
+    results.replaceChildren();
     return;
   }
   status(host, `${data.total_books} ${data.total_books === 1 ? 'Buch' : 'Bücher'} gefunden`);
   const more = data.has_more
-    ? `<button type="button" class="btn btn--outline" id="ft-more">Weitere Bücher</button>`
+    ? html`<button type="button" class="btn btn--outline" id="ft-more">Weitere Bücher</button>`
     : '';
-  results.innerHTML = `${all.map(bookCard).join('')}${more}`;
+  render(results, html`${all.map(bookCard)}${more}`);
   host.querySelector('#ft-more')?.addEventListener('click', () => {
     runSearch(host, q, offset + books.length, all, toast);
   });

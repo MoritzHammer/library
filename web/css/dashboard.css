@@ -217,7 +217,7 @@
 .dash-bars { flex: 1 1 auto; min-height: 0; display: flex; gap: var(--space-2); }
 .dash-bar-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .dash-bar-track { flex: 1 1 auto; width: 100%; min-height: 0; display: flex; align-items: flex-end; }
-.dash-bar { display: block; width: 100%; background: var(--ink); opacity: 0.28; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.dash-bar { display: block; width: 100%; height: var(--value, 0); background: var(--ink); opacity: 0.28; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
 .dash-bars--thin { gap: 2px; }
 button.dash-bar-col { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
 button.dash-bar-col:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }

@@ -2,8 +2,9 @@
 // iOS-Widget. Er darf nur Seiten für heute eintragen, Bücher schnell anlegen und die
 // Widget-Werte lesen. Der Klartext erscheint nur direkt nach dem Erzeugen.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { confirmDialog, esc, $ } from './ui.js';
+import { confirmDialog, $ } from './ui.js';
 
 const SCRIPT_PATH = '/scriptable/bibliothek.js';
 
@@ -17,13 +18,13 @@ function fmt(ts) {
 
 function statusHtml(status) {
   if (!status?.active) {
-    return '<p class="meta-label u-m-0">Noch kein Schnellzugriff-Schlüssel.</p>';
+    return html`<p class="meta-label u-m-0">Noch kein Schnellzugriff-Schlüssel.</p>`;
   }
-  return `<p class="meta-label u-m-0">Schlüssel aktiv seit ${esc(fmt(status.created_at))}${status.last_used_at ? ` · zuletzt genutzt ${esc(fmt(status.last_used_at))}` : ' · noch nicht genutzt'}.</p>`;
+  return html`<p class="meta-label u-m-0">Schlüssel aktiv seit ${fmt(status.created_at)}${status.last_used_at ? ` · zuletzt genutzt ${fmt(status.last_used_at)}` : ' · noch nicht genutzt'}.</p>`;
 }
 
 async function scriptWithKey(key) {
-  const res = await fetch(SCRIPT_PATH, { cache: 'no-store' });
+  const res = await fetch(SCRIPT_PATH, { cache: 'no-store' }); // kit-ok: lädt eine Skriptdatei als Text
   if (!res.ok) throw new Error('Skript konnte nicht geladen werden.');
   const src = await res.text();
   return src.replace('__SERVER__', location.origin).replace('__SCHLUESSEL__', key || '__SCHLUESSEL__');
@@ -38,8 +39,8 @@ async function copy(text, btn) {
   }
 }
 
-function render(host, status, toast) {
-  host.innerHTML = `
+function draw(host, status, toast) {
+  render(host, html`
     <section class="panel settings-panel" id="sec-quick" aria-label="Schnellzugriff für Scriptable">
       <div class="panel-head">
         <h2 class="panel-title">Schnellzugriff (Scriptable)</h2>
@@ -48,28 +49,28 @@ function render(host, status, toast) {
       ${statusHtml(status)}
       <div class="settings-setup-actions u-mt-s2">
         <button type="button" class="btn btn--outline btn--sm" id="qk-create" title="Neuen Schlüssel erzeugen; der alte wird ungültig">${status?.active ? 'Neu erzeugen' : 'Schlüssel erzeugen'}</button>
-        ${status?.active ? '<button type="button" class="btn btn--outline btn--sm" id="qk-revoke" title="Schlüssel sofort ungültig machen">Widerrufen</button>' : ''}
+        ${status?.active ? html`<button type="button" class="btn btn--outline btn--sm" id="qk-revoke" title="Schlüssel sofort ungültig machen">Widerrufen</button>` : ''}
       </div>
-      ${knownKey ? `
+      ${knownKey ? html`
         <div class="field u-mt-s3">
           <label for="qk-key">Dein Schlüssel (wird nur jetzt angezeigt)</label>
           <div class="settings-setup-actions">
-            <input id="qk-key" class="input" readonly value="${esc(knownKey)}" style="font-family:monospace;flex:1 1 auto;min-width:0;" />
+            <input id="qk-key" class="u-mono u-grow-auto u-min-0 input" readonly value="${knownKey}" />
             <button type="button" class="btn btn--outline btn--sm" id="qk-copy-key">Kopieren</button>
           </div>
         </div>
         <div class="settings-setup-actions u-mt-s2">
           <button type="button" class="btn btn--primary btn--sm" id="qk-copy-script" title="Scriptable-Skript mit Serveradresse und Schlüssel kopieren">Skript mit Schlüssel kopieren</button>
-        </div>` : `
+        </div>` : html`
         <div class="settings-setup-actions u-mt-s2">
           <button type="button" class="btn btn--outline btn--sm" id="qk-copy-script" title="Skript ohne Schlüssel kopieren; Scriptable fragt beim ersten Start danach">Skript ohne Schlüssel kopieren</button>
         </div>`}
-      <ol class="meta-label" style="margin:12px 0 0;padding-left:18px;line-height:1.6;">
+      <ol class="u-m-0 u-mt-s3 u-pl-s5 meta-label">
         <li>Scriptable aus dem App Store installieren.</li>
         <li>Dort ein neues Skript anlegen, den kopierten Text einfügen und einmal starten.</li>
         <li>Mittleres Scriptable-Widget auf den Home-Bildschirm legen und dieses Skript wählen.</li>
       </ol>
-    </section>`;
+    </section>`);
 
   $('#qk-copy-key', host)?.addEventListener('click', (e) => copy(knownKey, e.currentTarget));
   $('#qk-copy-script', host)?.addEventListener('click', async (e) => {
@@ -94,7 +95,7 @@ function render(host, status, toast) {
       const res = await api.createQuickKey();
       knownKey = res.key;
       status = { active: true, created_at: new Date().toISOString(), last_used_at: null };
-      render(host, status, toast);
+      draw(host, status, toast);
     } catch (err) {
       toast?.(err.message, 'error');
     }
@@ -111,7 +112,7 @@ function render(host, status, toast) {
       await api.revokeQuickKey();
       knownKey = null;
       status = { active: false };
-      render(host, status, toast);
+      draw(host, status, toast);
     } catch (err) {
       toast?.(err.message, 'error');
     }
@@ -119,13 +120,13 @@ function render(host, status, toast) {
 }
 
 export async function renderQuickAccessBlock(host, toast = null) {
-  host.innerHTML = '<section class="panel settings-panel"><p class="meta-label">Lade Schnellzugriff …</p></section>';
+  render(host, html`<section class="panel settings-panel"><p class="meta-label">Lade Schnellzugriff …</p></section>`);
   let status;
   try {
     status = await api.getQuickKey();
   } catch (err) {
-    host.innerHTML = `<section class="panel settings-panel"><p class="meta-label">Schnellzugriff konnte nicht geladen werden: ${esc(err.message)}</p></section>`;
+    render(host, html`<section class="panel settings-panel"><p class="meta-label">Schnellzugriff konnte nicht geladen werden: ${err.message}</p></section>`);
     return;
   }
-  render(host, status, toast);
+  draw(host, status, toast);
 }

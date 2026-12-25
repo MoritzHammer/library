@@ -1,4 +1,5 @@
 // Built-in lightweight EPUB reader (inspired by Tome & Stump).
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { formatDateTime } from './dates.js';
 import { saveUiPref } from './ui-sync.js';
@@ -12,7 +13,7 @@ import {
   flushPending, onProgressStatus, pendingFor, queueProgress, resolveConflict,
 } from './progress-sync.js';
 import { chapterDocument, openReaderSettings, readReaderPrefs } from '/kit/js/reader.js';
-import { esc, fmtSize } from './ui.js';
+import { fmtSize } from './ui.js';
 import { mountTextView, openHighlightList } from './reader-text.js';
 import { mountTimerButton } from './reading-timer.js';
 
@@ -20,7 +21,7 @@ import { mountTimerButton } from './reading-timer.js';
 let chapterCss = null;
 function loadChapterCss() {
   chapterCss ??= Promise.all(['/kit/css/tokens.css', '/kit/css/reader-page.css'].map(async (url) => {
-    const resp = await fetch(url);
+    const resp = await fetch(url); // kit-ok: lädt Stylesheets als Text
     if (!resp.ok) throw new Error(`${url}: ${resp.status}`);
     return resp.text();
   })).then((parts) => parts.join('\n')).catch(() => { chapterCss = null; return ''; });
@@ -69,7 +70,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     activeCleanup?.();
     activeCleanup = null;
 
-    container.innerHTML = '<div class="state-box"><p class="meta-label">Öffne EPUB-Reader …</p></div>';
+    render(container, html`<div class="state-box"><p class="meta-label">Öffne EPUB-Reader …</p></div>`);
     // Vor allen Netzwerkzugriffen lesen: Eine parallel laufende Übertragung beim
     // App-Start darf den lokal jüngsten Stand nicht verdrängen.
     const pending = pendingFor(bookId);
@@ -111,15 +112,15 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       }
     } catch (err) {
       if (disposed) return;
-      container.innerHTML = `
+      render(container, html`
         <div class="state-box">
           <h1 class="serif-heading">EPUB konnte nicht geöffnet werden.</h1>
-          <p class="body-copy">${esc(err.message)}</p>
+          <p class="body-copy">${err.message}</p>
           <div class="form-actions">
             <button type="button" class="btn btn--outline" id="reader-retry" title="EPUB erneut laden">Erneut versuchen</button>
-            <a href="#/book/${esc(bookId)}" class="btn btn--primary" data-nav-back>Zurück zum Buch</a>
+            <a href="#/book/${bookId}" class="btn btn--primary" data-nav-back>Zurück zum Buch</a>
           </div>
-        </div>`;
+        </div>`);
       retryAbort = new AbortController();
       container.querySelector('#reader-retry')?.addEventListener(
         'click',
@@ -147,15 +148,15 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     let scrollTimer = null;
     let chRetryAbort = null;
 
-    container.innerHTML = `
+    render(container, html`
       <div class="reader-shell">
         <div class="reader-bar">
-          <a href="#/book/${esc(bookId)}" class="btn btn--outline btn--sm" data-nav-back><span aria-hidden="true">←</span> Buchdetails</a>
-          ${isOfflineAvailable ? `<span class="badge badge--read" id="reader-offline-badge" title="Buch ist vollständig offline verfügbar (${esc(fmtSize(offlineInfo.bytes))}). Fortschritt wird bei Verbindung synchronisiert.">Offline verfügbar</span>` : ''}
+          <a href="#/book/${bookId}" class="btn btn--outline btn--sm" data-nav-back><span aria-hidden="true">←</span> Buchdetails</a>
+          ${isOfflineAvailable ? html`<span class="badge badge--read" id="reader-offline-badge" title="Buch ist vollständig offline verfügbar (${fmtSize(offlineInfo.bytes)}). Fortschritt wird bei Verbindung synchronisiert.">Offline verfügbar</span>` : ''}
           <div class="reader-bar-center">
             <label class="sr-only" for="reader-toc-select">Kapitel auswählen</label>
             <select id="reader-toc-select" class="select" aria-label="Kapitel auswählen">
-              ${toc.chapters.map((c) => `<option value="${c.index}">${esc(c.title)}</option>`).join('')}
+              ${toc.chapters.map((c) => html`<option value="${c.index}">${c.title}</option>`)}
             </select>
           </div>
           <div class="reader-bar-right">
@@ -178,7 +179,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
           <button type="button" class="btn btn--primary" id="reader-next" title="Zum nächsten Kapitel blättern">Nächstes Kapitel <span aria-hidden="true">→</span></button>
         </div>
       </div>
-    `;
+    `);
 
     const frameEl = container.querySelector('#reader-content');
     const stateEl = container.querySelector('#reader-state');
@@ -232,17 +233,17 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
 
     function showConflict(server) {
       const serverCh = Number.isInteger(server?.current_chapter) ? server.current_chapter : null;
-      const when = server?.updated_at ? ` (Stand ${esc(formatDateTime(server.updated_at))})` : '';
+      const when = server?.updated_at ? ` (Stand ${formatDateTime(server.updated_at)})` : '';
       conflictEl.hidden = false;
-      conflictEl.innerHTML = `
+      render(conflictEl, html`
         <div class="alert-box" role="alert">
           <strong>Neuerer Lesestand auf einem anderen Gerät</strong>
           <span>Dort: ${serverCh !== null ? `Kapitel ${serverCh + 1}` : 'unbekannt'}${when}. Hier: Kapitel ${currentIdx + 1}.</span>
           <div class="form-actions u-mt-s2">
             <button type="button" class="btn btn--primary btn--sm" id="reader-keep-local" title="Aktuellen Lesestand dieses Geräts behalten">Hier weiterlesen</button>
-            ${serverCh !== null ? `<button type="button" class="btn btn--outline btn--sm" id="reader-use-server" title="Zum neueren Lesestand des anderen Geräts springen">Zu Kapitel ${serverCh + 1} springen</button>` : ''}
+            ${serverCh !== null ? html`<button type="button" class="btn btn--outline btn--sm" id="reader-use-server" title="Zum neueren Lesestand des anderen Geräts springen">Zu Kapitel ${serverCh + 1} springen</button>` : ''}
           </div>
-        </div>`;
+        </div>`);
       conflictEl.querySelector('#reader-keep-local')?.addEventListener('click', async () => {
         conflictEl.hidden = true;
         showSync('Speichere …', 'pending');
@@ -275,18 +276,18 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     async function loadTextChapter(idx, { save = true, keepY = null } = {}) {
       frameEl.hidden = true;
       stateEl.hidden = false;
-      stateEl.innerHTML = '<p class="meta-label">Lade Text …</p>';
+      render(stateEl, html`<p class="meta-label">Lade Text …</p>`);
       textHost.hidden = true;
       let data;
       try {
         data = await api.readerChapterText(bookId, fileId, idx);
       } catch (err) {
         if (disposed || currentIdx !== idx) return;
-        stateEl.innerHTML = `
+        render(stateEl, html`
           <div class="alert-box" role="alert">
             <strong>Textansicht nicht verfügbar</strong>
-            <span>${esc(navigator.onLine === false ? 'Die Textansicht braucht eine Verbindung. Zum Lesen bitte „Markieren“ beenden.' : err.message)}</span>
-          </div>`;
+            <span>${navigator.onLine === false ? 'Die Textansicht braucht eine Verbindung. Zum Lesen bitte „Markieren“ beenden.' : err.message}</span>
+          </div>`);
         return;
       }
       if (disposed || currentIdx !== idx) return;
@@ -324,7 +325,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
         posEl.textContent = '0 / 0';
         frameEl.hidden = true;
         stateEl.hidden = false;
-        stateEl.innerHTML = '<p class="body-copy">Dieses EPUB enthält keine lesbaren Kapitel.</p>';
+        render(stateEl, html`<p class="body-copy">Dieses EPUB enthält keine lesbaren Kapitel.</p>`);
         return;
       }
       if (idx < 0 || idx >= toc.total_chapters) return;
@@ -348,7 +349,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       textHost.hidden = true;
       frameEl.hidden = true;
       stateEl.hidden = false;
-      stateEl.innerHTML = '<p class="meta-label">Lade Kapitel …</p>';
+      render(stateEl, html`<p class="meta-label">Lade Kapitel …</p>`);
 
       try {
         let ch;
@@ -365,13 +366,13 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
         }
         if (disposed || currentIdx !== idx) return;
 
-        let html = ch.html || '';
+        let markup = ch.html || '';
         if (usedOfflineCache || navigator.onLine === false) {
-          html = await hydrateOfflineChapterAssets(html, bookId, fileId);
+          markup = await hydrateOfflineChapterAssets(markup, bookId, fileId);
           if (disposed || currentIdx !== idx) return;
         }
 
-        currentChapterHtml = html;
+        currentChapterHtml = markup;
         stateEl.hidden = true;
         frameEl.hidden = false;
         renderChapterFrame();
@@ -396,12 +397,12 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
         frameEl.hidden = true;
         frameEl.removeAttribute('srcdoc');
         stateEl.hidden = false;
-        stateEl.innerHTML = `
+        render(stateEl, html`
           <div class="alert-box" role="alert">
             <strong>Kapitel konnte nicht geladen werden</strong>
-            <span>${esc(err.message)}</span>
+            <span>${err.message}</span>
             <button type="button" class="btn btn--outline btn--sm u-self-start" id="reader-ch-retry" title="Kapitel erneut laden">Erneut versuchen</button>
-          </div>`;
+          </div>`);
         chRetryAbort = new AbortController();
         stateEl.querySelector('#reader-ch-retry')?.addEventListener(
           'click',

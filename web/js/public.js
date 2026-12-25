@@ -3,22 +3,12 @@
 // currently reading list, public library, public wishlist (ranked 1-10 with Thalia buy links),
 // and book suggestion form.
 
+import { $, html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { brandMarkGridSvg, brandMarkSvg } from './brand.js';
 import { formatDate } from './dates.js';
 import { confirmDialog, coverFallbackHtml } from './ui.js';
 import { getCoverPrefs } from './cover-prefs.js';
-
-const $ = (sel, root = document) => root.querySelector(sel);
-
-function esc(v) {
-  return String(v ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 function accentFor(str) {
   let h = 0;
@@ -38,10 +28,10 @@ function thaliaUrlFor(book) {
 }
 
 function ownershipBadge(ownership) {
-  if (ownership === 'both') return '<span class="badge badge--nofile">Beides</span>';
-  if (ownership === 'digital') return '<span class="badge badge--nofile">Digital</span>';
-  if (ownership === 'physical') return '<span class="badge badge--nofile">Physisch</span>';
-  if (ownership === 'library') return '<span class="badge badge--library" title="Geliehen aus der Bücherei">Bücherei</span>';
+  if (ownership === 'both') return html`<span class="badge badge--nofile">Beides</span>`;
+  if (ownership === 'digital') return html`<span class="badge badge--nofile">Digital</span>`;
+  if (ownership === 'physical') return html`<span class="badge badge--nofile">Physisch</span>`;
+  if (ownership === 'library') return html`<span class="badge badge--library" title="Geliehen aus der Bücherei">Bücherei</span>`;
   return '';
 }
 
@@ -68,31 +58,31 @@ function setOwnReserveToken(username, bookId, token) {
 function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', username = '') {
   const authors = (book.authors || []).join(', ') || 'Unbekannter Autor';
   const cover = book.has_cover && !getCoverPrefs().placeholdersForAll
-    ? `<img class="book-cover-img" src="${api.publicCoverUrl(book)}" alt="Cover von ${esc(book.title)}" data-book-id="${esc(book.id)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" loading="lazy" width="360" height="540" />`
+    ? html`<img class="book-cover-img" src="${api.publicCoverUrl(book)}" alt="Cover von ${book.title}" data-book-id="${book.id}" data-title="${book.title}" data-author="${authors}" data-accent="${accentFor(book.title)}" loading="lazy" width="360" height="540" />`
     : coverFallbackHtml({ id: book.id, title: book.title, author: authors, accent: accentFor(book.title) });
 
   const leftBadge = mode === 'reading'
-    ? '<span class="badge badge--reading">Liest</span>'
+    ? html`<span class="badge badge--reading">Liest</span>`
     : mode === 'wishlist'
       ? (book.wishlist_rank
-          ? `<span class="badge badge--wish" title="Wunsch-Priorität ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
-          : '<span class="badge badge--wish">Wunsch</span>')
+          ? html`<span class="badge badge--wish" title="Wunsch-Priorität ${book.wishlist_rank} von 10">Wunsch ${book.wishlist_rank}/10</span>`
+          : html`<span class="badge badge--wish">Wunsch</span>`)
       : book.status === 'read'
-        ? '<span class="badge badge--read">Gelesen</span>'
+        ? html`<span class="badge badge--read">Gelesen</span>`
         : book.status === 'reading'
-          ? '<span class="badge badge--reading">Liest</span>'
+          ? html`<span class="badge badge--reading">Liest</span>`
           : book.status === 'abandoned'
-            ? '<span class="badge badge--abandoned">Abgebrochen</span>'
+            ? html`<span class="badge badge--abandoned">Abgebrochen</span>`
             : '';
   const ownToken = mode === 'wishlist' ? getOwnReserveToken(username, book.id) : '';
   const rightBadge = mode === 'wishlist'
     ? (book.wishlist_reserved
-        ? `<span class="badge badge--read" title="Bereits als Geschenk reserviert">${ownToken ? 'Reserviert (Du)' : 'Reserviert'}</span>`
+        ? html`<span class="badge badge--read" title="Bereits als Geschenk reserviert">${ownToken ? 'Reserviert (Du)' : 'Reserviert'}</span>`
         : '')
     : ownershipBadge(book.ownership);
 
   const progressBar = (mode === 'reading' && book.progress_pct != null)
-    ? `<div class="cover-progress" title="Lesefortschritt ${book.progress_pct}%" aria-label="Lesefortschritt ${book.progress_pct}%"><div class="cover-progress-fill" style="width:${book.progress_pct}%"></div></div>`
+    ? html`<div class="cover-progress" title="Lesefortschritt ${book.progress_pct}%" aria-label="Lesefortschritt ${book.progress_pct}%"><div class="cover-progress-fill" data-vars="--value:${book.progress_pct}%"></div></div>`
     : '';
 
   const showAdded = mode === 'library' && (sortKey === 'added_desc' || sortKey === 'added_asc') && book.added_at;
@@ -103,18 +93,18 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
       : book.page_count
         ? `${book.page_count} S.`
         : '';
-  const footRight = book.rating ? `<span class="star-inline">${(book.rating / 2).toFixed(1).replace('.', ',')} ★</span>` : '';
+  const footRight = book.rating ? html`<span class="star-inline">${(book.rating / 2).toFixed(1).replace('.', ',')} ★</span>` : '';
 
   let wishlistActions = '';
   if (mode === 'wishlist') {
     const reserveBtn = book.wishlist_reserved
       ? (ownToken
-          ? `<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-unreserve-wl="${esc(book.id)}" aria-label="Reservierung aufheben" title="Geschenk-Reservierung wieder aufheben">Freigeben</button>`
-          : `<span class="wishlist-reserved-note">Bereits besorgt</span>`)
-      : `<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-reserve-wl="${esc(book.id)}" data-reserve-title="${esc(book.title)}" aria-label="Als Geschenk reservieren" title="Dieses Buch spoilerfrei als Geschenk reservieren">Reservieren</button>`;
-    wishlistActions = `
+          ? html`<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-unreserve-wl="${book.id}" aria-label="Reservierung aufheben" title="Geschenk-Reservierung wieder aufheben">Freigeben</button>`
+          : html`<span class="wishlist-reserved-note">Bereits besorgt</span>`)
+      : html`<button type="button" class="btn btn--outline btn--sm wishlist-buy-btn" data-reserve-wl="${book.id}" data-reserve-title="${book.title}" aria-label="Als Geschenk reservieren" title="Dieses Buch spoilerfrei als Geschenk reservieren">Reservieren</button>`;
+    wishlistActions = html`
       <div class="wishlist-card-actions">
-        <a href="${esc(thaliaUrlFor(book))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm wishlist-buy-btn" aria-label="Bei Thalia ansehen">Thalia <span aria-hidden="true">↗</span></a>
+        <a href="${thaliaUrlFor(book)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm wishlist-buy-btn" aria-label="Bei Thalia ansehen">Thalia <span aria-hidden="true">↗</span></a>
         ${reserveBtn}
       </div>`;
   }
@@ -124,34 +114,34 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
     : `#book-${encodeURIComponent(book.id)}`;
 
   if (mode === 'wishlist') {
-    return `
+    return html`
       <article class="book-card book-card--wishlist${book.wishlist_reserved ? ' is-reserved' : ''}">
-        <a class="book-card-link wishlist-card-main" href="${esc(detailHref)}" data-pub-book="${esc(book.id)}">
+        <a class="book-card-link wishlist-card-main" href="${detailHref}" data-pub-book="${book.id}">
           <div class="book-cover-frame">
             ${cover}
-            <div class="cover-badges">${leftBadge || '<span></span>'}${rightBadge}</div>
+            <div class="cover-badges">${leftBadge || html`<span></span>`}${rightBadge}</div>
           </div>
           <div class="wishlist-card-body">
-            <div class="book-title">${esc(book.title)}</div>
-            <div class="book-author">${esc(authors)}</div>
-            <div class="book-foot"><span>${esc(footLeft)}</span><span>${footRight}</span></div>
+            <div class="book-title">${book.title}</div>
+            <div class="book-author">${authors}</div>
+            <div class="book-foot"><span>${footLeft}</span><span>${footRight}</span></div>
           </div>
         </a>
         ${wishlistActions}
       </article>`;
   }
 
-  return `
+  return html`
     <article class="book-card">
-      <a class="book-card-link" href="${esc(detailHref)}" data-pub-book="${esc(book.id)}">
+      <a class="book-card-link" href="${detailHref}" data-pub-book="${book.id}">
         <div class="book-cover-frame">
           ${cover}
-          <div class="cover-badges">${leftBadge || '<span></span>'}${rightBadge}</div>
+          <div class="cover-badges">${leftBadge || html`<span></span>`}${rightBadge}</div>
           ${progressBar}
         </div>
-        <div class="book-title">${esc(book.title)}</div>
-        <div class="book-author">${esc(authors)}</div>
-        <div class="book-foot"><span>${esc(footLeft)}</span><span>${footRight}</span></div>
+        <div class="book-title">${book.title}</div>
+        <div class="book-author">${authors}</div>
+        <div class="book-foot"><span>${footLeft}</span><span>${footRight}</span></div>
       </a>
     </article>`;
 }
@@ -203,7 +193,7 @@ export async function bootPublicView({ viewRoot, toast }) {
   if (navTabs) {
     navTabs.hidden = true;
     navTabs.style.display = 'none';
-    navTabs.innerHTML = '';
+    navTabs.replaceChildren();
   }
   const addBtn = $('#btn-open-add');
   if (addBtn) {
@@ -216,10 +206,10 @@ export async function bootPublicView({ viewRoot, toast }) {
   }
   const mobileLinks = $('.mobile-links');
   if (mobileLinks) {
-    mobileLinks.innerHTML = `
+    render(mobileLinks, html`
       <a href="#public-catalog" id="pub-mob-catalog">Bibliothek</a>
       <a href="#suggest-section" id="pub-mob-suggest" hidden>Buch vorschlagen</a>
-    `;
+    `);
     wirePublicAnchor($('#pub-mob-catalog'), 'public-catalog');
     wirePublicAnchor($('#pub-mob-suggest'), 'suggest-section', 'pub-sug-name');
     mobileLinks.querySelectorAll('a').forEach((a) => {
@@ -232,7 +222,7 @@ export async function bootPublicView({ viewRoot, toast }) {
   }
   const mobileActions = $('.mobile-menu-actions');
   if (mobileActions) {
-    mobileActions.innerHTML = '<a href="/app" class="btn btn--primary">Anmelden (Verwaltung)</a>';
+    render(mobileActions, html`<a href="/app" class="btn btn--primary">Anmelden (Verwaltung)</a>`);
   }
   const footerStatus = $('#footer-status');
   if (footerStatus) footerStatus.textContent = 'Öffentliche Ansicht';
@@ -336,7 +326,7 @@ export async function bootPublicView({ viewRoot, toast }) {
   }
 
   async function loadUsersAndInitial() {
-    viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade öffentliche Übersicht …</p></div>';
+    render(viewRoot, html`<div class="state-box"><p class="meta-label">Lade öffentliche Übersicht …</p></div>`);
     try {
       const [users] = await Promise.all([api.publicUsers(), refreshPublicDrops()]);
       pubState.users = users;
@@ -373,13 +363,13 @@ export async function bootPublicView({ viewRoot, toast }) {
         pubState.bookDetail = null;
         pubState.data = null;
       }
-      render();
+      draw();
     } catch (err) {
-      viewRoot.innerHTML = `
+      render(viewRoot, html`
         <div class="state-box">
-          <div class="alert-box">${esc(err.message)}</div>
+          <div class="alert-box">${err.message}</div>
           <div class="form-actions"><button type="button" class="btn btn--primary" id="pub-retry" title="Öffentliche Ansicht erneut laden">Erneut versuchen</button></div>
-        </div>`;
+        </div>`);
       $('#pub-retry', viewRoot)?.addEventListener('click', loadUsersAndInitial);
     }
   }
@@ -394,7 +384,7 @@ export async function bootPublicView({ viewRoot, toast }) {
         history.pushState(null, '', '/');
       }
       await refreshPublicDrops();
-      render();
+      draw();
       return;
     }
     pubState.selectedUsername = username;
@@ -403,25 +393,25 @@ export async function bootPublicView({ viewRoot, toast }) {
     pubState.query = '';
     pubState.libraryLimit = LIBRARY_PAGE;
     pubState.wishlistLimit = WISHLIST_PAGE;
-    viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade Bibliothek …</p></div>';
+    render(viewRoot, html`<div class="state-box"><p class="meta-label">Lade Bibliothek …</p></div>`);
     try {
       pubState.data = await api.publicLibrary(username);
       if (pushUrl) {
         history.pushState(null, '', `/u/${encodeURIComponent(username)}`);
       }
-      render();
+      draw();
     } catch (err) {
       pubState.selectedUsername = null;
       pubState.data = null;
       toast(err.message, 'error');
-      render();
+      draw();
     }
   }
 
   async function openPublicBook(bookId, pushUrl = true) {
     const username = pubState.selectedUsername;
     if (!username || !bookId) return;
-    viewRoot.innerHTML = '<div class="state-box"><p class="meta-label">Lade Buchübersicht …</p></div>';
+    render(viewRoot, html`<div class="state-box"><p class="meta-label">Lade Buchübersicht …</p></div>`);
     try {
       pubState.bookDetail = await api.publicBook(username, bookId);
       pubState.selectedBookId = bookId;
@@ -429,12 +419,12 @@ export async function bootPublicView({ viewRoot, toast }) {
         history.pushState(null, '', `/u/${encodeURIComponent(username)}/book/${encodeURIComponent(bookId)}`);
       }
       window.scrollTo({ top: 0, behavior: 'instant' });
-      render();
+      draw();
     } catch (err) {
       pubState.selectedBookId = null;
       pubState.bookDetail = null;
       toast(err.message || 'Buchübersicht konnte nicht geladen werden.', 'error');
-      render();
+      draw();
     }
   }
 
@@ -445,7 +435,7 @@ export async function bootPublicView({ viewRoot, toast }) {
       history.pushState(null, '', `/u/${encodeURIComponent(pubState.selectedUsername)}`);
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
-    render();
+    draw();
   }
 
   window.addEventListener('popstate', () => {
@@ -499,25 +489,23 @@ export async function bootPublicView({ viewRoot, toast }) {
   function moreButtonHtml(id, shown, total, step) {
     if (shown >= total) return '';
     const next = Math.min(step, total - shown);
-    return `<div class="pub-more"><button type="button" class="btn btn--outline btn--sm" id="${id}" title="Weitere Bücher in dieser Ansicht laden">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
+    return html`<div class="pub-more"><button type="button" class="btn btn--outline btn--sm" id="${id}" title="Weitere Bücher in dieser Ansicht laden">Weitere ${next} anzeigen <span class="meta-label">(${shown} von ${total})</span></button></div>`;
   }
 
   function libraryGridHtml(list, username) {
     if (!list.length) {
-      return '<div class="state-box" style="padding:24px;"><p class="body-copy">Keine Bücher für diesen Filter vorhanden. Setze Suche oder Besitzfilter zurück, um den gesamten Bestand zu sehen.</p></div>';
+      return html`<div class="u-p-s6 state-box"><p class="body-copy">Keine Bücher für diesen Filter vorhanden. Setze Suche oder Besitzfilter zurück, um den gesamten Bestand zu sehen.</p></div>`;
     }
     const shown = list.slice(0, pubState.libraryLimit);
-    return `<div class="book-grid">${shown.map((b) => renderPublicCard(b, 'library', pubState.sort, username)).join('')}</div>`
-      + moreButtonHtml('pub-library-more', shown.length, list.length, LIBRARY_PAGE);
+    return html`<div class="book-grid">${shown.map((b) => renderPublicCard(b, 'library', pubState.sort, username))}</div>${moreButtonHtml('pub-library-more', shown.length, list.length, LIBRARY_PAGE)}`;
   }
 
   function wishlistGridHtml(d) {
     if (!d.wishlist.length) {
-      return `<div class="state-box" style="padding:24px;"><p class="body-copy">Die Wunschliste von ${esc(d.user.display_name)} ist aktuell leer.</p></div>`;
+      return html`<div class="u-p-s6 state-box"><p class="body-copy">Die Wunschliste von ${d.user.display_name} ist aktuell leer.</p></div>`;
     }
     const shown = d.wishlist.slice(0, pubState.wishlistLimit);
-    return `<div class="book-grid book-grid--wishlist">${shown.map((b) => renderPublicCard(b, 'wishlist', pubState.sort, d.user.username)).join('')}</div>`
-      + moreButtonHtml('pub-wishlist-more', shown.length, d.wishlist.length, WISHLIST_PAGE);
+    return html`<div class="book-grid book-grid--wishlist">${shown.map((b) => renderPublicCard(b, 'wishlist', pubState.sort, d.user.username))}</div>${moreButtonHtml('pub-wishlist-more', shown.length, d.wishlist.length, WISHLIST_PAGE)}`;
   }
 
   // Nach "Weitere anzeigen" den Fokus auf die erste neue Karte setzen (Tastatur).
@@ -549,7 +537,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           const target = pubState.data?.wishlist?.find((x) => x.id === bookId);
           if (target) target.wishlist_reserved = true;
           toast('Als Geschenk reserviert (spoilerfrei).', 'ok');
-          render();
+          draw();
         } catch (err) {
           toast(err.message, 'error');
           btn.disabled = false;
@@ -569,7 +557,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           const target = pubState.data?.wishlist?.find((x) => x.id === bookId);
           if (target) target.wishlist_reserved = false;
           toast('Reservierung aufgehoben.', 'ok');
-          render();
+          draw();
         } catch (err) {
           toast(err.message, 'error');
           btn.disabled = false;
@@ -594,7 +582,7 @@ export async function bootPublicView({ viewRoot, toast }) {
       pubState.wishlistLimit += WISHLIST_PAGE;
       const el = $('#pub-wishlist-grid', viewRoot);
       if (!el || !d) return;
-      el.innerHTML = wishlistGridHtml(d);
+      render(el, html`${wishlistGridHtml(d)}`);
       bindPublicBookLinks(el);
       wireReserveButtons(el);
       wireWishlistMore();
@@ -613,7 +601,7 @@ export async function bootPublicView({ viewRoot, toast }) {
     if (countEl) countEl.textContent = libraryCountText(list.length, d.library.length);
     const gridEl = $('#pub-library-grid', viewRoot);
     if (gridEl) {
-      gridEl.innerHTML = libraryGridHtml(list, d.user.username);
+      render(gridEl, html`${libraryGridHtml(list, d.user.username)}`);
       bindPublicBookLinks(gridEl);
       wireLibraryMore();
     }
@@ -648,7 +636,7 @@ export async function bootPublicView({ viewRoot, toast }) {
     const dropsLocked = !dropsEnabled || (pubState.dropsPinRequired && !pubState.dropsUnlocked);
     const pinParam = pubState.dropsPinRequired ? pubState.dropsPin : '';
 
-    viewRoot.innerHTML = `
+    render(viewRoot, html`
       <section id="public-catalog" class="pub-picker-shell">
         <div class="page-head">
           <div class="pub-hero">
@@ -659,7 +647,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             </div>
           </div>
           <div class="page-head-meta">
-            ${dropsEnabled && !dropsLocked ? `
+            ${dropsEnabled && !dropsLocked ? html`
               <button type="button" class="btn btn--outline btn--sm" id="btn-pub-toggle-req" aria-expanded="${pubState.requestFormOpen}" title="${pubState.requestFormOpen ? 'Anfrageformular schließen' : 'Formular für Buchanfragen öffnen'}">
                 ${pubState.requestFormOpen ? 'Anfrage schließen' : 'Bücher anfragen'}
               </button>
@@ -668,43 +656,43 @@ export async function bootPublicView({ viewRoot, toast }) {
           </div>
         </div>
 
-        ${(dropsEnabled && !dropsLocked && pubState.requestFormOpen) ? `
+        ${(dropsEnabled && !dropsLocked && pubState.requestFormOpen) ? html`
           <section class="panel pub-req-panel" id="pub-req-section" aria-label="Bücher anfragen">
             <div class="panel-head">
               <h2 class="shelf-title">Bücher anfragen</h2>
             </div>
             <p class="meta-label u-m-0 u-mb-s3">Trage einen oder mehrere Buchtitel mit Autor ein. Nach dem Bereitstellen erscheinen die Dateien unten zum Download.</p>
-            ${pubState.requestSuccessMsg ? `<div class="pub-req-ok">${esc(pubState.requestSuccessMsg)}</div>` : ''}
+            ${pubState.requestSuccessMsg ? html`<div class="pub-req-ok">${pubState.requestSuccessMsg}</div>` : ''}
             <form id="pub-req-form" novalidate>
-              <input type="text" name="website" id="pub-req-hp" tabindex="-1" autocomplete="off" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none;" aria-hidden="true" />
+              <input class="hp-field" type="text" name="website" id="pub-req-hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
               <div class="pub-req-rows" id="pub-req-rows">
-                ${pubState.requestRows.map((r, idx) => `
+                ${pubState.requestRows.map((r, idx) => html`
                   <div class="pub-req-row" data-req-row="${idx}">
                     <div class="field">
                       <label for="pub-req-title-${idx}">Buchtitel ${idx + 1} *</label>
-                      <input type="text" id="pub-req-title-${idx}" class="input" data-req-title value="${esc(r.title)}" placeholder="Buchtitel ${idx + 1} *" />
+                      <input type="text" id="pub-req-title-${idx}" class="input" data-req-title value="${r.title}" placeholder="Buchtitel ${idx + 1} *" />
                     </div>
                     <div class="field">
                       <label for="pub-req-author-${idx}">Autor ${idx + 1}</label>
-                      <input type="text" id="pub-req-author-${idx}" class="input" data-req-author value="${esc(r.author)}" placeholder="Autor" />
+                      <input type="text" id="pub-req-author-${idx}" class="input" data-req-author value="${r.author}" placeholder="Autor" />
                     </div>
                     ${pubState.requestRows.length > 1
-                      ? `<button type="button" class="btn btn--outline btn--sm pub-req-rm" style="align-self:end;" data-req-remove="${idx}" aria-label="Buchtitel ${idx + 1} entfernen" title="Diese Buchzeile entfernen"><span aria-hidden="true">✕</span><span class="pub-req-rm-lbl" aria-hidden="true">Entfernen</span></button>`
+                      ? html`<button type="button" class="u-self-end btn btn--outline btn--sm pub-req-rm" data-req-remove="${idx}" aria-label="Buchtitel ${idx + 1} entfernen" title="Diese Buchzeile entfernen"><span aria-hidden="true">✕</span><span class="pub-req-rm-lbl" aria-hidden="true">Entfernen</span></button>`
                       : ''}
                   </div>
-                `).join('')}
+                `)}
               </div>
-              <div style="margin:10px 0 14px;">
+              <div class="u-m-0 u-mt-s3 u-mb-s3">
                 <button type="button" class="btn btn--outline btn--sm" id="btn-pub-req-add" title="Weiteres Buch zur Anfrage hinzufügen">+ Weiteres Buch</button>
               </div>
               <div class="form-grid u-mb-s3">
                 <div class="field">
                   <label for="pub-req-name">Dein Name (optional)</label>
-                  <input type="text" id="pub-req-name" class="input" maxlength="80" value="${esc(pubState.requestName)}" placeholder="z. B. Lisa" />
+                  <input type="text" id="pub-req-name" class="input" maxlength="80" value="${pubState.requestName}" placeholder="z. B. Lisa" />
                 </div>
                 <div class="field">
                   <label for="pub-req-note">Hinweis (optional)</label>
-                  <input type="text" id="pub-req-note" class="input" maxlength="500" value="${esc(pubState.requestNote)}" placeholder="z. B. Sprache oder Ausgabe" />
+                  <input type="text" id="pub-req-note" class="input" maxlength="500" value="${pubState.requestNote}" placeholder="z. B. Sprache oder Ausgabe" />
                 </div>
               </div>
               <div id="pub-req-error" class="alert-box u-mb-s2" hidden></div>
@@ -713,44 +701,44 @@ export async function bootPublicView({ viewRoot, toast }) {
           </section>
         ` : ''}
 
-        ${dropsEnabled ? `
+        ${dropsEnabled ? html`
           <section class="panel" id="pub-drops-section" aria-label="Gemeinfreie Bücher">
             <div class="panel-head">
               <div>
                 <h2 class="shelf-title">Gemeinfreie Bücher</h2>
                 <span class="meta-label">
                   ${dropsLocked
-                    ? 'PIN-geschützte Ablage &amp; Buchanfragen'
+                    ? html`PIN-geschützte Ablage &amp; Buchanfragen`
                     : `${drops.length === 1 ? '1 Datei verfügbar' : `${drops.length} Dateien verfügbar`}${pubState.dropsTtlDays > 0 ? ` · Ablauf nach ${pubState.dropsTtlDays} T.` : ''}`}
                 </span>
               </div>
               <div class="u-flex u-gap-s2 u-wrap">
-                ${(!dropsLocked && drops.length) ? `<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm" title="Alle gemeinfreien Bücher als ZIP herunterladen">Alle als ZIP herunterladen</a>` : ''}
+                ${(!dropsLocked && drops.length) ? html`<a href="${api.publicDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm" title="Alle gemeinfreien Bücher als ZIP herunterladen">Alle als ZIP herunterladen</a>` : ''}
               </div>
             </div>
-            ${dropsLocked ? `
+            ${dropsLocked ? html`
               <form class="u-flex u-wrap u-gap-s2 u-items-center" id="pub-drops-pin-form">
-                <input type="password" id="pub-drops-pin-input" class="input" style="flex:0 1 220px;" placeholder="PIN eingeben …" aria-label="PIN" autocomplete="off" required />
+                <input type="password" id="pub-drops-pin-input" class="u-w-field input" placeholder="PIN eingeben …" aria-label="PIN" autocomplete="off" required />
                 <button type="submit" class="btn btn--primary btn--sm" title="Öffentliche Ablage mit PIN freischalten">Freischalten</button>
-                ${pubState.dropsPinError ? `<span class="meta-label u-red">${esc(pubState.dropsPinError)}</span>` : ''}
+                ${pubState.dropsPinError ? html`<span class="meta-label u-red">${pubState.dropsPinError}</span>` : ''}
               </form>
-            ` : drops.length ? `
+            ` : drops.length ? html`
               <div class="pub-drop-list">
-                ${drops.map((f) => `
+                ${drops.map((f) => html`
                   <div class="pub-drop-row">
                     <div class="pub-drop-row-main">
-                      <strong>${esc(f.title)}</strong>
-                      ${f.author ? `<span class="meta-label">${esc(f.author)}</span>` : ''}
-                      <span class="meta-label">${esc(f.original_name)} · ${fmtSizeDe(f.file_size)}</span>
+                      <strong>${f.title}</strong>
+                      ${f.author ? html`<span class="meta-label">${f.author}</span>` : ''}
+                      <span class="meta-label">${f.original_name} · ${fmtSizeDe(f.file_size)}</span>
                     </div>
                     <div class="pub-drop-row-actions">
-                      <span class="badge ${f.is_mobi ? '' : 'badge--nofile'}">${esc((f.format || '?').toUpperCase())}</span>
-                      <a href="${api.publicDropDownloadUrl(f.id)}" download="${esc(f.original_name)}" class="btn btn--outline btn--sm">Download</a>
+                      <span class="badge ${f.is_mobi ? '' : 'badge--nofile'}">${(f.format || '?').toUpperCase()}</span>
+                      <a href="${api.publicDropDownloadUrl(f.id)}" download="${f.original_name}" class="btn btn--outline btn--sm">Download</a>
                     </div>
                   </div>
-                `).join('')}
+                `)}
               </div>
-            ` : '<p class="meta-label">Aktuell sind keine Bücher zum Herunterladen hinterlegt. Über „Bücher anfragen“ kannst du dir Titel wünschen.</p>'}
+            ` : html`<p class="meta-label">Aktuell sind keine Bücher zum Herunterladen hinterlegt. Über „Bücher anfragen“ kannst du dir Titel wünschen.</p>`}
           </section>
         ` : ''}
 
@@ -759,14 +747,14 @@ export async function bootPublicView({ viewRoot, toast }) {
             <h2 class="shelf-title">Nutzer suchen &amp; auswählen</h2>
             <span class="meta-label">${selectable.length} ${selectable.length === 1 ? 'Profil' : 'Profile'} verfügbar</span>
           </div>
-          ${selectable.length ? `
+          ${selectable.length ? html`
             <p class="body-copy u-mb-s4">
               Wähle explizit einen Benutzer aus, um dessen freigegebene Bibliothek oder Wunschliste anzusehen.
             </p>
 
             <form class="u-flex u-wrap u-gap-s2 u-items-center u-mb-s4" id="pub-user-lookup-form">
               <label class="sr-only" for="pub-user-search">Benutzer suchen</label>
-              <input type="search" id="pub-user-search" class="input" style="flex:1 1 220px;" value="${esc(pubState.userSearch)}" placeholder="Nach Name oder Benutzername filtern …" aria-label="Benutzer suchen" />
+              <input type="search" id="pub-user-search" class="u-grow input" value="${pubState.userSearch}" placeholder="Nach Name oder Benutzername filtern …" aria-label="Benutzer suchen" />
               <button type="submit" class="btn btn--outline btn--sm" title="Ausgewählte oder gesuchte Bibliothek öffnen">Öffnen</button>
             </form>
 
@@ -777,20 +765,20 @@ export async function bootPublicView({ viewRoot, toast }) {
                 if (u.public_profile) parts.push(`${u.library_count} im Bestand`);
                 if (u.public_wishlist) parts.push(`${u.wishlist_count} Wunschliste`);
                 if (u.accept_suggestions) parts.push('Vorschläge aktiv');
-                return `
-                  <button type="button" class="pub-user-card" data-pick-user="${esc(u.username)}" title="Bibliothek von ${esc(u.display_name)} öffnen">
+                return html`
+                  <button type="button" class="pub-user-card" data-pick-user="${u.username}" title="Bibliothek von ${u.display_name} öffnen">
                     <span class="pub-user-card-main">
-                      <strong>${esc(u.display_name)}</strong>
-                      <span class="meta-label">@${esc(u.username)}</span>
+                      <strong>${u.display_name}</strong>
+                      <span class="meta-label">@${u.username}</span>
                     </span>
-                    <span class="meta-label">${esc(parts.join(', ') || 'Öffentliches Profil')}</span>
+                    <span class="meta-label">${parts.join(', ') || 'Öffentliches Profil'}</span>
                   </button>`;
-              }).join('') : '<p class="body-copy">Kein passender Benutzer gefunden. Prüfe die Schreibweise oder leere das Suchfeld.</p>'}
+              }) : html`<p class="body-copy">Kein passender Benutzer gefunden. Prüfe die Schreibweise oder leere das Suchfeld.</p>`}
             </div>
-          ` : '<p class="meta-label">Noch keine öffentliche Bibliothek freigegeben. Sobald ein Nutzer sein Profil oder seine Wunschliste freigibt, erscheint es hier.</p>'}
+          ` : html`<p class="meta-label">Noch keine öffentliche Bibliothek freigegeben. Sobald ein Nutzer sein Profil oder seine Wunschliste freigibt, erscheint es hier.</p>`}
         </section>
       </section>
-    `;
+    `);
 
     $('#pub-drops-pin-form', viewRoot)?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -934,7 +922,7 @@ export async function bootPublicView({ viewRoot, toast }) {
     document.title = [book.title, titleAuthors, book.user.display_name, 'Bibliothek'].filter(Boolean).join(' · ');
     const authors = titleAuthors || 'Unbekannter Autor';
     const coverHtml = book.has_cover && !getCoverPrefs().placeholdersForAll
-      ? `<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${esc(book.title)}" data-book-id="${esc(book.id)}" data-title="${esc(book.title)}" data-author="${esc(authors)}" data-accent="${accentFor(book.title)}" width="360" height="540" />`
+      ? html`<img class="book-cover-img" src="${api.publicCoverUrl(book, true)}" alt="Cover von ${book.title}" data-book-id="${book.id}" data-title="${book.title}" data-author="${authors}" data-accent="${accentFor(book.title)}" width="360" height="540" />`
       : coverFallbackHtml({ id: book.id, title: book.title, author: authors, accent: accentFor(book.title) });
 
     const eyebrowParts = [statusTextDe(book.status)].filter(Boolean);
@@ -949,43 +937,43 @@ export async function bootPublicView({ viewRoot, toast }) {
     if (book.on_wishlist) {
       const reserveControl = book.wishlist_reserved
         ? (ownToken
-            ? `<button type="button" class="btn btn--outline btn--sm" id="pub-detail-unreserve" title="Geschenk-Reservierung aufheben">Reservierung aufheben</button>`
-            : `<span class="badge badge--read">Bereits als Geschenk besorgt</span>`)
-        : `<button type="button" class="btn btn--primary btn--sm" id="pub-detail-reserve" title="Dieses Buch spoilerfrei als Geschenk reservieren">Als Geschenk reservieren</button>`;
-      wishlistPanelHtml = `
+            ? html`<button type="button" class="btn btn--outline btn--sm" id="pub-detail-unreserve" title="Geschenk-Reservierung aufheben">Reservierung aufheben</button>`
+            : html`<span class="badge badge--read">Bereits als Geschenk besorgt</span>`)
+        : html`<button type="button" class="btn btn--primary btn--sm" id="pub-detail-reserve" title="Dieses Buch spoilerfrei als Geschenk reservieren">Als Geschenk reservieren</button>`;
+      wishlistPanelHtml = html`
         <section class="panel" aria-label="Wunschliste und Geschenkoption">
           <div class="panel-head">
             <h2 class="shelf-title">Auf der Wunschliste</h2>
-            ${book.wishlist_rank ? `<span class="badge badge--wish">Wunsch ${book.wishlist_rank}/10</span>` : ''}
+            ${book.wishlist_rank ? html`<span class="badge badge--wish">Wunsch ${book.wishlist_rank}/10</span>` : ''}
           </div>
           <p class="body-copy u-mb-s3">
-            Dieses Buch steht auf der Wunschliste von ${esc(book.user.display_name)}. Reservierungen bleiben für ${esc(book.user.display_name)} unsichtbar.
+            Dieses Buch steht auf der Wunschliste von ${book.user.display_name}. Reservierungen bleiben für ${book.user.display_name} unsichtbar.
           </p>
           <div class="u-flex u-wrap u-gap-s2 u-items-center">
-            <a href="${esc(thaliaUrlFor(book))}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Bei Thalia ansehen <span aria-hidden="true">↗</span></a>
+            <a href="${thaliaUrlFor(book)}" target="_blank" rel="noopener noreferrer" class="btn btn--outline btn--sm">Bei Thalia ansehen <span aria-hidden="true">↗</span></a>
             ${reserveControl}
           </div>
         </section>`;
     }
 
-    viewRoot.innerHTML = `
+    render(viewRoot, html`
       <section id="public-book-detail" aria-label="Buchübersicht">
-        <a href="/u/${esc(encodeURIComponent(book.user.username))}" class="detail-back" id="pub-detail-back">
-          <span aria-hidden="true">←</span> Zurück zur Übersicht von ${esc(book.user.display_name)}
+        <a href="/u/${encodeURIComponent(book.user.username)}" class="detail-back" id="pub-detail-back">
+          <span aria-hidden="true">←</span> Zurück zur Übersicht von ${book.user.display_name}
         </a>
 
         <div class="detail-layout">
           <div class="detail-main">
             <div class="detail-main-head">
-              <p class="meta-label">${esc(eyebrowParts.join(', '))}</p>
-              <h1 class="detail-title">${esc(book.title)}</h1>
-              ${book.subtitle ? `<p class="detail-subtitle">${esc(book.subtitle)}</p>` : ''}
-              <p class="detail-authors">${esc(authors)}</p>
+              <p class="meta-label">${eyebrowParts.join(', ')}</p>
+              <h1 class="detail-title">${book.title}</h1>
+              ${book.subtitle ? html`<p class="detail-subtitle">${book.subtitle}</p>` : ''}
+              <p class="detail-authors">${authors}</p>
 
-              ${book.rating || (book.status === 'reading' && book.progress_pct != null) ? `
+              ${book.rating || (book.status === 'reading' && book.progress_pct != null) ? html`
                 <div class="u-flex u-wrap u-gap-s3 u-items-center u-mb-s4">
-                  ${book.rating ? `<span class="badge badge--read" title="Bewertung von ${esc(book.user.display_name)}">${(book.rating / 2).toFixed(1).replace('.', ',')} ★ Bewertung</span>` : ''}
-                  ${book.status === 'reading' && book.progress_pct != null ? `<span class="badge badge--reading">Lesefortschritt: ${book.progress_pct}%${book.current_page && book.page_count ? ` (${book.current_page}/${book.page_count} S.)` : ''}</span>` : ''}
+                  ${book.rating ? html`<span class="badge badge--read" title="Bewertung von ${book.user.display_name}">${(book.rating / 2).toFixed(1).replace('.', ',')} ★ Bewertung</span>` : ''}
+                  ${book.status === 'reading' && book.progress_pct != null ? html`<span class="badge badge--reading">Lesefortschritt: ${book.progress_pct}%${book.current_page && book.page_count ? ` (${book.current_page}/${book.page_count} S.)` : ''}</span>` : ''}
                 </div>
               ` : ''}
 
@@ -996,44 +984,44 @@ export async function bootPublicView({ viewRoot, toast }) {
                 </div>
                 <div class="meta-cell">
                   <span class="meta-label">Verlag</span>
-                  <strong>${esc(book.publisher || '–')}</strong>
+                  <strong>${book.publisher || '–'}</strong>
                 </div>
                 <div class="meta-cell">
                   <span class="meta-label">Erschienen</span>
-                  <strong>${esc(book.published_date || '–')}</strong>
+                  <strong>${book.published_date || '–'}</strong>
                 </div>
                 <div class="meta-cell">
                   <span class="meta-label">Sprache</span>
-                  <strong>${esc((book.language || '–').toUpperCase())}</strong>
+                  <strong>${(book.language || '–').toUpperCase()}</strong>
                 </div>
                 <div class="meta-cell">
                   <span class="meta-label">ISBN-13</span>
-                  <strong>${esc(book.isbn13 || '–')}</strong>
+                  <strong>${book.isbn13 || '–'}</strong>
                 </div>
               </div>
 
-              ${(book.genres && book.genres.length) ? `
+              ${(book.genres && book.genres.length) ? html`
                 <div class="genre-list" aria-label="Genres">
-                  ${book.genres.map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('')}
+                  ${book.genres.map((g) => html`<span class="genre-chip">${g}</span>`)}
                 </div>
               ` : ''}
             </div>
 
             <section class="panel" aria-label="Inhalt und Beschreibung">
               <div class="panel-head"><h2 class="shelf-title">Inhalt</h2></div>
-              <p class="body-copy">${book.description ? esc(book.description) : 'Für dieses Buch ist noch keine Beschreibung hinterlegt.'}</p>
+              <p class="body-copy">${book.description ? book.description : 'Für dieses Buch ist noch keine Beschreibung hinterlegt.'}</p>
             </section>
 
             ${wishlistPanelHtml}
 
-            ${(book.series_books && book.series_books.length) ? `
+            ${(book.series_books && book.series_books.length) ? html`
               <section class="panel" aria-label="Weitere Bände dieser Reihe">
                 <div class="panel-head">
-                  <h2 class="shelf-title">Reihe: ${esc(book.series)}</h2>
+                  <h2 class="shelf-title">Reihe: ${book.series}</h2>
                   <span class="meta-label">${book.series_books.length} weitere</span>
                 </div>
                 <div class="shelf-row">
-                  ${book.series_books.map((sb) => renderPublicCard(sb, 'library', 'title', book.user.username)).join('')}
+                  ${book.series_books.map((sb) => renderPublicCard(sb, 'library', 'title', book.user.username))}
                 </div>
               </section>
             ` : ''}
@@ -1046,7 +1034,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           </aside>
         </div>
       </section>
-    `;
+    `);
 
     $('#pub-detail-back', viewRoot)?.addEventListener('click', (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -1106,8 +1094,8 @@ export async function bootPublicView({ viewRoot, toast }) {
     if (d.user.public_wishlist) items.push(['wishlist', 'Wunschliste', d.wishlist.length]);
     if (d.user.public_reading) items.push(['reading', 'Liest gerade', d.currently_reading.length]);
     if (items.length < 2) return '';
-    return `<nav class="pub-section-nav" aria-label="Bereiche">
-      ${items.map(([id, label, n]) => `<a href="#${id}" class="pub-section-link" data-section="${id}">${label} <span class="pub-section-count">${n}</span></a>`).join('')}
+    return html`<nav class="pub-section-nav" aria-label="Bereiche">
+      ${items.map(([id, label, n]) => html`<a href="#${id}" class="pub-section-link" data-section="${id}">${label} <span class="pub-section-count">${n}</span></a>`)}
     </nav>`;
   }
 
@@ -1121,7 +1109,7 @@ export async function bootPublicView({ viewRoot, toast }) {
   }
   window.addEventListener('hashchange', focusHashSection);
 
-  function render() {
+  function draw() {
     updateSuggestNavVisibility();
     const d = pubState.data;
     if (!d) {
@@ -1138,9 +1126,9 @@ export async function bootPublicView({ viewRoot, toast }) {
     const selectable = pubState.users.filter((u) => u.public_profile || u.public_reading || u.public_wishlist || u.accept_suggestions);
     const filtered = filteredLibrary();
 
-    const userSelectHtml = selectable.length > 1 ? `
+    const userSelectHtml = selectable.length > 1 ? html`
       <select id="pub-user-select" class="select" aria-label="Nutzer">
-        ${selectable.map((u) => `<option value="${esc(u.username)}" ${u.username === pubState.selectedUsername ? 'selected' : ''}>${esc(u.display_name)}</option>`).join('')}
+        ${selectable.map((u) => html`<option value="${u.username}" ${u.username === pubState.selectedUsername ? 'selected' : ''}>${u.display_name}</option>`)}
       </select>` : '';
 
     const metaParts = [];
@@ -1154,38 +1142,38 @@ export async function bootPublicView({ viewRoot, toast }) {
       metaParts.push('Bibliothek privat');
     }
 
-    viewRoot.innerHTML = `
+    render(viewRoot, html`
       <section id="public-catalog">
         <div class="page-head">
           <div class="page-head-brand">
             ${brandMarkGridSvg({ className: 'brand-mark--user' })}
             <div class="page-head-titles">
-              <h1 class="section-title">${esc(d.user.display_name)}</h1>
+              <h1 class="section-title">${d.user.display_name}</h1>
               <p class="meta-label">${metaParts.join(', ')}</p>
             </div>
           </div>
           <div class="page-head-meta">
             ${userSelectHtml}
             <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="pub-change-user" aria-label="Auswahl aufheben" title="Auswahl aufheben">✕</button>
-            ${d.user.accept_suggestions ? '<a href="#suggest-section" id="btn-pub-suggest" class="btn btn--outline btn--sm" title="Zum Vorschlagsformular springen">Buch vorschlagen</a>' : ''}
+            ${d.user.accept_suggestions ? html`<a href="#suggest-section" id="btn-pub-suggest" class="btn btn--outline btn--sm" title="Zum Vorschlagsformular springen">Buch vorschlagen</a>` : ''}
           </div>
         </div>
 
         ${sectionNavHtml(d)}
 
-        ${d.user.public_wishlist ? `
+        ${d.user.public_wishlist ? html`
           <section class="shelf-section pub-section" id="wishlist" aria-label="Wunschliste" tabindex="-1">
             <div class="shelf-header">
               <div class="shelf-header-left">
                 <h2 class="shelf-title">Wunschliste</h2>
-                <span class="meta-label">${d.wishlist.length} ${d.wishlist.length === 1 ? 'Buch' : 'Bücher'}. Reservierungen sieht ${esc(d.user.display_name)} nicht.</span>
+                <span class="meta-label">${d.wishlist.length} ${d.wishlist.length === 1 ? 'Buch' : 'Bücher'}. Reservierungen sieht ${d.user.display_name} nicht.</span>
               </div>
             </div>
             <div id="pub-wishlist-grid">${wishlistGridHtml(d)}</div>
           </section>
         ` : ''}
 
-        ${d.user.public_reading ? `
+        ${d.user.public_reading ? html`
           <section class="shelf-section pub-section" id="reading" aria-label="Aktuell am Lesen" tabindex="-1">
             <div class="shelf-header">
               <div class="shelf-header-left">
@@ -1194,12 +1182,12 @@ export async function bootPublicView({ viewRoot, toast }) {
               </div>
             </div>
             ${d.currently_reading.length
-              ? `<div class="book-grid">${d.currently_reading.map((b) => renderPublicCard(b, 'reading', pubState.sort, d.user.username)).join('')}</div>`
-              : `<div class="state-box" style="padding:24px;"><p class="body-copy">${esc(d.user.display_name)} liest gerade kein Buch aktiv.</p></div>`}
+              ? html`<div class="book-grid">${d.currently_reading.map((b) => renderPublicCard(b, 'reading', pubState.sort, d.user.username))}</div>`
+              : html`<div class="u-p-s6 state-box"><p class="body-copy">${d.user.display_name} liest gerade kein Buch aktiv.</p></div>`}
           </section>
         ` : ''}
 
-        ${d.user.public_profile ? `
+        ${d.user.public_profile ? html`
           <section class="shelf-section pub-section" id="public-library-section" aria-label="In der Bibliothek" tabindex="-1">
             <div class="shelf-header">
               <div class="shelf-header-left">
@@ -1210,7 +1198,7 @@ export async function bootPublicView({ viewRoot, toast }) {
             <div class="toolbar">
               <div class="search-field">
                 <label class="sr-only" for="pub-filter-q">Öffentliche Bibliothek durchsuchen</label>
-                <input type="search" id="pub-filter-q" class="input" placeholder="Bibliothek durchsuchen …" value="${esc(pubState.query)}" aria-label="Öffentliche Bibliothek durchsuchen" />
+                <input type="search" id="pub-filter-q" class="input" placeholder="Bibliothek durchsuchen …" value="${pubState.query}" aria-label="Öffentliche Bibliothek durchsuchen" />
               </div>
               <div class="seg-group" role="group" aria-label="Besitzart filtern">
                 <button type="button" data-pub-own="all" aria-pressed="${pubState.ownershipFilter === 'all'}" title="Alle Bücher anzeigen">Alle</button>
@@ -1231,26 +1219,26 @@ export async function bootPublicView({ viewRoot, toast }) {
         ` : ''}
       </section>
 
-      ${d.user.accept_suggestions ? `
-        <section class="panel" id="suggest-section" aria-label="Buchvorschlag einreichen" style="margin-top:32px;">
+      ${d.user.accept_suggestions ? html`
+        <section class="u-mt-s6 panel" id="suggest-section" aria-label="Buchvorschlag einreichen">
           <div class="panel-head">
             <h2 class="shelf-title">Buch vorschlagen</h2>
             <span class="meta-label">Bitte gib deinen Namen an.</span>
           </div>
           <p class="body-copy u-mb-s4">
-            Du kennst ein Buch, das in die Bibliothek von ${esc(d.user.display_name)} gehört? Suche es optional kurz heraus oder trage Titel und Autor direkt ein.
+            Du kennst ein Buch, das in die Bibliothek von ${d.user.display_name} gehört? Suche es optional kurz heraus oder trage Titel und Autor direkt ein.
           </p>
 
           <form class="u-flex u-wrap u-gap-s2 u-items-center u-mb-s3" id="pub-search-form">
             <label class="sr-only" for="pub-search-q">Buch für Vorschlag suchen</label>
-            <input type="search" id="pub-search-q" class="input" style="flex:1 1 240px;" placeholder="Optional: Buch online suchen (Titel, Autor oder ISBN) …" aria-label="Buch für Vorschlag suchen" />
+            <input type="search" id="pub-search-q" class="u-grow input" placeholder="Optional: Buch online suchen (Titel, Autor oder ISBN) …" aria-label="Buch für Vorschlag suchen" />
             <button type="submit" class="btn btn--outline btn--sm" title="Buch online suchen, um Felder auszufüllen">Suchen</button>
           </form>
           <div class="u-mb-s4" id="pub-search-results"></div>
 
           <form id="pub-suggest-form" novalidate>
-            <input type="text" name="website" id="pub-sug-hp" tabindex="-1" autocomplete="off" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none;" aria-hidden="true" />
-            <input type="hidden" id="pub-sug-target" value="${esc(d.user.username)}" />
+            <input class="hp-field" type="text" name="website" id="pub-sug-hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
+            <input type="hidden" id="pub-sug-target" value="${d.user.username}" />
             <div class="form-grid u-mb-s3">
               <div class="field">
                 <label for="pub-sug-name">Dein Name *</label>
@@ -1288,7 +1276,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           </form>
         </section>
       ` : ''}
-    `;
+    `);
 
     bindPublicBookLinks(viewRoot);
     // Direktlink mit Bereichsanker: nach dem ersten Rendern dorthin springen.
@@ -1340,28 +1328,28 @@ export async function bootPublicView({ viewRoot, toast }) {
       const q = $('#pub-search-q', viewRoot).value.trim();
       const box = $('#pub-search-results', viewRoot);
       if (q.length < 2) {
-        box.innerHTML = '<div class="alert-box">Bitte mindestens 2 Zeichen eingeben.</div>';
+        render(box, html`<div class="alert-box">Bitte mindestens 2 Zeichen eingeben.</div>`);
         return;
       }
-      box.innerHTML = '<p class="meta-label">Suche Bücher …</p>';
+      render(box, html`<p class="meta-label">Suche Bücher …</p>`);
       try {
         const res = await api.publicSearch(q);
         const items = res.items || [];
         if (!items.length) {
-          box.innerHTML = '<p class="meta-label">Keine Treffer gefunden. Du kannst Titel und Autor einfach unten direkt eintragen.</p>';
+          render(box, html`<p class="meta-label">Keine Treffer gefunden. Du kannst Titel und Autor einfach unten direkt eintragen.</p>`);
           return;
         }
-        box.innerHTML = `<div class="result-list">${items.map((it, idx) => `
+        render(box, html`<div class="result-list">${items.map((it, idx) => html`
           <div class="result-card">
-            <div class="result-thumb" style="display:flex;align-items:center;justify-content:center;font-family:var(--font-serif);font-size:1.375rem;color:var(--muted);" aria-hidden="true">${esc((it.title || '?').slice(0, 1).toUpperCase())}</div>
+            <div class="result-thumb--letter result-thumb" aria-hidden="true">${(it.title || '?').slice(0, 1).toUpperCase()}</div>
             <div class="result-info">
-              <div class="result-title">${esc(it.title)}</div>
-              <div class="result-meta">${esc((it.authors || []).join(', ') || 'Unbekannter Autor')}${it.page_count ? ` · ${it.page_count} S.` : ''}</div>
+              <div class="result-title">${it.title}</div>
+              <div class="result-meta">${(it.authors || []).join(', ') || 'Unbekannter Autor'}${it.page_count ? ` · ${it.page_count} S.` : ''}</div>
             </div>
             <div class="result-actions">
               <button type="button" class="btn btn--outline btn--sm" data-pick-sug="${idx}" title="Buchdaten in das Vorschlagsformular übernehmen">Übernehmen</button>
             </div>
-          </div>`).join('')}</div>`;
+          </div>`)}</div>`);
         box.querySelectorAll('[data-pick-sug]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const it = items[Number(btn.dataset.pickSug)];
@@ -1372,12 +1360,12 @@ export async function bootPublicView({ viewRoot, toast }) {
             $('#pub-sug-cover', viewRoot).value = it.cover_url || '';
             $('#pub-sug-publisher', viewRoot).value = it.publisher || '';
             $('#pub-sug-pubdate', viewRoot).value = it.published_date || '';
-            box.innerHTML = `<p class="meta-label">Übernommen: ${esc(it.title)} – gib jetzt noch deinen Namen ein und sende den Vorschlag ab.</p>`;
+            render(box, html`<p class="meta-label">Übernommen: ${it.title} – gib jetzt noch deinen Namen ein und sende den Vorschlag ab.</p>`);
             $('#pub-sug-name', viewRoot).focus();
           });
         });
       } catch (err) {
-        box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        render(box, html`<div class="alert-box">${err.message}</div>`);
       }
     });
 
@@ -1387,18 +1375,18 @@ export async function bootPublicView({ viewRoot, toast }) {
       const suggesterName = $('#pub-sug-name', viewRoot).value.trim();
       const title = $('#pub-sug-title', viewRoot).value.trim();
       if (suggesterName.length < 2) {
-        statusBox.innerHTML = '<div class="alert-box">Bitte gib deinen Namen an (mindestens 2 Zeichen), um einen Vorschlag einzureichen.</div>';
+        render(statusBox, html`<div class="alert-box">Bitte gib deinen Namen an (mindestens 2 Zeichen), um einen Vorschlag einzureichen.</div>`);
         $('#pub-sug-name', viewRoot).focus();
         return;
       }
       if (!title) {
-        statusBox.innerHTML = '<div class="alert-box">Bitte gib einen Buchtitel an.</div>';
+        render(statusBox, html`<div class="alert-box">Bitte gib einen Buchtitel an.</div>`);
         $('#pub-sug-title', viewRoot).focus();
         return;
       }
       const btn = $('#pub-sug-submit', viewRoot);
       btn.disabled = true;
-      statusBox.innerHTML = '<p class="meta-label">Sende Vorschlag …</p>';
+      render(statusBox, html`<p class="meta-label">Sende Vorschlag …</p>`);
       try {
         const target = $('#pub-sug-target', viewRoot).value;
         const pagesRaw = $('#pub-sug-pages', viewRoot).value.trim();
@@ -1416,11 +1404,11 @@ export async function bootPublicView({ viewRoot, toast }) {
           website: $('#pub-sug-hp', viewRoot).value,
         });
         $('#pub-suggest-form', viewRoot).reset();
-        $('#pub-search-results', viewRoot).innerHTML = '';
-        statusBox.innerHTML = `<div class="panel" style="border-color:var(--green);padding:14px;"><p class="body-copy"><strong>Vielen Dank, ${esc(suggesterName)}!</strong> Dein Vorschlag „${esc(title)}“ wurde eingereicht.</p></div>`;
+        $('#pub-search-results', viewRoot).replaceChildren();
+        render(statusBox, html`<div class="u-border-green u-p-s3 panel"><p class="body-copy"><strong>Vielen Dank, ${suggesterName}!</strong> Dein Vorschlag „${title}“ wurde eingereicht.</p></div>`);
         toast('Buchvorschlag eingereicht.', 'ok');
       } catch (err) {
-        statusBox.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        render(statusBox, html`<div class="alert-box">${err.message}</div>`);
       } finally {
         btn.disabled = false;
       }

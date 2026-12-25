@@ -2,8 +2,9 @@
 // Die Zuordnung liegt auf dem Server (work_books). Vorschläge werden nie automatisch verbunden.
 // Zusammenführen (ersetzt ein Buch) und Ausgaben verbinden (lässt beide Bücher bestehen) sind getrennte Aktionen.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { esc, toast, statusLabel } from './ui.js';
+import { toast, statusLabel } from './ui.js';
 
 const GROUP_KEY_PREFIX = 'mh_group_editions:';
 
@@ -47,7 +48,7 @@ export function collapseEditions(list, enabled) {
 /** Kleiner Zähler auf der Werk-Karte; zeigt die Anzahl aller eigenen Ausgaben des Werks. */
 export function workBadgeHtml(book, enabled) {
   if (!enabled || !book.work_id || !(book.work_size > 1)) return '';
-  return `<span class="badge badge--work" title="Ausgaben dieses Werks zusammengefasst">${book.work_size} Ausgaben</span>`;
+  return html`<span class="badge badge--work" title="Ausgaben dieses Werks zusammengefasst">${book.work_size} Ausgaben</span>`;
 }
 
 function formatsLabel(formats) {
@@ -56,20 +57,20 @@ function formatsLabel(formats) {
 
 function editionCardHtml(ed, actionsHtml) {
   const cover = ed.has_cover
-    ? `<img class="edition-cover-img" src="${api.coverUrl(ed, true)}" alt="" loading="lazy" width="48" height="72" />`
-    : `<span class="edition-cover-empty" aria-hidden="true">${esc((ed.title || '?').slice(0, 1))}</span>`;
+    ? html`<img class="edition-cover-img" src="${api.coverUrl(ed, true)}" alt="" loading="lazy" width="48" height="72" />`
+    : html`<span class="edition-cover-empty" aria-hidden="true">${(ed.title || '?').slice(0, 1)}</span>`;
   const lang = ed.language ? String(ed.language).toUpperCase() : 'Sprache offen';
-  return `
-    <li class="edition-card" data-edition-id="${esc(ed.id)}">
-      <a class="edition-link" href="#/book/${esc(ed.id)}">${cover}</a>
+  return html`
+    <li class="edition-card" data-edition-id="${ed.id}">
+      <a class="edition-link" href="#/book/${ed.id}">${cover}</a>
       <div class="edition-main">
-        <a class="edition-title" href="#/book/${esc(ed.id)}">${esc(ed.title)}</a>
-        <span class="meta-label">${esc((ed.authors || []).join(', ') || 'Unbekannter Autor')}</span>
+        <a class="edition-title" href="#/book/${ed.id}">${ed.title}</a>
+        <span class="meta-label">${(ed.authors || []).join(', ') || 'Unbekannter Autor'}</span>
         <span class="edition-meta">
-          <span class="badge">${esc(lang)}</span>
-          <span class="badge badge--nofile">${esc(formatsLabel(ed.formats))}</span>
-          <span class="badge badge--nofile">${esc(OWNERSHIP_LABELS[ed.ownership] || 'Ohne Besitz')}</span>
-          <span class="badge">${esc(statusLabel(ed.status))}</span>
+          <span class="badge">${lang}</span>
+          <span class="badge badge--nofile">${formatsLabel(ed.formats)}</span>
+          <span class="badge badge--nofile">${OWNERSHIP_LABELS[ed.ownership] || 'Ohne Besitz'}</span>
+          <span class="badge">${statusLabel(ed.status)}</span>
         </span>
       </div>
       <div class="edition-actions">${actionsHtml}</div>
@@ -79,22 +80,20 @@ function editionCardHtml(ed, actionsHtml) {
 export function editionsPanelHtml(bookId, view) {
   const count = view.editions.length;
   const list = view.editions.length
-    ? `<ul class="edition-list">${view.editions
-        .map((ed) => editionCardHtml(ed, `<button type="button" class="btn btn--outline btn--sm" data-ed-detach="${esc(ed.id)}" title="Diese Ausgabe aus der Gruppe lösen">Trennen</button>`))
-        .join('')}</ul>`
-    : '<p class="body-copy">Noch keine weiteren Ausgaben verbunden.</p>';
+    ? html`<ul class="edition-list">${view.editions
+        .map((ed) => editionCardHtml(ed, html`<button type="button" class="btn btn--outline btn--sm" data-ed-detach="${ed.id}" title="Diese Ausgabe aus der Gruppe lösen">Trennen</button>`))}</ul>`
+    : html`<p class="body-copy">Noch keine weiteren Ausgaben verbunden.</p>`;
   const suggestions = view.suggestions.length
-    ? `<div class="edition-suggest">
+    ? html`<div class="edition-suggest">
          <span class="meta-label">Gehört zum selben Werk?</span>
          <ul class="edition-list">${view.suggestions
-           .map((s) => editionCardHtml(s.edition, `
-             <button type="button" class="btn btn--primary btn--sm" data-ed-link="${esc(s.edition.id)}" title="Als Ausgabe desselben Werks verbinden">Verbinden</button>
-             <button type="button" class="btn btn--outline btn--sm" data-ed-reject="${esc(s.edition.id)}" title="Nicht verbinden und nicht mehr vorschlagen">Nein</button>
-             <span class="meta-label edition-reason">${esc(s.reason)}</span>`))
-           .join('')}</ul>
+           .map((s) => editionCardHtml(s.edition, html`
+             <button type="button" class="btn btn--primary btn--sm" data-ed-link="${s.edition.id}" title="Als Ausgabe desselben Werks verbinden">Verbinden</button>
+             <button type="button" class="btn btn--outline btn--sm" data-ed-reject="${s.edition.id}" title="Nicht verbinden und nicht mehr vorschlagen">Nein</button>
+             <span class="meta-label edition-reason">${s.reason}</span>`))}</ul>
        </div>`
     : '';
-  return `
+  return html`
     <div class="panel-head">
       <h2 class="shelf-title">Weitere Ausgaben</h2>
       <span class="meta-label">${count > 1 ? `${count} Ausgaben` : 'Eine Ausgabe'}</span>
@@ -121,10 +120,10 @@ export async function mountEditionsPanel(root, bookId, { isMounted = () => true,
     return ownBooks;
   }
 
-  async function render() {
+  async function draw() {
     const view = await api.getWorkView(bookId);
     if (!isMounted()) return;
-    root.innerHTML = editionsPanelHtml(bookId, view);
+    render(root, html`${editionsPanelHtml(bookId, view)}`);
     wireSearch();
   }
 
@@ -133,7 +132,7 @@ export async function mountEditionsPanel(root, bookId, { isMounted = () => true,
       await fn();
       if (okMsg) toast(okMsg, 'ok');
       await onChange();
-      await render();
+      await draw();
     } catch (err) {
       toast(err.message || 'Aktion fehlgeschlagen.', 'error');
     }
@@ -146,7 +145,7 @@ export async function mountEditionsPanel(root, bookId, { isMounted = () => true,
     const showResults = async () => {
       const q = input.value.trim().toLowerCase();
       if (!q) {
-        results.innerHTML = '';
+        results.replaceChildren();
         return;
       }
       const books = await loadOwn();
@@ -155,18 +154,18 @@ export async function mountEditionsPanel(root, bookId, { isMounted = () => true,
         .filter((b) => b.id !== bookId && !inGroup.has(b.id))
         .filter((b) => `${b.title} ${(b.authors || []).join(' ')}`.toLowerCase().includes(q))
         .slice(0, 8);
-      results.innerHTML = hits.length
-        ? `<ul class="edition-list">${hits.map((b) => `
-            <li class="edition-card" data-edition-id="${esc(b.id)}">
+      render(results, html`${hits.length
+        ? html`<ul class="edition-list">${hits.map((b) => html`
+            <li class="edition-card" data-edition-id="${b.id}">
               <div class="edition-main">
-                <span class="edition-title">${esc(b.title)}</span>
-                <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannter Autor')}</span>
+                <span class="edition-title">${b.title}</span>
+                <span class="meta-label">${(b.authors || []).join(', ') || 'Unbekannter Autor'}</span>
               </div>
               <div class="edition-actions">
-                <button type="button" class="btn btn--outline btn--sm" data-ed-link="${esc(b.id)}" title="Als Ausgabe dieses Werks verbinden">Verbinden</button>
+                <button type="button" class="btn btn--outline btn--sm" data-ed-link="${b.id}" title="Als Ausgabe dieses Werks verbinden">Verbinden</button>
               </div>
-            </li>`).join('')}</ul>`
-        : '<p class="meta-label">Kein passendes Buch in deiner Bibliothek.</p>';
+            </li>`)}</ul>`
+        : html`<p class="meta-label">Kein passendes Buch in deiner Bibliothek.</p>`}`);
     };
     input.addEventListener('input', () => { showResults(); });
     if (input.value) showResults();
@@ -190,6 +189,6 @@ export async function mountEditionsPanel(root, bookId, { isMounted = () => true,
     }
   };
 
-  await render();
+  await draw();
 }
 

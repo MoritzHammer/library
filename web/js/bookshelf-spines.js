@@ -1,7 +1,7 @@
 // Buchrücken-Ansicht für die Bücher-Seite: Regale (Bretter), vertikale Reihenfolge
 // und deterministische SVG-Rückenmotive in allen 10 Platzhalter-Stilen.
 
-import { esc } from './ui.js';
+import { html, render } from '/kit/js/dom.js';
 import { accentForId } from './cover-placeholders.js';
 import { saveUiPref } from './ui-sync.js';
 
@@ -177,65 +177,65 @@ function bookInShelf(book, shelf) {
 const SPINE_ART = {
   bauhaus(r) {
     const band = pick(r, ['red', 'blue', 'yellow', 'green']);
-    return '<rect class="f-paper" width="60" height="280"/>'
-      + `<rect class="f-${band}" x="0" y="0" width="60" height="${int(r, 24, 38)}" opacity=".72"/>`
-      + `<circle class="f-${pick(r, FILLS)}" cx="30" cy="${int(r, 224, 246)}" r="${int(r, 9, 13)}" opacity=".55"/>`
-      + `<rect class="f-ink" x="0" y="264" width="60" height="5" opacity=".75"/>`;
+    return html`${[html`<rect class="f-paper" width="60" height="280"/>`,
+      html`<rect class="f-${band}" x="0" y="0" width="60" height="${int(r, 24, 38)}" opacity=".72"/>`,
+      html`<circle class="f-${pick(r, FILLS)}" cx="30" cy="${int(r, 224, 246)}" r="${int(r, 9, 13)}" opacity=".55"/>`,
+      html`<rect class="f-ink" x="0" y="264" width="60" height="5" opacity=".75"/>`]}`;
   },
   constructivist(r) {
-    return '<rect class="f-paper" width="60" height="280"/>'
-      + `<polygon class="f-red" points="0,18 60,34 60,54 0,38" opacity=".68"/>`
-      + `<rect class="f-ink" x="10" y="${int(r, 224, 240)}" width="40" height="10" opacity=".72"/>`
-      + `<circle class="f-blue" cx="30" cy="254" r="6" opacity=".65"/>`;
+    return html`${[html`<rect class="f-paper" width="60" height="280"/>`,
+      html`<polygon class="f-red" points="0,18 60,34 60,54 0,38" opacity=".68"/>`,
+      html`<rect class="f-ink" x="10" y="${int(r, 224, 240)}" width="40" height="10" opacity=".72"/>`,
+      html`<circle class="f-blue" cx="30" cy="254" r="6" opacity=".65"/>`]}`;
   },
   memphis(r) {
     const bg = pick(r, ['paper', 'paper', 'yellow', 'blue']);
     const accent = bg === 'paper' ? pick(r, ['red', 'blue', 'green']) : 'paper';
-    return `<rect class="f-${bg}" width="60" height="280" opacity="${bg === 'paper' ? '1' : '.28'}"/>`
-      + `<rect class="f-${accent}" x="0" y="0" width="60" height="18" opacity=".65"/>`
-      + `<circle class="f-${pick(r, FILLS)}" cx="30" cy="36" r="6" opacity=".55"/>`
-      + `<path class="s-${accent}" fill="none" stroke-width="2" d="M12 246l12-10l12 10l12-10" opacity=".65"/>`;
+    return html`${[html`<rect class="f-${bg}" width="60" height="280" opacity="${bg === 'paper' ? '1' : '.28'}"/>`,
+      html`<rect class="f-${accent}" x="0" y="0" width="60" height="18" opacity=".65"/>`,
+      html`<circle class="f-${pick(r, FILLS)}" cx="30" cy="36" r="6" opacity=".55"/>`,
+      html`<path class="s-${accent}" fill="none" stroke-width="2" d="M12 246l12-10l12 10l12-10" opacity=".65"/>`]}`;
   },
   clothbound(r) {
     const bg = pick(r, ['red', 'blue', 'green', 'ink']);
-    return `<rect class="f-${bg}" width="60" height="280" opacity=".88"/>`
-      + `<rect class="s-paper" x="6" y="10" width="48" height="260" fill="none" stroke-width="1" opacity=".2"/>`
-      + `<rect class="f-yellow" x="0" y="22" width="60" height="2.5" opacity=".75"/>`
-      + `<rect class="f-yellow" x="0" y="254" width="60" height="2.5" opacity=".75"/>`;
+    return html`${[html`<rect class="f-${bg}" width="60" height="280" opacity=".88"/>`,
+      html`<rect class="s-paper" x="6" y="10" width="48" height="260" fill="none" stroke-width="1" opacity=".2"/>`,
+      html`<rect class="f-yellow" x="0" y="22" width="60" height="2.5" opacity=".75"/>`,
+      html`<rect class="f-yellow" x="0" y="254" width="60" height="2.5" opacity=".75"/>`]}`;
   },
   poster(r) {
-    return `<rect class="f-${pick(r, ['ink', 'red', 'blue'])}" width="60" height="280" opacity=".86"/>`
-      + `<circle class="f-${pick(r, ['yellow', 'paper'])}" cx="30" cy="34" r="10" opacity=".75"/>`
-      + `<rect class="f-yellow" x="0" y="242" width="60" height="4" opacity=".85"/>`
-      + `<rect class="f-paper" x="0" y="250" width="60" height="22" opacity=".85"/>`;
+    return html`${[html`<rect class="f-${pick(r, ['ink', 'red', 'blue'])}" width="60" height="280" opacity=".86"/>`,
+      html`<circle class="f-${pick(r, ['yellow', 'paper'])}" cx="30" cy="34" r="10" opacity=".75"/>`,
+      html`<rect class="f-yellow" x="0" y="242" width="60" height="4" opacity=".85"/>`,
+      html`<rect class="f-paper" x="0" y="250" width="60" height="22" opacity=".85"/>`]}`;
   },
   aurora(r) {
-    return '<rect class="f-ink" width="60" height="280"/>'
-      + `<ellipse class="f-${pick(r, ['blue', 'green'])}" cx="30" cy="${int(r, 50, 90)}" rx="34" ry="54" opacity=".36"/>`
-      + `<ellipse class="f-${pick(r, ['green', 'yellow'])}" cx="30" cy="${int(r, 190, 230)}" rx="32" ry="48" opacity=".26"/>`;
+    return html`${[html`<rect class="f-ink" width="60" height="280"/>`,
+      html`<ellipse class="f-${pick(r, ['blue', 'green'])}" cx="30" cy="${int(r, 50, 90)}" rx="34" ry="54" opacity=".36"/>`,
+      html`<ellipse class="f-${pick(r, ['green', 'yellow'])}" cx="30" cy="${int(r, 190, 230)}" rx="32" ry="48" opacity=".26"/>`]}`;
   },
   vista(r) {
-    return `<rect class="f-${pick(r, ['blue', 'muted'])}" width="60" height="280" opacity=".35"/>`
-      + `<circle class="f-yellow" cx="30" cy="34" r="9" opacity=".72"/>`
-      + `<path class="f-green" d="M0 226Q30 212 60 228V280H0Z" opacity=".62"/>`
-      + `<path class="f-ink" d="M0 252Q30 242 60 254V280H0Z" opacity=".72"/>`;
+    return html`${[html`<rect class="f-${pick(r, ['blue', 'muted'])}" width="60" height="280" opacity=".35"/>`,
+      html`<circle class="f-yellow" cx="30" cy="34" r="9" opacity=".72"/>`,
+      html`<path class="f-green" d="M0 226Q30 212 60 228V280H0Z" opacity=".62"/>`,
+      html`<path class="f-ink" d="M0 252Q30 242 60 254V280H0Z" opacity=".72"/>`]}`;
   },
   marbled(r) {
     const cols = ['red', 'blue', 'yellow', 'green', 'muted'];
-    let s = '<rect class="f-paper" width="60" height="280"/>';
+    let s = html`<rect class="f-paper" width="60" height="280"/>`;
     for (let i = 0; i < 4; i += 1) {
       const y = 14 + i * 68 + int(r, -4, 4);
       const a = int(r, 4, 9);
-      s += `<path class="f-${pick(r, cols)}" opacity=".24" d="M0 ${y}C20 ${y - a} 40 ${y + a} 60 ${y}V${y + 34}C40 ${y + 34 + a} 20 ${y + 34 - a} 0 ${y + 34}Z"/>`;
+      s += html`<path class="f-${pick(r, cols)}" opacity=".24" d="M0 ${y}C20 ${y - a} 40 ${y + a} 60 ${y}V${y + 34}C40 ${y + 34 + a} 20 ${y + 34 - a} 0 ${y + 34}Z"/>`;
     }
     return s;
   },
   paperback(r) {
     const band = pick(r, ['red', 'blue', 'green', 'yellow']);
-    return '<rect class="f-paper" width="60" height="280"/>'
-      + `<rect class="f-${band}" x="0" y="0" width="60" height="${int(r, 24, 34)}" opacity=".78"/>`
-      + `<rect class="f-${band}" x="0" y="246" width="60" height="34" opacity=".78"/>`
-      + `<rect class="f-ink" x="0" y="36" width="60" height="2.5" opacity=".65"/>`;
+    return html`${[html`<rect class="f-paper" width="60" height="280"/>`,
+      html`<rect class="f-${band}" x="0" y="0" width="60" height="${int(r, 24, 34)}" opacity=".78"/>`,
+      html`<rect class="f-${band}" x="0" y="246" width="60" height="34" opacity=".78"/>`,
+      html`<rect class="f-ink" x="0" y="36" width="60" height="2.5" opacity=".65"/>`]}`;
   },
 };
 
@@ -281,7 +281,7 @@ function renderSpineBook(book, style, opts = {}) {
 
   const artFn = SPINE_ART[style];
   const svgHtml = !isLent && artFn
-    ? `<svg class="spine-art cover-ph-art" viewBox="0 0 60 280" preserveAspectRatio="none" aria-hidden="true" focusable="false">${artFn(r)}</svg>`
+    ? html`<svg class="spine-art cover-ph-art" viewBox="0 0 60 280" preserveAspectRatio="none" aria-hidden="true" focusable="false">${artFn(r)}</svg>`
     : '';
   const ariaParts = [safeTitle];
   if (safeAuthor) ariaParts.push(safeAuthor);
@@ -301,10 +301,10 @@ function renderSpineBook(book, style, opts = {}) {
 
   const tipMeta = spineTooltipText(book);
   const bookmarkHtml = deco && isReading && !isLent && !opts.stacked
-    ? '<span class="spine-bookmark" aria-hidden="true"></span>'
+    ? html`<span class="spine-bookmark" aria-hidden="true"></span>`
     : '';
   const favHtml = isFavorite && !isLent
-    ? '<span class="spine-fav-star" aria-hidden="true">★</span><span class="spine-gold-band" aria-hidden="true"></span>'
+    ? html`<span class="spine-fav-star" aria-hidden="true">★</span><span class="spine-gold-band" aria-hidden="true"></span>`
     : '';
   const pagesNum = Number(book.page_count);
   const curPageNum = Number(book.current_page);
@@ -312,162 +312,162 @@ function renderSpineBook(book, style, opts = {}) {
     ? Math.min(100, Math.max(5, Math.round((curPageNum / pagesNum) * 100)))
     : 0;
   const progressHtml = progressPct > 0
-    ? `<span class="spine-progress" style="--spine-pct:${progressPct}%;" aria-hidden="true"></span>`
+    ? html`<span class="spine-progress" data-vars="--spine-pct:${progressPct}%;" aria-hidden="true"></span>`
     : '';
 
-  return `<a href="#/book/${esc(safeId)}" class="${classes}" data-book-id="${esc(safeId)}" data-accent="${esc(acc)}" style="--spine-h:${hScale};--spine-w:${wPx}px;" aria-label="${esc(ariaParts.join(', '))}">`
-    + bookmarkHtml
-    + `<span class="spine-body">`
-    + svgHtml
-    + favHtml
-    + `<span class="spine-label">`
-    + `<span class="spine-title">${esc(safeTitle)}</span>`
-    + `${(opts.stacked || wPx >= 42) && safeAuthor ? `<span class="spine-author">${esc(safeAuthor)}</span>` : ''}`
-    + `</span>`
-    + `${seriesNum ? `<span class="spine-series-num">#${esc(seriesNum)}</span>` : ''}`
-    + progressHtml
-    + `</span>`
-    + `<span class="spine-tooltip" aria-hidden="true">`
-    + `<strong class="spine-tooltip-title">${esc(safeTitle)}</strong>`
-    + `${tipMeta ? `<span class="spine-tooltip-meta">${esc(tipMeta)}</span>` : ''}`
-    + `</span>`
-    + `</a>`;
+  return html`${[html`<a href="#/book/${safeId}" class="${classes}" data-book-id="${safeId}" data-accent="${acc}" data-vars="--spine-h:${hScale};--spine-w:${wPx}px;" aria-label="${ariaParts.join(', ')}">`,
+    bookmarkHtml,
+    html`<span class="spine-body">`,
+    svgHtml,
+    favHtml,
+    html`<span class="spine-label">`,
+    html`<span class="spine-title">${safeTitle}</span>`,
+    html`${(opts.stacked || wPx >= 42) && safeAuthor ? html`<span class="spine-author">${safeAuthor}</span>` : ''}`,
+    html`</span>`,
+    html`${seriesNum ? html`<span class="spine-series-num">#${seriesNum}</span>` : ''}`,
+    progressHtml,
+    html`</span>`,
+    html`<span class="spine-tooltip" aria-hidden="true">`,
+    html`<strong class="spine-tooltip-title">${safeTitle}</strong>`,
+    html`${tipMeta ? html`<span class="spine-tooltip-meta">${tipMeta}</span>` : ''}`,
+    html`</span>`,
+    html`</a>`]}`;
 }
 
 // Alle Boden-SVGs schließen exakt bei y = viewBox-Höhe ab, damit nichts schwebt.
 const PLANT_SVGS = [
   // Großer Kugelkaktus mit Blüte im Tontopf
-  () => '<svg viewBox="0 0 44 54" width="44" height="54" aria-hidden="true" focusable="false">'
-    + '<ellipse class="f-green" cx="22" cy="22" rx="11.5" ry="14"/>'
-    + '<path class="s-paper" d="M22 9v24M16 12c-2.5 5-2.5 14 0 19M28 12c2.5 5 2.5 14 0 19" fill="none" stroke-width="1.2" opacity=".55"/>'
-    + '<circle class="f-yellow" cx="22" cy="7.5" r="3.2"/>'
-    + '<circle class="f-red" cx="22" cy="7.5" r="1.4"/>'
-    + '<polygon class="f-red" points="9,35 35,35 31,54 13,54"/>'
-    + '<rect class="f-red" x="7" y="32" width="30" height="5" rx="1.5"/>'
-    + '<rect class="f-ink" x="7" y="32" width="30" height="5" rx="1.5" opacity=".14"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 44 54" width="44" height="54" aria-hidden="true" focusable="false">`,
+    html`<ellipse class="f-green" cx="22" cy="22" rx="11.5" ry="14"/>`,
+    html`<path class="s-paper" d="M22 9v24M16 12c-2.5 5-2.5 14 0 19M28 12c2.5 5 2.5 14 0 19" fill="none" stroke-width="1.2" opacity=".55"/>`,
+    html`<circle class="f-yellow" cx="22" cy="7.5" r="3.2"/>`,
+    html`<circle class="f-red" cx="22" cy="7.5" r="1.4"/>`,
+    html`<polygon class="f-red" points="9,35 35,35 31,54 13,54"/>`,
+    html`<rect class="f-red" x="7" y="32" width="30" height="5" rx="1.5"/>`,
+    html`<rect class="f-ink" x="7" y="32" width="30" height="5" rx="1.5" opacity=".14"/>`,
+    html`</svg>`]}`,
   // Hohe Zimmerpflanze / Monstera-Spross im Streifentopf
-  () => '<svg viewBox="0 0 48 68" width="48" height="68" aria-hidden="true" focusable="false">'
-    + '<path class="s-ink" d="M24 44V16M24 34l-9-8M24 26l10-7" fill="none" stroke-width="2" stroke-linecap="round"/>'
-    + '<path class="f-green" d="M16 28C7 26 4 17 8 11c5 1 10 8 8 17z"/>'
-    + '<path class="f-green" d="M24 20c-1-9 3-15 9-16 3 6-1 14-9 16z"/>'
-    + '<path class="f-green" d="M28 31c6-6 14-5 16 0-3 6-10 7-16 0z"/>'
-    + '<path class="f-green" d="M24 38c-5-2-9 1-8 5 4 2 7-1 8-5z" opacity=".85"/>'
-    + '<polygon class="f-paper" points="12,44 36,44 33,68 15,68"/>'
-    + '<polygon class="s-ink" points="12,44 36,44 33,68 15,68" fill="none" stroke-width="1.5"/>'
-    + '<rect class="f-blue" x="13" y="53" width="22" height="5"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 48 68" width="48" height="68" aria-hidden="true" focusable="false">`,
+    html`<path class="s-ink" d="M24 44V16M24 34l-9-8M24 26l10-7" fill="none" stroke-width="2" stroke-linecap="round"/>`,
+    html`<path class="f-green" d="M16 28C7 26 4 17 8 11c5 1 10 8 8 17z"/>`,
+    html`<path class="f-green" d="M24 20c-1-9 3-15 9-16 3 6-1 14-9 16z"/>`,
+    html`<path class="f-green" d="M28 31c6-6 14-5 16 0-3 6-10 7-16 0z"/>`,
+    html`<path class="f-green" d="M24 38c-5-2-9 1-8 5 4 2 7-1 8-5z" opacity=".85"/>`,
+    html`<polygon class="f-paper" points="12,44 36,44 33,68 15,68"/>`,
+    html`<polygon class="s-ink" points="12,44 36,44 33,68 15,68" fill="none" stroke-width="1.5"/>`,
+    html`<rect class="f-blue" x="13" y="53" width="22" height="5"/>`,
+    html`</svg>`]}`,
   // Breite Sukkulente / Rosette im gelben Topf
-  () => '<svg viewBox="0 0 48 44" width="48" height="44" aria-hidden="true" focusable="false">'
-    + '<ellipse class="f-green" cx="15" cy="21" rx="9" ry="5" transform="rotate(-28 15 21)"/>'
-    + '<ellipse class="f-green" cx="33" cy="21" rx="9" ry="5" transform="rotate(28 33 21)"/>'
-    + '<ellipse class="f-green" cx="24" cy="15" rx="6" ry="9.5"/>'
-    + '<ellipse class="f-yellow" cx="24" cy="18" rx="3" ry="4.5" opacity=".45"/>'
-    + '<polygon class="f-yellow" points="9,26 39,26 35,44 13,44"/>'
-    + '<rect class="f-ink" x="9" y="26" width="30" height="3" opacity=".2"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 48 44" width="48" height="44" aria-hidden="true" focusable="false">`,
+    html`<ellipse class="f-green" cx="15" cy="21" rx="9" ry="5" transform="rotate(-28 15 21)"/>`,
+    html`<ellipse class="f-green" cx="33" cy="21" rx="9" ry="5" transform="rotate(28 33 21)"/>`,
+    html`<ellipse class="f-green" cx="24" cy="15" rx="6" ry="9.5"/>`,
+    html`<ellipse class="f-yellow" cx="24" cy="18" rx="3" ry="4.5" opacity=".45"/>`,
+    html`<polygon class="f-yellow" points="9,26 39,26 35,44 13,44"/>`,
+    html`<rect class="f-ink" x="9" y="26" width="30" height="3" opacity=".2"/>`,
+    html`</svg>`]}`,
   // Hohes Farnbüschel im dunklen Topf
-  () => '<svg viewBox="0 0 50 62" width="50" height="62" aria-hidden="true" focusable="false">'
-    + '<path class="f-green" d="M25 38C15 31 8 20 11 10c6 5 11 14 14 28z"/>'
-    + '<path class="f-green" d="M25 38c3-13 9-22 15-26 2 9-3 20-15 26z"/>'
-    + '<path class="f-green" d="M25 38C20 24 21 13 25 5c4 8 5 19 0 33z" opacity=".9"/>'
-    + '<path class="f-green" d="M25 38c-8-4-14-3-16 2 5 3 11 2 16-2z" opacity=".82"/>'
-    + '<polygon class="f-ink" points="12,38 38,38 35,62 15,62"/>'
-    + '<rect class="f-yellow" x="10" y="36" width="30" height="4.5" rx="1.2"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 50 62" width="50" height="62" aria-hidden="true" focusable="false">`,
+    html`<path class="f-green" d="M25 38C15 31 8 20 11 10c6 5 11 14 14 28z"/>`,
+    html`<path class="f-green" d="M25 38c3-13 9-22 15-26 2 9-3 20-15 26z"/>`,
+    html`<path class="f-green" d="M25 38C20 24 21 13 25 5c4 8 5 19 0 33z" opacity=".9"/>`,
+    html`<path class="f-green" d="M25 38c-8-4-14-3-16 2 5 3 11 2 16-2z" opacity=".82"/>`,
+    html`<polygon class="f-ink" points="12,38 38,38 35,62 15,62"/>`,
+    html`<rect class="f-yellow" x="10" y="36" width="30" height="4.5" rx="1.2"/>`,
+    html`</svg>`]}`,
 ];
 
 // Topf steht bündig auf dem Brett (Topfboden bei y=50), Ranken hängen 16px über die Regalkante.
-const PLANT_OVERHANG_SVG = () => '<svg viewBox="0 0 50 66" width="50" height="66" aria-hidden="true" focusable="false">'
-  + '<circle class="f-green" cx="17" cy="18" r="7.5"/>'
-  + '<circle class="f-green" cx="32" cy="17" r="8"/>'
-  + '<circle class="f-green" cx="25" cy="12" r="7.5"/>'
-  + '<polygon class="f-red" points="10,25 40,25 36,50 14,50"/>'
-  + '<rect class="f-ink" x="10" y="25" width="30" height="3" opacity=".18"/>'
-  + '<path class="s-ink" d="M15 25c-3 12-4 25-2 37M35 25c3 11 4 22 2 33" fill="none" stroke-width="1.6" stroke-linecap="round"/>'
-  + '<circle class="f-green" cx="12" cy="39" r="3.4"/>'
-  + '<circle class="f-green" cx="12" cy="52" r="3.2"/>'
-  + '<circle class="f-green" cx="13" cy="61" r="2.8"/>'
-  + '<circle class="f-green" cx="37" cy="36" r="3.4"/>'
-  + '<circle class="f-green" cx="38" cy="48" r="3"/>'
-  + '<circle class="f-green" cx="37" cy="57" r="2.6"/>'
-  + '</svg>';
+const PLANT_OVERHANG_SVG = () => html`${[html`<svg viewBox="0 0 50 66" width="50" height="66" aria-hidden="true" focusable="false">`,
+  html`<circle class="f-green" cx="17" cy="18" r="7.5"/>`,
+  html`<circle class="f-green" cx="32" cy="17" r="8"/>`,
+  html`<circle class="f-green" cx="25" cy="12" r="7.5"/>`,
+  html`<polygon class="f-red" points="10,25 40,25 36,50 14,50"/>`,
+  html`<rect class="f-ink" x="10" y="25" width="30" height="3" opacity=".18"/>`,
+  html`<path class="s-ink" d="M15 25c-3 12-4 25-2 37M35 25c3 11 4 22 2 33" fill="none" stroke-width="1.6" stroke-linecap="round"/>`,
+  html`<circle class="f-green" cx="12" cy="39" r="3.4"/>`,
+  html`<circle class="f-green" cx="12" cy="52" r="3.2"/>`,
+  html`<circle class="f-green" cx="13" cy="61" r="2.8"/>`,
+  html`<circle class="f-green" cx="37" cy="36" r="3.4"/>`,
+  html`<circle class="f-green" cx="38" cy="48" r="3"/>`,
+  html`<circle class="f-green" cx="37" cy="57" r="2.6"/>`,
+  html`</svg>`]}`;
 
 // Ranken, die von oben über die Regalgrenze wachsen.
 const HANGING_VINE_SVGS = [
-  () => '<svg viewBox="0 0 56 46" width="56" height="46" aria-hidden="true" focusable="false">'
-    + '<path class="s-ink" d="M12 0c2 14 1 26-2 38M30 0c-2 12 0 22 3 32M46 0c1 9 3 16 2 24" fill="none" stroke-width="1.5" stroke-linecap="round"/>'
-    + '<ellipse class="f-green" cx="9" cy="12" rx="4.5" ry="2.8" transform="rotate(-25 9 12)"/>'
-    + '<ellipse class="f-green" cx="15" cy="22" rx="4.5" ry="2.8" transform="rotate(25 15 22)"/>'
-    + '<ellipse class="f-green" cx="10" cy="35" rx="4" ry="2.6" transform="rotate(-15 10 35)"/>'
-    + '<ellipse class="f-green" cx="27" cy="14" rx="4.2" ry="2.6" transform="rotate(20 27 14)"/>'
-    + '<ellipse class="f-green" cx="34" cy="26" rx="4.5" ry="2.8" transform="rotate(-20 34 26)"/>'
-    + '<ellipse class="f-green" cx="48" cy="16" rx="4" ry="2.5" transform="rotate(18 48 16)"/>'
-    + '</svg>',
-  () => '<svg viewBox="0 0 46 40" width="46" height="40" aria-hidden="true" focusable="false">'
-    + '<path class="s-ink" d="M14 0c-2 12-1 24 2 34M32 0c2 10 1 18-1 26" fill="none" stroke-width="1.5" stroke-linecap="round"/>'
-    + '<circle class="f-green" cx="12" cy="10" r="3.4"/>'
-    + '<circle class="f-green" cx="13" cy="21" r="3.2"/>'
-    + '<circle class="f-green" cx="16" cy="32" r="2.8"/>'
-    + '<circle class="f-green" cx="33" cy="11" r="3.2"/>'
-    + '<circle class="f-green" cx="31" cy="23" r="2.8"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 56 46" width="56" height="46" aria-hidden="true" focusable="false">`,
+    html`<path class="s-ink" d="M12 0c2 14 1 26-2 38M30 0c-2 12 0 22 3 32M46 0c1 9 3 16 2 24" fill="none" stroke-width="1.5" stroke-linecap="round"/>`,
+    html`<ellipse class="f-green" cx="9" cy="12" rx="4.5" ry="2.8" transform="rotate(-25 9 12)"/>`,
+    html`<ellipse class="f-green" cx="15" cy="22" rx="4.5" ry="2.8" transform="rotate(25 15 22)"/>`,
+    html`<ellipse class="f-green" cx="10" cy="35" rx="4" ry="2.6" transform="rotate(-15 10 35)"/>`,
+    html`<ellipse class="f-green" cx="27" cy="14" rx="4.2" ry="2.6" transform="rotate(20 27 14)"/>`,
+    html`<ellipse class="f-green" cx="34" cy="26" rx="4.5" ry="2.8" transform="rotate(-20 34 26)"/>`,
+    html`<ellipse class="f-green" cx="48" cy="16" rx="4" ry="2.5" transform="rotate(18 48 16)"/>`,
+    html`</svg>`]}`,
+  () => html`${[html`<svg viewBox="0 0 46 40" width="46" height="40" aria-hidden="true" focusable="false">`,
+    html`<path class="s-ink" d="M14 0c-2 12-1 24 2 34M32 0c2 10 1 18-1 26" fill="none" stroke-width="1.5" stroke-linecap="round"/>`,
+    html`<circle class="f-green" cx="12" cy="10" r="3.4"/>`,
+    html`<circle class="f-green" cx="13" cy="21" r="3.2"/>`,
+    html`<circle class="f-green" cx="16" cy="32" r="2.8"/>`,
+    html`<circle class="f-green" cx="33" cy="11" r="3.2"/>`,
+    html`<circle class="f-green" cx="31" cy="23" r="2.8"/>`,
+    html`</svg>`]}`,
 ];
 
 const EXTRA_DECO_SVGS = [
   // Bauhaus-Leselampe (bündig bei y=64)
-  () => '<svg viewBox="0 0 48 64" width="48" height="64" aria-hidden="true" focusable="false">'
-    + '<rect class="f-ink" x="10" y="59" width="28" height="5" rx="1.5"/>'
-    + '<path class="s-ink" d="M24 59V24l-8-9" fill="none" stroke-width="2.6" stroke-linecap="round"/>'
-    + '<path class="f-yellow" d="M9 17l13-10 10 12-16 6z"/>'
-    + '<circle class="f-red" cx="24" cy="42" r="2.6"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 48 64" width="48" height="64" aria-hidden="true" focusable="false">`,
+    html`<rect class="f-ink" x="10" y="59" width="28" height="5" rx="1.5"/>`,
+    html`<path class="s-ink" d="M24 59V24l-8-9" fill="none" stroke-width="2.6" stroke-linecap="round"/>`,
+    html`<path class="f-yellow" d="M9 17l13-10 10 12-16 6z"/>`,
+    html`<circle class="f-red" cx="24" cy="42" r="2.6"/>`,
+    html`</svg>`]}`,
   // Kleiner Globus auf Ständer (bündig bei y=58)
-  () => '<svg viewBox="0 0 46 58" width="46" height="58" aria-hidden="true" focusable="false">'
-    + '<rect class="f-ink" x="13" y="53" width="20" height="5" rx="1.5"/>'
-    + '<path class="s-ink" d="M23 53v-7" fill="none" stroke-width="2.4"/>'
-    + '<path class="s-ink" d="M13 10a16 16 0 0 1 0 32" fill="none" stroke-width="2" stroke-linecap="round"/>'
-    + '<circle class="f-blue" cx="24" cy="26" r="13"/>'
-    + '<path class="f-green" d="M17 19c4-2 8 1 9 4-2 3-5 4-9 2zM27 28c3-1 6 1 6 5-3 2-6 1-6-5z" opacity=".85"/>'
-    + '<circle class="s-ink" cx="24" cy="26" r="13" fill="none" stroke-width="1.4"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 46 58" width="46" height="58" aria-hidden="true" focusable="false">`,
+    html`<rect class="f-ink" x="13" y="53" width="20" height="5" rx="1.5"/>`,
+    html`<path class="s-ink" d="M23 53v-7" fill="none" stroke-width="2.4"/>`,
+    html`<path class="s-ink" d="M13 10a16 16 0 0 1 0 32" fill="none" stroke-width="2" stroke-linecap="round"/>`,
+    html`<circle class="f-blue" cx="24" cy="26" r="13"/>`,
+    html`<path class="f-green" d="M17 19c4-2 8 1 9 4-2 3-5 4-9 2zM27 28c3-1 6 1 6 5-3 2-6 1-6-5z" opacity=".85"/>`,
+    html`<circle class="s-ink" cx="24" cy="26" r="13" fill="none" stroke-width="1.4"/>`,
+    html`</svg>`]}`,
   // Gerahmter Mini-Kunstdruck (bündig bei y=56)
-  () => '<svg viewBox="0 0 42 56" width="42" height="56" aria-hidden="true" focusable="false">'
-    + '<rect class="f-paper" x="3" y="4" width="36" height="52" rx="1.5"/>'
-    + '<rect class="s-ink" x="3" y="4" width="36" height="52" rx="1.5" fill="none" stroke-width="2.5"/>'
-    + '<circle class="f-red" cx="21" cy="23" r="8"/>'
-    + '<rect class="f-blue" x="11" y="36" width="20" height="9"/>'
-    + '<rect class="f-yellow" x="11" y="11" width="8" height="5"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 42 56" width="42" height="56" aria-hidden="true" focusable="false">`,
+    html`<rect class="f-paper" x="3" y="4" width="36" height="52" rx="1.5"/>`,
+    html`<rect class="s-ink" x="3" y="4" width="36" height="52" rx="1.5" fill="none" stroke-width="2.5"/>`,
+    html`<circle class="f-red" cx="21" cy="23" r="8"/>`,
+    html`<rect class="f-blue" x="11" y="36" width="20" height="9"/>`,
+    html`<rect class="f-yellow" x="11" y="11" width="8" height="5"/>`,
+    html`</svg>`]}`,
   // Sanduhr (bündig bei y=48)
-  () => '<svg viewBox="0 0 34 48" width="34" height="48" aria-hidden="true" focusable="false">'
-    + '<rect class="f-ink" x="5" y="4" width="24" height="4" rx="1"/>'
-    + '<rect class="f-ink" x="5" y="44" width="24" height="4" rx="1"/>'
-    + '<path class="s-ink" d="M9 8c0 10 8 13 8 16s-8 6-8 16M25 8c0 10-8 13-8 16s8 6 8 16" fill="none" stroke-width="1.6"/>'
-    + '<polygon class="f-yellow" points="11,42 23,42 17,31" opacity=".88"/>'
-    + '<polygon class="f-yellow" points="12,11 22,11 17,20" opacity=".65"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 34 48" width="34" height="48" aria-hidden="true" focusable="false">`,
+    html`<rect class="f-ink" x="5" y="4" width="24" height="4" rx="1"/>`,
+    html`<rect class="f-ink" x="5" y="44" width="24" height="4" rx="1"/>`,
+    html`<path class="s-ink" d="M9 8c0 10 8 13 8 16s-8 6-8 16M25 8c0 10-8 13-8 16s8 6 8 16" fill="none" stroke-width="1.6"/>`,
+    html`<polygon class="f-yellow" points="11,42 23,42 17,31" opacity=".88"/>`,
+    html`<polygon class="f-yellow" points="12,11 22,11 17,20" opacity=".65"/>`,
+    html`</svg>`]}`,
 ];
 
 // Kompakte Deko für liegende Bücherstapel (bündig am Boden des SVG).
 const STACK_DECO_SVGS = [
   // Kaffeetasse mit Dampf (bündig bei y=38)
-  () => '<svg viewBox="0 0 42 38" width="42" height="38" aria-hidden="true" focusable="false">'
-    + '<path class="s-ink" d="M14 10c0-3 3-4 1.5-7M22 10c0-3 3-4 1.5-7" fill="none" stroke-width="1.4" stroke-linecap="round" opacity=".6"/>'
-    + '<rect class="f-paper" x="7" y="14" width="22" height="21" rx="2.5"/>'
-    + '<rect class="s-ink" x="7" y="14" width="22" height="21" rx="2.5" fill="none" stroke-width="1.6"/>'
-    + '<path class="s-ink" d="M29 18h4a4 4 0 0 1 0 8h-4" fill="none" stroke-width="1.6"/>'
-    + '<rect class="f-blue" x="8.5" y="21" width="19" height="5"/>'
-    + '<rect class="f-ink" x="4" y="35" width="28" height="3" rx="1"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 42 38" width="42" height="38" aria-hidden="true" focusable="false">`,
+    html`<path class="s-ink" d="M14 10c0-3 3-4 1.5-7M22 10c0-3 3-4 1.5-7" fill="none" stroke-width="1.4" stroke-linecap="round" opacity=".6"/>`,
+    html`<rect class="f-paper" x="7" y="14" width="22" height="21" rx="2.5"/>`,
+    html`<rect class="s-ink" x="7" y="14" width="22" height="21" rx="2.5" fill="none" stroke-width="1.6"/>`,
+    html`<path class="s-ink" d="M29 18h4a4 4 0 0 1 0 8h-4" fill="none" stroke-width="1.6"/>`,
+    html`<rect class="f-blue" x="8.5" y="21" width="19" height="5"/>`,
+    html`<rect class="f-ink" x="4" y="35" width="28" height="3" rx="1"/>`,
+    html`</svg>`]}`,
   // Kerze im Halter (bündig bei y=42)
-  () => '<svg viewBox="0 0 36 42" width="36" height="42" aria-hidden="true" focusable="false">'
-    + '<path class="f-yellow" d="M18 3c3 4 4 8 0 11-4-3-3-7 0-11z"/>'
-    + '<path class="f-red" d="M18 7c1.5 2 2 4 0 6-2-2-1.5-4 0-6z"/>'
-    + '<rect class="f-paper" x="12" y="16" width="12" height="20" rx="1"/>'
-    + '<rect class="s-ink" x="12" y="16" width="12" height="20" rx="1" fill="none" stroke-width="1.4"/>'
-    + '<rect class="f-ink" x="7" y="36" width="22" height="6" rx="1.5"/>'
-    + '</svg>',
+  () => html`${[html`<svg viewBox="0 0 36 42" width="36" height="42" aria-hidden="true" focusable="false">`,
+    html`<path class="f-yellow" d="M18 3c3 4 4 8 0 11-4-3-3-7 0-11z"/>`,
+    html`<path class="f-red" d="M18 7c1.5 2 2 4 0 6-2-2-1.5-4 0-6z"/>`,
+    html`<rect class="f-paper" x="12" y="16" width="12" height="20" rx="1"/>`,
+    html`<rect class="s-ink" x="12" y="16" width="12" height="20" rx="1" fill="none" stroke-width="1.4"/>`,
+    html`<rect class="f-ink" x="7" y="36" width="22" height="6" rx="1.5"/>`,
+    html`</svg>`]}`,
   // Kleine Sukkulente für Bücherstapel
   PLANT_SVGS[2],
   // Kugelkaktus für Bücherstapel
@@ -519,7 +519,7 @@ function makePlantEl(svg, { flip = false, overhang = false } = {}) {
     flip ? 'is-flipped' : '',
     overhang ? 'spine-plant--overhang' : '',
   ].filter(Boolean).join(' ');
-  return `<span class="${cls}" aria-hidden="true">${svg}</span>`;
+  return html`<span class="${cls}" aria-hidden="true">${svg}</span>`;
 }
 
 function renderLedges(boardId, books, style, boardIdx, decoOn, favBookIds, layout) {
@@ -553,7 +553,7 @@ function renderLedges(boardId, books, style, boardIdx, decoOn, favBookIds, layou
 
       if (stacked.length > 0) {
         const stackFn = pick(r, STACK_DECO_SVGS);
-        stackDecoHtml = `<span class="spine-stack-deco${r() > 0.5 ? ' is-flipped' : ''}" aria-hidden="true">${stackFn()}</span>`;
+        stackDecoHtml = html`<span class="spine-stack-deco${r() > 0.5 ? ' is-flipped' : ''}" aria-hidden="true">${stackFn()}</span>`;
       } else if (group.length >= 3) {
         const useExtra = (boardIdx === 0 && idx === 0) || r() < 0.55;
         const endFn = useExtra
@@ -571,7 +571,7 @@ function renderLedges(boardId, books, style, boardIdx, decoOn, favBookIds, layou
         for (let v = 0; v < vineCount; v += 1) {
           const leftPct = v === 0 ? int(r, 4, 24) : int(r, 68, 88);
           const vineFn = pick(r, HANGING_VINE_SVGS);
-          hangingHtml += `<span class="spine-hanging-vine${r() > 0.5 ? ' is-flipped' : ''}" style="left:${leftPct}%;" aria-hidden="true">${vineFn()}</span>`;
+          hangingHtml = html`${hangingHtml}${html`<span class="spine-hanging-vine${r() > 0.5 ? ' is-flipped' : ''}" data-vars="--left:${leftPct}%" aria-hidden="true">${vineFn()}</span>`}`;
         }
       }
     }
@@ -582,22 +582,22 @@ function renderLedges(boardId, books, style, boardIdx, decoOn, favBookIds, layou
         tilted: tiltLast && bIdx === standing.length - 1,
         favBookIds,
       });
-      return bIdx === midPlantAfter ? `${bookHtml}${midPlantHtml}` : bookHtml;
-    }).join('');
+      return bIdx === midPlantAfter ? html`${bookHtml}${midPlantHtml}` : bookHtml;
+    });
 
     const stackHtml = stacked.length
-      ? `<div class="spine-stack">${stacked.map((b) => renderSpineBook(b, style, { deco: decoOn, stacked: true, favBookIds })).join('')}${stackDecoHtml}</div>`
+      ? html`<div class="spine-stack">${stacked.map((b) => renderSpineBook(b, style, { deco: decoOn, stacked: true, favBookIds }))}${stackDecoHtml}</div>`
       : '';
     const bookendHtml = showBookend
-      ? '<span class="spine-bookend" aria-hidden="true"></span>'
+      ? html`<span class="spine-bookend" aria-hidden="true"></span>`
       : '';
 
-    return `<div class="spine-ledge-group">`
-      + hangingHtml
-      + `<div class="spine-row">${standingHtml}${stackHtml}${bookendHtml}${endDecoHtml}</div>`
-      + `<div class="spine-ledge" aria-hidden="true"></div>`
-      + `</div>`;
-  }).join('');
+    return html`${[html`<div class="spine-ledge-group">`,
+      hangingHtml,
+      html`<div class="spine-row">${standingHtml}${stackHtml}${bookendHtml}${endDecoHtml}</div>`,
+      html`<div class="spine-ledge" aria-hidden="true"></div>`,
+      html`</div>`]}`;
+  });
 }
 
 function compareBooksBySort(a, b, sort) {
@@ -718,13 +718,13 @@ function sortBoardsBySavedOrder(defaultBoards) {
   return result;
 }
 
-const ARROW_UP = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>';
-const ARROW_DOWN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+const ARROW_UP = html`<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>`;
+const ARROW_DOWN = html`<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
 
 export function renderSpineShelvesHtml({ books = [], shelves = [], placeholderStyle = 'typografisch', containerWidth = 0, sort = '' } = {}) {
   const boards = buildBoards(books, shelves, sort);
   if (!boards.length) {
-    return '<p class="muted spine-empty">Keine Bücher für diese Ansicht vorhanden.</p>';
+    return html`<p class="muted spine-empty">Keine Bücher für diese Ansicht vorhanden.</p>`;
   }
   const measuredWidth = containerWidth || (typeof document !== 'undefined' ? (document.getElementById('overview-content')?.clientWidth || 0) : 0);
   const layout = computeLedgeLayout(measuredWidth);
@@ -739,42 +739,41 @@ export function renderSpineShelvesHtml({ books = [], shelves = [], placeholderSt
   }
   const style = placeholderStyle || 'typografisch';
   const decoOn = getSpineDecoEnabled();
-  const toolbar = `<div class="spine-toolbar">`
-    + `<button type="button" class="btn btn--outline btn--sm spine-deco-toggle" data-spine-deco aria-pressed="${decoOn}" title="Pflanzen und Regal-Details ein- oder ausblenden">`
-    + `Deko: ${decoOn ? 'Gemütlich' : 'Puristisch'}`
-    + `</button>`
-    + `</div>`;
+  const toolbar = html`${[html`<div class="spine-toolbar">`,
+    html`<button type="button" class="btn btn--outline btn--sm spine-deco-toggle" data-spine-deco aria-pressed="${decoOn}" title="Pflanzen und Regal-Details ein- oder ausblenden">`,
+    `Deko: ${decoOn ? 'Gemütlich' : 'Puristisch'}`,
+    html`</button>`,
+    html`</div>`]}`;
 
-  return `<div class="spine-boards">${toolbar}${boards.map((board, idx) => {
+  return html`<div class="spine-boards">${toolbar}${boards.map((board, idx) => {
     const isFirst = idx === 0;
     const isLast = idx === boards.length - 1;
     const collapseBtn = board.id !== 'unread'
-      ? `<button type="button" class="icon-btn spine-move-btn spine-collapse-btn" data-spine-toggle-board="${esc(board.id)}" aria-expanded="${!board.collapsed}" aria-label="${board.collapsed ? 'Regal aufklappen' : 'Regal einklappen'}" title="${board.collapsed ? 'Regal aufklappen' : 'Regal einklappen'}">${board.collapsed ? ARROW_DOWN : ARROW_UP}</button>`
+      ? html`<button type="button" class="icon-btn spine-move-btn spine-collapse-btn" data-spine-toggle-board="${board.id}" aria-expanded="${!board.collapsed}" aria-label="${board.collapsed ? 'Regal aufklappen' : 'Regal einklappen'}" title="${board.collapsed ? 'Regal aufklappen' : 'Regal einklappen'}">${board.collapsed ? ARROW_DOWN : ARROW_UP}</button>`
       : '';
-    const head = `<div class="spine-board-head">`
-      + `<div class="spine-board-meta">`
-      + `<h2 class="spine-board-title">${esc(board.title)}</h2>`
-      + `<span class="spine-board-count">${board.books.length}</span>`
-      + `</div>`
-      + `<div class="spine-board-actions">`
-      + collapseBtn
-      + `<button type="button" class="icon-btn spine-move-btn" data-spine-move="up" data-board-id="${esc(board.id)}" aria-label="Regal nach oben verschieben" title="Regal nach oben verschieben"${isFirst ? ' disabled' : ''}>${ARROW_UP}</button>`
-      + `<button type="button" class="icon-btn spine-move-btn" data-spine-move="down" data-board-id="${esc(board.id)}" aria-label="Regal nach unten verschieben" title="Regal nach unten verschieben"${isLast ? ' disabled' : ''}>${ARROW_DOWN}</button>`
-      + `</div>`
-      + `</div>`;
+    const head = html`${[html`<div class="spine-board-head">`,
+      html`<div class="spine-board-meta">`,
+      html`<h2 class="spine-board-title">${board.title}</h2>`,
+      html`<span class="spine-board-count">${board.books.length}</span>`,
+      html`</div>`,
+      html`<div class="spine-board-actions">`,
+      collapseBtn,
+      html`<button type="button" class="icon-btn spine-move-btn" data-spine-move="up" data-board-id="${board.id}" aria-label="Regal nach oben verschieben" title="Regal nach oben verschieben"${isFirst ? ' disabled' : ''}>${ARROW_UP}</button>`,
+      html`<button type="button" class="icon-btn spine-move-btn" data-spine-move="down" data-board-id="${board.id}" aria-label="Regal nach unten verschieben" title="Regal nach unten verschieben"${isLast ? ' disabled' : ''}>${ARROW_DOWN}</button>`,
+      html`</div>`,
+      html`</div>`]}`;
     const ledges = renderLedges(board.id, board.books, style, idx, decoOn, favBookIds, layout);
     let body;
     if (board.id === 'unread') {
       const label = board.collapsed
         ? `Ungelesene Bücher (${board.books.length}) anzeigen`
         : `Ungelesene Bücher (${board.books.length}) ausblenden`;
-      body = `<button type="button" class="btn btn--outline btn--sm spine-unread-toggle" data-spine-toggle-unread data-count="${board.books.length}" aria-expanded="${!board.collapsed}">${label}</button>`
-        + `<div class="spine-unread-body"${board.collapsed ? ' hidden' : ''}>${ledges}</div>`;
+      body = html`<button type="button" class="btn btn--outline btn--sm spine-unread-toggle" data-spine-toggle-unread data-count="${board.books.length}" aria-expanded="${!board.collapsed}">${label}</button><div class="spine-unread-body"${board.collapsed ? ' hidden' : ''}>${ledges}</div>`;
     } else {
-      body = `<div class="spine-board-body"${board.collapsed ? ' hidden' : ''}>${ledges}</div>`;
+      body = html`<div class="spine-board-body"${board.collapsed ? ' hidden' : ''}>${ledges}</div>`;
     }
-    return `<section class="spine-board${board.collapsed ? ' is-collapsed' : ''}" data-board-id="${esc(board.id)}">${head}${body}</section>`;
-  }).join('')}</div>`;
+    return html`<section class="spine-board${board.collapsed ? ' is-collapsed' : ''}" data-board-id="${board.id}">${head}${body}</section>`;
+  })}</div>`;
 }
 
 export function wireSpineShelves(container, { onRerender } = {}) {
@@ -838,7 +837,7 @@ export function wireSpineShelves(container, { onRerender } = {}) {
       boardToggle.setAttribute('aria-expanded', String(expanded));
       boardToggle.setAttribute('aria-label', expanded ? 'Regal einklappen' : 'Regal aufklappen');
       boardToggle.title = expanded ? 'Regal einklappen' : 'Regal aufklappen';
-      boardToggle.innerHTML = expanded ? ARROW_UP : ARROW_DOWN;
+      render(boardToggle, html`${expanded ? ARROW_UP : ARROW_DOWN}`);
       const collapsedSet = readCollapsedSet();
       if (expanded) collapsedSet.delete(boardId);
       else collapsedSet.add(boardId);

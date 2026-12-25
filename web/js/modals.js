@@ -3,6 +3,7 @@
 // - Admin public E-Book drop-box & visitor book requests
 // - Loose duplicate finder & merge
 
+import { html, render } from '/kit/js/dom.js';
 import { formatDate, formatDateTime } from './dates.js';
 import { toastRestorable } from './trash-tool.js';
 import { accentFor, confirmDialog, coverFallbackHtml, registerModalBeforeClose } from './ui.js';
@@ -13,7 +14,6 @@ export function createFeatureModals({
   openModal,
   closeModal,
   toast,
-  esc,
   fmtSize,
   todayIso,
   bookAgeLabel,
@@ -48,7 +48,7 @@ export function createFeatureModals({
       const genres = allGenres();
       const wlId = state.me?.wishlist_shelf_id;
 
-      body.innerHTML = `
+      render(body, html`
         <form id="surprise-form" class="panel u-mb-s3">
           <div class="form-grid u-mb-s3">
             <div class="field">
@@ -63,7 +63,7 @@ export function createFeatureModals({
               <label for="surp-genre">Genre</label>
               <select id="surp-genre" class="select">
                 <option value="all">Alle Genres</option>
-                ${genres.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}
+                ${genres.map((g) => html`<option value="${g}">${g}</option>`)}
               </select>
             </div>
             <div class="field">
@@ -83,11 +83,11 @@ export function createFeatureModals({
           <div class="u-flex u-gap-s2 u-wrap">
             <button type="button" class="btn btn--primary btn--sm" id="btn-surp-one" title="Ein zufälliges passendes Buch ziehen">1 Buch ziehen</button>
             <button type="button" class="btn btn--outline btn--sm" id="btn-surp-five" title="Bis zu fünf zufällige passende Bücher anzeigen">5 zur Auswahl</button>
-            <span class="meta-label" id="surp-pool-count" style="align-self:center;"></span>
+            <span class="u-self-center meta-label" id="surp-pool-count"></span>
           </div>
         </form>
         <div id="surprise-results"></div>
-      `;
+      `);
 
       function getPool() {
         const st = $('#surp-status', body).value;
@@ -110,7 +110,7 @@ export function createFeatureModals({
         if (countEl) countEl.textContent = `${pool.length} Treffer`;
         const host = $('#surprise-results', body);
         if (!pool.length) {
-          host.innerHTML = '<p class="meta-label">Keine passenden Bücher gefunden. Ändere Status, Genre oder Seitenlimit.</p>';
+          render(host, html`<p class="meta-label">Keine passenden Bücher gefunden. Ändere Status, Genre oder Seitenlimit.</p>`);
           return;
         }
         const copy = [...pool];
@@ -119,27 +119,27 @@ export function createFeatureModals({
           [copy[i], copy[j]] = [copy[j], copy[i]];
         }
         const picks = copy.slice(0, Math.min(count, copy.length));
-        host.innerHTML = `
+        render(host, html`
           <div class="dash-reading-grid">
             ${picks.map((b) => {
               const age = bookAgeLabel(b);
-              return `
+              return html`
                 <article class="dash-reading-card">
-                  <a class="dash-reading-thumb" href="#/book/${esc(b.id)}" data-close-surp>
-                    ${b.has_cover ? `<img src="${api.coverUrl(b, true)}" alt="Cover von ${esc(b.title)}" loading="lazy" width="120" height="180" />` : coverFallbackHtml({ id: b.id, title: b.title, author: (b.authors || [])[0] || '', accent: accentFor(b.id) })}
+                  <a class="dash-reading-thumb" href="#/book/${b.id}" data-close-surp>
+                    ${b.has_cover ? html`<img src="${api.coverUrl(b, true)}" alt="Cover von ${b.title}" loading="lazy" width="120" height="180" />` : coverFallbackHtml({ id: b.id, title: b.title, author: (b.authors || [])[0] || '', accent: accentFor(b.id) })}
                   </a>
                   <div class="dash-reading-info">
-                    <a class="dash-reading-title" href="#/book/${esc(b.id)}" data-close-surp>${esc(b.title)}</a>
-                    <span class="meta-label">${esc((b.authors || []).join(', ') || 'Unbekannt')}${b.page_count ? ` · ${b.page_count} S.` : ''}</span>
-                    ${age ? `<span class="meta-label">${esc(age)}</span>` : ''}
+                    <a class="dash-reading-title" href="#/book/${b.id}" data-close-surp>${b.title}</a>
+                    <span class="meta-label">${(b.authors || []).join(', ') || 'Unbekannt'}${b.page_count ? ` · ${b.page_count} S.` : ''}</span>
+                    ${age ? html`<span class="meta-label">${age}</span>` : ''}
                     <div class="dash-reading-actions">
-                      <button type="button" class="btn btn--outline btn--sm" data-surp-start="${esc(b.id)}" title="Lesestatus dieses Buchs auf Wird gelesen setzen">Jetzt lesen</button>
-                      <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-surp>Öffnen</a>
+                      <button type="button" class="btn btn--outline btn--sm" data-surp-start="${b.id}" title="Lesestatus dieses Buchs auf Wird gelesen setzen">Jetzt lesen</button>
+                      <a href="#/book/${b.id}" class="btn btn--outline btn--sm" data-close-surp>Öffnen</a>
                     </div>
                   </div>
                 </article>`;
-            }).join('')}
-          </div>`;
+            })}
+          </div>`);
 
         host.querySelectorAll('[data-close-surp]').forEach((el) => el.addEventListener('click', closeModal));
         host.querySelectorAll('[data-surp-start]').forEach((btn) => {
@@ -245,17 +245,17 @@ export function createFeatureModals({
     let libPickerFilter = '';
 
     async function loadAndRender() {
-      container.innerHTML = '<p class="meta-label">Lade öffentliche Ablage &amp; Anfragen …</p>';
+      render(container, html`<p class="meta-label">Lade öffentliche Ablage &amp; Anfragen …</p>`);
       let data = { requests: [], files: [], pin_enabled: false, ttl_days: 7 };
       try {
         data = await api.adminListDrops();
       } catch (err) {
-        container.innerHTML = `
+        render(container, html`
           <div class="alert-box" role="alert">
             <strong>Ablage konnte nicht geladen werden</strong>
-            <span>${esc(err.message)}</span>
+            <span>${err.message}</span>
             <button type="button" class="btn btn--outline btn--sm u-self-start" id="btn-drops-retry" title="Ablage erneut laden">Erneut versuchen</button>
-          </div>`;
+          </div>`);
         $('#btn-drops-retry', container)?.addEventListener('click', loadAndRender);
         return;
       }
@@ -285,9 +285,9 @@ export function createFeatureModals({
       else statusBits.push('Öffentlicher Zugriff deaktiviert');
       if (Number(data.ttl_days || 0) > 0) statusBits.push(`Auto-Löschung nach ${data.ttl_days} Tagen`);
 
-      container.innerHTML = `
+      render(container, html`
         <div class="pub-drop-admin-stack">
-          ${accessMode === 'disabled' ? `
+          ${accessMode === 'disabled' ? html`
             <div class="alert-box" role="status">
               <strong>Öffentliche Ablage ohne Anmeldung deaktiviert</strong>
               <span>Besucher auf <code>/</code> sehen weder Dateien noch das Anfrageformular. Zum Freischalten <code>PUBLIC_DROPS_PIN</code> setzen oder <code>PUBLIC_DROPS_ALLOW_UNAUTHENTICATED=true</code> aktivieren.</span>
@@ -295,17 +295,17 @@ export function createFeatureModals({
           ` : ''}
 
           <div class="drop-mobi-info">
-            <strong>Format-Hinweis:</strong> Bitte möglichst <code>.mobi</code>-Dateien ablegen (für fremde Kindles). EPUBs aus deiner Bibliothek werden auf Wunsch automatisch nach <code>.mobi</code> konvertiert und isoliert in der Ablage gespeichert.${statusBits.length ? `<div class="meta-label u-mt-s1">${esc(statusBits.join(' · '))}</div>` : ''}
+            <strong>Format-Hinweis:</strong> Bitte möglichst <code>.mobi</code>-Dateien ablegen (für fremde Kindles). EPUBs aus deiner Bibliothek werden auf Wunsch automatisch nach <code>.mobi</code> konvertiert und isoliert in der Ablage gespeichert.${statusBits.length ? html`<div class="meta-label u-mt-s1">${statusBits.join(' · ')}</div>` : ''}
           </div>
 
-          ${lastWarnings.length ? `
+          ${lastWarnings.length ? html`
             <div class="drop-mobi-warn" role="alert">
               <strong>Warnung: Keine .mobi-Datei</strong>
-              <div>${lastWarnings.map((w) => `<div>${esc(w)}</div>`).join('')}</div>
+              <div>${lastWarnings.map((w) => html`<div>${w}</div>`)}</div>
             </div>
           ` : ''}
 
-          ${lastError ? `<div class="alert-box">${esc(lastError)}</div>` : ''}
+          ${lastError ? html`<div class="alert-box">${lastError}</div>` : ''}
 
           <div class="dropzone pub-drop-zone" id="admin-drop-zone">
             <input type="file" id="admin-drop-files" multiple hidden />
@@ -319,7 +319,7 @@ export function createFeatureModals({
             <div class="meta-label" id="admin-drop-progress" hidden></div>
           </div>
 
-          ${libraryFileBooks.length ? `
+          ${libraryFileBooks.length ? html`
             <div class="pub-drop-subblock">
               <div class="panel-head u-mb-s2">
                 <h4 class="shelf-title u-text-sm">Aus eigener Bibliothek bereitstellen</h4>
@@ -328,14 +328,14 @@ export function createFeatureModals({
               <div class="drop-lib-picker">
                 <div class="u-min-0">
                   <label class="sr-only" for="drop-lib-filter">Buch in Bibliothek filtern</label>
-                  <input type="search" id="drop-lib-filter" class="input input--sm" value="${esc(libPickerFilter)}" placeholder="Bibliothek filtern …" aria-label="Buch in Bibliothek filtern" />
+                  <input type="search" id="drop-lib-filter" class="input input--sm" value="${libPickerFilter}" placeholder="Bibliothek filtern …" aria-label="Buch in Bibliothek filtern" />
                 </div>
                 <div class="u-min-0">
                   <label class="sr-only" for="drop-lib-select">Buch aus Bibliothek wählen</label>
                   <select id="drop-lib-select" class="select u-w-full" aria-label="Buch aus Bibliothek wählen">
-                    ${filteredLibBooks.slice(0, 120).map((b) => `
-                      <option value="${esc(b.id)}">${esc(b.title)}${b.authors?.length ? ` (${esc(b.authors[0])})` : ''}</option>
-                    `).join('') || '<option value="">Kein Treffer</option>'}
+                    ${filteredLibBooks.slice(0, 120).map((b) => html`
+                      <option value="${b.id}">${b.title}${b.authors?.length ? ` (${b.authors[0]})` : ''}</option>
+                    `) || html`<option value="">Kein Treffer</option>`}
                   </select>
                 </div>
                 <div class="u-flex u-gap-s2 u-wrap">
@@ -349,76 +349,76 @@ export function createFeatureModals({
           <div class="pub-drop-subblock">
             <div class="panel-head u-mb-s2">
               <h4 class="shelf-title u-text-sm">Offene Buchanfragen (${openReqs.length})</h4>
-              ${doneReqs.length ? `<span class="meta-label">${doneReqs.length} erledigt</span>` : ''}
+              ${doneReqs.length ? html`<span class="meta-label">${doneReqs.length} erledigt</span>` : ''}
             </div>
-            ${requests.length ? `
+            ${requests.length ? html`
               <div class="pub-req-admin-list">
                 ${requests.map((r) => {
                   const libMatch = r.status === 'open' ? findLibraryMatchForRequest(r.title, r.author) : null;
-                  return `
+                  return html`
                     <div class="pub-req-admin-row ${r.status !== 'open' ? 'is-done' : ''}">
                       <div class="pub-req-admin-main">
                         <div>
-                          <strong>${esc(r.title)}</strong>
-                          ${r.author ? `<span class="meta-label"> · ${esc(r.author)}</span>` : ''}
+                          <strong>${r.title}</strong>
+                          ${r.author ? html`<span class="meta-label"> · ${r.author}</span>` : ''}
                         </div>
                         <div class="meta-label">
-                          ${r.requester_name ? `Von ${esc(r.requester_name)} · ` : ''}${esc(formatDate(r.created_at))}
+                          ${r.requester_name ? `Von ${r.requester_name} · ` : ''}${formatDate(r.created_at)}
                           ${r.status === 'fulfilled' ? ' · Erledigt' : r.status === 'dismissed' ? ' · Verworfen' : ''}
                           ${libMatch ? ` · In Bibliothek gefunden` : ''}
                         </div>
-                        ${r.note ? `<div class="meta-label">Notiz: „${esc(r.note)}“</div>` : ''}
+                        ${r.note ? html`<div class="meta-label">Notiz: „${r.note}“</div>` : ''}
                       </div>
                       <div class="pub-req-admin-actions">
-                        ${r.status === 'open' ? `
-                          ${libMatch ? `
-                            <button type="button" class="btn btn--outline btn--sm" data-req-lib-now="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Sofort aus Bibliothek nach .mobi kopieren/konvertieren">Sofort (.mobi)</button>
-                            <button type="button" class="btn btn--outline btn--sm" data-req-lib-queue="${esc(r.id)}" data-book-id="${esc(libMatch.id)}" title="Über Nacht nach .mobi konvertieren">Nacht-Queue</button>
+                        ${r.status === 'open' ? html`
+                          ${libMatch ? html`
+                            <button type="button" class="btn btn--outline btn--sm" data-req-lib-now="${r.id}" data-book-id="${libMatch.id}" title="Sofort aus Bibliothek nach .mobi kopieren/konvertieren">Sofort (.mobi)</button>
+                            <button type="button" class="btn btn--outline btn--sm" data-req-lib-queue="${r.id}" data-book-id="${libMatch.id}" title="Über Nacht nach .mobi konvertieren">Nacht-Queue</button>
                           ` : ''}
-                          <button type="button" class="btn btn--outline btn--sm" data-req-done="${esc(r.id)}" title="Anfrage als erledigt markieren">Erledigt</button>
-                        ` : `
-                          <button type="button" class="btn btn--outline btn--sm" data-req-reopen="${esc(r.id)}" title="Anfrage wieder öffnen">Wieder öffnen</button>
+                          <button type="button" class="btn btn--outline btn--sm" data-req-done="${r.id}" title="Anfrage als erledigt markieren">Erledigt</button>
+                        ` : html`
+                          <button type="button" class="btn btn--outline btn--sm" data-req-reopen="${r.id}" title="Anfrage wieder öffnen">Wieder öffnen</button>
                         `}
-                        <button type="button" class="btn btn--outline btn--sm" data-req-del="${esc(r.id)}" aria-label="Anfrage löschen" title="Anfrage löschen"><span aria-hidden="true">✕</span></button>
+                        <button type="button" class="btn btn--outline btn--sm" data-req-del="${r.id}" aria-label="Anfrage löschen" title="Anfrage löschen"><span aria-hidden="true">✕</span></button>
                       </div>
                     </div>`;
-                }).join('')}
+                })}
               </div>
-            ` : '<p class="meta-label">Aktuell liegen keine offenen Buchanfragen vor.</p>'}
+            ` : html`<p class="meta-label">Aktuell liegen keine offenen Buchanfragen vor.</p>`}
           </div>
 
           <div class="pub-drop-subblock">
             <div class="panel-head u-mb-s2">
               <h4 class="shelf-title u-text-sm">Öffentlich bereitgestellte Dateien (${files.length})</h4>
               <div class="u-flex u-gap-s2 u-wrap u-items-center">
-                ${files.length ? `<a href="${api.adminDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm">ZIP testen</a>` : ''}
-                ${files.length ? `<button type="button" class="btn btn--danger btn--sm" id="btn-admin-clear-drops" title="Alle öffentlich bereitgestellten Dateien entfernen">Alle leeren</button>` : ''}
+                ${files.length ? html`<a href="${api.adminDropsZipUrl()}" download="bibliothek-ebooks.zip" class="btn btn--outline btn--sm">ZIP testen</a>` : ''}
+                ${files.length ? html`<button type="button" class="btn btn--danger btn--sm" id="btn-admin-clear-drops" title="Alle öffentlich bereitgestellten Dateien entfernen">Alle leeren</button>` : ''}
               </div>
             </div>
-            ${nonMobiStored.length ? `
+            ${nonMobiStored.length ? html`
               <div class="drop-mobi-warn u-mb-s2">
                 <strong>Hinweis:</strong> ${nonMobiStored.length} ${nonMobiStored.length === 1 ? 'Datei ist keine .mobi-Datei' : 'Dateien sind keine .mobi-Dateien'}.
               </div>
             ` : ''}
-            ${files.length ? `
+            ${files.length ? html`
               <div class="pub-drop-file-list">
-                ${files.map((f) => `
+                ${files.map((f) => html`
                   <div class="file-row">
                     <div class="pub-drop-file-info">
-                      <span class="file-row-name">${esc(f.title)}${f.author ? ` · ${esc(f.author)}` : ''}</span>
-                      <span class="meta-label">${esc(f.original_name)} · ${fmtSize(f.file_size)}</span>
+                      <span class="file-row-name">${f.title}${f.author ? ` · ${f.author}` : ''}</span>
+                      <span class="meta-label">${f.original_name} · ${fmtSize(f.file_size)}</span>
                     </div>
                     <div class="file-row-actions">
-                      <span class="badge ${f.is_mobi ? '' : 'badge--abandoned'}">${esc((f.format || '?').toUpperCase())}${f.is_mobi ? '' : ' (kein .mobi)'}</span>
-                      <button type="button" class="btn btn--outline btn--sm" data-drop-del="${esc(f.id)}" aria-label="Datei entfernen" title="Diese Datei aus der öffentlichen Ablage entfernen">Entfernen</button>
+                      <span class="badge ${f.is_mobi ? '' : 'badge--abandoned'}">${(f.format || '?').toUpperCase()}${f.is_mobi ? '' : ' (kein .mobi)'}</span>
+                      <button type="button" class="btn btn--outline btn--sm" data-drop-del="${f.id}" aria-label="Datei entfernen" title="Diese Datei aus der öffentlichen Ablage entfernen">Entfernen</button>
                     </div>
                   </div>
-                `).join('')}
+                `)}
               </div>
-            ` : '<p class="meta-label">Noch keine Dateien für den öffentlichen Download abgelegt.</p>'}
+            ` : html`<p class="meta-label">Noch keine Dateien für den öffentlichen Download abgelegt.</p>`}
           </div>
         </div>
-      `;
+      `);
 
       async function handleUploadList(rawFiles) {
         const usable = [...rawFiles].filter((f) => f && f.name && !isIgnoredDropSidecar(f.webkitRelativePath || f.name));
@@ -491,9 +491,9 @@ export function createFeatureModals({
         const matches = ql
           ? libraryFileBooks.filter((b) => `${b.title} ${(b.authors || []).join(' ')}`.toLowerCase().includes(ql))
           : libraryFileBooks;
-        sel.innerHTML = matches.slice(0, 120).map((b) => `
-          <option value="${esc(b.id)}">${esc(b.title)}${b.authors?.length ? ` (${esc(b.authors[0])})` : ''}</option>
-        `).join('') || '<option value="">Kein Treffer</option>';
+        render(sel, html`${matches.slice(0, 120).map((b) => html`
+          <option value="${b.id}">${b.title}${b.authors?.length ? ` (${b.authors[0]})` : ''}</option>
+        `) || html`<option value="">Kein Treffer</option>`}`);
       });
 
       async function sendFromLibrary(bookId, requestId, mode, triggerBtn) {
@@ -639,34 +639,34 @@ export function createFeatureModals({
     function renderBookCol(book, otherBook) {
       const authors = (book.authors || []).join(', ') || 'Unbekannter Autor';
       const formats = (book.formats || []).length
-        ? `<span class="badge">${esc(book.formats.join(' / '))}</span>`
-        : '<span class="badge badge--nofile">Ohne Datei</span>';
-      const own = `<span class="badge badge--nofile">${esc(ownershipLabels[book.ownership] || book.ownership || 'Ohne Besitz')}</span>`;
-      const st = `<span class="badge badge--${esc(book.status || 'unread')}">${esc(statusLabels[book.status] || book.status || 'Ungelesen')}</span>`;
-      const pages = book.page_count ? `<span class="meta-label">${book.page_count} S.</span>` : '';
-      const isbn = book.isbn13 ? `<span class="meta-label">ISBN ${esc(book.isbn13)}</span>` : '';
+        ? html`<span class="badge">${book.formats.join(' / ')}</span>`
+        : html`<span class="badge badge--nofile">Ohne Datei</span>`;
+      const own = html`<span class="badge badge--nofile">${ownershipLabels[book.ownership] || book.ownership || 'Ohne Besitz'}</span>`;
+      const st = html`<span class="badge badge--${book.status || 'unread'}">${statusLabels[book.status] || book.status || 'Ungelesen'}</span>`;
+      const pages = book.page_count ? html`<span class="meta-label">${book.page_count} S.</span>` : '';
+      const isbn = book.isbn13 ? html`<span class="meta-label">ISBN ${book.isbn13}</span>` : '';
       const shelves = shelfNamesFor(book);
       const shelfLine = shelves.length
-        ? `<div class="dup-shelves">Regale: ${esc(shelves.join(', '))}</div>`
+        ? html`<div class="dup-shelves">Regale: ${shelves.join(', ')}</div>`
         : '';
       const cover = book.has_cover
-        ? `<img class="dup-cover" src="${api.coverUrl(book, true)}" alt="Cover von ${esc(book.title)}" loading="lazy" width="52" height="78" />`
-        : `<div class="dup-cover dup-cover--empty" aria-hidden="true">${esc((book.title || '?').slice(0, 1).toUpperCase())}</div>`;
+        ? html`<img class="dup-cover" src="${api.coverUrl(book, true)}" alt="Cover von ${book.title}" loading="lazy" width="52" height="78" />`
+        : html`<div class="dup-cover dup-cover--empty" aria-hidden="true">${(book.title || '?').slice(0, 1).toUpperCase()}</div>`;
 
-      return `
+      return html`
         <div class="dup-book-col">
           <div class="dup-book-head">
             ${cover}
             <div class="dup-book-info">
-              <a class="dup-book-title" href="#/book/${encodeURIComponent(book.id)}" data-dup-open="${esc(book.id)}">${esc(book.title)}</a>
-              ${book.subtitle ? `<div class="dup-book-sub">${esc(book.subtitle)}</div>` : ''}
-              <div class="meta-label">${esc(authors)}</div>
+              <a class="dup-book-title" href="#/book/${encodeURIComponent(book.id)}" data-dup-open="${book.id}">${book.title}</a>
+              ${book.subtitle ? html`<div class="dup-book-sub">${book.subtitle}</div>` : ''}
+              <div class="meta-label">${authors}</div>
               <div class="dup-meta-pills">${st}${own}${formats}</div>
-              ${(pages || isbn) ? `<div class="dup-meta-extra">${pages}${pages && isbn ? ' · ' : ''}${isbn}</div>` : ''}
+              ${(pages || isbn) ? html`<div class="dup-meta-extra">${pages}${pages && isbn ? ' · ' : ''}${isbn}</div>` : ''}
               ${shelfLine}
             </div>
           </div>
-          <button type="button" class="btn btn--outline btn--sm dup-keep-btn" data-dup-keep="${esc(book.id)}" data-dup-drop="${esc(otherBook.id)}" title="Dieses Buch behalten und das andere damit zusammenführen">
+          <button type="button" class="btn btn--outline btn--sm dup-keep-btn" data-dup-keep="${book.id}" data-dup-drop="${otherBook.id}" title="Dieses Buch behalten und das andere damit zusammenführen">
             Dieses behalten
           </button>
         </div>
@@ -679,16 +679,16 @@ export function createFeatureModals({
 
       async function loadAndRender() {
         loading = true;
-        body.innerHTML = '<div class="empty-state">Suche nach möglichen Duplikaten …</div>';
+        render(body, html`<div class="empty-state">Suche nach möglichen Duplikaten …</div>`);
         try {
           pairs = await api.listDuplicates();
         } catch (err) {
-          body.innerHTML = `
+          render(body, html`
             <div class="alert-box" role="alert">
               <strong>Duplikatprüfung fehlgeschlagen</strong>
-              <span>${esc(err.message)}</span>
+              <span>${err.message}</span>
               <button type="button" class="btn btn--outline btn--sm u-self-start" id="btn-dup-retry" title="Duplikatprüfung erneut starten">Erneut versuchen</button>
-            </div>`;
+            </div>`);
           $('#btn-dup-retry', body)?.addEventListener('click', loadAndRender);
           return;
         }
@@ -703,27 +703,27 @@ export function createFeatureModals({
           : `${pairs.length} mögliche Duplikate gefunden`;
 
         if (!pairs.length) {
-          body.innerHTML = `
+          render(body, html`
             <div class="empty-state">
               <strong>Keine möglichen Duplikate gefunden.</strong>
               <p class="meta-label u-mt-s2">Alle bekannten Paare wurden bereits geprüft oder zusammengeführt.</p>
               <button type="button" class="btn btn--outline btn--sm u-mt-s2" id="btn-dup-rescan" title="Bibliothek erneut auf Duplikate prüfen">Erneut prüfen</button>
             </div>
-          `;
+          `);
           $('#btn-dup-rescan', body)?.addEventListener('click', loadAndRender);
           return;
         }
 
-        body.innerHTML = `
+        render(body, html`
           <div class="dup-toolbar">
-            <span class="meta-label">${esc(countLabel)}</span>
+            <span class="meta-label">${countLabel}</span>
             <button type="button" class="btn btn--outline btn--sm" id="btn-dup-rescan" title="Bibliothek erneut auf Duplikate prüfen">Neu prüfen</button>
           </div>
           <div class="dup-pair-list">
-            ${pairs.map((p, idx) => `
+            ${pairs.map((p, idx) => html`
               <article class="panel dup-pair-card" data-dup-idx="${idx}">
                 <div class="dup-pair-head">
-                  <span class="meta-label">${esc(p.reason)}</span>
+                  <span class="meta-label">${p.reason}</span>
                   <span class="meta-label">Ähnlichkeit ${p.score}%</span>
                 </div>
                 <div class="dup-pair-grid">
@@ -733,18 +733,18 @@ export function createFeatureModals({
                 <div class="dup-pair-foot">
                   <span class="meta-label">Beim Zusammenführen kommt ein Buch in den Papierkorb. Als Ausgaben verbinden behält beide Bücher und ordnet sie demselben Werk zu.</span>
                   <div class="dup-pair-actions">
-                    <button type="button" class="btn btn--outline btn--sm" data-dup-link-a="${esc(p.book_a.id)}" data-dup-link-b="${esc(p.book_b.id)}" title="Beide Bücher bleiben und werden als Ausgaben desselben Werks gruppiert">
+                    <button type="button" class="btn btn--outline btn--sm" data-dup-link-a="${p.book_a.id}" data-dup-link-b="${p.book_b.id}" title="Beide Bücher bleiben und werden als Ausgaben desselben Werks gruppiert">
                       Als Ausgaben verbinden
                     </button>
-                    <button type="button" class="btn btn--outline btn--sm" data-dup-dismiss-a="${esc(p.book_a.id)}" data-dup-dismiss-b="${esc(p.book_b.id)}" title="Paar dauerhaft als kein Duplikat markieren">
+                    <button type="button" class="btn btn--outline btn--sm" data-dup-dismiss-a="${p.book_a.id}" data-dup-dismiss-b="${p.book_b.id}" title="Paar dauerhaft als kein Duplikat markieren">
                       Kein Duplikat
                     </button>
                   </div>
                 </div>
               </article>
-            `).join('')}
+            `)}
           </div>
-        `;
+        `);
 
         $('#btn-dup-rescan', body)?.addEventListener('click', loadAndRender);
 
@@ -902,19 +902,19 @@ export function createFeatureModals({
 
       async function loadAndRender() {
         loading = true;
-        body.innerHTML = '<div class="empty-state">Prüfe Metadaten-Qualität …</div>';
+        render(body, html`<div class="empty-state">Prüfe Metadaten-Qualität …</div>`);
         try {
           const list = await api.qualityIssues();
           if (!document.body.contains(body)) return;
           issues = Array.isArray(list) ? list : [];
         } catch (err) {
           if (!document.body.contains(body)) return;
-          body.innerHTML = `
+          render(body, html`
             <div class="alert-box" role="alert">
               <strong>Qualitätsprüfung fehlgeschlagen</strong>
-              <span>${esc(err.message)}</span>
+              <span>${err.message}</span>
               <button type="button" class="btn btn--outline btn--sm u-self-start" id="btn-quality-retry" title="Qualitätsprüfung erneut starten">Erneut versuchen</button>
-            </div>`;
+            </div>`);
           $('#btn-quality-retry', body)?.addEventListener('click', loadAndRender);
           return;
         }
@@ -931,20 +931,20 @@ export function createFeatureModals({
           : `${issues.length} offene Hinweise`;
 
         if (!issues.length) {
-          body.innerHTML = `
+          render(body, html`
             <div class="empty-state">
               <strong>Keine offenen Qualitätsprobleme.</strong>
               <p class="meta-label u-mt-s2">Alle Regeln sind erfüllt oder bereits geprüft. Manuelle Korrekturen bleiben geschützt.</p>
               <button type="button" class="btn btn--outline btn--sm u-mt-s2" id="btn-quality-rescan" title="Metadaten-Qualität erneut prüfen">Erneut prüfen</button>
             </div>
-          `;
+          `);
           $('#btn-quality-rescan', body)?.addEventListener('click', loadAndRender);
           return;
         }
 
-        body.innerHTML = `
+        render(body, html`
           <div class="dup-toolbar">
-            <span class="meta-label">${esc(countLabel)}</span>
+            <span class="meta-label">${countLabel}</span>
             <button type="button" class="btn btn--outline btn--sm" id="btn-quality-rescan" title="Metadaten-Qualität erneut prüfen">Neu prüfen</button>
           </div>
           <div class="quality-list">
@@ -959,39 +959,39 @@ export function createFeatureModals({
               const inputId = `qi-input-${idx}`;
               const inputType = (it.field === 'page_count' || it.field === 'series_index') ? 'number' : 'text';
               const inputExtra = it.field === 'page_count'
-                ? 'min="1" max="100000" step="1"'
+                ? html`min="1" max="100000" step="1"`
                 : it.field === 'series_index'
-                  ? 'min="0" max="100000" step="0.5"'
+                  ? html`min="0" max="100000" step="0.5"`
                   : '';
-              return `
+              return html`
                 <article class="panel quality-card" data-qi-card="${idx}">
                   <div class="quality-card-head">
                     <div>
-                      <a class="dup-book-title" href="#/book/${encodeURIComponent(it.book_id)}" data-qi-open>${esc(it.book_title || 'Unbenanntes Buch')}</a>
+                      <a class="dup-book-title" href="#/book/${encodeURIComponent(it.book_id)}" data-qi-open>${it.book_title || 'Unbenanntes Buch'}</a>
                       <div class="meta-label u-mt-s1">
-                        ${esc(info.label)} · Feld: ${esc(fieldLabel)} · Herkunft: ${esc(srcLabel)}
+                        ${info.label} · Feld: ${fieldLabel} · Herkunft: ${srcLabel}
                       </div>
                     </div>
-                    <span class="badge badge--abandoned">${esc(info.label)}</span>
+                    <span class="badge badge--abandoned">${info.label}</span>
                   </div>
                   <p class="body-copy u-text-sm u-m-0">
-                    <strong>Hinweis:</strong> ${esc(it.reason || info.explain)}
-                    ${info.explain && it.reason && info.explain !== it.reason ? `<span class="meta-label" style="display:block;margin-top:3px;">Regel: ${esc(info.explain)}</span>` : ''}
+                    <strong>Hinweis:</strong> ${it.reason || info.explain}
+                    ${info.explain && it.reason && info.explain !== it.reason ? html`<span class="u-block u-mt-s1 meta-label">Regel: ${info.explain}</span>` : ''}
                   </p>
                   <div class="quality-meta-grid">
                     <div class="quality-meta-cell">
                       <span class="meta-label">Aktueller Wert</span>
-                      <code>${esc(curText)}</code>
+                      <code>${curText}</code>
                     </div>
                     <div class="quality-meta-cell">
                       <span class="meta-label">Vorschlag</span>
-                      ${hasSuggestion ? `<code>${esc(it.suggested_value)}</code>` : '<span class="meta-label">Kein automatischer Vorschlag</span>'}
+                      ${hasSuggestion ? html`<code>${it.suggested_value}</code>` : html`<span class="meta-label">Kein automatischer Vorschlag</span>`}
                     </div>
                   </div>
                   <div class="quality-edit-row">
-                    <div class="field" style="flex:1 1 220px;">
-                      <label for="${inputId}">Korrigierter Wert (${esc(fieldLabel)})</label>
-                      <input type="${inputType}" ${inputExtra} id="${inputId}" class="input input--sm" data-qi-val="${idx}" value="${esc(hasSuggestion ? it.suggested_value : '')}" placeholder="${hasSuggestion ? esc(it.suggested_value) : `${esc(fieldLabel)} eingeben …`}" />
+                    <div class="u-grow field">
+                      <label for="${inputId}">Korrigierter Wert (${fieldLabel})</label>
+                      <input type="${inputType}" ${inputExtra} id="${inputId}" class="input input--sm" data-qi-val="${idx}" value="${hasSuggestion ? it.suggested_value : ''}" placeholder="${hasSuggestion ? it.suggested_value : `${fieldLabel} eingeben …`}" />
                     </div>
                     <div class="quality-actions">
                       <button type="button" class="btn btn--primary btn--sm" data-qi-apply="${idx}" title="Vorschlag oder eingegebenen Wert übernehmen">Übernehmen</button>
@@ -999,9 +999,9 @@ export function createFeatureModals({
                     </div>
                   </div>
                 </article>`;
-            }).join('')}
+            })}
           </div>
-        `;
+        `);
 
         $('#btn-quality-rescan', body)?.addEventListener('click', loadAndRender);
         body.querySelectorAll('[data-qi-open]').forEach((a) => {
@@ -1103,21 +1103,21 @@ export function createFeatureModals({
         it.ownership = card.querySelector('[data-imp-own]')?.value || 'none';
       }
 
-      function render() {
+      function draw() {
         const active = items.filter((x) => !x.dismissed);
         const remaining = active.filter((x) => !x.addedBookId).length;
         const addedCount = active.filter((x) => Boolean(x.addedBookId)).length;
 
         if (!active.length) {
-          body.innerHTML = `
+          render(body, html`
             <div class="empty-state">
               <strong>Alle Einträge bearbeitet.</strong>
               <p class="meta-label u-mt-s2">Keine offenen Bücher mehr in der Import-Nachbearbeitung.</p>
-            </div>`;
+            </div>`);
           return;
         }
 
-        body.innerHTML = `
+        render(body, html`
           <div class="dup-toolbar">
             <span class="meta-label">${remaining} offen${addedCount ? ` · ${addedCount} hinzugefügt` : ''}</span>
             <button type="button" class="btn btn--outline btn--sm" id="btn-imp-close-all" title="Nachbearbeitung schließen">Fertig</button>
@@ -1125,39 +1125,39 @@ export function createFeatureModals({
           <div class="imp-manual-list">
             ${active.map((it) => {
               if (it.addedBookId) {
-                return `
-                  <article class="panel imp-manual-card is-added" data-imp-card="${esc(it.uid)}">
-                    <div class="dup-pair-head" style="margin:0;padding:0;border:none;">
+                return html`
+                  <article class="panel imp-manual-card is-added" data-imp-card="${it.uid}">
+                    <div class="u-m-0 u-p-0 u-no-border dup-pair-head">
                       <div>
-                        <strong>${esc(it.addedTitle || it.title)}</strong>
+                        <strong>${it.addedTitle || it.title}</strong>
                         <span class="meta-label"> · erfolgreich angelegt</span>
                       </div>
                       <a href="#/book/${encodeURIComponent(it.addedBookId)}" class="btn btn--outline btn--sm" data-imp-open-book>Zum Buch</a>
                     </div>
                   </article>`;
               }
-              return `
-                <article class="panel imp-manual-card" data-imp-card="${esc(it.uid)}">
+              return html`
+                <article class="panel imp-manual-card" data-imp-card="${it.uid}">
                   <div class="dup-pair-head">
-                    <span class="meta-label">${esc(it.source)}</span>
-                    <span class="badge badge--abandoned">${esc(it.reason)}</span>
+                    <span class="meta-label">${it.source}</span>
+                    <span class="badge badge--abandoned">${it.reason}</span>
                   </div>
                   <div class="imp-manual-grid">
                     <div class="field">
-                      <label for="imp-title-${esc(it.uid)}">Titel *</label>
-                      <input type="text" id="imp-title-${esc(it.uid)}" class="input" data-imp-title value="${esc(it.title)}" placeholder="Buchtitel eingeben …" />
+                      <label for="imp-title-${it.uid}">Titel *</label>
+                      <input type="text" id="imp-title-${it.uid}" class="input" data-imp-title value="${it.title}" placeholder="Buchtitel eingeben …" />
                     </div>
                     <div class="field">
-                      <label for="imp-author-${esc(it.uid)}">Autor</label>
-                      <input type="text" id="imp-author-${esc(it.uid)}" class="input" data-imp-author value="${esc(it.author)}" placeholder="Autor" />
+                      <label for="imp-author-${it.uid}">Autor</label>
+                      <input type="text" id="imp-author-${it.uid}" class="input" data-imp-author value="${it.author}" placeholder="Autor" />
                     </div>
                     <div class="field">
-                      <label for="imp-isbn-${esc(it.uid)}">ISBN</label>
-                      <input type="text" id="imp-isbn-${esc(it.uid)}" class="input" data-imp-isbn value="${esc(it.isbn)}" placeholder="Optional" />
+                      <label for="imp-isbn-${it.uid}">ISBN</label>
+                      <input type="text" id="imp-isbn-${it.uid}" class="input" data-imp-isbn value="${it.isbn}" placeholder="Optional" />
                     </div>
                     <div class="field">
-                      <label for="imp-own-${esc(it.uid)}">Besitzart</label>
-                      <select id="imp-own-${esc(it.uid)}" class="select" data-imp-own>
+                      <label for="imp-own-${it.uid}">Besitzart</label>
+                      <select id="imp-own-${it.uid}" class="select" data-imp-own>
                         <option value="none" ${it.ownership === 'none' ? 'selected' : ''}>Ohne</option>
                         <option value="physical" ${it.ownership === 'physical' ? 'selected' : ''}>Physisch</option>
                         <option value="digital" ${it.ownership === 'digital' ? 'selected' : ''}>Digital</option>
@@ -1167,29 +1167,29 @@ export function createFeatureModals({
                     </div>
                   </div>
                   <div class="imp-manual-actions">
-                    <button type="button" class="btn btn--outline btn--sm" data-imp-search="${esc(it.uid)}" title="Passende Metadaten online suchen" ${it.searching ? 'disabled' : ''}>
+                    <button type="button" class="btn btn--outline btn--sm" data-imp-search="${it.uid}" title="Passende Metadaten online suchen" ${it.searching ? 'disabled' : ''}>
                       ${it.searching ? 'Suche …' : 'Online suchen'}
                     </button>
-                    <button type="button" class="btn btn--outline btn--sm" data-imp-create="${esc(it.uid)}" title="Buch mit den eingetragenen Angaben manuell anlegen">Manuell anlegen</button>
-                    <button type="button" class="btn btn--outline btn--sm" data-imp-skip="${esc(it.uid)}" title="Diesen Eintrag überspringen">Überspringen</button>
+                    <button type="button" class="btn btn--outline btn--sm" data-imp-create="${it.uid}" title="Buch mit den eingetragenen Angaben manuell anlegen">Manuell anlegen</button>
+                    <button type="button" class="btn btn--outline btn--sm" data-imp-skip="${it.uid}" title="Diesen Eintrag überspringen">Überspringen</button>
                   </div>
-                  ${Array.isArray(it.searchHits) ? `
+                  ${Array.isArray(it.searchHits) ? html`
                     <div class="imp-manual-search-hits">
-                      ${it.searchHits.length ? it.searchHits.map((h, hIdx) => `
+                      ${it.searchHits.length ? it.searchHits.map((h, hIdx) => html`
                         <div class="imp-manual-hit">
                           <div class="imp-manual-hit-info">
-                            <strong>${esc(h.title)}</strong>
-                            <span class="meta-label">${esc((h.authors || []).join(', ') || 'Unbekannter Autor')}${h.published_date ? ` · ${esc(h.published_date)}` : ''}${h.page_count ? ` · ${h.page_count} S.` : ''}</span>
+                            <strong>${h.title}</strong>
+                            <span class="meta-label">${(h.authors || []).join(', ') || 'Unbekannter Autor'}${h.published_date ? ` · ${h.published_date}` : ''}${h.page_count ? ` · ${h.page_count} S.` : ''}</span>
                           </div>
-                          <button type="button" class="btn btn--outline btn--sm" data-imp-pick="${esc(it.uid)}" data-imp-pick-idx="${hIdx}" title="Diesen Treffer übernehmen und Buch anlegen">Übernehmen</button>
+                          <button type="button" class="btn btn--outline btn--sm" data-imp-pick="${it.uid}" data-imp-pick-idx="${hIdx}" title="Diesen Treffer übernehmen und Buch anlegen">Übernehmen</button>
                         </div>
-                      `).join('') : '<p class="meta-label">Keine Online-Treffer gefunden. Du kannst das Buch direkt über „Manuell anlegen“ speichern.</p>'}
+                      `) : html`<p class="meta-label">Keine Online-Treffer gefunden. Du kannst das Buch direkt über „Manuell anlegen“ speichern.</p>`}
                     </div>
                   ` : ''}
                 </article>`;
-            }).join('')}
+            })}
           </div>
-        `;
+        `);
 
         $('#btn-imp-close-all', body)?.addEventListener('click', closeModal);
         body.querySelectorAll('[data-imp-open-book]').forEach((a) => {
@@ -1201,7 +1201,7 @@ export function createFeatureModals({
             const it = items.find((x) => x.uid === btn.dataset.impSkip);
             if (!it) return;
             it.dismissed = true;
-            render();
+            draw();
           });
         });
 
@@ -1216,7 +1216,7 @@ export function createFeatureModals({
               return;
             }
             it.searching = true;
-            render();
+            draw();
             try {
               const res = await api.searchMetadata(it.isbn ? { isbn: it.isbn, q } : { q });
               it.searchHits = (Array.isArray(res) ? res : []).slice(0, 5);
@@ -1225,7 +1225,7 @@ export function createFeatureModals({
               toast(err.message, 'error');
             } finally {
               it.searching = false;
-              render();
+              draw();
             }
           });
         });
@@ -1262,7 +1262,7 @@ export function createFeatureModals({
               await refreshLibrary();
               if (typeof onLibraryChanged === 'function') onLibraryChanged();
               toast(`„${created.title}“ angelegt.`, 'ok');
-              render();
+              draw();
             } catch (err) {
               toast(err.message, 'error');
               btn.disabled = false;
@@ -1302,7 +1302,7 @@ export function createFeatureModals({
               await refreshLibrary();
               if (typeof onLibraryChanged === 'function') onLibraryChanged();
               toast(`„${created.title}“ angelegt.`, 'ok');
-              render();
+              draw();
             } catch (err) {
               toast(err.message, 'error');
               btn.disabled = false;
@@ -1311,7 +1311,7 @@ export function createFeatureModals({
         });
       }
 
-      render();
+      draw();
     });
   }
 
@@ -1327,17 +1327,17 @@ export function createFeatureModals({
     };
 
     async function loadAndRender() {
-      container.innerHTML = '<p class="meta-label">Lade Nacht-Jobs &amp; Backups …</p>';
+      render(container, html`<p class="meta-label">Lade Nacht-Jobs &amp; Backups …</p>`);
       let data;
       try {
         data = await api.listJobs();
       } catch (err) {
-        container.innerHTML = `
+        render(container, html`
           <div class="alert-box" role="alert">
             <strong>Nacht-Jobs konnten nicht geladen werden</strong>
-            <span>${esc(err.message)}</span>
+            <span>${err.message}</span>
             <button type="button" class="btn btn--outline btn--sm u-self-start" id="btn-jobs-retry" title="Nacht-Jobs erneut laden">Erneut versuchen</button>
-          </div>`;
+          </div>`);
         $('#btn-jobs-retry', container)?.addEventListener('click', loadAndRender);
         return;
       }
@@ -1350,15 +1350,15 @@ export function createFeatureModals({
       const isAdmin = Boolean(data.is_admin);
       const isOff = String(s.nightly_job_time || '').toLowerCase() === 'off';
 
-      container.innerHTML = `
+      render(container, html`
         <div class="jobs-panel-stack">
-          ${isAdmin ? `
+          ${isAdmin ? html`
             <form id="jobs-settings-form" class="jobs-settings-grid">
               <div class="field">
                 <label for="job-time">Nachtlauf-Uhrzeit</label>
                 <div class="u-flex u-gap-s2 u-items-center">
-                  <input type="time" id="job-time" class="input input--sm" value="${isOff ? '03:00' : esc(s.nightly_job_time || '03:00')}" ${isOff ? 'disabled' : ''} />
-                  <label class="checkbox-row" style="margin:0;white-space:nowrap;">
+                  <input type="time" id="job-time" class="input input--sm" value="${isOff ? '03:00' : s.nightly_job_time || '03:00'}" ${isOff ? 'disabled' : ''} />
+                  <label class="u-m-0 u-nowrap checkbox-row">
                     <input type="checkbox" id="job-time-off" ${isOff ? 'checked' : ''} />
                     <span>Aus</span>
                   </label>
@@ -1376,20 +1376,20 @@ export function createFeatureModals({
                 <button type="submit" class="btn btn--outline btn--sm" title="Zeitplan und Aufbewahrungsfristen speichern">Zeitplan speichern</button>
               </div>
             </form>
-            ${s.last_run_date || s.last_run_summary || s.last_attempt_at ? `
-              <p class="meta-label">Letzter erfolgreicher Tageslauf: ${s.last_run_date ? esc(formatDate(s.last_run_date)) : 'noch keiner'}${s.last_run_summary ? ` · ${esc(s.last_run_summary)}` : ''}</p>
-              ${s.last_attempt_at ? `<p class="meta-label">Letzter Versuch: ${esc(formatDateTime(s.last_attempt_at))}${s.attempts_today > 1 ? ` · ${esc(String(s.attempts_today))} Versuche` : ''}</p>` : ''}
-              ${s.last_error ? `<div class="alert-box" role="status"><strong>Letzter Versuch fehlgeschlagen</strong><span>${esc(s.last_error)}</span><span class="meta-label">Wird automatisch bis zu 3-mal pro Tag im Abstand von 30 Min. wiederholt.</span></div>` : ''}
+            ${s.last_run_date || s.last_run_summary || s.last_attempt_at ? html`
+              <p class="meta-label">Letzter erfolgreicher Tageslauf: ${s.last_run_date ? formatDate(s.last_run_date) : 'noch keiner'}${s.last_run_summary ? ` · ${s.last_run_summary}` : ''}</p>
+              ${s.last_attempt_at ? html`<p class="meta-label">Letzter Versuch: ${formatDateTime(s.last_attempt_at)}${s.attempts_today > 1 ? ` · ${String(s.attempts_today)} Versuche` : ''}</p>` : ''}
+              ${s.last_error ? html`<div class="alert-box" role="status"><strong>Letzter Versuch fehlgeschlagen</strong><span>${s.last_error}</span><span class="meta-label">Wird automatisch bis zu 3-mal pro Tag im Abstand von 30 Min. wiederholt.</span></div>` : ''}
             ` : ''}
           ` : ''}
 
           <div class="jobs-action-bar">
-            ${isAdmin ? `
+            ${isAdmin ? html`
               <button type="button" class="btn btn--primary btn--sm" id="btn-jobs-run-now" title="Wartende Nacht-Jobs jetzt sofort ausführen" ${data.running || queuedCount === 0 ? 'disabled' : ''}>
                 ${data.running ? 'Läuft …' : `Queue jetzt ausführen (${queuedCount})`}
               </button>
             ` : ''}
-            ${finishedCount > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-jobs-clear-done" title="Abgeschlossene und fehlgeschlagene Jobs aus der Liste entfernen">Erledigte leeren (${finishedCount})</button>` : ''}
+            ${finishedCount > 0 ? html`<button type="button" class="btn btn--outline btn--sm" id="btn-jobs-clear-done" title="Abgeschlossene und fehlgeschlagene Jobs aus der Liste entfernen">Erledigte leeren (${finishedCount})</button>` : ''}
             <button type="button" class="btn btn--outline btn--sm" id="btn-jobs-refresh" aria-label="Status aktualisieren" title="Status aktualisieren"><span aria-hidden="true">↻</span></button>
           </div>
 
@@ -1398,7 +1398,7 @@ export function createFeatureModals({
               <h4 class="shelf-title u-text-sm">Warteschlange (${jobs.length})</h4>
               <span class="meta-label">${queuedCount} offen · sequentiell bei Nachtlauf</span>
             </div>
-            ${jobs.length ? `
+            ${jobs.length ? html`
               <div class="jobs-list">
                 ${jobs.map((j) => {
                   const statusClass = j.status === 'done'
@@ -1408,53 +1408,53 @@ export function createFeatureModals({
                       : j.status === 'running'
                         ? 'badge--reading'
                         : 'badge--nofile';
-                  return `
+                  return html`
                     <div class="jobs-row">
                       <div class="jobs-row-main">
                         <div>
-                          <strong>${esc(j.query_title || j.query_isbn || 'Buch-Job')}</strong>
-                          ${j.query_author ? `<span class="meta-label"> · ${esc(j.query_author)}</span>` : ''}
+                          <strong>${j.query_title || j.query_isbn || 'Buch-Job'}</strong>
+                          ${j.query_author ? html`<span class="meta-label"> · ${j.query_author}</span>` : ''}
                         </div>
                         <div class="meta-label">
-                          ${esc(KIND_LABELS[j.kind] || j.kind)} · ${esc(formatDate(j.created_at))}
-                          ${j.result_message ? ` · ${esc(j.result_message)}` : ''}
+                          ${KIND_LABELS[j.kind] || j.kind} · ${formatDate(j.created_at)}
+                          ${j.result_message ? ` · ${j.result_message}` : ''}
                         </div>
                       </div>
                       <div class="jobs-row-actions">
-                        <span class="badge ${statusClass}">${esc(STATUS_LABELS[j.status] || j.status)}</span>
-                        ${j.status !== 'running' ? `<button type="button" class="btn btn--outline btn--sm" data-job-del="${esc(j.id)}" aria-label="Job entfernen" title="Job aus der Warteschlange entfernen"><span aria-hidden="true">✕</span></button>` : ''}
+                        <span class="badge ${statusClass}">${STATUS_LABELS[j.status] || j.status}</span>
+                        ${j.status !== 'running' ? html`<button type="button" class="btn btn--outline btn--sm" data-job-del="${j.id}" aria-label="Job entfernen" title="Job aus der Warteschlange entfernen"><span aria-hidden="true">✕</span></button>` : ''}
                       </div>
                     </div>`;
-                }).join('')}
+                })}
               </div>
-            ` : '<p class="meta-label">Die Nacht-Queue ist leer.</p>'}
+            ` : html`<p class="meta-label">Die Nacht-Queue ist leer.</p>`}
           </div>
 
-          ${isAdmin ? `
+          ${isAdmin ? html`
             <div class="pub-drop-subblock">
               <div class="panel-head u-mb-s2">
                 <h4 class="shelf-title u-text-sm">SQLite-Datenbank-Backups (${backups.length})</h4>
                 <button type="button" class="btn btn--outline btn--sm" id="btn-backup-now" title="Datenbank-Backup jetzt sofort erstellen">Jetzt sichern</button>
               </div>
-              ${backups.length ? `
+              ${backups.length ? html`
                 <div class="pub-drop-file-list">
-                  ${backups.map((b) => `
+                  ${backups.map((b) => html`
                     <div class="file-row">
                       <div class="pub-drop-file-info">
-                        <span class="file-row-name">${esc(b.filename)}</span>
-                        <span class="meta-label">${fmtSize(b.size_bytes)}${b.modified_at ? ` · ${esc(formatDateTime(b.modified_at))}` : ''}</span>
+                        <span class="file-row-name">${b.filename}</span>
+                        <span class="meta-label">${fmtSize(b.size_bytes)}${b.modified_at ? ` · ${formatDateTime(b.modified_at)}` : ''}</span>
                       </div>
                       <div class="file-row-actions">
-                        <a href="${api.backupDownloadUrl(b.filename)}" download="${esc(b.filename)}" class="btn btn--outline btn--sm">Download</a>
+                        <a href="${api.backupDownloadUrl(b.filename)}" download="${b.filename}" class="btn btn--outline btn--sm">Download</a>
                       </div>
                     </div>
-                  `).join('')}
+                  `)}
                 </div>
-              ` : '<p class="meta-label">Noch kein Backup in /data/backups vorhanden. Wird automatisch nachts oder per Klick erstellt.</p>'}
+              ` : html`<p class="meta-label">Noch kein Backup in /data/backups vorhanden. Wird automatisch nachts oder per Klick erstellt.</p>`}
             </div>
           ` : ''}
         </div>
-      `;
+      `);
 
       const offChk = $('#job-time-off', container);
       const timeInput = $('#job-time', container);

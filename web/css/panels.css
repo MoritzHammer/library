@@ -76,7 +76,7 @@
 .bar-item { display: flex; flex-direction: column; gap: var(--space-1); }
 .bar-item-head { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); }
 .bar-track { height: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
-.bar-fill { height: 100%; background: var(--ink); }
+.bar-fill { width: var(--value, 0); height: 100%; background: var(--ink); }
 .bar-fill--blue { background: var(--blue); }
 .bar-fill--red { background: var(--red); }
 .bar-fill--yellow { background: var(--yellow); }
@@ -118,7 +118,7 @@
 }
 .onb-eyebrow { font-size: var(--text-sm); font-weight: 700; color: var(--ink-2); }
 .onb-progress { margin: var(--space-3) 0 0; height: 8px; background: var(--paper-2); border-block: 1px solid var(--ink); }
-.onb-progress > span { display: block; height: 100%; background: var(--ink); transition: width 0.2s ease; }
+.onb-progress > span { display: block; width: var(--value, 0); height: 100%; background: var(--ink); transition: width 0.2s ease; }
 .onb-title { font-size: var(--title-md); line-height: 1.05; margin: var(--space-5) var(--space-5) var(--space-2); font-family: var(--font-display); font-weight: 900; text-transform: uppercase; letter-spacing: 0.01em; }
 .onb-title:focus { outline: none; }
 .onb-body { padding: 0 var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
@@ -299,22 +299,6 @@
   padding: var(--space-7) var(--space-7); text-align: center; max-width: 520px;
   display: flex; flex-direction: column; gap: var(--space-3);
 }
-.toast-msg { flex: 1 1 auto; min-width: 0; }
-.toast-action {
-  flex: 0 0 auto;
-  min-height: 44px; padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1.5px solid var(--paper);
-  background: transparent; color: var(--paper);
-  font-size: var(--text-sm); font-weight: 700; letter-spacing: 0.02em;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-.toast-action:hover, .toast-action:focus-visible {
-  background: var(--paper); color: var(--ink);
-  outline: 2px solid var(--paper); outline-offset: 2px;
-}
-.toast--error { border-left-color: var(--red); }
-.toast--ok { border-left-color: var(--green); }
 
 .site-footer { border-top: 1px solid var(--line); padding-block: var(--space-4); }
 .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); }
@@ -324,7 +308,7 @@
   position: absolute; left: 0; right: 0; bottom: 0;
   height: 5px; background: rgba(16, 17, 19, 0.55); /* kit-ok: Schatten auf dem Buch */
 }
-.cover-progress-fill { height: 100%; background: var(--red); }
+.cover-progress-fill { width: var(--value, 0); height: 100%; background: var(--red); }
 
 /* ─── CUSTOM SHELF TOGGLES ─── */
 .shelf-chip-group { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -424,3 +408,6 @@ button.tag-chip:active { transform: translateY(1px); }
 }
 .reader-page p { margin-bottom: 1em; /* kit-ok: folgt der Schriftgröße im Reader */ }
 .reader-page img { max-width: 100%; height: auto; display: block; margin: 1.2em auto; /* kit-ok: folgt der Schriftgröße im Reader */ }
+
+.result-thumb--letter { display: flex; align-items: center; justify-content: center; color: var(--muted); font-family: var(--font-serif); font-size: var(--title-sm); }
+.cover-large { width: 120px; height: 160px; object-fit: cover; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }

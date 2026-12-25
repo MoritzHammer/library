@@ -145,6 +145,7 @@
 }
 
 .spine-hanging-vine {
+  left: var(--left, 0);
   position: absolute;
   top: -4px;
   z-index: 4;
@@ -515,7 +516,8 @@
   .spine-row { padding: var(--space-3) var(--space-2) 0; gap: var(--space-2) 2px; }
   .spine-plant,
   .spine-stack-deco { transform: scale(0.82); transform-origin: bottom center; }
-  .spine-hanging-vine { transform: scale(0.82); transform-origin: top center; }
+  .spine-hanging-vine {
+  left: var(--left, 0); transform: scale(0.82); transform-origin: top center; }
   .spine-plant--overhang { margin-bottom: calc(-1 * var(--space-3)); }
   .spine-book {
     width: clamp(28px, calc(var(--spine-w) * 0.8), 52px);

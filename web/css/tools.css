@@ -463,3 +463,5 @@ span.quote-cat-chip {
 .series-vol-tag {
   color: var(--ink-2);
 }
+
+.embed-frame { width: 100%; height: 200px; border: 0; }

@@ -1,8 +1,9 @@
 // Linksammlung in Entdecken: Quellen der eigenen Bestenlisten und weitere Empfehlungsseiten.
 // Nur Seiten mit Empfehlungen oder frei erlaubten E-Books aufnehmen, keine Download-Sammlungen.
 
+import { html, render } from '/kit/js/dom.js';
+import { fragment } from './html.js';
 import { api } from './api.js';
-import { esc } from './ui.js';
 
 const GROUPS = [
   {
@@ -85,27 +86,27 @@ const GROUPS = [
 ];
 
 function groupHtml({ id, title, links }, open) {
-  return `
+  return html`
     <details class="settings-more" data-link-group="${id}"${open ? ' open' : ''}>
-      <summary class="settings-more-sum"><span>${esc(title)} <span class="meta-label">${links.length}</span></span></summary>
+      <summary class="settings-more-sum"><span>${title} <span class="meta-label">${links.length}</span></span></summary>
       <ul class="disc-links" role="list">
-        ${links.map(([name, url, text]) => `
-          <li><a class="disc-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
-            <strong>${esc(name)} <span aria-hidden="true">↗</span></strong>
-            <span class="meta-label">${esc(text)}</span>
-          </a></li>`).join('')}
+        ${links.map(([name, url, text]) => html`
+          <li><a class="disc-link" href="${url}" target="_blank" rel="noopener noreferrer">
+            <strong>${name} <span aria-hidden="true">↗</span></strong>
+            <span class="meta-label">${text}</span>
+          </a></li>`)}
       </ul>
     </details>`;
 }
 
 /** Mountet die Linksammlung. Die Quellen der Bestenlisten kommen vom Server und bleiben so immer aktuell. */
 export async function mountLinkCollection(host) {
-  host.innerHTML = GROUPS.map((g) => groupHtml(g, false)).join('');
+  render(host, html`${GROUPS.map((g) => groupHtml(g, false))}`);
   try {
     const lists = await api.booklists();
     const links = lists.filter((l) => l.source_url).map((l) => [l.title, l.source_url, l.source_label]);
     if (links.length) {
-      host.insertAdjacentHTML('afterbegin', groupHtml({ id: 'bestenlisten', title: 'Quellen deiner Bestenlisten', links }, true));
+      host.prepend(fragment(groupHtml({ id: 'bestenlisten', title: 'Quellen deiner Bestenlisten', links }, true)));
     }
   } catch { /* Die Bestenlisten melden den Fehler in ihrem eigenen Bereich. */ }
 }

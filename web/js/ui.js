@@ -1,36 +1,33 @@
 // Shared UI, DOM, formatting, modal and book-form helpers (no app.js dependency).
 
+import { $, html, render } from '/kit/js/dom.js';
+import { toast as kitToast } from '/kit/js/ui.js';
+import { joinHtml } from './html.js';
 import { api } from './api.js';
 import { formatDate, formatDateTime, formatDayMonth, todayIso } from './dates.js';
 import { getCoverPrefs } from './cover-prefs.js';
 import { coverPlaceholderHtml } from './cover-placeholders.js';
 
-export const $ = (sel, root = document) => root.querySelector(sel);
+export { $ };
 
 export const ICO = {
-  dice: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg>',
-  inbox: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>',
-  check: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="9 12 11 14 15 10"/></svg>',
-  layers: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
-  tablet: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
-  sliders: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>',
-  ext: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
-  upload: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
-  scan: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>',
-  plus: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
-  search: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
-  image: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
-  edit: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>',
-  send: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
-  trash: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
-  refresh: '<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+  dice: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg>`,
+  inbox: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`,
+  check: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="9 12 11 14 15 10"/></svg>`,
+  layers: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
+  tablet: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`,
+  sliders: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>`,
+  ext: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
+  upload: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+  scan: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>`,
+  plus: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  search: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+  image: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`,
+  edit: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+  send: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`,
+  trash: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
+  refresh: html`<svg class="btn-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
 };
-
-export function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
 
 export function fmtStars(rating) {
   if (!rating) return '';
@@ -66,50 +63,9 @@ export function accentFor(id) {
   return accents[h % accents.length];
 }
 
-export function toast(msg, kindOrOpts = 'info', maybeOpts = {}) {
-  const opts = (kindOrOpts && typeof kindOrOpts === 'object')
-    ? kindOrOpts
-    : { ...(maybeOpts || {}), kind: kindOrOpts || 'info' };
-  const kind = opts.kind || 'info';
-  const stack = $('#toast-stack');
-  if (!stack) return;
-  const el = document.createElement('div');
-  el.className = `toast ${kind === 'error' ? 'toast--error' : kind === 'ok' ? 'toast--ok' : ''}`;
-
-  const textSpan = document.createElement('span');
-  textSpan.className = 'toast-msg';
-  textSpan.textContent = msg;
-  el.appendChild(textSpan);
-
-  let timer = null;
-  const removeToast = () => {
-    if (timer) window.clearTimeout(timer);
-    el.remove();
-  };
-
-  if (opts.actionLabel && typeof opts.onAction === 'function') {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'toast-action';
-    btn.textContent = opts.actionLabel;
-    btn.title = opts.actionTitle || opts.actionLabel;
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      removeToast();
-      try {
-        await opts.onAction();
-      } catch (err) {
-        toast(err?.message || 'Aktion fehlgeschlagen.', 'error');
-      }
-    });
-    el.appendChild(btn);
-  }
-
-  stack.appendChild(el);
-  const duration = Number.isFinite(opts.duration)
-    ? opts.duration
-    : (opts.actionLabel ? 8000 : 4200);
-  timer = window.setTimeout(removeToast, duration);
+/** Kurzform für den Toast des Kits: toast('Text', 'ok') oder toast('Text', { kind, actionLabel, onAction, duration }). */
+export function toast(msg, kindOrOpts = 'info', maybeOpts = {}) { // kit-ok: nur eine Kurzform
+  kitToast(msg, typeof kindOrOpts === 'object' && kindOrOpts ? kindOrOpts : { ...maybeOpts, kind: kindOrOpts || 'info' });
 }
 
 // ─── MODAL MANAGEMENT (WITH FOCUS TRAP, INERT BACKGROUND & FOCUS RESTORE, R-32 / T50) ───
@@ -172,7 +128,7 @@ export function openModal(title, renderFn, opts = {}) {
   if (dialog) dialog.classList.toggle('modal-dialog--wide', Boolean(opts.wide));
   if (dialog) dialog.classList.toggle('modal-dialog--full', Boolean(opts.full));
   modalTitle.textContent = title;
-  modalBody.innerHTML = '';
+  modalBody.replaceChildren();
   renderFn(modalBody);
   setBackgroundInert(true);
   modalBackdrop.hidden = false;
@@ -191,7 +147,7 @@ export function closeModal(restoreFocus = true) {
   const dialog = modalBackdrop.querySelector('.modal-dialog');
   if (dialog) dialog.classList.remove('modal-dialog--wide', 'modal-dialog--full');
   modalBackdrop.hidden = true;
-  modalBody.innerHTML = '';
+  modalBody.replaceChildren();
   document.body.style.overflow = '';
   setBackgroundInert(false);
   if (restoreFocus && lastFocusedEl && document.contains(lastFocusedEl)) {
@@ -219,30 +175,29 @@ function openStackedDialog({
       .split(/\n{2,}/)
       .map((p) => p.trim())
       .filter(Boolean)
-      .map((p) => `<p class="body-copy">${esc(p).replace(/\n/g, '<br>')}</p>`)
-      .join('');
+      .map((p) => html`<p class="body-copy">${joinHtml(p.split('\n'), html`<br>`)}</p>`);
     const inputHtml = input
-      ? `<div class="field u-mt-s3">
-          ${input.label ? `<label class="meta-label" for="${uid}-input">${esc(input.label)}</label>` : ''}
-          <input type="text" id="${uid}-input" class="input" value="${esc(input.defaultValue || '')}" placeholder="${esc(input.placeholder || '')}" ${input.readOnly ? 'readonly' : ''} />
+      ? html`<div class="field u-mt-s3">
+          ${input.label ? html`<label class="meta-label" for="${uid}-input">${input.label}</label>` : ''}
+          <input type="text" id="${uid}-input" class="input" value="${input.defaultValue || ''}" placeholder="${input.placeholder || ''}" ${input.readOnly ? 'readonly' : ''} />
         </div>`
       : '';
 
-    backdrop.innerHTML = `
-      <div class="modal-dialog confirm-dialog" role="${danger ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="${uid}-title" ${paragraphs ? `aria-describedby="${uid}-desc"` : ''}>
+    render(backdrop, html`
+      <div class="modal-dialog confirm-dialog" role="${danger ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="${uid}-title" ${paragraphs.length ? html`aria-describedby="${uid}-desc"` : ''}>
         <div class="modal-head">
-          <h2 id="${uid}-title">${esc(title)}</h2>
+          <h2 id="${uid}-title">${title}</h2>
           <button type="button" class="icon-btn confirm-close" aria-label="Dialog schließen" title="Schließen"><span aria-hidden="true">✕</span></button>
         </div>
         <div class="modal-body">
-          ${paragraphs ? `<div id="${uid}-desc">${paragraphs}</div>` : ''}
+          ${paragraphs.length ? html`<div id="${uid}-desc">${paragraphs}</div>` : ''}
           ${inputHtml}
           <div class="form-actions confirm-actions">
-            ${cancelLabel ? `<button type="button" class="btn btn--outline confirm-cancel">${esc(cancelLabel)}</button>` : ''}
-            <button type="button" class="btn ${danger ? 'btn--danger' : 'btn--primary'} confirm-ok">${esc(confirmLabel)}</button>
+            ${cancelLabel ? html`<button type="button" class="btn btn--outline confirm-cancel">${cancelLabel}</button>` : ''}
+            <button type="button" class="btn ${danger ? 'btn--danger' : 'btn--primary'} confirm-ok">${confirmLabel}</button>
           </div>
         </div>
-      </div>`;
+      </div>`);
 
     document.body.appendChild(backdrop);
     const dialogEl = backdrop.querySelector('.confirm-dialog');
@@ -358,7 +313,7 @@ export function renderCoverMarkup(book, thumb = true) {
   const author = (book.authors || [])[0] || '';
   const prefs = getCoverPrefs();
   if (book.has_cover && !prefs.placeholdersForAll) {
-    return `<img class="book-cover-img" src="${api.coverUrl(book, thumb)}" alt="Cover von ${esc(book.title)}" data-book-id="${esc(book.id)}" data-title="${esc(book.title)}" data-author="${esc(author || 'Ohne Autor')}" data-accent="${accentFor(book.id)}" loading="lazy" width="360" height="540" />`;
+    return html`<img class="book-cover-img" src="${api.coverUrl(book, thumb)}" alt="Cover von ${book.title}" data-book-id="${book.id}" data-title="${book.title}" data-author="${author || 'Ohne Autor'}" data-accent="${accentFor(book.id)}" loading="lazy" width="360" height="540" />`;
   }
   return coverFallbackHtml({ id: book.id, title: book.title, author, accent: accentFor(book.id) });
 }
@@ -381,11 +336,11 @@ export function daysUntilDue(ymd) {
 export function renderDueBadge(ymd) {
   const diff = daysUntilDue(ymd);
   if (diff === null) return '';
-  if (diff < 0) return `<span class="badge badge--abandoned" title="Leihfrist abgelaufen am ${esc(fmtDateDe(ymd))}">Überfällig (${Math.abs(diff)} T.)</span>`;
-  if (diff === 0) return `<span class="badge badge--abandoned" title="Heute fällig (${esc(fmtDateDe(ymd))})">Heute fällig</span>`;
-  if (diff <= 3) return `<span class="badge badge--abandoned" title="Fällig am ${esc(fmtDateDe(ymd))}">Noch ${diff} T.</span>`;
-  if (diff <= 14) return `<span class="badge badge--library" title="Fällig am ${esc(fmtDateDe(ymd))}">Noch ${diff} T.</span>`;
-  return `<span class="badge badge--library" title="Fällig am ${esc(fmtDateDe(ymd))}">Bis ${esc(formatDayMonth(ymd))}</span>`;
+  if (diff < 0) return html`<span class="badge badge--abandoned" title="Leihfrist abgelaufen am ${fmtDateDe(ymd)}">Überfällig (${Math.abs(diff)} T.)</span>`;
+  if (diff === 0) return html`<span class="badge badge--abandoned" title="Heute fällig (${fmtDateDe(ymd)})">Heute fällig</span>`;
+  if (diff <= 3) return html`<span class="badge badge--abandoned" title="Fällig am ${fmtDateDe(ymd)}">Noch ${diff} T.</span>`;
+  if (diff <= 14) return html`<span class="badge badge--library" title="Fällig am ${fmtDateDe(ymd)}">Noch ${diff} T.</span>`;
+  return html`<span class="badge badge--library" title="Fällig am ${fmtDateDe(ymd)}">Bis ${formatDayMonth(ymd)}</span>`;
 }
 
 export function priorityConfig(status, ownership, onWishlist) {
@@ -466,12 +421,12 @@ export function rankAfterStatus(prevStatus, nextStatus, rank) {
 }
 
 export function renderPriorityOptions(selectedRank, cfg) {
-  return `
+  return html`
     <option value="">Ohne Rang</option>
     ${Array.from({ length: 10 }, (_, idx) => 10 - idx).map((n) => {
       const hint = n === 10 ? ` (${cfg.highHint})` : n === 1 ? ` (${cfg.lowHint})` : '';
-      return `<option value="${n}" ${selectedRank === n ? 'selected' : ''}>${n} / 10${hint}</option>`;
-    }).join('')}
+      return html`<option value="${n}" ${selectedRank === n ? 'selected' : ''}>${n} / 10${hint}</option>`;
+    })}
   `;
 }
 
@@ -525,7 +480,7 @@ export function nextStarRating(star, currentRating) {
 }
 
 export function renderHalfStars(currentRating) {
-  let html = '';
+  let markup = '';
   for (let star = 1; star <= 5; star++) {
     const leftVal = star * 2 - 1;
     const rightVal = star * 2;
@@ -534,23 +489,23 @@ export function renderHalfStars(currentRating) {
     const fillAttr = fill === 'full' ? 'var(--yellow)' : fill === 'half' ? `url(#${gradId})` : 'none';
     const nextVal = nextStarRating(star, currentRating);
     const label = `${(nextVal / 2).toFixed(1).replace('.', ',')} Sterne wählen`;
-    html += `
+    markup = html`${markup}${html`
       <button type="button" class="star-btn" data-star="${star}" aria-label="${label}" title="${label} (erneut klicken für halben Stern)">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          ${fill === 'half' ? `<defs><linearGradient id="${gradId}"><stop offset="50%" stop-color="var(--yellow)"/><stop offset="50%" stop-color="transparent"/></linearGradient></defs>` : ''}
+          ${fill === 'half' ? html`<defs><linearGradient id="${gradId}"><stop offset="50%" stop-color="var(--yellow)"/><stop offset="50%" stop-color="transparent"/></linearGradient></defs>` : ''}
           <path d="M12 2.4l2.9 6 6.6.9-4.8 4.6 1.2 6.6L12 17.3 6.1 20.5l1.2-6.6-4.8-4.6 6.6-.9L12 2.4z"
                 fill="${fillAttr}" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"/>
         </svg>
-      </button>`;
+      </button>`}`;
   }
-  return html;
+  return markup;
 }
 
 export function renderRatingHistoryHtml(history) {
   if (!history || !history.length) {
-    return '<p class="meta-label u-mt-s1">Noch keine Sternbewertungen protokolliert. Wähle oben 1 bis 5 Sterne, um eine Bewertung festzuhalten.</p>';
+    return html`<p class="meta-label u-mt-s1">Noch keine Sternbewertungen protokolliert. Wähle oben 1 bis 5 Sterne, um eine Bewertung festzuhalten.</p>`;
   }
-  return `
+  return html`
     <ol class="rating-history-list">
       ${history.map((entry, idx) => {
         const prev = history[idx + 1];
@@ -559,24 +514,24 @@ export function renderRatingHistoryHtml(history) {
           const diff = (entry.rating - prev.rating) / 2;
           const sign = diff > 0 ? '+' : '−';
           const cls = diff > 0 ? 'rh-delta--up' : 'rh-delta--down';
-          deltaHtml = `<span class="rh-delta ${cls}">${sign}${Math.abs(diff).toFixed(1).replace('.', ',')} ★</span>`;
+          deltaHtml = html`<span class="rh-delta ${cls}">${sign}${Math.abs(diff).toFixed(1).replace('.', ',')} ★</span>`;
         }
-        return `
+        return html`
           <li class="rating-history-item">
-            <span class="meta-label">${esc(fmtDateTimeDe(entry.changed_at))}</span>
+            <span class="meta-label">${fmtDateTimeDe(entry.changed_at)}</span>
             <span class="rating-history-val">
-              ${entry.rating != null ? `<strong>${fmtStars(entry.rating)}</strong>` : '<span class="meta-label">Bewertung entfernt</span>'}
+              ${entry.rating != null ? html`<strong>${fmtStars(entry.rating)}</strong>` : html`<span class="meta-label">Bewertung entfernt</span>`}
               ${deltaHtml}
             </span>
           </li>`;
-      }).join('')}
+      })}
     </ol>`;
 }
 
 export function renderMetaResultCard(c, idx, actionLabel, showOwned = true, showQuickRead = false) {
   const thumb = c.cover_url
-    ? `<img class="result-thumb" src="${api.proxyCoverUrl(c.cover_url)}" alt="${esc(c.title)}" loading="lazy" width="64" height="96" />`
-    : '<div class="result-thumb"></div>';
+    ? html`<img class="result-thumb" src="${api.proxyCoverUrl(c.cover_url)}" alt="${c.title}" loading="lazy" width="64" height="96" />`
+    : html`<div class="result-thumb"></div>`;
   const bits = [
     c.source,
     (c.authors || []).join(', '),
@@ -585,44 +540,44 @@ export function renderMetaResultCard(c, idx, actionLabel, showOwned = true, show
     c.isbn13,
   ].filter(Boolean).join(', ');
 
-  return `
+  return html`
     <div class="result-card">
       ${thumb}
       <div class="result-info">
         <div class="result-title">
-          ${esc(c.title)}
-          ${showOwned && c.existing_book_id ? ' <span class="badge badge--read">Bereits vorhanden</span>' : ''}
+          ${c.title}
+          ${showOwned && c.existing_book_id ? html` <span class="badge badge--read">Bereits vorhanden</span>` : ''}
         </div>
-        <div class="result-meta">${esc(bits)}</div>
-        ${c.genres?.length ? `<div class="result-meta">Genres: ${esc(c.genres.join(', '))}</div>` : ''}
+        <div class="result-meta">${bits}</div>
+        ${c.genres?.length ? html`<div class="result-meta">Genres: ${c.genres.join(', ')}</div>` : ''}
       </div>
       <div class="result-actions u-flex u-gap-s2 u-wrap">
-        ${showOwned && c.existing_book_id ? `<a href="#/book/${esc(c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
-        ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mwish="${idx}" title="Buch direkt auf die Wunschliste setzen">+ Wunschliste</button>` : ''}
-        ${showQuickRead ? `<button type="button" class="btn btn--outline btn--sm" data-mread="${idx}" title="Buch direkt als gelesen eintragen"><span aria-hidden="true">✓</span> Gelesen</button>` : ''}
-        <button type="button" class="btn btn--outline btn--sm" data-midx="${idx}" title="${esc(actionLabel === 'Übernehmen' ? 'Metadaten dieses Treffers übernehmen' : 'Buch zur Bibliothek hinzufügen')}">${esc(actionLabel)}</button>
+        ${showOwned && c.existing_book_id ? html`<a href="#/book/${c.existing_book_id}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
+        ${showQuickRead ? html`<button type="button" class="btn btn--outline btn--sm" data-mwish="${idx}" title="Buch direkt auf die Wunschliste setzen">+ Wunschliste</button>` : ''}
+        ${showQuickRead ? html`<button type="button" class="btn btn--outline btn--sm" data-mread="${idx}" title="Buch direkt als gelesen eintragen"><span aria-hidden="true">✓</span> Gelesen</button>` : ''}
+        <button type="button" class="btn btn--outline btn--sm" data-midx="${idx}" title="${actionLabel === 'Übernehmen' ? 'Metadaten dieses Treffers übernehmen' : 'Buch zur Bibliothek hinzufügen'}">${actionLabel}</button>
       </div>
     </div>`;
 }
 
 export function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew = false) {
   const defaultAdded = (b.added_at || b.created_at || todayIso()).slice(0, 10);
-  return `
+  return html`
     <form id="book-meta-form">
       <div class="form-grid u-mb-s3">
-        <div class="field"><label for="bf-title">Titel *</label><input id="bf-title" name="title" class="input" value="${esc(b.title || '')}" required /></div>
-        <div class="field"><label for="bf-sub">Untertitel</label><input id="bf-sub" name="subtitle" class="input" value="${esc(b.subtitle || '')}" /></div>
-        <div class="field"><label for="bf-authors">Autoren (kommagetrennt)</label><input id="bf-authors" name="authors" class="input" value="${esc((b.authors || []).join(', '))}" /></div>
-        <div class="field"><label for="bf-genres">Genres (kommagetrennt)</label><input id="bf-genres" name="genres" class="input" value="${esc((b.genres || []).join(', '))}" placeholder="z. B. Sci-Fi, Sachbuch" /></div>
-        <div class="field"><label for="bf-pages">Seitenzahl</label><input id="bf-pages" name="page_count" type="number" min="0" max="100000" class="input" value="${esc(b.page_count ?? '')}" /></div>
-        <div class="field"><label for="bf-isbn">ISBN-10 / ISBN-13</label><input id="bf-isbn" name="isbn13" class="input" value="${esc(b.isbn13 || b.isbn10 || '')}" /></div>
-        <div class="field"><label for="bf-pub">Verlag</label><input id="bf-pub" name="publisher" class="input" value="${esc(b.publisher || '')}" /></div>
-        <div class="field"><label for="bf-date">Erscheinungsjahr / -datum</label><input id="bf-date" name="published_date" class="input" value="${esc(b.published_date || '')}" placeholder="2024" /></div>
-        <div class="field"><label for="bf-added">Hinzugefügt am</label><input id="bf-added" name="added_at" type="date" class="input" value="${esc(defaultAdded)}" /></div>
-        <div class="field"><label for="bf-lang">Sprache (z. B. de, en)</label><input id="bf-lang" name="language" class="input" value="${esc(b.language || '')}" /></div>
-        <div class="field"><label for="bf-series">Reihe</label><input id="bf-series" name="series" class="input" value="${esc(b.series || '')}" /></div>
-        <div class="field"><label for="bf-sidx">Band-Nr.</label><input id="bf-sidx" name="series_index" type="number" step="0.5" class="input" value="${esc(b.series_index ?? '')}" /></div>
-        ${isNew ? `
+        <div class="field"><label for="bf-title">Titel *</label><input id="bf-title" name="title" class="input" value="${b.title || ''}" required /></div>
+        <div class="field"><label for="bf-sub">Untertitel</label><input id="bf-sub" name="subtitle" class="input" value="${b.subtitle || ''}" /></div>
+        <div class="field"><label for="bf-authors">Autoren (kommagetrennt)</label><input id="bf-authors" name="authors" class="input" value="${(b.authors || []).join(', ')}" /></div>
+        <div class="field"><label for="bf-genres">Genres (kommagetrennt)</label><input id="bf-genres" name="genres" class="input" value="${(b.genres || []).join(', ')}" placeholder="z. B. Sci-Fi, Sachbuch" /></div>
+        <div class="field"><label for="bf-pages">Seitenzahl</label><input id="bf-pages" name="page_count" type="number" min="0" max="100000" class="input" value="${b.page_count ?? ''}" /></div>
+        <div class="field"><label for="bf-isbn">ISBN-10 / ISBN-13</label><input id="bf-isbn" name="isbn13" class="input" value="${b.isbn13 || b.isbn10 || ''}" /></div>
+        <div class="field"><label for="bf-pub">Verlag</label><input id="bf-pub" name="publisher" class="input" value="${b.publisher || ''}" /></div>
+        <div class="field"><label for="bf-date">Erscheinungsjahr / -datum</label><input id="bf-date" name="published_date" class="input" value="${b.published_date || ''}" placeholder="2024" /></div>
+        <div class="field"><label for="bf-added">Hinzugefügt am</label><input id="bf-added" name="added_at" type="date" class="input" value="${defaultAdded}" /></div>
+        <div class="field"><label for="bf-lang">Sprache (z. B. de, en)</label><input id="bf-lang" name="language" class="input" value="${b.language || ''}" /></div>
+        <div class="field"><label for="bf-series">Reihe</label><input id="bf-series" name="series" class="input" value="${b.series || ''}" /></div>
+        <div class="field"><label for="bf-sidx">Band-Nr.</label><input id="bf-sidx" name="series_index" type="number" step="0.5" class="input" value="${b.series_index ?? ''}" /></div>
+        ${isNew ? html`
           <div class="field">
             <label for="bf-ownership">Besitzart</label>
             <select id="bf-ownership" name="ownership" class="select u-w-full">
@@ -635,7 +590,7 @@ export function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew =
           </div>
         ` : ''}
       </div>
-      ${isNew ? `
+      ${isNew ? html`
         <label class="checkbox-row u-mb-s2">
           <input type="checkbox" id="bf-wishlist" name="add_to_wishlist" value="1" />
           <span>Direkt auf meine Standard-Wunschliste setzen</span>
@@ -643,10 +598,10 @@ export function renderBookFormHtml(b = {}, submitLabel = 'Buch anlegen', isNew =
       ` : ''}
       <div class="field u-mb-s3">
         <label for="bf-desc">Beschreibung</label>
-        <textarea id="bf-desc" name="description" class="textarea">${esc(b.description || '')}</textarea>
+        <textarea id="bf-desc" name="description" class="textarea">${b.description || ''}</textarea>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn--primary" title="${esc(submitLabel)}">${esc(submitLabel)}</button>
+        <button type="submit" class="btn btn--primary" title="${submitLabel}">${submitLabel}</button>
       </div>
     </form>`;
 }

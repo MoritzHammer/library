@@ -2,8 +2,9 @@
 // (nur im Browser gemerkt, frühestens am nächsten Tag) und „Nicht mehr anzeigen“ (auf dem Server,
 // gilt auf allen Geräten). Mitten drin verlassen: auf der Übersicht erscheint ein ruhiger Hinweis.
 // Wird per dynamischem import() geladen, nur wenn der Server die Einrichtung noch als offen meldet.
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { esc, toast } from './ui.js';
+import { toast } from './ui.js';
 import { renderBackgroundBlock } from './ui-prefs.js';
 import { setCoverPrefs, getCoverPrefs } from './cover-prefs.js';
 import { modeSegmentHtml, mountUserMenus } from './user-menu.js';
@@ -74,12 +75,12 @@ export function mountResumeHint(viewRoot, { state, deps, startTour = null } = {}
   const el = document.createElement('section');
   el.className = 'panel onb-resume';
   el.id = 'onb-resume';
-  el.innerHTML = `
+  render(el, html`
     <h2 class="panel-title">Einrichtung fortsetzen (Schritt ${step + 1} von ${total})</h2>
     <div class="settings-setup-actions">
       <button type="button" class="btn btn--primary btn--sm" data-onb-resume>Fortsetzen</button>
       <button type="button" class="btn btn--outline btn--sm" data-onb-never>Nicht mehr anzeigen</button>
-    </div>`;
+    </div>`);
   viewRoot.prepend(el);
   el.querySelector('[data-onb-resume]').addEventListener('click', () => {
     el.remove();
@@ -138,7 +139,7 @@ function buildSteps(state) {
 }
 
 function exitRowHtml() {
-  return `
+  return html`
     <div class="onb-exit" id="onb-exit" hidden>
       <p class="hint">Wie soll es weitergehen?</p>
       <div class="onb-exit-actions">
@@ -156,29 +157,29 @@ function renderStep() {
   const isFirst = index === 0;
   const isLast = index === total - 1;
   store.set(keysFor(active.state.me).step, index);
-  root.innerHTML = `
+  render(root, html`
     <div class="onb-panel" tabindex="-1">
       <header class="onb-head">
         <span class="onb-eyebrow">Schritt ${index + 1} von ${total}</span>
-        ${isFirst ? '' : '<button type="button" class="btn btn--outline btn--sm" id="onb-exit-toggle" aria-expanded="false" title="Einrichtung verlassen">Beenden</button>'}
+        ${isFirst ? '' : html`<button type="button" class="btn btn--outline btn--sm" id="onb-exit-toggle" aria-expanded="false" title="Einrichtung verlassen">Beenden</button>`}
       </header>
       <div class="onb-progress" role="progressbar" aria-label="Fortschritt der Einrichtung" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${index + 1}" aria-valuetext="Schritt ${index + 1} von ${total}">
-        <span style="width:${pct}%"></span>
+        <span data-vars="--value:${pct}%"></span>
       </div>
-      <h2 class="onb-title" id="onb-title">${esc(step.title)}</h2>
+      <h2 class="onb-title" id="onb-title">${step.title}</h2>
       <div class="onb-body" id="onb-body"></div>
       <p class="onb-error" id="onb-error" role="alert" hidden></p>
       ${isFirst ? '' : exitRowHtml()}
       <footer class="onb-foot">
         <button type="button" class="btn btn--outline" id="onb-back" ${isFirst ? 'hidden' : ''} title="Zum vorherigen Schritt">Zurück</button>
         <span class="onb-foot-end">
-          ${isFirst ? '<button type="button" class="btn btn--outline" id="onb-later0" title="Später erinnern, frühestens morgen">Später</button><button type="button" class="btn btn--outline" id="onb-never0" title="Einrichtung nicht mehr anbieten">Nicht mehr anzeigen</button>' : ''}
-          ${!isFirst && !isLast ? '<button type="button" class="btn btn--outline" id="onb-skip" title="Diesen Schritt überspringen">Schritt überspringen</button>' : ''}
-          ${isLast ? '<button type="button" class="btn btn--outline" id="onb-tour" title="Funktionen in einer kurzen Tour zeigen">Funktionen zeigen</button>' : ''}
+          ${isFirst ? html`<button type="button" class="btn btn--outline" id="onb-later0" title="Später erinnern, frühestens morgen">Später</button><button type="button" class="btn btn--outline" id="onb-never0" title="Einrichtung nicht mehr anbieten">Nicht mehr anzeigen</button>` : ''}
+          ${!isFirst && !isLast ? html`<button type="button" class="btn btn--outline" id="onb-skip" title="Diesen Schritt überspringen">Schritt überspringen</button>` : ''}
+          ${isLast ? html`<button type="button" class="btn btn--outline" id="onb-tour" title="Funktionen in einer kurzen Tour zeigen">Funktionen zeigen</button>` : ''}
           <button type="button" class="btn ${isLast ? 'btn--accent' : 'btn--primary'}" id="onb-next" title="${isFirst ? 'Einrichtung starten' : isLast ? 'Einrichtung abschließen' : 'Weiter'}">${isFirst ? 'Einrichtung starten' : isLast ? 'Loslegen' : 'Weiter'}</button>
         </span>
       </footer>
-    </div>`;
+    </div>`);
   const body = root.querySelector('#onb-body');
   step.render(body, active);
   syncModeButtons();
@@ -314,14 +315,14 @@ function onKeydown(e) {
 
 function renderWelcome(host, ctx) {
   const me = ctx.state.me || {};
-  host.innerHTML = `
+  render(host, html`
     <div class="onb-brand">${brandMarkGridSvg()}</div>
     <p class="onb-lead">Schön, dass du da bist. In zwei Minuten richtest du die Bibliothek ein. Jeder Schritt ist überspringbar, und alles lässt sich unter Mehr, Einstellungen ändern.</p>
     <div class="field onb-field">
       <label for="onb-name">Anzeigename</label>
-      <input type="text" id="onb-name" class="input" maxlength="60" value="${esc(me.display_name || '')}" placeholder="${esc(me.username || '')}" autocomplete="nickname" />
+      <input type="text" id="onb-name" class="input" maxlength="60" value="${me.display_name || ''}" placeholder="${me.username || ''}" autocomplete="nickname" />
       <span class="meta-label">So erscheinst du im Menü und im Lesekreis.</span>
-    </div>`;
+    </div>`);
 }
 
 async function saveWelcome(ctx) {
@@ -333,14 +334,14 @@ async function saveWelcome(ctx) {
 
 function renderLook(host) {
   const size = getCoverPrefs().coverSize;
-  host.innerHTML = `
+  render(host, html`
     <p class="onb-lead">Tag, Nacht oder Bunt. Die Auswahl gilt sofort und lässt sich unter Einstellungen ändern.</p>
     <div class="onb-row">${modeSegmentHtml('onb-mode')}</div>
     <p class="meta-label onb-sub">Covergröße</p>
     <div class="seg-group onb-cover-group" role="group" aria-label="Covergröße">
-      ${COVER_LABELS.map(([v, l]) => `<button type="button" data-onb-cover="${v}" aria-pressed="${String(v === size)}" title="Covergröße ${l}">${l}</button>`).join('')}
+      ${COVER_LABELS.map(([v, l]) => html`<button type="button" data-onb-cover="${v}" aria-pressed="${String(v === size)}" title="Covergröße ${l}">${l}</button>`)}
     </div>
-    <div id="onb-bg"></div>`;
+    <div id="onb-bg"></div>`);
   host.querySelectorAll('[data-onb-cover]').forEach((btn) => {
     btn.addEventListener('click', () => {
       setCoverPrefs({ coverSize: btn.dataset.onbCover });
@@ -357,29 +358,29 @@ function renderBooks(host) {
     ['Import', 'Goodreads- und BookBuddy-Dateien importierst du unter Mehr, Einstellungen, Bibliothek.'],
     ['BookDrop', 'Neue Dateien aus dem Inbox-Ordner holt „Inbox scannen“ unter Mehr, Einstellungen, Bibliothek.'],
   ];
-  host.innerHTML = `
+  render(host, html`
     <p class="onb-lead">So kommen Bücher nach der Einrichtung in deine Bibliothek.</p>
     <ul class="onb-cards">
-      ${items.map(([t, d]) => `<li class="onb-card"><strong>${esc(t)}</strong><span class="meta-label">${esc(d)}</span></li>`).join('')}
-    </ul>`;
+      ${items.map(([t, d]) => html`<li class="onb-card"><strong>${t}</strong><span class="meta-label">${d}</span></li>`)}
+    </ul>`);
 }
 
 function renderReader(host, ctx) {
   const S = createSettingsSections(ctx.deps);
-  host.innerHTML = `
+  render(host, html`
     <p class="onb-lead">OPDS für Kataloge, KOSync für den Lesefortschritt. Bücher im Regal Kindle gelten als in deinem Besitz.</p>
-    <div id="onb-sync"></div>`;
+    <div id="onb-sync"></div>`);
   S.renderSyncBlock(host.querySelector('#onb-sync'), { open: true });
 }
 
 function renderShare(host, ctx) {
   const me = ctx.state.me || {};
-  const check = (id, label, on, hint) => `
+  const check = (id, label, on, hint) => html`
     <label class="checkbox-row">
       <input type="checkbox" id="${id}" ${on ? 'checked' : ''} />
-      <span>${esc(label)}<span class="meta-label onb-hint">${esc(hint)}</span></span>
+      <span>${label}<span class="meta-label onb-hint">${hint}</span></span>
     </label>`;
-  host.innerHTML = `
+  render(host, html`
     <p class="onb-lead">Angehakte Bereiche sind für alle sichtbar, auch ohne Anmeldung. Entferne den Haken bei allem, was privat bleiben soll.</p>
     <div class="tools-check-row onb-checks">
       ${check('onb-pub-profile', 'Öffentliche Bibliothek', me.public_profile !== false, 'Startseite und Profil')}
@@ -387,13 +388,13 @@ function renderShare(host, ctx) {
       ${check('onb-pub-wishlist', 'Wunschliste öffentlich', me.public_wishlist !== false, 'Andere sehen deine Wünsche')}
       ${check('onb-accept', 'Buchvorschläge annehmen', me.accept_suggestions !== false, 'Andere dürfen dir Bücher vorschlagen')}
     </div>
-    ${me.features?.circle ? '<div id="onb-circle" class="onb-circle"><p class="meta-label">Lesekreis wird geladen…</p></div>' : ''}`;
+    ${me.features?.circle ? html`<div id="onb-circle" class="onb-circle"><p class="meta-label">Lesekreis wird geladen…</p></div>` : ''}`);
   if (me.features?.circle) {
     api.circleSettings().then((cs) => {
       const box = host.querySelector('#onb-circle');
       if (!box || !box.isConnected) return;
       ctx.circle = cs;
-      box.innerHTML = `
+      render(box, html`
         <div class="field onb-field">
           <label for="onb-circle-mode">Lesekreis: Katalog</label>
           <select id="onb-circle-mode" class="select">
@@ -401,10 +402,10 @@ function renderShare(host, ctx) {
             <option value="metadata" ${cs.catalog_mode === 'metadata' ? 'selected' : ''}>Nur Metadaten (Übernahme auf Anfrage)</option>
             <option value="direct_clone" ${cs.catalog_mode === 'direct_clone' ? 'selected' : ''}>Metadaten und E-Book-Direktübernahme</option>
           </select>
-        </div>`;
+        </div>`);
     }).catch(() => {
       const box = host.querySelector('#onb-circle');
-      if (box) box.innerHTML = '<p class="meta-label">Lesekreis-Einstellungen konnten nicht geladen werden. Du findest sie später unter Einstellungen, Konto.</p>';
+      if (box) render(box, html`<p class="meta-label">Lesekreis-Einstellungen konnten nicht geladen werden. Du findest sie später unter Einstellungen, Konto.</p>`);
     });
   }
 }
@@ -433,12 +434,12 @@ async function saveShare(ctx) {
 
 function renderGoal(host) {
   const year = new Date().getFullYear();
-  host.innerHTML = `
+  render(host, html`
     <p class="onb-lead">Wie viele Bücher willst du ${year} lesen? Ohne Eingabe gibt es kein Ziel.</p>
     <div class="field onb-field onb-goal">
       <label for="onb-goal">Bücher in ${year}</label>
       <input type="number" id="onb-goal" class="input" min="1" max="999" inputmode="numeric" placeholder="z. B. 12" />
-    </div>`;
+    </div>`);
 }
 
 async function saveGoal(ctx) {

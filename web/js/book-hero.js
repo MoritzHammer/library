@@ -1,8 +1,10 @@
 // Kopf der Buchseite: Zurück, Cover, Titel, Autor, Reihe, Lesestand und die Hauptaktion.
 // Bleibt über allen Teilen stehen und zeigt nur, was zum Zustand des Buches passt.
 
+import { html } from '/kit/js/dom.js';
+import { joinHtml } from './html.js';
 import { mountTimerButton } from './reading-timer.js';
-import { esc, $, renderCoverMarkup, statusLabel } from './ui.js';
+import { $, renderCoverMarkup, statusLabel } from './ui.js';
 
 function firstEpub(book) {
   return (book.files || []).find((f) => f.format === 'epub') || null;
@@ -10,29 +12,29 @@ function firstEpub(book) {
 
 export function renderHeroHtml(book, back) {
   const authors = (book.authors && book.authors.length)
-    ? book.authors.map((a) => `<button type="button" class="author-link" data-author="${esc(a)}" title="Alle Bücher von ${esc(a)} anzeigen">${esc(a)}</button>`).join(', ')
+    ? joinHtml(book.authors.map((a) => html`<button type="button" class="author-link" data-author="${a}" title="Alle Bücher von ${a} anzeigen">${a}</button>`), ', ')
     : 'Unbekannter Autor';
   const epub = firstEpub(book);
-  return `
-    <a href="${esc(back.href)}" class="detail-back" data-nav-back><span aria-hidden="true">←</span> ${esc(back.label)}</a>
+  return html`
+    <a href="${back.href}" class="detail-back" data-nav-back><span aria-hidden="true">←</span> ${back.label}</a>
 
     <header class="book-head">
       <div class="book-head-cover">
         <div class="book-cover-frame">${renderCoverMarkup(book, false)}</div>
       </div>
       <div class="book-head-info">
-        <h1 class="detail-title">${esc(book.title)}</h1>
-        ${book.subtitle ? `<p class="detail-subtitle">${esc(book.subtitle)}</p>` : ''}
+        <h1 class="detail-title">${book.title}</h1>
+        ${book.subtitle ? html`<p class="detail-subtitle">${book.subtitle}</p>` : ''}
         <p class="detail-authors">${authors}</p>
-        ${book.series ? `<p class="meta-label book-series">Reihe: ${esc(book.series)}${book.series_index ? ' #' + esc(book.series_index) : ''}</p>` : ''}
-        ${book.is_mine === false ? `<p class="meta-label">Geteilt von ${esc(book.owner_name || 'anderem Nutzer')}</p>` : ''}
+        ${book.series ? html`<p class="meta-label book-series">Reihe: ${book.series}${book.series_index ? ' #' + book.series_index : ''}</p>` : ''}
+        ${book.is_mine === false ? html`<p class="meta-label">Geteilt von ${book.owner_name || 'anderem Nutzer'}</p>` : ''}
         <p class="book-progress" id="detail-progress-text" aria-live="polite"></p>
         <div class="book-progress-bar" aria-hidden="true"><span id="detail-progress-fill"></span></div>
       </div>
     </header>
 
     <div class="book-head-actions rt-book-start" id="detail-hero-actions">
-      <a class="btn btn--primary" id="btn-hero-read" href="${epub ? `#/read/${esc(book.id)}/${esc(epub.id)}` : '#/'}" title="EPUB im integrierten Browser-Reader öffnen" hidden>Lesen</a>
+      <a class="btn btn--primary" id="btn-hero-read" href="${epub ? `#/read/${book.id}/${epub.id}` : '#/'}" title="EPUB im integrierten Browser-Reader öffnen" hidden>Lesen</a>
       <button type="button" class="btn btn--primary" id="btn-hero-reread" title="Neuen Lesedurchgang für dieses Buch starten" hidden>Nochmal lesen</button>
       <button type="button" class="btn btn--outline" id="btn-timer-start" title="Lesezeit mit Timer erfassen" hidden>Timer starten</button>
       <button type="button" class="btn btn--outline" id="btn-hero-curpage" title="Aktuelle Seite im Teil Lesen eintragen" hidden>Seite eintragen</button>
@@ -59,7 +61,7 @@ export function refreshHero(ctx) {
   const prog = progressFor(ctx);
   textEl.textContent = prog.text;
   const fill = root.querySelector('#detail-progress-fill');
-  if (fill) fill.style.width = `${Math.round(prog.ratio * 100)}%`;
+  if (fill) fill.style.setProperty('--value', `${Math.round(prog.ratio * 100)}%`);
 
   const hasEpub = Boolean(firstEpub(book));
   const isRead = d.status === 'read';

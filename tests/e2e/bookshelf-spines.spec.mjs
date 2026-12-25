@@ -47,8 +47,8 @@ test.describe('Buchrücken-Ansicht', () => {
     const firstSpine = page.locator('.spine-book').first();
     await expect(firstSpine).toHaveClass(/spine-book--bauhaus/);
     const styleAttr = await firstSpine.getAttribute('style');
-    expect(styleAttr).toMatch(/--spine-h:0\.\d+/);
-    expect(styleAttr).toMatch(/--spine-w:\d+px/);
+    expect(styleAttr).toMatch(/--spine-h:\s*0\.\d+/);
+    expect(styleAttr).toMatch(/--spine-w:\s*\d+px/);
 
     // Ungelesen ist standardmäßig eingeklappt und lässt sich aufklappen.
     const unreadBoard = page.locator('.spine-board[data-board-id="unread"]');

@@ -1,9 +1,10 @@
 // Statistics view: GitHub-style Reading Heatmap & Streaks, Multi-Target Reading Goals,
 // Reading DNA (Leseprofil), KPIs, monthly SVG bar charts, genres, ratings, authors & speeds.
 
+import { html, render } from '/kit/js/dom.js';
 import { goalProgress } from './goals.js';
 import { formatDate } from './dates.js';
-import { esc, openModal } from './ui.js';
+import { openModal } from './ui.js';
 import { mountTierlist } from './tierlist.js';
 import { goalListHtml, mountGoalList } from './goal-list.js';
 
@@ -42,7 +43,7 @@ function monthShort(ym, multiYear) {
 
 function renderBarChartSvg(points, valueKey, accentClass, unitLabel) {
   if (!points.length) {
-    return '<p class="body-copy">Noch keine gelesenen Bücher mit Abschlussdatum in diesem Zeitraum.</p>';
+    return html`<p class="body-copy">Noch keine gelesenen Bücher mit Abschlussdatum in diesem Zeitraum.</p>`;
   }
   const multiYear = new Set(points.map((p) => p.month.slice(0, 4))).size > 1;
   const maxVal = Math.max(1, ...points.map((p) => p[valueKey] || 0));
@@ -56,8 +57,8 @@ function renderBarChartSvg(points, valueKey, accentClass, unitLabel) {
 
   const gridLines = [0, 0.5, 1].map((frac) => {
     const y = padTop + plotH * (1 - frac);
-    return `<line class="chart-gridline" x1="0" y1="${y.toFixed(1)}" x2="${width}" y2="${y.toFixed(1)}" />`;
-  }).join('');
+    return html`<line class="chart-gridline" x1="0" y1="${y.toFixed(1)}" x2="${width}" y2="${y.toFixed(1)}" />`;
+  });
 
   const bars = points.map((p, i) => {
     const val = p[valueKey] || 0;
@@ -66,18 +67,18 @@ function renderBarChartSvg(points, valueKey, accentClass, unitLabel) {
     const y = padTop + plotH - h;
     const cx = x + barW / 2;
     const label = monthShort(p.month, multiYear);
-    return `
+    return html`
       <g>
-        <title>${esc(p.month)}: ${fmtInt(val)} ${esc(unitLabel)}</title>
+        <title>${p.month}: ${fmtInt(val)} ${unitLabel}</title>
         <rect class="chart-bar ${accentClass}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" />
-        ${val > 0 ? `<text class="chart-val" x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle">${fmtInt(val)}</text>` : ''}
-        <text class="chart-label" x="${cx.toFixed(1)}" y="${(height - 8).toFixed(1)}" text-anchor="middle">${esc(label)}</text>
+        ${val > 0 ? html`<text class="chart-val" x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle">${fmtInt(val)}</text>` : ''}
+        <text class="chart-label" x="${cx.toFixed(1)}" y="${(height - 8).toFixed(1)}" text-anchor="middle">${label}</text>
       </g>`;
-  }).join('');
+  });
 
-  return `
-    <div style="overflow-x:auto;">
-      <svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(unitLabel)} pro Monat">
+  return html`
+    <div class="u-scroll-x">
+      <svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${unitLabel} pro Monat">
         ${gridLines}
         ${bars}
       </svg>
@@ -134,7 +135,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
     }
 
     if (cursor < rangeStart || cursor > end) {
-      cells.push('<span class="hm-cell hm-cell--empty" aria-hidden="true"></span>');
+      cells.push(html`<span class="hm-cell hm-cell--empty" aria-hidden="true"></span>`);
     } else {
       const y = cursor.getFullYear();
       const m = String(cursor.getMonth() + 1).padStart(2, '0');
@@ -145,7 +146,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
       const tip = info
         ? `${fmtDateDe(iso)}: ${fmtInt(info.pages)} Seiten${info.minutes ? `, ${fmtInt(info.minutes)} Min.` : ''}${info.estimated ? ' (aus Lesezeitraum)' : ''}`
         : `${fmtDateDe(iso)}: keine Leseaktivität`;
-      cells.push(`<button type="button" class="u-p-0 hm-cell hm-cell--${lvl}" tabindex="-1" title="${esc(tip)}" aria-label="${esc(tip)}" data-hm-date="${esc(iso)}" data-hm-idx="${cellCount}"></button>`);
+      cells.push(html`<button type="button" class="u-p-0 hm-cell hm-cell--${lvl}" tabindex="-1" title="${tip}" aria-label="${tip}" data-hm-date="${iso}" data-hm-idx="${cellCount}"></button>`);
       cellCount += 1;
     }
     cursor.setDate(cursor.getDate() + 1);
@@ -154,8 +155,8 @@ function renderHeatmapSection(activity, books, selectedYear) {
   const totalCols = Math.ceil(cells.length / 7);
   const monthCells = Array.from({ length: totalCols }, (_, i) => {
     const found = monthLabels.find((ml) => ml.col === i);
-    return `<span>${found ? esc(found.label) : ''}</span>`;
-  }).join('');
+    return html`<span>${found ? found.label : ''}</span>`;
+  });
 
   const curStreak = activity?.current_streak || 0;
   const maxStreak = activity?.longest_streak || 0;
@@ -168,12 +169,12 @@ function renderHeatmapSection(activity, books, selectedYear) {
       return score(a) - score(b) || a.title.localeCompare(b.title, 'de');
     });
 
-  return `
+  return html`
     <section class="panel u-mb-s6" aria-label="Lesetage-Heatmap und Streaks">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Lesetage &amp; Streaks</h2>
-          <span class="meta-label">${esc(rangeSubtitle)}</span>
+          <span class="meta-label">${rangeSubtitle}</span>
         </div>
         <div class="hm-streak-pills">
           <span class="hm-pill ${curStreak > 0 ? 'hm-pill--hot' : ''}">Serie <strong>${fmtInt(curStreak)} T.</strong></span>
@@ -183,23 +184,23 @@ function renderHeatmapSection(activity, books, selectedYear) {
         </div>
       </div>
 
-      <form id="hm-backdate-form" hidden style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--paper-2);">
-        <div class="field" style="flex:1 1 200px;">
+      <form class="hm-backdate" id="hm-backdate-form" hidden>
+        <div class="u-grow field">
           <label for="hm-book">Buch (optional)</label>
           <select id="hm-book" class="select">
             <option value="">Allgemein / Analoges Buch</option>
-            ${selectableBooks.map((b) => `<option value="${esc(b.id)}">${esc(b.title)}</option>`).join('')}
+            ${selectableBooks.map((b) => html`<option value="${b.id}">${b.title}</option>`)}
           </select>
         </div>
-        <div class="field" style="flex:0 0 140px;">
+        <div class="u-w-date field">
           <label for="hm-date">Datum</label>
           <input type="date" id="hm-date" class="input" value="${todayIso()}" required />
         </div>
-        <div class="field" style="flex:0 0 100px;">
+        <div class="u-w-num field">
           <label for="hm-pages">Seiten</label>
           <input type="number" id="hm-pages" class="input" min="0" max="5000" placeholder="30" />
         </div>
-        <div class="field" style="flex:0 0 100px;">
+        <div class="u-w-num field">
           <label for="hm-minutes">Minuten</label>
           <input type="number" id="hm-minutes" class="input" min="0" max="1440" placeholder="45" />
         </div>
@@ -215,7 +216,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
             <span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span>
           </div>
           <div class="heatmap-grid" id="hm-year-grid" role="grid" aria-label="Aktivitäts-Heatmap (Pfeiltasten zum Wechseln)">
-            ${cells.join('')}
+            ${cells}
           </div>
         </div>
       </div>
@@ -233,7 +234,7 @@ function renderHeatmapSection(activity, books, selectedYear) {
         </span>
       </div>
 
-      ${speeds.length ? `
+      ${speeds.length ? html`
         <details class="u-mt-s3">
           <summary class="meta-label u-pointer u-bold">Lesedauer &amp; Tempo pro Buch (${speeds.length})</summary>
           <div class="recent-table-wrap u-mt-s2">
@@ -249,16 +250,16 @@ function renderHeatmapSection(activity, books, selectedYear) {
                 </tr>
               </thead>
               <tbody>
-                ${speeds.slice(0, 15).map((s) => `
+                ${speeds.slice(0, 15).map((s) => html`
                   <tr>
-                    <td data-label="Buch"><a href="#/book/${esc(s.book_id)}">${esc(s.title)}</a></td>
+                    <td data-label="Buch"><a href="#/book/${s.book_id}">${s.title}</a></td>
                     <td data-label="Zeitraum">${fmtDateDe(s.first_date)} – ${fmtDateDe(s.last_date)}</td>
                     <td data-label="Lesetage">${fmtInt(s.days_active)}</td>
                     <td data-label="Seiten">${s.total_pages ? fmtInt(s.total_pages) : '–'}</td>
                     <td data-label="Minuten">${s.total_minutes ? fmtInt(s.total_minutes) : '–'}</td>
                     <td data-label="Tempo">${s.pages_per_hour ? `${fmtDec(s.pages_per_hour, 1)} S./Std.` : (s.pages_per_day ? `${fmtDec(s.pages_per_day, 1)} S./Tag` : '–')}</td>
                   </tr>
-                `).join('')}
+                `)}
               </tbody>
             </table>
           </div>
@@ -396,47 +397,47 @@ function renderGoalSection(data, selectedYear) {
   const continents = data.continents || [];
   const uncached = data.uncached_authors || 0;
 
-  return `
+  return html`
     <section class="panel u-mb-s6" aria-label="Jahres-Leseziele">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Leseziele ${goalYear}</h2>
-          <span class="meta-label">${goals.length ? `${goals.length} aktive Ziele` : 'Bücher, Seiten, Tag/Monat, Streak, Serien, Backlog, >4★, Vielfalt'}</span>
+          <span class="meta-label">${goals.length ? `${goals.length} aktive Ziele` : html`Bücher, Seiten, Tag/Monat, Streak, Serien, Backlog, >4★, Vielfalt`}</span>
         </div>
         <div class="u-flex u-gap-s2 u-wrap">
-          ${uncached > 0 ? `<button type="button" class="btn btn--outline btn--sm" id="btn-enrich-continents" title="Fragt Herkunft von bis zu 15 Autoren per Wikidata ab">Kontinente prüfen (${uncached})</button>` : ''}
+          ${uncached > 0 ? html`<button type="button" class="btn btn--outline btn--sm" id="btn-enrich-continents" title="Fragt Herkunft von bis zu 15 Autoren per Wikidata ab">Kontinente prüfen (${uncached})</button>` : ''}
           <button type="button" class="btn btn--outline btn--sm" id="btn-edit-goal" title="Jährliche Leseziele bearbeiten">Ziele bearbeiten</button>
-          ${goalYear === nowYear ? `<button type="button" class="btn btn--outline btn--sm" id="btn-plan-next-year" title="Leseziele für ${nowYear + 1} festlegen">Ziele ${nowYear + 1}</button>` : ''}
+          ${goalYear === nowYear ? html`<button type="button" class="btn btn--outline btn--sm" id="btn-plan-next-year" title="Leseziele für ${nowYear + 1} festlegen">Ziele ${nowYear + 1}</button>` : ''}
         </div>
       </div>
 
-      ${goals.length ? `
+      ${goals.length ? html`
         <div class="charts-grid u-mb-0">
           ${goals.map((item) => {
             const pct = Math.min(100, (item.current / item.target) * 100);
-            return `
+            return html`
               <div class="bar-item">
                 <div class="bar-item-head">
-                  <strong>${esc(item.label)}: ${fmtInt(item.current)} / ${fmtInt(item.target)}</strong>
-                  <span class="meta-label">${Math.round(pct)}%${esc(item.extra)}</span>
+                  <strong>${item.label}: ${fmtInt(item.current)} / ${fmtInt(item.target)}</strong>
+                  <span class="meta-label">${Math.round(pct)}%${item.extra}</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill ${item.cls}" style="width:${pct.toFixed(1)}%"></div></div>
+                <div class="bar-track"><div class="bar-fill ${item.cls}" data-vars="--value:${pct.toFixed(1)}%"></div></div>
               </div>
             `;
-          }).join('')}
+          })}
         </div>
-      ` : '<p class="body-copy">Setze dir Ziele für Bücher, Seiten (Jahr/Monat/Tag), Lesestreak, Serien, Backlog, Bücher über 4 Sterne, Autoren, Genres oder Kontinente.</p>'}
+      ` : html`<p class="body-copy">Setze dir Ziele für Bücher, Seiten (Jahr/Monat/Tag), Lesestreak, Serien, Backlog, Bücher über 4 Sterne, Autoren, Genres oder Kontinente.</p>`}
 
       ${goalListHtml()}
 
-      ${continents.length ? `
+      ${continents.length ? html`
         <div class="continent-chips" aria-label="Gelesene Kontinente">
-          ${continents.map((c) => `
+          ${continents.map((c) => html`
             <span class="continent-chip">
-              <strong>${esc(c.name)}</strong>
+              <strong>${c.name}</strong>
               <span class="meta-label">${fmtInt(c.books)} ${c.books === 1 ? 'Buch' : 'Bücher'}</span>
             </span>
-          `).join('')}
+          `)}
         </div>
       ` : ''}
     </section>
@@ -450,21 +451,21 @@ function renderReadingDnaSection(dna) {
   const hasLengths = dna.length_buckets?.some((b) => b.count > 0);
   const hasDecades = dna.decades?.length > 0;
 
-  return `
+  return html`
     <section class="panel u-mb-s6" aria-label="Leseprofil (Reading DNA)">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Leseprofil (Reading DNA)</h2>
           <span class="meta-label">Aus Genres, Buchumfang, Tempo &amp; Epochen</span>
         </div>
-        ${dna.favorite_decade ? `<span class="badge">Favorit: ${esc(dna.favorite_decade)}</span>` : ''}
+        ${dna.favorite_decade ? html`<span class="badge">Favorit: ${dna.favorite_decade}</span>` : ''}
       </div>
 
       <div class="dna-hero">
         <div>
           <span class="meta-label">Lesetyp</span>
-          <div class="dna-archetype-title">${esc(dna.archetype || 'Lesestart')}</div>
-          <p class="body-copy u-mt-s1">${esc(dna.archetype_hint || '')}</p>
+          <div class="dna-archetype-title">${dna.archetype || 'Lesestart'}</div>
+          <p class="body-copy u-mt-s1">${dna.archetype_hint || ''}</p>
         </div>
         <div class="hm-streak-pills">
           <span class="hm-pill">Ø Umfang <strong>${dna.avg_pages ? `${fmtInt(dna.avg_pages)} S.` : '–'}</strong></span>
@@ -476,53 +477,53 @@ function renderReadingDnaSection(dna) {
       <div class="dna-cols">
         <div>
           <div class="dna-subhead">Genre-DNA</div>
-          ${hasGenres ? `
+          ${hasGenres ? html`
             <div class="bar-list">
-              ${dna.top_genres.map((g) => `
+              ${dna.top_genres.map((g) => html`
                 <div class="bar-item">
                   <div class="bar-item-head">
-                    <strong>${esc(g.label)}</strong>
+                    <strong>${g.label}</strong>
                     <span class="meta-label">${Math.round(g.share_pct)}% (${fmtInt(g.count)})</span>
                   </div>
-                  <div class="bar-track"><div class="bar-fill bar-fill--blue" style="width:${g.share_pct.toFixed(1)}%"></div></div>
+                  <div class="bar-track"><div class="bar-fill bar-fill--blue" data-vars="--value:${g.share_pct.toFixed(1)}%"></div></div>
                 </div>
-              `).join('')}
+              `)}
             </div>
-          ` : '<p class="meta-label">Noch keine Genres erfasst. Ergänze Genres bei deinen gelesenen Büchern, um die Verteilung zu sehen.</p>'}
+          ` : html`<p class="meta-label">Noch keine Genres erfasst. Ergänze Genres bei deinen gelesenen Büchern, um die Verteilung zu sehen.</p>`}
         </div>
 
         <div>
           <div class="dna-subhead">Bevorzugter Umfang</div>
-          ${hasLengths ? `
+          ${hasLengths ? html`
             <div class="bar-list">
-              ${dna.length_buckets.map((b) => `
+              ${dna.length_buckets.map((b) => html`
                 <div class="bar-item">
                   <div class="bar-item-head">
-                    <strong>${esc(b.label)}</strong>
+                    <strong>${b.label}</strong>
                     <span class="meta-label">${Math.round(b.share_pct)}% (${fmtInt(b.count)})</span>
                   </div>
-                  <div class="bar-track"><div class="bar-fill bar-fill--red" style="width:${b.share_pct.toFixed(1)}%"></div></div>
+                  <div class="bar-track"><div class="bar-fill bar-fill--red" data-vars="--value:${b.share_pct.toFixed(1)}%"></div></div>
                 </div>
-              `).join('')}
+              `)}
             </div>
-          ` : '<p class="meta-label">Keine Seitenzahlen vorhanden. Trage Seitenzahlen bei deinen gelesenen Büchern ein.</p>'}
+          ` : html`<p class="meta-label">Keine Seitenzahlen vorhanden. Trage Seitenzahlen bei deinen gelesenen Büchern ein.</p>`}
         </div>
 
         <div>
           <div class="dna-subhead">Erscheinungs-Epochen</div>
-          ${hasDecades ? `
+          ${hasDecades ? html`
             <div class="bar-list">
-              ${dna.decades.map((d) => `
+              ${dna.decades.map((d) => html`
                 <div class="bar-item">
                   <div class="bar-item-head">
-                    <strong>${esc(d.label)}</strong>
+                    <strong>${d.label}</strong>
                     <span class="meta-label">${Math.round(d.share_pct)}% (${fmtInt(d.count)})</span>
                   </div>
-                  <div class="bar-track"><div class="bar-fill bar-fill--yellow" style="width:${d.share_pct.toFixed(1)}%"></div></div>
+                  <div class="bar-track"><div class="bar-fill bar-fill--yellow" data-vars="--value:${d.share_pct.toFixed(1)}%"></div></div>
                 </div>
-              `).join('')}
+              `)}
             </div>
-          ` : '<p class="meta-label">Keine Erscheinungsjahre vorhanden. Ergänze Erscheinungsjahre bei deinen gelesenen Büchern.</p>'}
+          ` : html`<p class="meta-label">Keine Erscheinungsjahre vorhanden. Ergänze Erscheinungsjahre bei deinen gelesenen Büchern.</p>`}
         </div>
       </div>
     </section>
@@ -534,14 +535,14 @@ function renderBacklogSection(backlog, totals) {
   const yrs = backlog.estimated_years != null
     ? `${fmtDec(backlog.estimated_years, 1)} ${backlog.estimated_years === 1 ? 'Jahr' : 'Jahre'}`
     : '–';
-  return `
+  return html`
     <section class="panel u-mb-s6" aria-label="Backlog-Kennzahlen">
       <div class="panel-head">
         <div>
           <h2 class="shelf-title">Backlog-Kennzahlen</h2>
           <span class="meta-label">Bei aktuellem Tempo (${fmtDec(backlog.basis_pages_per_day, 1)} S./Tag)</span>
         </div>
-        <span class="hm-pill hm-pill--hot">Restzeit <strong>${esc(yrs)}</strong></span>
+        <span class="hm-pill hm-pill--hot">Restzeit <strong>${yrs}</strong></span>
       </div>
       <div class="meta-strip">
         <div class="meta-cell">
@@ -556,7 +557,7 @@ function renderBacklogSection(backlog, totals) {
         </div>
         <div class="meta-cell">
           <span class="meta-label">Bis alles gelesen ist</span>
-          <strong>${esc(yrs)}</strong>
+          <strong>${yrs}</strong>
           <span class="meta-label">Basis: Ø ${fmtDec(backlog.basis_pages_per_day, 1)} Seiten / Tag</span>
         </div>
       </div>
@@ -602,12 +603,12 @@ function buildWrappedData(data, activity, year) {
 
 function renderWrappedSection(wrapped) {
   if (!wrapped) return '';
-  return `
+  return html`
     <section class="panel wrapped-card" aria-label="Jahresrückblick">
       <div class="panel-head">
         <div>
           <span class="badge badge--reading">Rückblick</span>
-          <h2 class="shelf-title u-mt-s2">${esc(wrapped.label)}</h2>
+          <h2 class="shelf-title u-mt-s2">${wrapped.label}</h2>
         </div>
         <button type="button" class="btn btn--outline btn--sm" id="btn-copy-wrapped" title="Zusammenfassung als Text in die Zwischenablage kopieren">Als Text kopieren</button>
       </div>
@@ -619,12 +620,12 @@ function renderWrappedSection(wrapped) {
         </div>
         <div class="wrapped-stat">
           <span class="meta-label">Top-Genre</span>
-          <strong>${wrapped.topGenre ? esc(wrapped.topGenre.name) : '–'}</strong>
+          <strong>${wrapped.topGenre ? wrapped.topGenre.name : '–'}</strong>
           <span class="meta-label">${wrapped.topGenre ? `${fmtInt(wrapped.topGenre.books)} Bücher` : ''}</span>
         </div>
         <div class="wrapped-stat">
           <span class="meta-label">Meistgelesener Autor</span>
-          <strong>${wrapped.topAuthor ? esc(wrapped.topAuthor.name) : '–'}</strong>
+          <strong>${wrapped.topAuthor ? wrapped.topAuthor.name : '–'}</strong>
           <span class="meta-label">${wrapped.topAuthor ? `${fmtInt(wrapped.topAuthor.books)} Bücher` : ''}</span>
         </div>
         <div class="wrapped-stat">
@@ -633,10 +634,10 @@ function renderWrappedSection(wrapped) {
           <span class="meta-label">${wrapped.streak > 1 ? `Rekord: ${fmtInt(wrapped.streak)} Tage` : (wrapped.longestBook ? `Max: ${fmtInt(wrapped.longestBook.value)} S.` : '')}</span>
         </div>
       </div>
-      ${wrapped.topRated.length ? `
+      ${wrapped.topRated.length ? html`
         <div class="wrapped-highlights">
           <span class="meta-label">Highlights:</span>
-          ${wrapped.topRated.map((b) => `<a href="#/book/${esc(b.id)}" class="wrapped-chip">${esc(b.title)} (${fmtDec(b.rating / 2, 1)} ★)</a>`).join('')}
+          ${wrapped.topRated.map((b) => html`<a href="#/book/${b.id}" class="wrapped-chip">${b.title} (${fmtDec(b.rating / 2, 1)} ★)</a>`)}
         </div>
       ` : ''}
       <div class="form-actions u-mt-s3">
@@ -654,9 +655,9 @@ export function renderStatsView(
   const t = data.totals;
   const wrapped = buildWrappedData(data, activity, year);
   const yearsOptions = [
-    `<option value="all" ${!year || year === 'all' ? 'selected' : ''}>Alle Jahre</option>`,
-    ...data.available_years.map((y) => `<option value="${y}" ${String(year) === String(y) ? 'selected' : ''}>${y}</option>`),
-  ].join('');
+    html`<option value="all" ${!year || year === 'all' ? 'selected' : ''}>Alle Jahre</option>`,
+    ...data.available_years.map((y) => html`<option value="${y}" ${String(year) === String(y) ? 'selected' : ''}>${y}</option>`),
+  ];
 
   const maxGenreBooks = Math.max(1, ...data.genres.map((g) => g.books));
   const maxRatingCount = Math.max(1, ...data.ratings.map((r) => r.count));
@@ -664,7 +665,7 @@ export function renderStatsView(
   const periodLabel = year && year !== 'all' ? `Zeitraum ${year}` : 'Gesamter Zeitraum';
   const goalYear = year && year !== 'all' ? Number(year) : new Date().getFullYear();
 
-  container.innerHTML = `
+  render(container, html`
     <div class="page-head">
       <div>
         <h1 class="section-title">Statistik</h1>
@@ -700,7 +701,7 @@ export function renderStatsView(
 
     <section class="kpi-grid" id="stats-sec-kpi" aria-label="Kennzahlen">
       <div class="kpi-card kpi-card--red">
-        <span class="meta-label">Gelesen (${year && year !== 'all' ? esc(year) : 'Gesamt'})</span>
+        <span class="meta-label">Gelesen (${year && year !== 'all' ? year : 'Gesamt'})</span>
         <span class="kpi-value">${fmtInt(t.period_books_read)}</span>
         <span class="kpi-sub">${fmtInt(t.read_books)} insgesamt</span>
       </div>
@@ -711,7 +712,7 @@ export function renderStatsView(
       </div>
       <div class="kpi-card kpi-card--yellow">
         <span class="meta-label">Ø Bewertung</span>
-        <span class="kpi-value">${t.avg_rating ? fmtDec(t.avg_rating, 2) + '&nbsp;★' : '–'}</span>
+        <span class="kpi-value">${t.avg_rating ? html`${fmtDec(t.avg_rating, 2)}&nbsp;★` : '–'}</span>
         <span class="kpi-sub">Skala 1,0 bis 5,0</span>
       </div>
       <div class="kpi-card">
@@ -749,19 +750,19 @@ export function renderStatsView(
           <h2 class="shelf-title">Genres</h2>
           <span class="meta-label">${data.genres.length} Kategorien</span>
         </div>
-        ${data.genres.length ? `
+        ${data.genres.length ? html`
           <div class="bar-list">
-            ${data.genres.map((g) => `
+            ${data.genres.map((g) => html`
               <div class="bar-item">
                 <div class="bar-item-head">
-                  <strong>${esc(g.name)}</strong>
+                  <strong>${g.name}</strong>
                   <span class="meta-label">${fmtInt(g.books)} ${g.books === 1 ? 'Buch' : 'Bücher'}, ${fmtInt(g.pages)} Seiten${g.avg_rating ? `, ${fmtDec(g.avg_rating, 1)} ★` : ''}</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill bar-fill--blue" style="width:${(g.books / maxGenreBooks * 100).toFixed(1)}%"></div></div>
+                <div class="bar-track"><div class="bar-fill bar-fill--blue" data-vars="--value:${(g.books / maxGenreBooks * 100).toFixed(1)}%"></div></div>
               </div>
-            `).join('')}
+            `)}
           </div>
-        ` : '<p class="body-copy">Noch keine gelesenen Bücher mit Genre vorhanden. Markiere Bücher als „Gelesen“ und hinterlege Genres.</p>'}
+        ` : html`<p class="body-copy">Noch keine gelesenen Bücher mit Genre vorhanden. Markiere Bücher als „Gelesen“ und hinterlege Genres.</p>`}
       </article>
 
       <article class="panel">
@@ -770,15 +771,15 @@ export function renderStatsView(
           <span class="meta-label">1,0 – 5,0 Sterne</span>
         </div>
         <div class="bar-list">
-          ${[...data.ratings].reverse().map((r) => `
+          ${[...data.ratings].reverse().map((r) => html`
             <div class="bar-item">
               <div class="bar-item-head">
                 <strong>${fmtDec(r.stars, 1)} ★</strong>
                 <span class="meta-label">${fmtInt(r.count)}</span>
               </div>
-              <div class="bar-track"><div class="bar-fill bar-fill--yellow" style="width:${(r.count / maxRatingCount * 100).toFixed(1)}%"></div></div>
+              <div class="bar-track"><div class="bar-fill bar-fill--yellow" data-vars="--value:${(r.count / maxRatingCount * 100).toFixed(1)}%"></div></div>
             </div>
-          `).join('')}
+          `)}
         </div>
       </article>
     </section>
@@ -789,38 +790,38 @@ export function renderStatsView(
           <h2 class="shelf-title">Meistgelesene Autoren</h2>
           <span class="meta-label">Top ${data.authors.length}</span>
         </div>
-        ${data.authors.length ? `
+        ${data.authors.length ? html`
           <div class="bar-list">
-            ${data.authors.map((a) => `
+            ${data.authors.map((a) => html`
               <div class="bar-item">
                 <div class="bar-item-head">
-                  <strong>${esc(a.name)}</strong>
+                  <strong>${a.name}</strong>
                   <span class="meta-label">${fmtInt(a.books)} ${a.books === 1 ? 'Buch' : 'Bücher'}, ${fmtInt(a.pages)} Seiten${a.avg_rating ? `, ${fmtDec(a.avg_rating, 1)} ★` : ''}</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill bar-fill--red" style="width:${(a.books / maxAuthorBooks * 100).toFixed(1)}%"></div></div>
+                <div class="bar-track"><div class="bar-fill bar-fill--red" data-vars="--value:${(a.books / maxAuthorBooks * 100).toFixed(1)}%"></div></div>
               </div>
-            `).join('')}
+            `)}
           </div>
-        ` : '<p class="body-copy">Noch keine gelesenen Bücher in diesem Zeitraum. Markiere ein Buch als „Gelesen“ oder wähle „Alle Jahre“.</p>'}
+        ` : html`<p class="body-copy">Noch keine gelesenen Bücher in diesem Zeitraum. Markiere ein Buch als „Gelesen“ oder wähle „Alle Jahre“.</p>`}
       </article>
 
       <article class="panel">
         <div class="panel-head">
           <h2 class="shelf-title">Eckdaten &amp; Rekorde</h2>
-          <span class="meta-label">${esc(periodLabel)}</span>
+          <span class="meta-label">${periodLabel}</span>
         </div>
         <div class="meta-strip">
           <div class="meta-cell">
             <span class="meta-label">Längstes Buch</span>
-            ${t.longest_book ? `<a href="#/book/${esc(t.longest_book.id)}"><strong>${esc(t.longest_book.title)}</strong></a><span class="meta-label">${fmtInt(t.longest_book.value)} Seiten</span>` : '<strong>–</strong>'}
+            ${t.longest_book ? html`<a href="#/book/${t.longest_book.id}"><strong>${t.longest_book.title}</strong></a><span class="meta-label">${fmtInt(t.longest_book.value)} Seiten</span>` : html`<strong>–</strong>`}
           </div>
           <div class="meta-cell">
             <span class="meta-label">Kürzestes Buch</span>
-            ${t.shortest_book ? `<a href="#/book/${esc(t.shortest_book.id)}"><strong>${esc(t.shortest_book.title)}</strong></a><span class="meta-label">${fmtInt(t.shortest_book.value)} Seiten</span>` : '<strong>–</strong>'}
+            ${t.shortest_book ? html`<a href="#/book/${t.shortest_book.id}"><strong>${t.shortest_book.title}</strong></a><span class="meta-label">${fmtInt(t.shortest_book.value)} Seiten</span>` : html`<strong>–</strong>`}
           </div>
           <div class="meta-cell">
             <span class="meta-label">Schnellste Lektüre</span>
-            ${t.fastest_read ? `<a href="#/book/${esc(t.fastest_read.id)}"><strong>${esc(t.fastest_read.title)}</strong></a><span class="meta-label">${fmtInt(t.fastest_read.value)} ${t.fastest_read.value === 1 ? 'Tag' : 'Tage'}</span>` : '<strong>–</strong>'}
+            ${t.fastest_read ? html`<a href="#/book/${t.fastest_read.id}"><strong>${t.fastest_read.title}</strong></a><span class="meta-label">${fmtInt(t.fastest_read.value)} ${t.fastest_read.value === 1 ? 'Tag' : 'Tage'}</span>` : html`<strong>–</strong>`}
           </div>
         </div>
       </article>
@@ -831,7 +832,7 @@ export function renderStatsView(
         <h2 class="shelf-title">Zuletzt gelesene Bücher</h2>
         <span class="meta-label">${data.recent_finished.length} Einträge</span>
       </div>
-      ${data.recent_finished.length ? `
+      ${data.recent_finished.length ? html`
         <div class="recent-table-wrap">
           <table class="recent-table">
             <thead>
@@ -845,22 +846,22 @@ export function renderStatsView(
               </tr>
             </thead>
             <tbody>
-              ${data.recent_finished.map((b) => `
+              ${data.recent_finished.map((b) => html`
                 <tr>
-                  <td data-label="Titel"><a href="#/book/${esc(b.id)}">${esc(b.title)}</a></td>
-                  <td data-label="Autor">${esc((b.authors || []).join(', ') || '–')}</td>
-                  <td data-label="Begonnen">${esc(b.started_at || '–')}</td>
-                  <td data-label="Beendet">${esc(b.finished_at || '–')}</td>
+                  <td data-label="Titel"><a href="#/book/${b.id}">${b.title}</a></td>
+                  <td data-label="Autor">${(b.authors || []).join(', ') || '–'}</td>
+                  <td data-label="Begonnen">${b.started_at || '–'}</td>
+                  <td data-label="Beendet">${b.finished_at || '–'}</td>
                   <td data-label="Seiten">${b.page_count ? fmtInt(b.page_count) : '–'}</td>
                   <td data-label="Bewertung">${b.rating ? fmtDec(b.rating / 2, 1) + ' ★' : '–'}</td>
                 </tr>
-              `).join('')}
+              `)}
             </tbody>
           </table>
         </div>
-      ` : '<p class="body-copy">Markiere ein Buch als „Gelesen“, damit es in der Statistik auftaucht.</p>'}
+      ` : html`<p class="body-copy">Markiere ein Buch als „Gelesen“, damit es in der Statistik auftaucht.</p>`}
     </section>
-  `;
+  `);
 
   container.querySelectorAll('[data-stats-jump]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -986,7 +987,7 @@ export function renderStatsView(
       const monthLabel = `${MONTHS_DE[calMonth]} ${calYear}`;
       const dayButtons = [];
       for (let i = 0; i < leadEmpty; i += 1) {
-        dayButtons.push('<span class="hm-cal-day hm-cal-day--pad" aria-hidden="true"></span>');
+        dayButtons.push(html`<span class="hm-cal-day hm-cal-day--pad" aria-hidden="true"></span>`);
       }
       for (let d = 1; d <= daysInMonth; d += 1) {
         const mStr = String(calMonth + 1).padStart(2, '0');
@@ -998,20 +999,20 @@ export function renderStatsView(
           ? `${fmtDateDe(iso)}: ${fmtInt(info.pages)} Seiten${info.minutes ? `, ${fmtInt(info.minutes)} Min.` : ''}`
           : `${fmtDateDe(iso)}: keine Leseaktivität`;
         const todayCls = iso === todayStr ? ' is-today' : '';
-        dayButtons.push(`<button type="button" class="hm-cal-day hm-cell--${lvl}${todayCls}" tabindex="-1" data-cal-date="${esc(iso)}" aria-label="${esc(tip)}" title="${esc(tip)}">${d}</button>`);
+        dayButtons.push(html`<button type="button" class="hm-cal-day hm-cell--${lvl}${todayCls}" tabindex="-1" data-cal-date="${iso}" aria-label="${tip}" title="${tip}">${d}</button>`);
       }
 
-      mobileCal.innerHTML = `
+      render(mobileCal, html`
         <div class="hm-cal-head">
           <button type="button" class="btn btn--outline btn--sm" id="hm-cal-prev" aria-label="Vorheriger Monat">‹</button>
-          <span class="hm-cal-title">${esc(monthLabel)}</span>
+          <span class="hm-cal-title">${monthLabel}</span>
           <button type="button" class="btn btn--outline btn--sm" id="hm-cal-next" aria-label="Nächster Monat">›</button>
         </div>
         <div class="hm-cal-weekdays" aria-hidden="true">
           <span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>
         </div>
-        <div class="hm-cal-days" role="grid" aria-label="Lesekalender ${esc(monthLabel)}">${dayButtons.join('')}</div>
-      `;
+        <div class="hm-cal-days" role="grid" aria-label="Lesekalender ${monthLabel}">${dayButtons}</div>
+      `);
 
       mobileCal.querySelector('#hm-cal-prev')?.addEventListener('click', () => {
         calMonth -= 1;

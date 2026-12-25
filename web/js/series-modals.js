@@ -1,7 +1,8 @@
 // Serien-Entdeckung & manuelle Serien-Zuordnung (aus app.js ausgelagert).
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { $, closeModal, esc, openModal, promptDialog, toast } from './ui.js';
+import { $, closeModal, openModal, promptDialog, toast } from './ui.js';
 
 export function createSeriesModals({
   state,
@@ -16,20 +17,20 @@ export function createSeriesModals({
     const suggested = res.suggested_library_books || [];
     const unlinkedMatched = vols.filter((v) => v.owned_book_id && !v.in_series_already);
 
-    container.innerHTML = `
+    render(container, html`
       <div class="u-flex u-wrap u-between u-items-center u-gap-s2 u-mb-s3">
         <div>
-          <strong class="u-text-md">${seriesName ? `Serie: ${esc(seriesName)}` : 'Serien-Ergebnis'}</strong>
-          <span class="meta-label u-ml-s2">Quelle: ${esc(res.source || 'API')} · ${vols.length} ${vols.length === 1 ? 'Band' : 'Bände'} gefunden</span>
+          <strong class="u-text-md">${seriesName ? `Serie: ${seriesName}` : 'Serien-Ergebnis'}</strong>
+          <span class="meta-label u-ml-s2">Quelle: ${res.source || 'API'} · ${vols.length} ${vols.length === 1 ? 'Band' : 'Bände'} gefunden</span>
         </div>
         <div class="u-flex u-wrap u-gap-s2">
-          ${unlinkedMatched.length ? `<button type="button" class="btn btn--primary btn--sm" data-link-all-vols title="Alle passenden Bibliotheksbücher dieser Serie zuordnen">Alle ${unlinkedMatched.length} gefundenen Bibliotheksbücher zuordnen</button>` : ''}
+          ${unlinkedMatched.length ? html`<button type="button" class="btn btn--primary btn--sm" data-link-all-vols title="Alle passenden Bibliotheksbücher dieser Serie zuordnen">Alle ${unlinkedMatched.length} gefundenen Bibliotheksbücher zuordnen</button>` : ''}
           <button type="button" class="btn btn--outline btn--sm" data-open-manual-picker title="Bücher manuell aus der Bibliothek zur Serie hinzufügen">Manuell aus Bibliothek wählen</button>
         </div>
       </div>
 
-      ${vols.length ? `
-        <div class="result-list" style="margin-bottom:${suggested.length ? '14px' : '0'};">
+      ${vols.length ? html`
+        <div class="${suggested.length ? 'u-mb-s4' : 'u-mb-0'} result-list">
           ${vols.map((v, idx) => {
             const volLabel = v.volume != null ? `Band ${String(v.volume).replace(/\.0$/, '')}` : `Eintrag ${idx + 1}`;
             const meta = [
@@ -40,50 +41,50 @@ export function createSeriesModals({
             let statusHtml = '';
             let actionHtml = '';
             if (v.owned_book_id && v.in_series_already) {
-              statusHtml = '<span class="badge badge--read">In Serie</span>';
-              actionHtml = `<a href="#/book/${esc(v.owned_book_id)}" class="btn btn--outline btn--sm" title="Buchdetails öffnen">Öffnen</a>`;
+              statusHtml = html`<span class="badge badge--read">In Serie</span>`;
+              actionHtml = html`<a href="#/book/${v.owned_book_id}" class="btn btn--outline btn--sm" title="Buchdetails öffnen">Öffnen</a>`;
             } else if (v.owned_book_id) {
-              statusHtml = '<span class="badge badge--reading">In deiner Bibliothek</span>';
-              actionHtml = `<button type="button" class="btn btn--primary btn--sm" data-link-vol="${idx}" title="Dieses Buch der Serie zuordnen">+ Zuordnen</button>`;
+              statusHtml = html`<span class="badge badge--reading">In deiner Bibliothek</span>`;
+              actionHtml = html`<button type="button" class="btn btn--primary btn--sm" data-link-vol="${idx}" title="Dieses Buch der Serie zuordnen">+ Zuordnen</button>`;
             } else {
-              statusHtml = '<span class="badge badge--abandoned">Fehlt</span>';
+              statusHtml = html`<span class="badge badge--abandoned">Fehlt</span>`;
               const searchQ = [v.title, (v.authors || [])[0] || ''].filter(Boolean).join(' ');
-              actionHtml = `<button type="button" class="btn btn--outline btn--sm" data-search-missing="${esc(searchQ)}" title="Fehlenden Band suchen oder auf die Wunschliste setzen">Suchen / Wunschliste</button>`;
+              actionHtml = html`<button type="button" class="btn btn--outline btn--sm" data-search-missing="${searchQ}" title="Fehlenden Band suchen oder auf die Wunschliste setzen">Suchen / Wunschliste</button>`;
             }
-            return `
+            return html`
               <div class="file-row">
                 <div class="file-row-info">
                   <div class="u-flex u-wrap u-gap-s2 u-items-center">
-                    <span class="meta-label">${esc(volLabel)}</span>
-                    <span class="file-row-name">${esc(v.title)}</span>
+                    <span class="meta-label">${volLabel}</span>
+                    <span class="file-row-name">${v.title}</span>
                     ${statusHtml}
                   </div>
-                  ${meta ? `<span class="meta-label">${esc(meta)}</span>` : ''}
-                  ${v.owned_title && v.owned_title !== v.title ? `<span class="meta-label">In Bibliothek als: „${esc(v.owned_title)}“</span>` : ''}
+                  ${meta ? html`<span class="meta-label">${meta}</span>` : ''}
+                  ${v.owned_title && v.owned_title !== v.title ? html`<span class="meta-label">In Bibliothek als: „${v.owned_title}“</span>` : ''}
                 </div>
                 <div class="file-row-actions">${actionHtml}</div>
               </div>`;
-          }).join('')}
+          })}
         </div>
-      ` : '<p class="body-copy u-mb-s3">Über die externen APIs wurden keine weiteren Bände gefunden. Du kannst Bücher jederzeit manuell aus deiner Bibliothek zuordnen.</p>'}
+      ` : html`<p class="body-copy u-mb-s3">Über die externen APIs wurden keine weiteren Bände gefunden. Du kannst Bücher jederzeit manuell aus deiner Bibliothek zuordnen.</p>`}
 
-      ${suggested.length ? `
-        <div style="padding-top:10px;border-top:1px dashed var(--line);">
+      ${suggested.length ? html`
+        <div class="u-split-top">
           <p class="meta-label u-mb-s2">Weitere Bücher desselben Autors in deiner Bibliothek (noch nicht in dieser Serie):</p>
           <div class="result-list">
-            ${suggested.map((sb) => `
+            ${suggested.map((sb) => html`
               <div class="file-row">
                 <div class="file-row-info">
-                  <span class="file-row-name">${esc(sb.title)}</span>
-                  <span class="meta-label">${esc((sb.authors || []).join(', '))}${sb.series ? ` · aktuell in „${esc(sb.series)}“` : ''}</span>
+                  <span class="file-row-name">${sb.title}</span>
+                  <span class="meta-label">${(sb.authors || []).join(', ')}${sb.series ? ` · aktuell in „${sb.series}“` : ''}</span>
                 </div>
-                <button type="button" class="btn btn--outline btn--sm" data-link-suggested="${esc(sb.id)}" title="Dieses Buch zur Serie hinzufügen">+ Zur Serie</button>
+                <button type="button" class="btn btn--outline btn--sm" data-link-suggested="${sb.id}" title="Dieses Buch zur Serie hinzufügen">+ Zur Serie</button>
               </div>
-            `).join('')}
+            `)}
           </div>
         </div>
       ` : ''}
-    `;
+    `);
 
     container.querySelector('[data-open-manual-picker]')?.addEventListener('click', () => {
       openSeriesAssignModal(seriesName);
@@ -217,38 +218,38 @@ export function createSeriesModals({
 
         const selectedCount = [...selection.values()].filter((v) => v.selected).length;
 
-        body.innerHTML = `
+        render(body, html`
           <form class="u-flex u-col u-gap-s3" id="series-assign-form">
             <div class="form-grid">
               <div class="field">
                 <label for="sa-name">Serienname *</label>
-                <input type="text" id="sa-name" class="input" required maxlength="120" value="${esc(seriesNameVal)}" placeholder="z. B. Dune" />
+                <input type="text" id="sa-name" class="input" required maxlength="120" value="${seriesNameVal}" placeholder="z. B. Dune" />
               </div>
               <div class="field">
                 <label for="sa-filter">Bibliothek filtern (${selectedCount} ausgewählt)</label>
-                <input type="search" id="sa-filter" class="input" value="${esc(query)}" placeholder="Titel oder Autor suchen …" />
+                <input type="search" id="sa-filter" class="input" value="${query}" placeholder="Titel oder Autor suchen …" />
               </div>
             </div>
 
-            <div class="series-picker-list" style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px;">
+            <div class="u-flex u-col u-gap-s2 u-scroll-box series-picker-list">
               ${filtered.length ? filtered.map((b) => {
                 const st = selection.get(b.id) || { selected: false, index: '' };
-                return `
+                return html`
                   <div class="file-row u-gap-s2 u-items-center">
-                    <label class="checkbox-row" style="flex:1;min-width:0;">
-                      <input type="checkbox" data-sa-check="${esc(b.id)}" ${st.selected ? 'checked' : ''} />
+                    <label class="u-grow-auto u-min-0 checkbox-row">
+                      <input type="checkbox" data-sa-check="${b.id}" ${st.selected ? 'checked' : ''} />
                       <span class="file-row-info u-min-0">
-                        <span class="file-row-name">${esc(b.title)}</span>
-                        <span class="meta-label">${esc((b.authors || []).join(', ') || 'Ohne Autor')}${b.series && b.series.toLowerCase() !== initKey ? ` · aktuell: ${esc(b.series)}` : ''}</span>
+                        <span class="file-row-name">${b.title}</span>
+                        <span class="meta-label">${(b.authors || []).join(', ') || 'Ohne Autor'}${b.series && b.series.toLowerCase() !== initKey ? ` · aktuell: ${b.series}` : ''}</span>
                       </span>
                     </label>
-                    <input type="number" step="0.5" min="0.5" max="999" class="input" style="width:90px;padding:6px 8px;" placeholder="Band #" aria-label="Bandnummer für ${esc(b.title)}" data-sa-idx="${esc(b.id)}" value="${esc(st.index)}" />
+                    <input type="number" step="0.5" min="0.5" max="999" class="u-w-num input" placeholder="Band #" aria-label="Bandnummer für ${b.title}" data-sa-idx="${b.id}" value="${st.index}" />
                   </div>`;
-              }).join('') : `
+              }) : html`
                 <div class="empty-state">
                   <strong>Keine passenden Bücher gefunden.</strong>
-                  <span class="meta-label">${query ? `Für „${esc(query)}“ gibt es keinen Treffer. Suchfeld leeren, um alle Bücher anzuzeigen.` : 'Noch keine Bücher in deiner Bibliothek vorhanden.'}</span>
-                  ${query ? '<button type="button" class="btn btn--outline btn--sm u-mt-s2" id="sa-clear-filter">Suchfeld leeren</button>' : ''}
+                  <span class="meta-label">${query ? `Für „${query}“ gibt es keinen Treffer. Suchfeld leeren, um alle Bücher anzuzeigen.` : 'Noch keine Bücher in deiner Bibliothek vorhanden.'}</span>
+                  ${query ? html`<button type="button" class="btn btn--outline btn--sm u-mt-s2" id="sa-clear-filter">Suchfeld leeren</button>` : ''}
                 </div>`}
             </div>
 
@@ -260,7 +261,7 @@ export function createSeriesModals({
               </div>
             </div>
           </form>
-        `;
+        `);
 
         $('#sa-clear-filter', body)?.addEventListener('click', () => {
           query = '';
@@ -356,7 +357,7 @@ export function createSeriesModals({
   function openBookSeriesDiscoverModal(book) {
     openModal(`Serie prüfen: ${book.title}`, async (body) => {
       const load = async () => {
-        body.innerHTML = '<p class="meta-label" role="status" aria-live="polite">Frage Wikidata &amp; OpenLibrary nach Serienteilen ab …</p>';
+        render(body, html`<p class="meta-label" role="status" aria-live="polite">Frage Wikidata &amp; OpenLibrary nach Serienteilen ab …</p>`);
         try {
           const res = await api.discoverSeries({
             book_id: book.id,
@@ -368,15 +369,15 @@ export function createSeriesModals({
             await renderBookDetail(book.id);
           });
         } catch (err) {
-          body.innerHTML = `
+          render(body, html`
             <div class="alert-box" role="alert">
               <strong>Serienabfrage fehlgeschlagen</strong>
-              <span>Ursache: ${esc(err?.message || 'Externe Suche nicht erreichbar.')}</span>
-              <div class="form-actions" style="justify-content:flex-start;padding-top:4px;">
+              <span>Ursache: ${err?.message || 'Externe Suche nicht erreichbar.'}</span>
+              <div class="u-justify-start u-pt-s1 form-actions">
                 <button type="button" class="btn btn--outline btn--sm" id="bsd-retry">Erneut versuchen</button>
                 <button type="button" class="btn btn--outline btn--sm" id="bsd-manual">Manuell zuordnen</button>
               </div>
-            </div>`;
+            </div>`);
           $('#bsd-retry', body)?.addEventListener('click', load);
           $('#bsd-manual', body)?.addEventListener('click', () => openSeriesAssignModal(book.series || ''));
         }

@@ -1,16 +1,17 @@
 // Einstellungsblock "Benachrichtigungen" (T81): ntfy oder generischer Webhook pro Nutzer.
 // Gespeicherte Tokens werden nie zurückgeliefert; zum Entfernen dient ein eigener Haken.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
-import { $, esc } from './ui.js';
+import { $ } from './ui.js';
 
-function render(host, cfg, isAdmin, toast) {
+function draw(host, cfg, isAdmin, toast) {
   const kind = cfg.kind || 'none';
   const ev = cfg.events || {};
   const showUrl = kind === 'ntfy' || kind === 'webhook';
   const showTopic = kind === 'ntfy';
 
-  host.innerHTML = `
+  render(host, html`
     <section class="panel settings-panel" id="sec-benachrichtigungen" aria-label="Benachrichtigungen">
       <div class="panel-head">
         <h2 class="panel-title">Benachrichtigungen</h2>
@@ -27,16 +28,16 @@ function render(host, cfg, isAdmin, toast) {
         </div>
         <div class="field" id="ntf-url-wrap" ${showUrl ? '' : 'hidden'}>
           <label for="ntf-url">${kind === 'ntfy' ? 'ntfy-Server-URL' : 'Webhook-URL'}</label>
-          <input id="ntf-url" class="input" type="url" value="${esc(cfg.url || '')}" placeholder="${kind === 'ntfy' ? 'https://ntfy.sh' : 'https://beispiel.de/webhook'}" />
+          <input id="ntf-url" class="input" type="url" value="${cfg.url || ''}" placeholder="${kind === 'ntfy' ? 'https://ntfy.sh' : 'https://beispiel.de/webhook'}" />
         </div>
         <div class="field" id="ntf-topic-wrap" ${showTopic ? '' : 'hidden'}>
           <label for="ntf-topic">ntfy-Topic</label>
-          <input id="ntf-topic" class="input" type="text" value="${esc(cfg.topic || '')}" placeholder="bibliothek" maxlength="120" />
+          <input id="ntf-topic" class="input" type="text" value="${cfg.topic || ''}" placeholder="bibliothek" maxlength="120" />
         </div>
         <div class="field" id="ntf-token-wrap" ${showUrl ? '' : 'hidden'}>
           <label for="ntf-token">Bearer-Token (optional)</label>
           <input id="ntf-token" class="input" type="password" autocomplete="new-password" placeholder="${cfg.has_token ? 'Gespeichert (leer lassen zum Behalten)' : 'Optionales Zugangs-Token'}" />
-          ${cfg.has_token ? `
+          ${cfg.has_token ? html`
             <label class="checkbox-row u-mt-s2">
               <input type="checkbox" id="ntf-clear-token" />
               <span>Gespeichertes Token entfernen</span>
@@ -47,7 +48,7 @@ function render(host, cfg, isAdmin, toast) {
           <label class="checkbox-row"><input type="checkbox" id="ntf-ev-inbox" ${ev.inbox_import !== false ? 'checked' : ''} /><span>Neues Buch aus Inbox / BookDrop importiert</span></label>
           <label class="checkbox-row"><input type="checkbox" id="ntf-ev-loan" ${ev.loan_due !== false ? 'checked' : ''} /><span>Bücherei-Ausleihe fällig oder überfällig</span></label>
           <label class="checkbox-row"><input type="checkbox" id="ntf-ev-circle" ${ev.circle_request !== false ? 'checked' : ''} /><span>Neue Anfrage im Lesekreis</span></label>
-          ${isAdmin ? `
+          ${isAdmin ? html`
             <label class="checkbox-row"><input type="checkbox" id="ntf-ev-public" ${ev.public_request !== false ? 'checked' : ''} /><span>Neue öffentliche Buchanfrage (Admin)</span></label>
             <label class="checkbox-row"><input type="checkbox" id="ntf-ev-nightly" ${ev.nightly_failed !== false ? 'checked' : ''} /><span>Nacht-Job oder Backup fehlgeschlagen (Admin)</span></label>
           ` : ''}
@@ -57,7 +58,7 @@ function render(host, cfg, isAdmin, toast) {
           <button type="button" class="btn btn--outline btn--sm" id="ntf-test" ${showUrl ? '' : 'hidden'}>Test senden</button>
         </div>
       </form>
-    </section>`;
+    </section>`);
 
   const kindSel = $('#ntf-kind', host);
   const syncVisibility = () => {
@@ -96,7 +97,7 @@ function render(host, cfg, isAdmin, toast) {
       };
       const updated = await api.putNotificationSettings(payload);
       toast?.('Benachrichtigungen gespeichert.', 'ok');
-      render(host, updated, isAdmin, toast);
+      draw(host, updated, isAdmin, toast);
     } catch (err) {
       toast?.(err.message, 'error');
       saveBtn.disabled = false;
@@ -118,11 +119,11 @@ function render(host, cfg, isAdmin, toast) {
 }
 
 export async function renderNotifySettingsBlock(host, isAdmin, toast = null) {
-  host.innerHTML = '<section class="panel settings-panel" id="sec-benachrichtigungen"><p class="meta-label">Lade Benachrichtigungen …</p></section>';
+  render(host, html`<section class="panel settings-panel" id="sec-benachrichtigungen"><p class="meta-label">Lade Benachrichtigungen …</p></section>`);
   try {
     const cfg = await api.getNotificationSettings();
-    render(host, cfg, Boolean(isAdmin), toast);
+    draw(host, cfg, Boolean(isAdmin), toast);
   } catch (err) {
-    host.innerHTML = `<section class="panel settings-panel" id="sec-benachrichtigungen"><p class="meta-label">Benachrichtigungen konnten nicht geladen werden: ${esc(err.message)}</p></section>`;
+    render(host, html`<section class="panel settings-panel" id="sec-benachrichtigungen"><p class="meta-label">Benachrichtigungen konnten nicht geladen werden: ${err.message}</p></section>`);
   }
 }

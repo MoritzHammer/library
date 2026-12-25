@@ -47,6 +47,7 @@ const SHELL_URLS = [
   '/kit/fonts/instrument-serif-latin.woff2',
   '/js/api.js',
   '/js/brand.js',
+  '/js/html.js',
   '/js/ui.js',
   '/js/ui-sync.js',
   '/js/app.js',
@@ -190,7 +191,7 @@ self.addEventListener('fetch', (event) => {
         const hit = await cache.match(req);
         if (hit) return hit;
         try {
-          const resp = await fetch(req);
+          const resp = await fetch(req); // kit-ok: Service Worker
           if (isPrivateApi && isAuthErrorStatus(resp.status)) {
             await clearAuthCaches();
             return resp;
@@ -231,7 +232,7 @@ self.addEventListener('fetch', (event) => {
     if (!cacheable) {
       if (excluded || url.pathname === '/api/circle/stream') return;
       event.respondWith(
-        fetch(req).then(async (resp) => {
+        fetch(req).then(async (resp) => { // kit-ok: Service Worker
           if (!isPublicApi && isAuthErrorStatus(resp.status)) {
             await clearAuthCaches();
           }
@@ -244,7 +245,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(DATA_CACHE).then(async (cache) => {
         try {
-          const resp = await fetch(req);
+          const resp = await fetch(req); // kit-ok: Service Worker
           if (!isPublicApi && isAuthErrorStatus(resp.status)) {
             await clearAuthCaches();
             return resp;
@@ -267,7 +268,7 @@ self.addEventListener('fetch', (event) => {
   // 3. Dynamic SSR public pages (/u/*): Network-First without storing in SHELL_CACHE.
   if (url.pathname === '/u' || url.pathname.startsWith('/u/')) {
     event.respondWith(
-      fetch(req).catch(async () => {
+      fetch(req).catch(async () => { // kit-ok: Service Worker
         if (req.mode === 'navigate') {
           const cache = await caches.open(SHELL_CACHE);
           const fallback = await cache.match('/');
@@ -283,7 +284,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.open(SHELL_CACHE).then(async (cache) => {
       try {
-        const resp = await fetch(req);
+        const resp = await fetch(req); // kit-ok: Service Worker
         if (resp.ok) cache.put(req, resp.clone());
         return resp;
       } catch {

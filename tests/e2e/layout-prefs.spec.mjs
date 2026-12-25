@@ -20,6 +20,7 @@ test.describe('Seitenleiste: Aufbau', () => {
   test('Darstellung und Suche stehen oben, Abmelden ganz unten', async ({ page }, testInfo) => {
     test.skip(isMobile(testInfo), 'Desktop-Spalte');
     await page.goto('/app#/');
+    await expect(page.locator('#btn-sb-logout')).toBeVisible();
     const labels = await page.locator('#app-sidebar > .app-sidebar-inner > section, #app-sidebar > .app-sidebar-inner > nav').evaluateAll(
       (els) => els.map((el) => el.getAttribute('aria-label')),
     );
@@ -103,6 +104,7 @@ test.describe('Seitenleiste: Höhe und Position (Desktop)', () => {
       const r = el.getBoundingClientRect();
       return { top: r.top, bottom: r.bottom, left: r.left, width: r.width, header: document.getElementById('site-header').getBoundingClientRect().bottom };
     });
+    await expect(page.locator('#sec-hintergrund')).toBeVisible();
     const before = await box();
     expect(before.width).toBe(272);
     expect(before.top).toBeCloseTo(before.header, 0);

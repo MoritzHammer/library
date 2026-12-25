@@ -2,9 +2,10 @@
 // aus stats-export.js, die Daten aus den vorhandenen Statistik- und Aktivitätsantworten. Ein Bild ohne
 // echte Daten entfällt; nichts wird erfunden. Wird aus stats.js per dynamischem import() geladen.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { goalProgress } from './goals.js';
-import { esc, openModal, registerModalBeforeClose } from './ui.js';
+import { openModal, registerModalBeforeClose } from './ui.js';
 import {
   W, H, M, CW, DISPLAY, SERIF, SANS, YELLOW, BLUE, RED, ON_TILE, ON_YELLOW, nf0,
   readTheme, loadFonts, text, setFont, ellipsize, fitPx, drawGridMark, drawBMark, rule,
@@ -321,19 +322,19 @@ export function drawSlide(slide, model, imgs = new Map()) {
 
 // ─── Dialog ───
 
-const emptyHtml = (text) => `<div class="yr-empty"><p class="body-copy">${esc(text)}</p></div>`;
+const emptyHtml = (text) => html`<div class="yr-empty"><p class="body-copy">${text}</p></div>`;
 
 /** Öffnet den Jahresrückblick für das gewählte Jahr. */
 export function openYearReview({ data, activity, year, displayName = '' }) {
   openModal(year && year !== 'all' ? `Jahresrückblick ${year}` : 'Jahresrückblick', (body) => {
     if (!year || year === 'all') {
-      body.innerHTML = emptyHtml('Wähle oben ein Jahr, dann entsteht der Rückblick.');
+      render(body, html`${emptyHtml('Wähle oben ein Jahr, dann entsteht der Rückblick.')}`);
       return;
     }
-    body.innerHTML = '<div class="yr" data-yr><p class="meta-label" role="status">Erstelle Bilder …</p></div>';
+    render(body, html`<div class="yr" data-yr><p class="meta-label" role="status">Erstelle Bilder …</p></div>`);
     const root = body.querySelector('[data-yr]');
     renderReview(root, { data, activity, year, displayName }).catch(() => {
-      root.innerHTML = '<p class="alert-box" role="alert">Der Rückblick konnte nicht erstellt werden.</p>';
+      render(root, html`<p class="alert-box" role="alert">Der Rückblick konnte nicht erstellt werden.</p>`);
     });
   }, { wide: true });
 }
@@ -342,7 +343,7 @@ async function renderReview(root, { data, activity, year, displayName }) {
   await loadFonts();
   const model = buildYearModel({ data, activity, year, displayName });
   if (model.books < 1) {
-    root.innerHTML = emptyHtml(`Noch keine gelesenen Bücher in ${model.year}. Sobald du ein Buch beendest, entsteht hier dein Rückblick.`);
+    render(root, html`${emptyHtml(`Noch keine gelesenen Bücher in ${model.year}. Sobald du ein Buch beendest, entsteht hier dein Rückblick.`)}`);
     return;
   }
   const slides = buildSlides(model);
@@ -366,10 +367,10 @@ async function renderReview(root, { data, activity, year, displayName }) {
   const canShareFiles = typeof navigator.canShare === 'function' && navigator.canShare({ files: [firstFile] });
   const total = blobs.length;
 
-  root.innerHTML = `
+  render(root, html`
     <div class="yr-viewer" data-yr-viewer tabindex="0" role="region" aria-roledescription="Karussell" aria-label="Jahresrückblick, mit Pfeiltasten oder Wischen durchblättern">
       <div class="yr-track" data-yr-track>
-        ${urls.map((u, i) => `<figure class="yr-slide"><img src="${u}" alt="Bild ${i + 1} von ${total}: ${esc(slides[i].title)}" /></figure>`).join('')}
+        ${urls.map((u, i) => html`<figure class="yr-slide"><img src="${u}" alt="Bild ${i + 1} von ${total}: ${slides[i].title}" /></figure>`)}
       </div>
     </div>
     <div class="yr-nav">
@@ -379,10 +380,10 @@ async function renderReview(root, { data, activity, year, displayName }) {
     </div>
     <div class="yr-actions">
       <button type="button" class="btn btn--primary" data-yr-save>Speichern</button>
-      ${canShareFiles ? '<button type="button" class="btn btn--outline" data-yr-share>Teilen</button>' : ''}
+      ${canShareFiles ? html`<button type="button" class="btn btn--outline" data-yr-share>Teilen</button>` : ''}
       <button type="button" class="btn btn--outline" data-yr-all>Alle speichern</button>
     </div>
-    <p class="meta-label yr-status" data-yr-status role="status"></p>`;
+    <p class="meta-label yr-status" data-yr-status role="status"></p>`);
 
   const track = root.querySelector('[data-yr-track]');
   const pos = root.querySelector('[data-yr-pos]');

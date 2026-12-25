@@ -1,11 +1,12 @@
 // Name im Header (T74, überarbeitet): Der Name-Button führt direkt zu den Kontoeinstellungen (onOpen aus app.js).
 
-import { esc, toast } from './ui.js';
+import { html, render } from '/kit/js/dom.js';
+import { toast } from './ui.js';
 import { syncModeButtons } from './theme.js';
 
 // Abmelde-Knopf. Die Logik liegt in performLogout und wird von Seitenleiste und Profileinstellungen genutzt.
 export function logoutButtonHtml(id) {
-  return `<button type="button" class="btn btn--danger btn--sm" id="${esc(id)}" title="Von der aktuellen Sitzung abmelden">Abmelden</button>`;
+  return html`<button type="button" class="btn btn--danger btn--sm" id="${id}" title="Von der aktuellen Sitzung abmelden">Abmelden</button>`;
 }
 
 // Meldet ab: Login-Dienst (Authelia) mit Rücksprung auf die Startseite. Ohne Anmeldung (AUTH_MODE=none) nur ein Hinweis.
@@ -36,7 +37,7 @@ export function performLogout(me) {
 
 // Gemeinsamer Tag/Nacht/Bunt-Umschalter (Seitenleiste und Profileinstellungen).
 export function modeSegmentHtml(extraClass = '') {
-  return `
+  return html`
     <div class="mode-switch ${extraClass}" role="group" aria-label="Darstellung">
       <button type="button" data-theme="day" aria-pressed="false" title="Tag-Modus"><span class="mode-ico" aria-hidden="true">☀</span><span class="btn-lbl">Tag</span></button>
       <button type="button" data-theme="night" aria-pressed="false" title="Nacht-Modus"><span class="mode-ico" aria-hidden="true">☾</span><span class="btn-lbl">Nacht</span></button>
@@ -47,11 +48,11 @@ export function modeSegmentHtml(extraClass = '') {
 export function mountUserMenus(me) {
   const name = me?.display_name || me?.username || '';
   document.querySelectorAll('[data-user-menu-slot]').forEach((slot) => {
-    slot.innerHTML = `
+    render(slot, html`
       <button type="button" class="user-pill" data-um-open title="Kontoeinstellungen öffnen">
-        <span class="user-avatar" data-um-initial aria-hidden="true">${esc(initialOf(name))}</span>
-        <span class="user-pill-name" data-um-name>${esc(name)}</span>
-      </button>`;
+        <span class="user-avatar" data-um-initial aria-hidden="true">${initialOf(name)}</span>
+        <span class="user-pill-name" data-um-name>${name}</span>
+      </button>`);
     slot.hidden = false;
   });
   setUserMenuLabel(name);

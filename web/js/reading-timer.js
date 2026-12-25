@@ -2,8 +2,9 @@
 // Leiste unter dem Header, liefert Start-Knöpfe für Buchseite und Reader, den Stoppdialog und den
 // Inhalt des Widgets „Lese-Timer“. Die Anzeige rechnet mit der Serverzeit, ohne pro Sekunde abzufragen.
 
+import { html, render } from '/kit/js/dom.js';
 import { api, ApiError } from './api.js';
-import { esc, openModal, closeModal, toast } from './ui.js';
+import { openModal, closeModal, toast } from './ui.js';
 
 const LONG_RUNNING_SECS = 4 * 3600;
 const MAX_MINUTES = 1440;
@@ -130,24 +131,24 @@ function openStopDialog() {
   const maxPage = t.page_count ? ` (von ${t.page_count})` : '';
 
   openModal('Lesezeit speichern', (body) => {
-    body.innerHTML = `
+    render(body, html`
       <form id="rt-stop-form" class="rt-form" novalidate>
-        <p class="meta-label">${esc(shortTitle(t.book_title, 80))}</p>
-        ${longRun ? '<p class="rt-hint">Der Timer lief über 4 Stunden. Bitte die echten Minuten eintragen.</p>' : ''}
+        <p class="meta-label">${shortTitle(t.book_title, 80)}</p>
+        ${longRun ? html`<p class="rt-hint">Der Timer lief über 4 Stunden. Bitte die echten Minuten eintragen.</p>` : ''}
         <div class="field">
           <label for="rt-minutes">Minuten gelesen</label>
-          <input id="rt-minutes" class="input" type="number" inputmode="numeric" min="1" max="${MAX_MINUTES}" step="1" value="${esc(minutesPrefill)}" required />
+          <input id="rt-minutes" class="input" type="number" inputmode="numeric" min="1" max="${MAX_MINUTES}" step="1" value="${minutesPrefill}" required />
         </div>
         <div class="field">
-          <label for="rt-until">Gelesen bis Seite${esc(maxPage)}</label>
-          <input id="rt-until" class="input" type="number" inputmode="numeric" min="0" ${t.page_count ? `max="${Number(t.page_count)}"` : ''} value="${esc(t.current_page ?? '')}" placeholder="optional" />
+          <label for="rt-until">Gelesen bis Seite${maxPage}</label>
+          <input id="rt-until" class="input" type="number" inputmode="numeric" min="0" ${t.page_count ? html`max="${Number(t.page_count)}"` : ''} value="${t.current_page ?? ''}" placeholder="optional" />
         </div>
         <p class="rt-error" id="rt-error" role="alert" hidden></p>
         <div class="form-actions">
           <button type="submit" class="btn btn--primary" id="rt-save">Speichern</button>
           <button type="button" class="btn btn--danger" id="rt-discard" title="Timer verwerfen, ohne etwas zu speichern">Verwerfen</button>
         </div>
-      </form>`;
+      </form>`);
 
     const form = body.querySelector('#rt-stop-form');
     const errEl = body.querySelector('#rt-error');
@@ -220,7 +221,7 @@ function paintStrip() {
   const t = state.timer;
   if (!t) {
     el.hidden = true;
-    el.innerHTML = '';
+    el.replaceChildren();
     el.removeAttribute('data-key');
     return true;
   }
@@ -229,18 +230,18 @@ function paintStrip() {
   if (el.dataset.key !== key) {
     // Nur bei Änderung neu aufbauen, damit der Fokus auf Knöpfen erhalten bleibt.
     el.dataset.key = key;
-    el.innerHTML = `
+    render(el, html`
       <div class="wrap reading-timer-inner">
         <div class="rt-info">
           <span class="rt-label meta-label">${t.paused ? 'Pause' : 'Lese-Timer läuft'}</span>
-          <a href="#/book/${esc(t.book_id)}" class="rt-title" title="${esc(t.book_title)}">${esc(shortTitle(t.book_title))}</a>
+          <a href="#/book/${t.book_id}" class="rt-title" title="${t.book_title}">${shortTitle(t.book_title)}</a>
         </div>
         <span class="rt-clock" role="timer" data-timer-clock aria-label="Lesezeit">${formatClock(elapsedSecs())}</span>
         <div class="rt-actions">
           <button type="button" class="btn btn--outline btn--sm" data-rt="${t.paused ? 'resume' : 'pause'}" ${offline() ? 'disabled' : ''}>${t.paused ? 'Weiter' : 'Pause'}</button>
           <button type="button" class="btn btn--primary btn--sm" data-rt="stop" ${offline() ? 'disabled' : ''}>Stoppen</button>
         </div>
-      </div>`;
+      </div>`);
   } else {
     el.querySelector('[data-timer-clock]').textContent = formatClock(elapsedSecs());
   }
@@ -316,16 +317,16 @@ export function mountTimerWidget(host, { suggestion } = {}) {
       const key = `run|${t.book_id}|${t.paused ? 'p' : 'r'}|${offline() ? 'off' : 'on'}`;
       if (host.dataset.key !== key) {
         host.dataset.key = key;
-        host.innerHTML = `
+        render(host, html`
           <div class="rt-widget">
             <span class="meta-label">${t.paused ? 'Pause' : 'Läuft gerade'}</span>
-            <a href="#/book/${esc(t.book_id)}" class="rt-title" title="${esc(t.book_title)}">${esc(shortTitle(t.book_title, 36))}</a>
+            <a href="#/book/${t.book_id}" class="rt-title" title="${t.book_title}">${shortTitle(t.book_title, 36)}</a>
             <span class="rt-clock" role="timer" data-timer-clock aria-label="Lesezeit">${formatClock(elapsedSecs())}</span>
             <div class="rt-actions">
               <button type="button" class="btn btn--outline btn--sm" data-rt="${t.paused ? 'resume' : 'pause'}" ${offline() ? 'disabled' : ''}>${t.paused ? 'Weiter' : 'Pause'}</button>
               <button type="button" class="btn btn--primary btn--sm" data-rt="stop" ${offline() ? 'disabled' : ''}>Stoppen</button>
             </div>
-          </div>`;
+          </div>`);
       } else {
         host.querySelector('[data-timer-clock]').textContent = formatClock(elapsedSecs());
       }
@@ -335,17 +336,17 @@ export function mountTimerWidget(host, { suggestion } = {}) {
     if (host.dataset.key === key) return true;
     host.dataset.key = key;
     if (!suggestion) {
-      host.innerHTML = '<p class="dash-w-empty meta-label">Noch kein Buch zum Lesen. Öffne ein Buch und tippe auf „Lesen starten“.</p>';
+      render(host, html`<p class="dash-w-empty meta-label">Noch kein Buch zum Lesen. Öffne ein Buch und tippe auf „Lesen starten“.</p>`);
     } else {
-      host.innerHTML = `
+      render(host, html`
         <div class="rt-widget">
           <span class="meta-label">Zuletzt gelesen</span>
-          <a href="#/book/${esc(suggestion.id)}" class="rt-title" title="${esc(suggestion.title)}">${esc(shortTitle(suggestion.title, 36))}</a>
+          <a href="#/book/${suggestion.id}" class="rt-title" title="${suggestion.title}">${shortTitle(suggestion.title, 36)}</a>
           <div class="rt-actions">
-            <button type="button" class="btn btn--outline btn--sm" data-rt-start="${esc(suggestion.id)}" ${offline() ? 'disabled' : ''}>Lesen starten</button>
+            <button type="button" class="btn btn--outline btn--sm" data-rt-start="${suggestion.id}" ${offline() ? 'disabled' : ''}>Lesen starten</button>
           </div>
-          ${offline() ? '<span class="meta-label rt-hint">Offline nicht möglich.</span>' : ''}
-        </div>`;
+          ${offline() ? html`<span class="meta-label rt-hint">Offline nicht möglich.</span>` : ''}
+        </div>`);
     }
     return true;
   };

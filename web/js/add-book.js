@@ -1,12 +1,12 @@
 // Add / Upload / Scan / Metadata Search / Gutenberg / Manual book modal.
 
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { todayIso } from './dates.js';
 import { createScanner } from './scanner.js';
 import {
   $,
   closeModal,
-  esc,
   openModal,
   readBookForm,
   renderBookFormHtml,
@@ -23,7 +23,7 @@ export function createAddBookModule({
   openImportManualModal,
 }) {
   function renderUploadTab(panel) {
-    panel.innerHTML = `
+    render(panel, html`
       <div class="dropzone" id="modal-dropzone">
         <p class="serif-heading">E-Books, Ordner oder Kindle-ZIP</p>
         <p class="body-copy">.epub, .mobi, .azw3, ganze Ordner oder .zip (ZIPs werden direkt im Browser Buch für Buch entpackt & im Regal „Kindle“ abgelegt).</p>
@@ -35,15 +35,15 @@ export function createAddBookModule({
         <input type="file" id="modal-folder-input" webkitdirectory directory multiple hidden />
       </div>
       <div id="upload-results" class="result-list"></div>
-    `;
+    `);
 
     async function doUpload(files, opts = {}) {
       if (!files.length) return;
       const out = $('#upload-results', panel);
-      out.innerHTML = `<p class="meta-label">Starte Upload von ${files.length} Datei(en) …</p>`;
+      render(out, html`<p class="meta-label">Starte Upload von ${files.length} Datei(en) …</p>`);
       try {
         const results = await api.uploadBooks(files, null, ({ current, total, filename, phase }) => {
-          out.innerHTML = `<p class="meta-label">${esc(phase || 'Verarbeite')} ${current} / ${total}: ${esc(filename)} …</p>`;
+          render(out, html`<p class="meta-label">${phase || 'Verarbeite'} ${current} / ${total}: ${filename} …</p>`);
         }, opts);
         const okCount = results.filter((r) => r.ok).length;
         const errCount = results.length - okCount;
@@ -63,31 +63,31 @@ export function createAddBookModule({
             };
           });
         const summaryHtml = (results.length > 1 || errCount > 0)
-          ? `
-            <div class="panel" style="padding:12px 14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+          ? html`
+            <div class="u-p-s3 u-flex u-wrap u-between u-items-center u-gap-s2 panel">
               <p class="meta-label u-m-0">Import abgeschlossen: ${okCount} importiert${errCount ? ` · ${errCount} übersprungen/Fehler (Rest fortgeführt)` : ''}</p>
-              ${manualCandidates.length ? `<button type="button" class="btn btn--primary btn--sm" id="btn-upload-manual-all" title="Nicht erkannte Dateien manuell zur Bibliothek hinzufügen">Nicht erkannte manuell hinzufügen (${manualCandidates.length})</button>` : ''}
+              ${manualCandidates.length ? html`<button type="button" class="btn btn--primary btn--sm" id="btn-upload-manual-all" title="Nicht erkannte Dateien manuell zur Bibliothek hinzufügen">Nicht erkannte manuell hinzufügen (${manualCandidates.length})</button>` : ''}
             </div>`
           : '';
-        out.innerHTML = summaryHtml + results.map((r) => {
+        render(out, html`${[summaryHtml, results.map((r) => {
           if (r.ok && r.outcome) {
             const b = r.outcome.book;
-            return `
+            return html`
               <div class="file-row">
                 <div class="file-row-info">
-                  <span class="file-row-name">${esc(b.title)}</span>
-                  <span class="meta-label">${esc(r.filename)} · ${esc(String(r.outcome.format || '').toUpperCase())} · ${r.outcome.attached_to_existing ? 'an bestehendes Buch angehängt' : 'neu angelegt'}</span>
+                  <span class="file-row-name">${b.title}</span>
+                  <span class="meta-label">${r.filename} · ${String(r.outcome.format || '').toUpperCase()} · ${r.outcome.attached_to_existing ? 'an bestehendes Buch angehängt' : 'neu angelegt'}</span>
                 </div>
-                <a href="#/book/${esc(b.id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
+                <a href="#/book/${b.id}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
               </div>`;
           }
-          return `
+          return html`
             <div class="alert-box">
-              <strong>${esc(r.filename)}</strong>
-              <span>${esc(r.error)}</span>
-              ${r.existing_id ? `<a href="#/book/${esc(r.existing_id)}" class="btn btn--outline btn--sm u-self-start" data-close-modal>Bestehendes Buch öffnen</a>` : ''}
+              <strong>${r.filename}</strong>
+              <span>${r.error}</span>
+              ${r.existing_id ? html`<a href="#/book/${r.existing_id}" class="btn btn--outline btn--sm u-self-start" data-close-modal>Bestehendes Buch öffnen</a>` : ''}
             </div>`;
-        }).join('');
+        })]}`);
         out.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
         $('#btn-upload-manual-all', out)?.addEventListener('click', () => {
           openImportManualModal(manualCandidates, `Upload: Nicht erkannte Bücher (${manualCandidates.length})`);
@@ -95,7 +95,7 @@ export function createAddBookModule({
         await refreshLibrary();
         if (location.hash === '' || location.hash === '#/') renderOverview();
       } catch (err) {
-        out.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        render(out, html`<div class="alert-box">${err.message}</div>`);
       }
     }
 
@@ -124,10 +124,10 @@ export function createAddBookModule({
 
   function renderCandidateAdder(box, list) {
     if (!list.length) {
-      box.innerHTML = '<p class="body-copy">Keine Treffer gefunden. Versuche einen anderen Suchbegriff.</p>';
+      render(box, html`<p class="body-copy">Keine Treffer gefunden. Versuche einen anderen Suchbegriff.</p>`);
       return;
     }
-    box.innerHTML = list.map((c, idx) => renderMetaResultCard(c, idx, '+ Hinzufügen', true, true)).join('');
+    render(box, html`${list.map((c, idx) => renderMetaResultCard(c, idx, '+ Hinzufügen', true, true))}`);
     box.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
 
     async function addCandidate(c, { markRead = false, wishlist = false } = {}) {
@@ -213,7 +213,7 @@ export function createAddBookModule({
     let batchMode = true;
     const queue = []; // { code, status: 'loading'|'found'|'not_found'|'error'|'saved', candidate, error, bookId }
 
-    panel.innerHTML = `
+    render(panel, html`
       <div class="scanner-box">
         <video id="scan-video" width="480" height="360" playsinline muted></video>
         <div class="scanner-reticle" id="scan-reticle" aria-hidden="true"></div>
@@ -235,7 +235,7 @@ export function createAddBookModule({
         </div>
       </form>
       <div id="scan-results" class="result-list"></div>
-    `;
+    `);
 
     const videoEl = $('#scan-video', panel);
     const reticleEl = $('#scan-reticle', panel);
@@ -270,13 +270,13 @@ export function createAddBookModule({
 
     function renderQueue() {
       if (!queue.length) {
-        resultsEl.innerHTML = '';
+        resultsEl.replaceChildren();
         return;
       }
       const readyNew = queue.filter((it) => it.status === 'found' && it.candidate && !it.candidate.existing_book_id);
       const loadingCount = queue.filter((it) => it.status === 'loading').length;
 
-      resultsEl.innerHTML = `
+      render(resultsEl, html`
         <div class="scan-batch-bar">
           <span class="meta-label"><strong>${queue.length}</strong> gescannt${loadingCount ? ` · ${loadingCount} lädt …` : ''}</span>
           <div class="u-flex u-wrap u-gap-s2">
@@ -289,53 +289,53 @@ export function createAddBookModule({
         ${queue.map((it, idx) => {
           const c = it.candidate;
           if (it.status === 'loading') {
-            return `
+            return html`
               <div class="result-card">
                 <div class="result-thumb"></div>
                 <div class="result-info">
-                  <div class="result-title">ISBN ${esc(it.code)}</div>
+                  <div class="result-title">ISBN ${it.code}</div>
                   <div class="result-meta">Suche Metadaten …</div>
                 </div>
                 <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen"><span aria-hidden="true">✕</span></button>
               </div>`;
           }
           if (it.status === 'not_found' || it.status === 'error') {
-            return `
+            return html`
               <div class="result-card">
                 <div class="result-thumb"></div>
                 <div class="result-info">
-                  <div class="result-title">ISBN ${esc(it.code)}</div>
-                  <div class="result-meta">${esc(it.error || 'Kein Treffer gefunden')}</div>
+                  <div class="result-title">ISBN ${it.code}</div>
+                  <div class="result-meta">${it.error || 'Kein Treffer gefunden'}</div>
                 </div>
                 <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen"><span aria-hidden="true">✕</span></button>
               </div>`;
           }
           const thumb = c?.cover_url
-            ? `<img class="result-thumb" src="${api.proxyCoverUrl(c.cover_url)}" alt="${esc(c.title)}" loading="lazy" width="64" height="96" />`
-            : '<div class="result-thumb"></div>';
+            ? html`<img class="result-thumb" src="${api.proxyCoverUrl(c.cover_url)}" alt="${c.title}" loading="lazy" width="64" height="96" />`
+            : html`<div class="result-thumb"></div>`;
           const bits = [
             (c?.authors || []).join(', '),
             c?.published_date,
             c?.isbn13 || it.code,
           ].filter(Boolean).join(' · ');
           const badge = it.status === 'saved'
-            ? ' <span class="badge badge--read">Gespeichert</span>'
-            : (c?.existing_book_id ? ' <span class="badge badge--read">Bereits vorhanden</span>' : '');
-          return `
+            ? html` <span class="badge badge--read">Gespeichert</span>`
+            : (c?.existing_book_id ? html` <span class="badge badge--read">Bereits vorhanden</span>` : '');
+          return html`
             <div class="result-card">
               ${thumb}
               <div class="result-info">
-                <div class="result-title">${esc(c?.title || it.code)}${badge}</div>
-                <div class="result-meta">${esc(bits)}</div>
+                <div class="result-title">${c?.title || it.code}${badge}</div>
+                <div class="result-meta">${bits}</div>
               </div>
               <div class="result-actions u-flex u-gap-s2 u-items-center">
-                ${it.status === 'found' && !c?.existing_book_id ? `<button type="button" class="btn btn--outline btn--sm" data-q-add="${idx}" aria-label="Buch hinzufügen" title="Dieses Buch direkt zur Bibliothek hinzufügen"><span aria-hidden="true">+</span></button>` : ''}
-                ${it.bookId || c?.existing_book_id ? `<a href="#/book/${esc(it.bookId || c.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
+                ${it.status === 'found' && !c?.existing_book_id ? html`<button type="button" class="btn btn--outline btn--sm" data-q-add="${idx}" aria-label="Buch hinzufügen" title="Dieses Buch direkt zur Bibliothek hinzufügen"><span aria-hidden="true">+</span></button>` : ''}
+                ${it.bookId || c?.existing_book_id ? html`<a href="#/book/${it.bookId || c.existing_book_id}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>` : ''}
                 <button type="button" class="icon-btn" data-q-del="${idx}" aria-label="Entfernen" title="Eintrag aus Liste entfernen"><span aria-hidden="true">✕</span></button>
               </div>
             </div>`;
-        }).join('')}
-      `;
+        })}
+      `);
 
       resultsEl.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
       resultsEl.querySelectorAll('[data-q-del]').forEach((btn) => {
@@ -424,12 +424,12 @@ export function createAddBookModule({
 
     async function lookupSingle(code) {
       isbnInput.value = code;
-      resultsEl.innerHTML = `<p class="meta-label">Suche Metadaten für ISBN ${esc(code)} …</p>`;
+      render(resultsEl, html`<p class="meta-label">Suche Metadaten für ISBN ${code} …</p>`);
       try {
         const list = await api.lookupIsbn(code);
         renderCandidateAdder(resultsEl, list);
       } catch (err) {
-        resultsEl.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        render(resultsEl, html`<div class="alert-box">${err.message}</div>`);
       }
     }
 
@@ -461,7 +461,7 @@ export function createAddBookModule({
         renderQueue();
         state.activeScanner?.start();
       } else {
-        resultsEl.innerHTML = '';
+        resultsEl.replaceChildren();
       }
     });
 
@@ -479,15 +479,15 @@ export function createAddBookModule({
   }
 
   function renderMetaSearchTab(panel, opts = {}) {
-    panel.innerHTML = `
+    render(panel, html`
       <form id="meta-search-form" class="form-grid">
-        <div class="field ms-main"><label for="ms-q">Titel, Autor oder Stichwort</label><input id="ms-q" class="input" value="${esc(opts.initialIsbn ? '' : (opts.initialSearch || ''))}" placeholder="z. B. Momo Michael Ende" enterkeyhint="search" /></div>
+        <div class="field ms-main"><label for="ms-q">Titel, Autor oder Stichwort</label><input id="ms-q" class="input" value="${opts.initialIsbn ? '' : (opts.initialSearch || '')}" placeholder="z. B. Momo Michael Ende" enterkeyhint="search" /></div>
         <details class="ms-more ms-main"${opts.initialIsbn ? ' open' : ''}>
           <summary class="quotes-fold-head">Genauer suchen</summary>
           <div class="form-grid">
         <div class="field"><label for="ms-title">Titel</label><input id="ms-title" class="input" placeholder="Genauer Titel" /></div>
         <div class="field"><label for="ms-author">Autor</label><input id="ms-author" class="input" placeholder="Nachname" /></div>
-        <div class="field"><label for="ms-isbn">ISBN</label><input id="ms-isbn" class="input" value="${esc(opts.initialIsbn || '')}" placeholder="978…" /></div>
+        <div class="field"><label for="ms-isbn">ISBN</label><input id="ms-isbn" class="input" value="${opts.initialIsbn || ''}" placeholder="978…" /></div>
         <div class="field">
           <label for="ms-lang">Sprache</label>
           <select id="ms-lang" class="select u-w-full">
@@ -504,11 +504,11 @@ export function createAddBookModule({
         </div>
       </form>
       <div id="meta-search-results" class="result-list"></div>
-    `;
+    `);
 
     async function runSearch() {
       const box = $('#meta-search-results', panel);
-      box.innerHTML = '<p class="meta-label">Suche läuft …</p>';
+      render(box, html`<p class="meta-label">Suche läuft …</p>`);
       try {
         const list = await api.searchMetadata({
           q: $('#ms-q', panel).value,
@@ -519,7 +519,7 @@ export function createAddBookModule({
         });
         renderCandidateAdder(box, list);
       } catch (err) {
-        box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        render(box, html`<div class="alert-box">${err.message}</div>`);
       }
     }
 
@@ -528,7 +528,7 @@ export function createAddBookModule({
   }
 
   function renderGutenbergTab(panel) {
-    panel.innerHTML = `
+    render(panel, html`
       <p class="meta-label">Gemeinfreie Klassiker von Project Gutenberg.</p>
       <form id="gt-form" class="form-grid">
         <div class="field"><label for="gt-q">Titel oder Autor</label><input id="gt-q" class="input" placeholder="z. B. Kafka, Goethe, Verne …" required /></div>
@@ -547,37 +547,37 @@ export function createAddBookModule({
         </div>
       </form>
       <div id="gt-results" class="result-list"></div>
-    `;
+    `);
 
     $('#gt-form', panel).addEventListener('submit', async (e) => {
       e.preventDefault();
       const box = $('#gt-results', panel);
-      box.innerHTML = '<p class="meta-label">Suche bei Project Gutenberg (Gutendex) …</p>';
+      render(box, html`<p class="meta-label">Suche bei Project Gutenberg (Gutendex) …</p>`);
       try {
         const list = await api.searchGutenberg({
           q: $('#gt-q', panel).value,
           lang: $('#gt-lang', panel).value,
         });
         if (!list.length) {
-          box.innerHTML = '<p class="body-copy">Keine gemeinfreien Werke zu diesem Suchbegriff gefunden. Prüfe die Schreibweise oder wähle „Alle Sprachen“.</p>';
+          render(box, html`<p class="body-copy">Keine gemeinfreien Werke zu diesem Suchbegriff gefunden. Prüfe die Schreibweise oder wähle „Alle Sprachen“.</p>`);
           return;
         }
-        box.innerHTML = list.map((b, idx) => `
+        render(box, html`${list.map((b, idx) => html`
           <div class="result-card">
-            ${b.cover_url ? `<img class="result-thumb" src="${api.proxyCoverUrl(b.cover_url)}" alt="${esc(b.title)}" loading="lazy" width="64" height="96" />` : '<div class="result-thumb"></div>'}
+            ${b.cover_url ? html`<img class="result-thumb" src="${api.proxyCoverUrl(b.cover_url)}" alt="${b.title}" loading="lazy" width="64" height="96" />` : html`<div class="result-thumb"></div>`}
             <div class="result-info">
               <div class="result-title">
-                ${esc(b.title)}
-                ${b.existing_book_id ? ' <span class="badge badge--read">Bereits vorhanden</span>' : ''}
+                ${b.title}
+                ${b.existing_book_id ? html` <span class="badge badge--read">Bereits vorhanden</span>` : ''}
               </div>
-              <div class="result-meta">${esc([(b.authors || []).join(', '), (b.languages || []).join('/').toUpperCase(), `${b.download_count} Downloads`].filter(Boolean).join(' · '))}</div>
+              <div class="result-meta">${[(b.authors || []).join(', '), (b.languages || []).join('/').toUpperCase(), `${b.download_count} Downloads`].filter(Boolean).join(' · ')}</div>
             </div>
             <div class="result-actions u-flex u-gap-s2 u-wrap">
-              ${b.existing_book_id ? `<a href="#/book/${esc(b.existing_book_id)}" class="btn btn--outline btn--sm" data-close-modal>Zum Buch</a>` : ''}
-              ${b.epub_url ? `<button type="button" class="btn btn--outline btn--sm" data-gt-imp="${idx}" title="EPUB direkt von Project Gutenberg importieren">EPUB importieren</button>` : '<span class="meta-label">Kein EPUB</span>'}
+              ${b.existing_book_id ? html`<a href="#/book/${b.existing_book_id}" class="btn btn--outline btn--sm" data-close-modal>Zum Buch</a>` : ''}
+              ${b.epub_url ? html`<button type="button" class="btn btn--outline btn--sm" data-gt-imp="${idx}" title="EPUB direkt von Project Gutenberg importieren">EPUB importieren</button>` : html`<span class="meta-label">Kein EPUB</span>`}
             </div>
           </div>
-        `).join('');
+        `)}`);
 
         box.querySelectorAll('[data-close-modal]').forEach((a) => a.addEventListener('click', closeModal));
         box.querySelectorAll('[data-gt-imp]').forEach((btn) => {
@@ -599,13 +599,13 @@ export function createAddBookModule({
           });
         });
       } catch (err) {
-        box.innerHTML = `<div class="alert-box">${esc(err.message)}</div>`;
+        render(box, html`<div class="alert-box">${err.message}</div>`);
       }
     });
   }
 
   function renderManualTab(panel) {
-    panel.innerHTML = renderBookFormHtml({}, 'Buch anlegen', true);
+    render(panel, html`${renderBookFormHtml({}, 'Buch anlegen', true)}`);
     $('#book-meta-form', panel).addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
@@ -648,12 +648,12 @@ export function createAddBookModule({
       const tabs = mobileTabOrder(baseTabs);
       const startTab = tabs.some(([id]) => id === initialTab) ? initialTab : tabs[0][0];
 
-      body.innerHTML = `
+      render(body, html`
         <div class="modal-tabs" role="tablist" aria-label="Hinzufügen-Modus">
-          ${tabs.map(([id, lbl]) => `<button type="button" role="tab" class="modal-tab" data-atab="${id}" aria-selected="${id === startTab}" title="${esc(tabTitles[id] || lbl)}">${lbl}</button>`).join('')}
+          ${tabs.map(([id, lbl]) => html`<button type="button" role="tab" class="modal-tab" data-atab="${id}" aria-selected="${id === startTab}" title="${tabTitles[id] || lbl}">${lbl}</button>`)}
         </div>
         <div id="add-tab-panel" role="tabpanel"></div>
-      `;
+      `);
 
       const panel = $('#add-tab-panel', body);
 

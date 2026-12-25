@@ -2,6 +2,7 @@
 // Titel und Text. Hervorhebung am echten Element, fehlende oder verborgene Elemente werden
 // übersprungen. Mobil ist die Sprechblase ein Bottom-Sheet. Auf dem Handy gibt es keine Seitenleiste:
 // Schritte mit `desktopOnly` entfallen dort, Schritte mit `mobileOnly` zeigen die Ziele der unteren Leiste und „Mehr“.
+import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 
 const MOBILE_MQ = window.matchMedia('(max-width: 960px)');
@@ -41,7 +42,7 @@ export async function startTour({ state } = {}) {
   const steps = TOUR_STEPS.filter((s) => (!s.adminOnly || isAdmin) && (!s.desktopOnly || !mobile) && (!s.mobileOnly || mobile));
   const root = document.createElement('div');
   root.className = 'tour';
-  root.innerHTML = `
+  render(root, html`
     <div class="tour-spot" aria-hidden="true"></div>
     <section class="tour-bubble" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text">
       <header class="tour-head">
@@ -54,7 +55,7 @@ export async function startTour({ state } = {}) {
         <button type="button" class="btn btn--outline" id="tour-prev" title="Vorheriger Schritt">Zurück</button>
         <button type="button" class="btn btn--primary" id="tour-next" title="Nächster Schritt"></button>
       </footer>
-    </section>`;
+    </section>`);
   document.body.append(root);
   document.body.classList.add('is-guided', 'is-tour');
   run = {

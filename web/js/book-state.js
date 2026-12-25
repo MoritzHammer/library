@@ -1,6 +1,7 @@
 // Gemeinsame Hilfen der Buchseite: Teile (Umschalter), Adresse mit ?teil=, Zustand im Bücher-Cache.
 
-import { esc } from './ui.js';
+import { html } from '/kit/js/dom.js';
+
 
 export const BOOK_PARTS = [
   { id: 'ueberblick', label: 'Überblick' },
@@ -35,14 +36,14 @@ export function setPartInUrl(bookId, part) {
 }
 
 export function renderPartTabsHtml(active) {
-  const tabs = BOOK_PARTS.map((p) => `
-      <button type="button" role="tab" class="book-tab" id="book-tab-${p.id}" data-part="${p.id}" aria-selected="${p.id === active ? 'true' : 'false'}" aria-controls="book-part-${p.id}" tabindex="${p.id === active ? '0' : '-1'}">${esc(p.label)}</button>`).join('');
-  return `<div class="book-tabs" role="tablist" aria-label="Bereiche des Buches">${tabs}
+  const tabs = BOOK_PARTS.map((p) => html`
+      <button type="button" role="tab" class="book-tab" id="book-tab-${p.id}" data-part="${p.id}" aria-selected="${p.id === active ? 'true' : 'false'}" aria-controls="book-part-${p.id}" tabindex="${p.id === active ? '0' : '-1'}">${p.label}</button>`);
+  return html`<div class="book-tabs" role="tablist" aria-label="Bereiche des Buches">${tabs}
     </div>`;
 }
 
 export function partPanelOpen(part, active) {
-  return `<div class="book-part" id="book-part-${part}" role="tabpanel" aria-labelledby="book-tab-${part}"${part === active ? '' : ' hidden'}>`;
+  return html`<div class="book-part" id="book-part-${part}" role="tabpanel" aria-labelledby="book-tab-${part}"${part === active ? '' : ' hidden'}>`;
 }
 
 // Schreibweise der Formate in Anzeigen: EPUB, MOBI, AZW3 usw.

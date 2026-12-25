@@ -487,3 +487,5 @@ a.continent-chip {
   .edition-card { grid-template-columns: 48px minmax(0, 1fr); }
   .edition-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
 }
+
+.hm-backdate { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-2); }

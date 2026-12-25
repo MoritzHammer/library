@@ -1,43 +1,44 @@
 // Teil „Zitate“ der Buchseite: erst die Liste, „Zitat hinzufügen“ klappt das Formular auf.
 
+import { html } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { mountCategoryPicker, quoteCats, quoteShareButtonHtml, shareQuote } from './quote-tools.js';
-import { confirmDialog, esc, $, fmtDateDe, toast } from './ui.js';
+import { confirmDialog, $, fmtDateDe, toast } from './ui.js';
 
 export function renderQuotesHtml(book, ctx) {
   const quotes = book.quotes || [];
-  return `
+  return html`
     <section class="panel book-block" aria-label="Zitate und Lieblingszitate">
       <div class="panel-head">
         <h2 class="shelf-title">Zitate</h2>
         <span class="meta-label">${quotes.length} gespeichert</span> <a href="#/quotes" class="dash-inline-link">Alle Zitate</a>
       </div>
-      ${quotes.length ? `
+      ${quotes.length ? html`
         <div class="detail-quotes-list">
-          ${quotes.map((q) => `
+          ${quotes.map((q) => html`
             <article class="quote-card${q.is_favorite ? ' is-favorite' : ''}">
-              ${(quoteCats(q).length || q.rating != null) ? `
+              ${(quoteCats(q).length || q.rating != null) ? html`
                 <div class="quote-meta-badges">
-                  ${q.rating != null ? `<span class="quote-rating-badge" title="Bewertung ${q.rating} von 10">${q.rating}/10</span>` : ''}
-                  ${quoteCats(q).map((c) => `<span class="quote-cat-chip">${esc(c)}</span>`).join('')}
+                  ${q.rating != null ? html`<span class="quote-rating-badge" title="Bewertung ${q.rating} von 10">${q.rating}/10</span>` : ''}
+                  ${quoteCats(q).map((c) => html`<span class="quote-cat-chip">${c}</span>`)}
                 </div>
               ` : ''}
-              <blockquote class="quote-blockquote">„${esc(q.quote_text)}“</blockquote>
-              ${q.note ? `<p class="quote-note">${esc(q.note)}</p>` : ''}
+              <blockquote class="quote-blockquote">„${q.quote_text}“</blockquote>
+              ${q.note ? html`<p class="quote-note">${q.note}</p>` : ''}
               <div class="quote-card-foot">
                 <span class="meta-label">${[q.page_ref, q.source === 'koreader' ? 'KOReader' : (q.source === 'kindle' ? 'Kindle' : ''), fmtDateDe(q.created_at)].filter(Boolean).join(', ')}</span>
                 <div class="quote-card-actions">
-                  <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-detail-fav-quote="${esc(q.id)}" data-cur-fav="${q.is_favorite ? '1' : '0'}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
+                  <button type="button" class="btn btn--outline btn--sm quote-fav-btn" data-detail-fav-quote="${q.id}" data-cur-fav="${q.is_favorite ? '1' : '0'}" aria-pressed="${q.is_favorite ? 'true' : 'false'}" title="${q.is_favorite ? 'Aus Lieblingszitaten entfernen' : 'Als Lieblingszitat markieren'}">
                     <span aria-hidden="true">${q.is_favorite ? '★' : '☆'}</span> ${q.is_favorite ? 'Lieblingszitat' : 'Favorit'}
                   </button>
                   ${quoteShareButtonHtml(q)}
-                  <button type="button" class="btn btn--danger btn--sm" data-detail-del-quote="${esc(q.id)}" title="Zitat dauerhaft löschen">Löschen</button>
+                  <button type="button" class="btn btn--danger btn--sm" data-detail-del-quote="${q.id}" title="Zitat dauerhaft löschen">Löschen</button>
                 </div>
               </div>
             </article>
-          `).join('')}
+          `)}
         </div>
-      ` : '<p class="body-copy">Noch keine Zitate für dieses Buch gespeichert.</p>'}
+      ` : html`<p class="body-copy">Noch keine Zitate für dieses Buch gespeichert.</p>`}
     </section>
 
     <details class="panel book-block quote-add book-fold" id="detail-quote-add">
@@ -45,7 +46,7 @@ export function renderQuotesHtml(book, ctx) {
       <form id="detail-quote-form" class="quote-add-form">
         <div class="field">
           <label for="dq-text">Neues Zitat aus diesem Buch</label>
-          <textarea id="dq-text" class="textarea" style="min-height:76px;" required placeholder="Zitat oder Lieblingsstelle eintragen …"></textarea>
+          <textarea id="dq-text" class="u-minh-text textarea" required placeholder="Zitat oder Lieblingsstelle eintragen …"></textarea>
         </div>
         <div class="form-grid u-items-end">
           <div class="field">
@@ -56,7 +57,7 @@ export function renderQuotesHtml(book, ctx) {
             <label for="dq-rating">Bewertung (1 bis 10)</label>
             <select id="dq-rating" class="select u-w-full">
               <option value="">Keine Bewertung</option>
-              ${[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((v) => `<option value="${v}">${v}/10</option>`).join('')}
+              ${[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((v) => html`<option value="${v}">${v}/10</option>`)}
             </select>
           </div>
         </div>

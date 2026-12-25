@@ -1,7 +1,8 @@
 // Globale Suche in der Seitenleiste (T75). Rein clientseitig, ohne neue Requests:
 // Bücher und Regale aus dem geladenen State, Seiten und Einstellungs-Abschnitte aus einem statischen Index.
 
-import { esc } from './ui.js';
+import { html, render } from '/kit/js/dom.js';
+
 
 const LIMIT = 8;
 const DEBOUNCE_MS = 100;
@@ -122,14 +123,14 @@ export function searchGroups(query, state) {
 
 // Verdrahtet das Suchfeld in `root`. `go(hash, before)` navigiert, `ensureVisible()` blendet die Seitenleiste ein.
 export function initGlobalSearch({ root, state, go, ensureVisible }) {
-  root.innerHTML = `
+  render(root, html`
     <div class="gs-wrap">
       <label class="gs-label" for="gs-input">Suche in Büchern, Regalen und Einstellungen</label>
       <input type="search" id="gs-input" class="input gs-input" role="combobox" aria-expanded="false"
         aria-controls="gs-list" aria-autocomplete="list" aria-haspopup="listbox" autocomplete="off"
         placeholder="Suchen … (/ oder Strg+K)" />
       <div class="gs-panel" id="gs-list" role="listbox" aria-label="Suchergebnisse" hidden></div>
-    </div>`;
+    </div>`);
   const input = root.querySelector('#gs-input');
   const panel = root.querySelector('#gs-list');
   let items = [];
@@ -157,7 +158,7 @@ export function initGlobalSearch({ root, state, go, ensureVisible }) {
       input.removeAttribute('aria-activedescendant');
     }
   }
-  function render() {
+  function draw() {
     const groups = searchGroups(input.value, state);
     items = groups.flatMap((g) => g.items);
     if (!input.value.trim()) {
@@ -167,20 +168,20 @@ export function initGlobalSearch({ root, state, go, ensureVisible }) {
     let n = 0;
     // "Keine Treffer" gilt für den lokalen Bestand; der Volltext-Eintrag steht trotzdem darunter.
     const localHits = groups.some((g) => g.title !== 'Volltext');
-    const noLocal = localHits ? '' : '<p class="gs-empty meta-label" role="presentation">Keine Treffer</p>';
-    panel.innerHTML = groups.length
-      ? noLocal + groups.map((g) => `
+    const noLocal = localHits ? '' : html`<p class="gs-empty meta-label" role="presentation">Keine Treffer</p>`;
+    render(panel, html`${groups.length
+      ? html`${[noLocal, groups.map((g) => html`
           <div class="gs-group" role="presentation">
-            <span class="gs-group-title meta-label">${esc(g.title)}</span>
+            <span class="gs-group-title meta-label">${g.title}</span>
             ${g.items.map((it) => {
               const idx = n++;
-              return `<div role="option" id="gs-opt-${idx}" class="gs-item" data-gs-index="${idx}" aria-selected="false">
-                <span class="gs-item-label">${esc(it.label)}</span>
-                ${it.sub ? `<span class="gs-item-sub meta-label">${esc(it.sub)}</span>` : ''}
+              return html`<div role="option" id="gs-opt-${idx}" class="gs-item" data-gs-index="${idx}" aria-selected="false">
+                <span class="gs-item-label">${it.label}</span>
+                ${it.sub ? html`<span class="gs-item-sub meta-label">${it.sub}</span>` : ''}
               </div>`;
-            }).join('')}
-          </div>`).join('')
-      : '<p class="gs-empty meta-label" role="presentation">Keine Treffer</p>';
+            })}
+          </div>`)]}`
+      : html`<p class="gs-empty meta-label" role="presentation">Keine Treffer</p>`}`);
     panel.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     setActive(items.length ? 0 : -1);
@@ -198,7 +199,7 @@ export function initGlobalSearch({ root, state, go, ensureVisible }) {
 
   input.addEventListener('input', () => {
     clearTimeout(timer);
-    timer = setTimeout(render, DEBOUNCE_MS);
+    timer = setTimeout(draw, DEBOUNCE_MS);
   });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' && isOpen() && items.length) {
