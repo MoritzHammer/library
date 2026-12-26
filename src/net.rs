@@ -286,6 +286,9 @@ pub async fn fetch_limited(state: &AppState, url: Url, max: usize) -> AppResult<
 
 /// Fetches an image from a public URL and verifies it is a real, non-placeholder image (>= 40x40 px).
 pub async fn fetch_image(state: &AppState, raw_url: &str, max: usize) -> AppResult<(Vec<u8>, String)> {
+    if state.config.auth_mode == crate::config::AuthMode::Demo {
+        return Err(AppError::bad("In der Demo werden keine Adressen abgerufen."));
+    }
     let url = guard_public_url(state, raw_url).await?;
     let (bytes, _) = fetch_limited(state, url, max).await?;
     let format = image::guess_format(&bytes).map_err(|_| AppError::bad("Die Adresse liefert kein Bild."))?;

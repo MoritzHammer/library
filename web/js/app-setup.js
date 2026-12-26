@@ -56,3 +56,5 @@ export function wirePublicMenu() {
   });
 
 }
+
+export { mountDemoBanner } from './demo-banner.js';

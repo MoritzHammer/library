@@ -422,7 +422,7 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
 
     let kosync_connected = last_kosync_at.is_some() || !ko_devices.is_empty();
     let opds_connected = last_opds_at.is_some();
-    let circle_enabled = state.config.auth_mode != AuthMode::None;
+    let circle_enabled = state.config.auth_mode == AuthMode::Authelia;
     let circle_unread: i64 = if circle_enabled {
         crate::circle::unread_notification_count(&state.db, user.id).await
     } else {
@@ -475,7 +475,13 @@ async fn me(State(state): State<AppState>, Extension(user): Extension<CurrentUse
         "auth_mode": match state.config.auth_mode {
             AuthMode::Authelia => "authelia",
             AuthMode::None => "none",
+            // Die Oberfläche behandelt die Demo wie den lokalen Einzelmodus: kein Abmelden, kein Lesekreis, kein Konto.
+            // Dass es die Demo ist, steht in `demo`.
+            AuthMode::Demo => "none",
         },
+        "demo": state.config.auth_mode == AuthMode::Demo,
+        "demo_home_url": crate::demo::settings().home_url,
+        "demo_ttl_hours": crate::demo::settings().ttl_hours,
         "logout_url": state.config.logout_url,
         "features": {
             "circle": circle_enabled,

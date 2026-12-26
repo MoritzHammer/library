@@ -24,6 +24,8 @@ pub enum AppError {
     Upstream(String),
     #[error("{0}")]
     TooManyRequests(String),
+    #[error("{0}")]
+    Unavailable(String),
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
 }
@@ -89,6 +91,7 @@ impl IntoResponse for AppError {
             }
             Self::Upstream(_) => (StatusCode::BAD_GATEWAY, "upstream", json!({})),
             Self::TooManyRequests(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests", json!({})),
+            Self::Unavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable", json!({})),
             Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal", json!({})),
         };
         if status.is_server_error() {
