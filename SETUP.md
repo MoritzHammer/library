@@ -245,3 +245,16 @@ Der Workflow bricht ab, wenn der Tag nicht dem Muster `vX.Y.Z` entspricht oder n
 
 ### Zurück auf eine ältere Version
 `LIBRARY_VERSION` auf die vorherige Version setzen (zum Beispiel `0.3.47`) und neu deployen. Hat die neuere Version Datenbank-Migrationen ausgeführt, startet die ältere Version mit dieser Datenbank nicht mehr; dann zusätzlich das Backup von vor dem Update zurückspielen.
+
+## 8. Öffentliche Demo
+
+Mit `AUTH_MODE=demo` läuft eine Demo, die jeder ohne Konto ausprobieren kann. Sie gehört in einen **eigenen Container** (`docker-compose.demo.yml`), nie in die echte Instanz.
+
+- Jeder Besucher bekommt per Cookie ein eigenes Konto mit 14 Beispielbüchern (gemeinfrei), Lesestand, Verlauf, Zitaten, Regalen, Wunschliste und Jahresziel. Besucher sehen einander nicht.
+- Konten und ihre Bücher werden nach `DEMO_TTL_HOURS` (Standard 6) automatisch gelöscht, `DEMO_MAX_USERS` (Standard 200) begrenzt die Zahl, und pro Adresse gibt es höchstens 30 neue Sitzungen pro Stunde.
+- Der gelbe Hinweis bietet "Neu starten" (frische Beispieldaten) und einen Link zum Projekt (`DEMO_HOME_URL`).
+- Erlaubt ist nur, was die eigenen Daten betrifft (Bücher, Lesestand, Zitate, Regale, Tags, Ziele, Statistik). Gesperrt (403): Uploads und Dateien, Inbox, Metadaten- und Cover-Suche im Netz, Cover-Abruf von Adressen, Jobs, Sicherungen, Lesekreis, öffentliche Seiten und Profile, OPDS, KOReader, Freigabelinks, Benachrichtigungen.
+- `OPDS_TOKEN`, `HARDCOVER_API_KEY`, `GOOGLE_BOOKS_API_KEY`, `ADMIN_USER` und weitere Zugänge werden im Demo-Modus gar nicht gelesen, Hintergrunddienste (Jobs, Volltext, Inbox) laufen nicht, niemand ist Admin.
+- Die Daten liegen im Arbeitsspeicher (`tmpfs`). Ein Neustart leert die Demo.
+
+Proxy: eigener Host (z. B. `library-demo.example.com`) auf `library-demo:8080`, **ohne Authelia**, mit HTTPS. Der Proxy muss `X-Forwarded-For` und `X-Forwarded-Proto` setzen (Nginx Proxy Manager tut das), seine Adresse steht in `TRUSTED_PROXIES`.

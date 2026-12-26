@@ -34,7 +34,7 @@ import { applyServerUiPrefs } from './ui-sync.js';
 import { activeFilterCount, allGenres, bookAgeLabel, defaultGridLimit, editionsGrouped, filteredBooks, gridStepSize, matchesSmartRule, parseSmartRule, resetGridLimit, smartRuleSummary, state } from './app-state.js';
 import { buildOverviewContentHtml, gridMoreButtonHtml, ownerFilterHtml, renderBookCard } from './overview-html.js';
 import { applyReadingStateToBook, applySeriesAssignToState, applyShelvesToBook, recomputeShelfCounts, refreshReadingTime, upsertBookInState } from './book-store.js';
-import { initImageFallback, wirePublicMenu } from './app-setup.js';
+import { initImageFallback, wirePublicMenu, mountDemoBanner } from './app-setup.js';
 
 // ─── T27: SCHNELL-HINZUFÜGEN-LEISTE (pro Nutzer im Browser gespeichert) ───
 function quickAddKey() {
@@ -1907,7 +1907,7 @@ async function boot() {
         scan: () => openAddModal('scan'),
       },
     });
-    mountUserMenus(me);
+    mountUserMenus(me); mountDemoBanner(me);
     $('#footer-status').textContent = '';
     if (me.auth_mode !== 'none') {
       document.querySelectorAll('[data-circle-nav]').forEach((el) => { el.hidden = false; });

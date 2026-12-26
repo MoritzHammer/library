@@ -12,6 +12,7 @@ mod books;
 mod circle;
 mod config;
 mod covers;
+mod demo;
 mod discover;
 mod ebook;
 mod error;
@@ -112,8 +113,13 @@ async fn main() -> anyhow::Result<()> {
     );
     let state = AppState::init(cfg).await?;
     file_writeback::reconcile_pending(&state).await;
-    jobs::spawn_scheduler(state.clone());
-    fulltext::spawn_worker(state.clone());
+    if auth_mode == config::AuthMode::Demo {
+        tracing::warn!("AUTH_MODE=demo: öffentliche Demo mit Beispieldaten, Hintergrunddienste und Zugänge nach außen sind aus");
+        demo::spawn_cleanup(state.clone());
+    } else {
+        jobs::spawn_scheduler(state.clone());
+        fulltext::spawn_worker(state.clone());
+    }
 
     // Optional BookDrop / Bindery watch-folder background task.
     if ingest_interval > 0 {
@@ -175,6 +181,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/s/q/{token}/cover", axum::routing::get(shares::quote_cover))
         .route("/s/q/{token}/qr.svg", axum::routing::get(shares::quote_qr_svg))
         .fallback(assets::serve)
+        .layer(middleware::from_fn_with_state(state.clone(), demo::guard))
         .layer(middleware::from_fn(security_headers))
         .layer(CompressionLayer::new())
         .layer(middleware::from_fn_with_state(state.clone(), request_logger))

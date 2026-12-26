@@ -10,6 +10,8 @@ pub enum AuthMode {
     Authelia,
     /// Single-user mode without authentication (local testing only).
     None,
+    /// Öffentliche Demo: jeder Besucher bekommt per Cookie ein eigenes, kurzlebiges Konto mit Beispielbüchern.
+    Demo,
 }
 
 #[derive(Debug, Clone)]
@@ -80,7 +82,8 @@ impl Config {
         let auth_mode = match var("AUTH_MODE").as_deref().unwrap_or("authelia").to_ascii_lowercase().as_str() {
             "authelia" | "proxy" | "header" => AuthMode::Authelia,
             "none" | "off" | "local" => AuthMode::None,
-            other => bail!("AUTH_MODE muss 'authelia' oder 'none' sein, erhalten: '{other}'"),
+            "demo" => AuthMode::Demo,
+            other => bail!("AUTH_MODE muss 'authelia', 'none' oder 'demo' sein, erhalten: '{other}'"),
         };
 
         let trusted_proxies = parse_trusted_proxies(var("TRUSTED_PROXIES").as_deref())?;
@@ -89,6 +92,9 @@ impl Config {
         let page_chars: usize = var("PAGE_CHARS").map(|v| v.parse()).transpose()?.unwrap_or(1800).max(200);
         let ingest_interval_secs: u64 = var("INGEST_INTERVAL_SECS").map(|v| v.parse()).transpose()?.unwrap_or(0);
 
+        let demo = auth_mode == AuthMode::Demo;
+        // Die Demo ist öffentlich: Zugänge und Schlüssel des Betreibers werden nie gelesen.
+        let own = |name: &str| if demo { None } else { var(name) };
         let cfg = Self {
             bind_addr: var("BIND_ADDR").unwrap_or_else(|| "0.0.0.0:8080".into()),
             data_dir,
@@ -98,19 +104,19 @@ impl Config {
             header_name: header("AUTH_HEADER_NAME", "Remote-Name")?,
             header_email: header("AUTH_HEADER_EMAIL", "Remote-Email")?,
             default_user: var("DEFAULT_USER").unwrap_or_else(|| "local".into()),
-            admin_user: var("ADMIN_USER").unwrap_or_else(|| "moritz".into()),
+            admin_user: if demo { String::new() } else { var("ADMIN_USER").unwrap_or_else(|| "moritz".into()) },
             trusted_proxies,
-            google_api_key: var("GOOGLE_BOOKS_API_KEY"),
+            google_api_key: own("GOOGLE_BOOKS_API_KEY"),
             max_upload_bytes: max_upload_mb * 1024 * 1024,
             page_chars,
-            allow_private_urls: bool_var("ALLOW_PRIVATE_URLS"),
-            ingest_interval_secs,
-            opds_token: var("OPDS_TOKEN"),
-            hardcover_api_key: var("HARDCOVER_API_KEY"),
-            koreader_sync_key: var("KOREADER_SYNC_KEY"),
-            public_drops_pin: var("PUBLIC_DROPS_PIN"),
-            public_drops_allow_anonymous: bool_var("PUBLIC_DROPS_ALLOW_UNAUTHENTICATED"),
-            ebook_convert_bin: var("EBOOK_CONVERT_BIN"),
+            allow_private_urls: !demo && bool_var("ALLOW_PRIVATE_URLS"),
+            ingest_interval_secs: if demo { 0 } else { ingest_interval_secs },
+            opds_token: own("OPDS_TOKEN"),
+            hardcover_api_key: own("HARDCOVER_API_KEY"),
+            koreader_sync_key: own("KOREADER_SYNC_KEY"),
+            public_drops_pin: own("PUBLIC_DROPS_PIN"),
+            public_drops_allow_anonymous: !demo && bool_var("PUBLIC_DROPS_ALLOW_UNAUTHENTICATED"),
+            ebook_convert_bin: own("EBOOK_CONVERT_BIN"),
             logout_url: var("LOGOUT_URL").or_else(|| var("AUTHELIA_LOGOUT_URL")),
         };
         cfg.validate().map_err(anyhow::Error::msg)?;

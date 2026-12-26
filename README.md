@@ -96,6 +96,10 @@ Bottom-Navigation, Seitenleiste als Menü-Drawer, 44px-Tap-Ziele und Liquid-Glas
 - **PWA:** Offline-Service-Worker, installierbar, mobile Bottom-Navigation.
 - **iOS-App (sideloadbar, ohne Entwicklerlizenz):** WebView um die Web-App, Build über GitHub Actions. Siehe [docs/IOS.md](docs/IOS.md).
 
+## Demo
+
+`AUTH_MODE=demo` startet eine öffentliche Demo: jeder Besucher bekommt ein eigenes, kurzlebiges Konto mit Beispielbüchern, alles mit Außenwirkung ist gesperrt. Betrieb: `docker-compose.demo.yml`, SETUP.md Abschnitt 8.
+
 ## Architektur
 
 Eine detaillierte Bewertung von Architektur, Modulstruktur, Datenmodell und Skalierungsgrenzen steht in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.

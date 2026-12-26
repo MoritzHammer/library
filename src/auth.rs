@@ -64,6 +64,17 @@ pub async fn require_user(
 
     let (username, display_name, email) = match cfg.auth_mode {
         AuthMode::None => (cfg.default_user.clone(), None, None),
+        AuthMode::Demo => {
+            let visitor = crate::demo::identify(&req, peer.ip(), &cfg.trusted_proxies);
+            let (user, cookie) = crate::demo::session(&state, visitor).await?;
+            let id = user_id(&state, &user, Some("Demo"), None).await?;
+            req.extensions_mut().insert(CurrentUser { id, username: user, display_name: Some("Demo".into()) });
+            let mut resp = next.run(req).await;
+            if let Some(c) = cookie {
+                resp.headers_mut().append(axum::http::header::SET_COOKIE, c);
+            }
+            return Ok(resp);
+        }
         AuthMode::Authelia => {
             let headers = req.headers();
             let user = header_value(headers, &cfg.header_user).ok_or_else(|| {

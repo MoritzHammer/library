@@ -1,0 +1,30 @@
+# Öffentliche Demo, getrennt von der echten Bibliothek (SETUP.md, Abschnitt 8).
+# Eigener Container, Daten nur im Arbeitsspeicher (nach jedem Neustart leer), keine Zugänge zu Metadaten-Diensten,
+# keine Dateien, kein OPDS, kein Lesekreis.
+services:
+  library-demo:
+    image: ghcr.io/moritzhammer/library:${LIBRARY_DEMO_VERSION:-latest}
+    pull_policy: always
+    container_name: library-demo
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m
+      - /data:rw,noexec,nosuid,nodev,size=128m
+    mem_limit: 256m
+    pids_limit: 128
+    ports:
+      - "${LIBRARY_DEMO_BIND_ADDR:-0.0.0.0}:${LIBRARY_DEMO_PORT:-8088}:8080"
+    environment:
+      - TZ=Europe/Berlin
+      - DATA_DIR=/data
+      - AUTH_MODE=demo
+      # Der Proxy wird nur für die Client-Adresse (Begrenzung neuer Sitzungen) benutzt.
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-127.0.0.1/32}
+      - DEMO_MAX_USERS=${DEMO_MAX_USERS:-200}
+      - DEMO_TTL_HOURS=${DEMO_TTL_HOURS:-6}
+      - DEMO_HOME_URL=${DEMO_HOME_URL:-https://moritzhammer.org}
+    labels:
+      - "wud.watch=false"
