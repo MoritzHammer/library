@@ -205,13 +205,13 @@
 /* Bücher pro Monat: gestapelte Buchrücken */
 .dash-stacks { flex: 1 1 auto; min-height: 0; display: flex; gap: var(--space-1); align-items: stretch; }
 .dash-stack-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; }
-.dash-stack { display: flex; flex-direction: column-reverse; gap: 2px; width: 100%; }
-.dash-spine { display: block; width: 100%; height: 11px; border-radius: var(--radius-sm); }
+.dash-stack { flex: 0 1 auto; min-height: 0; display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 11px)); gap: 2px; width: 100%; }
+.dash-spine { grid-row: var(--row); display: block; width: 100%; border-radius: var(--radius-sm); }
 .dash-spine--red { background: var(--fix-red); }
 .dash-spine--blue { background: var(--fix-blue); }
 .dash-spine--yellow { background: var(--fix-yellow); }
 .dash-spine--ink { background: var(--ink); }
-.dash-stack-more { font-size: var(--text-xs); font-weight: 700; }
+.dash-stack-more { flex: none; min-height: 1em; font-size: var(--text-xs); font-weight: 700; line-height: 1; }
 
 /* Lesewoche: heutiger Balken hervorgehoben */
 .dash-bars { flex: 1 1 auto; min-height: 0; display: flex; gap: var(--space-2); }
