@@ -630,7 +630,7 @@ Kachel: `--paper`, `1px solid var(--line)`, Radius 2 px, Innenabstand 14 px, `ov
 | Ziel | Ring-SVG |
 | Serie / Strähne | sieben Punkte (gefüllt = erfüllt) |
 | Aktivität über Wochen | Mini-Heatmap 7 Zeilen x 16 Wochen |
-| Menge pro Monat | gestapelte farbige Buchrücken (11 px hohe Balken) |
+| Menge pro Monat | gestapelte farbige Buchrücken (Balken bis 11 px hoch, bei vielen Büchern in allen Monaten gleich viel flacher) |
 | Woche | sieben Balken (immer sieben Kalendertage, auch ohne Eintrag), heutiger in Rot, Rest 28 % Deckkraft |
 | 30 Tage | dünne Balken ohne Beschriftung, heutiger in Rot |
 | Vergleich | Differenz als große Zahl, darunter zwei Fortschrittsbalken |
