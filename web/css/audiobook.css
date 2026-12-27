@@ -1,0 +1,8 @@
+/* Hörbuch: Player und Speicher auf diesem Gerät (audiobook.js). */
+.ab-page { display: flex; flex-direction: column; gap: var(--space-4); max-width: 680px; margin-inline: auto; }
+.ab-page .panel { display: flex; flex-direction: column; gap: var(--space-3); }
+.ab-times { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.ab-seek { width: 100%; min-height: var(--tap); }
+.ab-controls { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: var(--space-2); }
+.ab-options { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.ab-status:empty { display: none; }

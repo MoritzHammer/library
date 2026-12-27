@@ -1,7 +1,9 @@
 // Service Worker for Offline-PWA support (App Shell + Covers + Read-Only API Cache).
-const SHELL_CACHE = 'bibliothek-shell-v100';
+const SHELL_CACHE = 'bibliothek-shell-v101';
 const DATA_CACHE = 'bibliothek-data-v83';
 const COVER_CACHE = 'bibliothek-covers-v69';
+// Stimme zum Vorlesen (rund 90 MB, keine Nutzerdaten). Bleibt über Updates erhalten; gleicher Name in audiobook-engine.js.
+const SPEECH_CACHE = 'bibliothek-speech-v1';
 
 const SHELL_URLS = [
   '/app',
@@ -23,6 +25,7 @@ const SHELL_URLS = [
   '/css/insights.css',
   '/css/requests.css',
   '/css/reader.css',
+  '/css/audiobook.css',
   '/css/circle.css',
   '/css/bunt.css',
   '/css/navigation.css',
@@ -111,6 +114,13 @@ const SHELL_URLS = [
   '/js/quote-review.js',
   '/js/year-review.js',
   '/js/reader.js',
+  '/js/audiobook.js',
+  '/js/audiobook-engine.js',
+  '/js/audiobook-maker.js',
+  '/js/audiobook-player.js',
+  '/js/audiobook-store.js',
+  '/js/audiobook-text.js',
+  '/js/audiobook-worker.js',
   '/js/reader-position.js',
   '/js/reader-text.js',
   '/js/fulltext-search.js',
@@ -171,7 +181,7 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  const valid = new Set([SHELL_CACHE, DATA_CACHE, COVER_CACHE]);
+  const valid = new Set([SHELL_CACHE, DATA_CACHE, COVER_CACHE, SPEECH_CACHE]);
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => !valid.has(k)).map((k) => caches.delete(k))))
@@ -219,6 +229,16 @@ self.addEventListener('fetch', (event) => {
           return new Response('', { status: 503, statusText: 'Offline' });
         }
       }),
+    );
+    return;
+  }
+
+  // Dateien der Stimme: nur aus dem Speicher lesen, abgelegt werden sie von audiobook-engine.js.
+  if (url.pathname.startsWith('/api/speech/')) {
+    event.respondWith(
+      caches.open(SPEECH_CACHE)
+        .then((cache) => cache.match(url.pathname))
+        .then((hit) => hit || fetch(req)), // kit-ok: Service Worker
     );
     return;
   }

@@ -1586,6 +1586,12 @@ async function renderRoute() {
         api.getBook(bookId).then((b) => upsertBookInState(b)).catch(() => {});
       },
     }));
+  } else if (hash.startsWith('#/hoeren/')) {
+    updateNavActive('overview');
+    const [bookId, fileId] = hash.slice('#/hoeren/'.length).split('?')[0].split('/').map(decodeURIComponent);
+    const { mountAudiobook } = await import('./audiobook.js');
+    if (root !== viewRoot) return;
+    keepCleanup(await mountAudiobook(root, { bookId, fileId, username: state.me?.username || '' }));
   } else if (hash.startsWith('#/book/')) {
     updateNavActive('overview');
     const id = decodeURIComponent(hash.slice('#/book/'.length));
@@ -1922,7 +1928,7 @@ async function boot() {
       console.error(err);
     }
     // Einrichtung (T87): nur wenn der Server sie als offen meldet, nie im Reader.
-    if (me.onboarding_done === false && !location.hash.startsWith('#/read/')) {
+    if (me.onboarding_done === false && !/^#\/(read|hoeren)\//.test(location.hash)) {
       import('./onboarding.js')
         .then((m) => m.startOnboardingIfDue({ state, deps: settingsDeps, startTour: startTourFromApp }))
         .catch(() => {});
@@ -1939,6 +1945,7 @@ async function boot() {
       $('#boot-relogin')?.addEventListener('click', () => window.location.assign('/app'));
     } else {
       $('#boot-retry')?.addEventListener('click', boot);
+      import('./audiobook.js').then((m) => m.mountOfflineStart(viewRoot)).catch(() => {});
     }
   }
 }

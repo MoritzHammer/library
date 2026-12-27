@@ -37,6 +37,7 @@ export function renderHeroHtml(book, back) {
       <a class="btn btn--primary" id="btn-hero-read" href="${epub ? `#/read/${book.id}/${epub.id}` : '#/'}" title="EPUB im integrierten Browser-Reader öffnen" hidden>Lesen</a>
       <button type="button" class="btn btn--primary" id="btn-hero-reread" title="Neuen Lesedurchgang für dieses Buch starten" hidden>Nochmal lesen</button>
       <button type="button" class="btn btn--outline" id="btn-timer-start" title="Lesezeit mit Timer erfassen" hidden>Timer starten</button>
+      ${epub ? html`<a class="btn btn--outline" href="#/hoeren/${book.id}/${epub.id}" title="EPUB vorlesen lassen und zum Hören ohne Netz speichern">Anhören</a>` : ''}
       <button type="button" class="btn btn--outline" id="btn-hero-curpage" title="Aktuelle Seite im Teil Lesen eintragen" hidden>Seite eintragen</button>
     </div>`;
 }

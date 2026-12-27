@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request(url, opts = {}) {
+export async function request(url, opts = {}) {
   const res = await fetch(url, { // kit-ok: eigene Regeln für öffentliche Pfade, Uploads und den Offline-Speicher
     credentials: 'same-origin',
     ...opts,

@@ -101,6 +101,7 @@ const LABELS = [
   ['#/settings', 'Zurück zu Einstellungen'],
   ['#/book/', 'Zurück zum Buch'],
   ['#/read/', 'Zurück zum Reader'],
+  ['#/hoeren/', 'Zurück zum Hörbuch'],
 ];
 
 export function labelFor(hash) {

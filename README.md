@@ -93,6 +93,7 @@ Bottom-Navigation, Seitenleiste als Menü-Drawer, 44px-Tap-Ziele und Liquid-Glas
 ### E-Reader & Apps
 - **OPDS 1.2 und KOSync:** Persönliche OPDS-URLs (`/opds/u/<token>`), KOReader-Fortschrittssync mit Multi-Device-Historie und automatischer Session-Erkennung, EPUB->MOBI-Ablage für Kindle.
 - **Import & Export:** BookBuddy+ und Goodreads (CSV, DE & EN), JSON-Export, SQLite-Backups im Nachtlauf.
+- **Hörbuch:** Liest EPUBs auf Deutsch oder Englisch vor. Das Handy erzeugt das Audio selbst und speichert es zum Hören ohne Netz; der Server lädt nur einmalig die Stimme (je Sprache rund 95 MB) von jsDelivr und Hugging Face nach `DATA_DIR/speech`.
 - **PWA:** Offline-Service-Worker, installierbar, mobile Bottom-Navigation.
 - **iOS-App (sideloadbar, ohne Entwicklerlizenz):** WebView um die Web-App, Build über GitHub Actions. Siehe [docs/IOS.md](docs/IOS.md).
 
