@@ -11,14 +11,14 @@ const TOTAL = 3;
 const PENDING_KEY = 'mh_reader_pending_v1';
 
 // Der Mock verhält sich wie der Server: getBook liefert den zuletzt bestätigten Stand.
-async function mockReader(page, { onPut, currentChapter = 0 } = {}) {
+async function mockReader(page, { onPut, currentChapter = 0, book = {}, chars = null } = {}) {
   const puts = [];
   let serverChapter = currentChapter;
   await page.route(`**/api/books/${BOOK}`, (route) => route.fulfill({
-    json: { ...appBooks[0], current_chapter: serverChapter, files: [{ id: FILE, format: 'epub' }] },
+    json: { ...appBooks[0], ...book, current_chapter: serverChapter, files: [{ id: FILE, format: 'epub' }] },
   }));
   await page.route(`**/api/books/${BOOK}/files/${FILE}/toc`, (route) => route.fulfill({
-    json: { total_chapters: TOTAL, chapters: Array.from({ length: TOTAL }, (_, i) => ({ index: i, title: `Kapitel ${i + 1}` })) },
+    json: { total_chapters: TOTAL, chapters: Array.from({ length: TOTAL }, (_, i) => ({ index: i, title: `Kapitel ${i + 1}`, ...(chars && { chars: chars[i] }) })) },
   }));
   await page.route(new RegExp(`/api/books/${BOOK}/files/${FILE}/chapter/(\\d+)$`), (route) => {
     const idx = Number(route.request().url().match(/chapter\/(\d+)$/)[1]);
@@ -142,4 +142,23 @@ test('alle Knöpfe der Reader-Leiste liegen im Bild, Schrift lässt sich öffnen
   }
   await page.locator('#reader-settings').click();
   await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('von Hand gesetzte Seite bestimmt das Kapitel und wird nicht überschrieben', async ({ page }) => {
+  // Seite 70 von 300 liegt bei diesen Textlängen im zweiten Kapitel, gespeichert ist noch das erste.
+  const puts = await mockReader(page, { book: { status: 'reading', page_count: 300, current_page: 70 }, chars: [1000, 8000, 1000] });
+  await page.goto(`/app#/read/${BOOK}/${FILE}`);
+  await expect(page.frameLocator('#reader-content').locator('body')).toContainText('Inhalt Kapitel 2');
+  await expect(page.locator('#reader-pos')).toHaveText('Kapitel 2 / 3, Seite 70 / 300');
+  await expect(page.locator('#reader-sync')).toHaveText('Lesestand gespeichert');
+  expect(puts).toHaveLength(1);
+  expect(puts[0]).toMatchObject({ chapter: 1, page: 70 });
+});
+
+test('Sprung zu einem Zitat lässt den Lesestand stehen', async ({ page }) => {
+  const puts = await mockReader(page, { book: { status: 'reading', page_count: 300, current_page: 70 }, chars: [1000, 8000, 1000] });
+  await page.goto(`/app#/read/${BOOK}/${FILE}?ch=2`);
+  await expect(page.frameLocator('#reader-content').locator('body')).toContainText('Inhalt Kapitel 3');
+  await page.waitForTimeout(1500);
+  expect(puts).toHaveLength(0);
 });

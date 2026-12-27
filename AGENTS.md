@@ -60,7 +60,7 @@ src/
 ├── widgets.rs              # Übersicht-Layout pro Nutzer (`/api/me/widgets`), Widget-Schlüssel, `/api/widget` (JSON) und `/widget/{art}` (iframe-HTML)
 ├── reading_timer.rs        # Lese-Timer: ein laufender Timer je Nutzer (`/api/me/timer`), Stoppen schreibt einen Leselog (Migration 0039)
 ├── works.rs                # Werke (T16): Ausgaben desselben Werks verbinden, Vorschläge, Zählung für Bestenlisten (Migration 0038)
-├── reader.rs               # Eingebauter Browser-EPUB-Reader
+├── reader.rs               # Eingebauter Browser-EPUB-Reader; reader/position.rs: Textlänge je Kapitel und Seitenliste der Druckausgabe
 ├── fulltext/               # Volltextsuche in EPUBs: eigene search.db (store), Abgleich & Indexierung (index), Suche mit Sichtbarkeit (search), Ausschnitte (snippet), FTS-Abfrage (query), Handler (api), Tests
 ├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs), EPUB-Schreibkern (epub_write.rs) & Reparatur (epub_repair.rs)
 ├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment)
@@ -113,6 +113,7 @@ web/
     ├── quotes.js           # Zitate-Ansicht & Clippings-Import
     ├── quote-review.js     # Zitate wiederholen: Widget und Dialog (Spaced Repetition, Tageslimit 5)
     ├── reader.js           # Browser-EPUB-Reader
+    ├── reader-position.js  # Reader: Buchseite in Textstelle umrechnen und zurück, Stelle im Kapitelrahmen setzen und verfolgen
     ├── reader-text.js      # Textansicht zum Markieren (T82): Absätze per DOM, Auswahl-Leiste, Markierungsliste
     ├── fulltext-search.js  # Ergebnisseite der Volltextsuche (#/textsuche?q=) mit Ausschnitten und Hervorhebung
     ├── fulltext-admin.js   # Admin-Block "Textsuche in Büchern" (Schalter, Status, Index neu aufbauen)

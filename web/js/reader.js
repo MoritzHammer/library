@@ -14,6 +14,9 @@ import {
 } from './progress-sync.js';
 import { chapterDocument, openReaderSettings, readReaderPrefs } from '/kit/js/reader.js';
 import { fmtSize } from './ui.js';
+import {
+  createPageMap, readLocalPosition, scrollToPosition, startPosition, trackFrame, writeLocalPosition,
+} from './reader-position.js';
 import { mountTextView, openHighlightList } from './reader-text.js';
 import { mountTimerButton } from './reading-timer.js';
 
@@ -41,29 +44,6 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
 
   document.documentElement.classList.add('is-reading');
 
-  function scrollStorageKey(idx) {
-    return `mh_reader_scroll:${bookId}:${fileId}:${idx}`;
-  }
-
-  function readSavedScroll(idx) {
-    try {
-      const raw = localStorage.getItem(scrollStorageKey(idx));
-      if (raw == null) return 0;
-      const n = Number(raw);
-      return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
-    } catch {
-      return 0;
-    }
-  }
-
-  function writeSavedScroll(idx, y) {
-    try {
-      const val = Math.max(0, Math.round(y));
-      if (val > 0) localStorage.setItem(scrollStorageKey(idx), String(val));
-      else localStorage.removeItem(scrollStorageKey(idx));
-    } catch {}
-  }
-
   async function loadAndMount() {
     retryAbort?.abort();
     retryAbort = null;
@@ -78,6 +58,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     let book;
     let toc;
     let offlineInfo = null;
+    let bookFromCache = false;
     try {
       const [meRes, bookRes, tocRes] = await Promise.allSettled([
         api.me(),
@@ -95,6 +76,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       if (bookRes.status === 'fulfilled') {
         book = bookRes.value;
       } else {
+        bookFromCache = true;
         book = await readOfflineCachedJson(`/api/books/${encodeURIComponent(bookId)}`);
         if (!book && offlineInfo && (!offlineInfo.fileId || offlineInfo.fileId === fileId)) {
           book = { id: bookId, title: offlineInfo.title, current_chapter: 0 };
@@ -136,16 +118,23 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     const isOfflineAvailable = Boolean(offlineInfo && (!offlineInfo.fileId || offlineInfo.fileId === fileId));
 
     // Ein vorgemerkter, noch nicht bestätigter Stand dieses Geräts ist der jüngste lokale Stand.
-    const startChapter = pending && pending.fileId === fileId ? pending.chapter : (book.current_chapter || 0);
-    const wantedChapter = openChapter != null ? openChapter : startChapter;
-    let currentIdx = Math.min(Math.max(0, wantedChapter), Math.max(0, toc.total_chapters - 1));
+    const pageCount = book.page_count || null;
+    const map = createPageMap(toc, pageCount);
+    const lastIdx = Math.max(0, toc.total_chapters - 1);
+    const positionFor = (state) => startPosition(state, { map, toc, pageCount, local: readLocalPosition(bookId, fileId) });
+    const ownPending = pending && pending.fileId === fileId ? pending : null;
+    let start;
+    if (openChapter != null) start = { chapter: openChapter, at: 0, page: null };
+    else if (ownPending) start = { chapter: ownPending.chapter, at: ownPending.at || 0, page: ownPending.page ?? null };
+    else start = positionFor(book);
+    let currentIdx = Math.min(Math.max(0, start.chapter), lastIdx);
+    let currentAt = 0;
+    let currentPage = null;
+    let savedPage = null;
     let prefs = readReaderPrefs();
     const css = await loadChapterCss();
     if (disposed) return;
     let currentChapterHtml = '';
-    let loadedChapterIdx = null;
-    let chapterReady = false;
-    let scrollTimer = null;
     let chRetryAbort = null;
 
     render(container, html`
@@ -170,7 +159,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
 
         <div id="reader-conflict" hidden></div>
         <div class="state-box" id="reader-state"><p class="meta-label">Lade Kapitel …</p></div>
-        <iframe class="reader-frame" id="reader-content" sandbox="" title="Kapitelinhalt" width="900" height="640" hidden></iframe>
+        <iframe class="reader-frame" id="reader-content" sandbox="allow-same-origin" title="Kapitelinhalt" width="900" height="640" hidden></iframe>
         <div class="reader-text-host" id="reader-text-host" hidden></div>
 
         <div class="reader-foot">
@@ -198,7 +187,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       bookId,
       fileId,
       onChanged: () => {
-        if (!disposed && textMode) loadChapter(currentIdx, { save: false, keepY: window.scrollY });
+        if (!disposed && textMode) reloadChapter({ keepY: window.scrollY });
       },
     });
 
@@ -208,22 +197,47 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       frameEl.srcdoc = chapterDocument(currentChapterHtml, prefs, { css });
     }
 
-    function saveCurrentScroll() {
-      if (textMode || !chapterReady || loadedChapterIdx === null) return;
-      writeSavedScroll(loadedChapterIdx, window.scrollY || document.documentElement.scrollTop || 0);
+    function showPosition() {
+      const page = currentPage === null ? '' : `, Seite ${currentPage}${pageCount ? ` / ${pageCount}` : ''}`;
+      posEl.textContent = `Kapitel ${currentIdx + 1} / ${toc.total_chapters}${page}`;
     }
 
-    function onScroll() {
-      if (!chapterReady || loadedChapterIdx === null) return;
-      if (scrollTimer) clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(() => {
-        scrollTimer = null;
-        saveCurrentScroll();
-      }, 120);
+    // Erst vormerken (dauerhaft), dann übertragen. Erfolg meldet erst die Serverbestätigung.
+    function savePosition() {
+      savedPage = currentPage;
+      writeLocalPosition(bookId, fileId, { chapter: currentIdx, at: currentAt, page: currentPage });
+      const entry = { bookId, fileId, chapter: currentIdx, totalChapters: toc.total_chapters, page: currentPage, at: currentAt };
+      if (!queueProgress(entry)) showSync('Lesestand kann in diesem Browser nicht vorgemerkt werden', 'error');
+      return flushPending();
+    }
+
+    let saveTimer = null;
+    const tracker = trackFrame(frameEl, {
+      onMove: ({ at, atEnd }) => {
+        currentAt = at;
+        currentPage = map.pageAt(currentIdx, atEnd && currentIdx === lastIdx ? 1 : at);
+        writeLocalPosition(bookId, fileId, { chapter: currentIdx, at, page: currentPage });
+        showPosition();
+        clearTimeout(saveTimer);
+        // Beim schnellen Durchblättern nicht jede Seite übertragen.
+        saveTimer = setTimeout(saveIfMoved, 1500);
+      },
+    });
+
+    function saveIfMoved() {
+      clearTimeout(saveTimer);
+      // Einen offenen Konflikt entscheidet der Leser, nicht das Weiterscrollen.
+      if (currentPage === savedPage || pendingFor(bookId)?.conflict) return null;
+      return savePosition();
+    }
+
+    function saveNow() {
+      tracker.sample();
+      return saveIfMoved();
     }
 
     function onVisibilityChange() {
-      if (document.visibilityState === 'hidden') saveCurrentScroll();
+      if (document.visibilityState === 'hidden') saveNow();
     }
 
     function showSync(text, kind = '') {
@@ -233,15 +247,17 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
 
     function showConflict(server) {
       const serverCh = Number.isInteger(server?.current_chapter) ? server.current_chapter : null;
+      const target = server?.current_page != null && map.hasPages ? `Seite ${server.current_page}` : (serverCh !== null ? `Kapitel ${serverCh + 1}` : null);
+      const here = target?.startsWith('Seite') && currentPage !== null ? `Seite ${currentPage}` : `Kapitel ${currentIdx + 1}`;
       const when = server?.updated_at ? ` (Stand ${formatDateTime(server.updated_at)})` : '';
       conflictEl.hidden = false;
       render(conflictEl, html`
         <div class="alert-box" role="alert">
           <strong>Neuerer Lesestand auf einem anderen Gerät</strong>
-          <span>Dort: ${serverCh !== null ? `Kapitel ${serverCh + 1}` : 'unbekannt'}${when}. Hier: Kapitel ${currentIdx + 1}.</span>
+          <span>Dort: ${target || 'unbekannt'}${when}. Hier: ${here}.</span>
           <div class="form-actions u-mt-s2">
             <button type="button" class="btn btn--primary btn--sm" id="reader-keep-local" title="Aktuellen Lesestand dieses Geräts behalten">Hier weiterlesen</button>
-            ${serverCh !== null ? html`<button type="button" class="btn btn--outline btn--sm" id="reader-use-server" title="Zum neueren Lesestand des anderen Geräts springen">Zu Kapitel ${serverCh + 1} springen</button>` : ''}
+            ${target ? html`<button type="button" class="btn btn--outline btn--sm" id="reader-use-server" title="Zum neueren Lesestand des anderen Geräts springen">Zu ${target} springen</button>` : ''}
           </div>
         </div>`);
       conflictEl.querySelector('#reader-keep-local')?.addEventListener('click', async () => {
@@ -252,7 +268,8 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       conflictEl.querySelector('#reader-use-server')?.addEventListener('click', async () => {
         conflictEl.hidden = true;
         await resolveConflict(bookId, 'use-server');
-        loadChapter(serverCh, { save: false });
+        const pos = positionFor(server);
+        loadChapter(pos.chapter, { ...pos, save: false });
       });
     }
 
@@ -273,7 +290,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       }
     });
 
-    async function loadTextChapter(idx, { save = true, keepY = null } = {}) {
+    async function loadTextChapter(idx, { save, keepY }) {
       frameEl.hidden = true;
       stateEl.hidden = false;
       render(stateEl, html`<p class="meta-label">Lade Text …</p>`);
@@ -293,20 +310,20 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       if (disposed || currentIdx !== idx) return;
       stateEl.hidden = true;
       textHost.hidden = false;
-      loadedChapterIdx = idx;
       const focusId = pendingFocusId;
       pendingFocusId = null;
       const find = pendingFind;
       pendingFind = null;
       textView.render(data, { focusId, find });
-      if (!focusId && !find) window.scrollTo({ top: keepY ?? 0, behavior: 'auto' });
-      chapterReady = true;
-      if (save) {
-        if (!queueProgress({ bookId, fileId, chapter: idx, totalChapters: toc.total_chapters })) {
-          showSync('Lesestand kann in diesem Browser nicht vorgemerkt werden', 'error');
-        }
-        flushPending();
-      }
+      if (keepY !== null) window.scrollTo(0, keepY);
+      else if (!focusId && !find) scrollToPosition(window, textHost, currentAt);
+      if (save) savePosition();
+    }
+
+    /** Dasselbe Kapitel an derselben Stelle neu aufbauen. */
+    function reloadChapter({ keepY = null } = {}) {
+      saveNow();
+      return loadChapter(currentIdx, { at: currentAt, page: currentPage, save: false, keepY });
     }
 
     function setTextMode(on, { focusId = null } = {}) {
@@ -315,10 +332,10 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       textToggle.textContent = on ? 'Fertig' : 'Markieren';
       textToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
       if (!on) textView.close();
-      loadChapter(currentIdx, { save: false });
+      reloadChapter();
     }
 
-    async function loadChapter(idx, { save = true, keepY = null } = {}) {
+    async function loadChapter(idx, { save = true, keepY = null, at = 0, page = null } = {}) {
       if (toc.total_chapters === 0) {
         prevBtn.disabled = true;
         nextBtn.disabled = true;
@@ -330,17 +347,19 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       }
       if (idx < 0 || idx >= toc.total_chapters) return;
 
-      saveCurrentScroll();
-      chapterReady = false;
-      loadedChapterIdx = null;
+      clearTimeout(saveTimer);
       chRetryAbort?.abort();
       chRetryAbort = null;
 
       currentIdx = idx;
+      currentAt = at;
+      currentPage = page ?? map.pageAt(idx, at);
+      if (!save) savedPage = currentPage;
+      tracker.expect(at);
       tocSelect.value = String(idx);
       prevBtn.disabled = idx === 0;
       nextBtn.disabled = idx >= toc.total_chapters - 1;
-      posEl.textContent = `Kapitel ${idx + 1} / ${toc.total_chapters}`;
+      showPosition();
 
       if (textMode) {
         await loadTextChapter(idx, { save, keepY });
@@ -377,21 +396,8 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
         frameEl.hidden = false;
         renderChapterFrame();
 
-        const targetY = readSavedScroll(idx);
-        loadedChapterIdx = idx;
-        requestAnimationFrame(() => {
-          if (disposed || loadedChapterIdx !== idx) return;
-          window.scrollTo({ top: targetY, behavior: targetY > 0 ? 'auto' : 'smooth' });
-          chapterReady = true;
-        });
-
-        if (save) {
-          // Erst vormerken (dauerhaft), dann übertragen. Erfolg meldet erst die Serverbestätigung.
-          if (!queueProgress({ bookId, fileId, chapter: idx, totalChapters: toc.total_chapters })) {
-            showSync('Lesestand kann in diesem Browser nicht vorgemerkt werden', 'error');
-          }
-          flushPending();
-        }
+        window.scrollTo(0, 0);
+        if (save) savePosition();
       } catch (err) {
         if (disposed || currentIdx !== idx) return;
         frameEl.hidden = true;
@@ -407,7 +413,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
         stateEl.querySelector('#reader-ch-retry')?.addEventListener(
           'click',
           () => {
-            if (!disposed) loadChapter(idx, { save });
+            if (!disposed) loadChapter(idx, { save, at, page });
           },
           { once: true, signal: chRetryAbort.signal },
         );
@@ -455,43 +461,35 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
     window.addEventListener('kit:theme', renderChapterFrame);
 
     window.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('pagehide', saveCurrentScroll);
+    window.addEventListener('pagehide', saveNow);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     activeCleanup = () => {
-      if (scrollTimer) {
-        clearTimeout(scrollTimer);
-        scrollTimer = null;
-      }
-      saveCurrentScroll();
+      // Zurück auf der Buchseite soll die zuletzt gelesene Seite stehen.
+      saveNow()?.then(() => onProgressSaved?.());
+      clearTimeout(saveTimer);
+      tracker.stop();
       textView?.destroy();
       chRetryAbort?.abort();
       chRetryAbort = null;
       window.removeEventListener('kit:theme', renderChapterFrame);
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('pagehide', saveCurrentScroll);
+      window.removeEventListener('pagehide', saveNow);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       offStatus();
     };
 
     // Konflikt kann schon vor dem Öffnen (oder während des Ladens) entstanden sein.
     const conflictNow = pendingFor(bookId)?.conflict;
+    // Einen vorgemerkten Stand nicht neu stempeln: Sein Zeitpunkt ist der Moment des Lesens und entscheidet bei
+    // Konflikten. Offline kann der geladene Stand alt sein, und ein Sprung zu einem Zitat ist kein Lesen.
+    const save = !conflictNow && !ownPending && openChapter == null && !bookFromCache && navigator.onLine !== false;
+    await loadChapter(currentIdx, { ...start, save });
+    if (disposed) return;
     if (conflictNow) {
-      await loadChapter(currentIdx, { save: false });
-      if (!disposed) {
-        showSync('Lesestand nicht übernommen: Konflikt', 'conflict');
-        showConflict(conflictNow);
-      }
-    } else if (pending && pending.fileId === fileId && pending.chapter === currentIdx) {
-      // Vorgemerkten Stand nicht neu stempeln: Sein Zeitpunkt ist der Moment des Lesens
-      // und entscheidet bei Konflikten mit anderen Geräten.
-      await loadChapter(currentIdx, { save: false });
-      if (!disposed) flushPending();
-    } else {
-      await loadChapter(currentIdx);
-    }
+      showSync('Lesestand nicht übernommen: Konflikt', 'conflict');
+      showConflict(conflictNow);
+    } else if (ownPending) flushPending();
   }
 
   function cleanupAll() {

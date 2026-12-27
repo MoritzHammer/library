@@ -11,6 +11,8 @@ import { api, ApiError } from './api.js';
 const KEY = 'mh_reader_pending_v1';
 const listeners = new Set();
 let flushing = null;
+// Letzte Serverbestätigung je Buch: Daran erkennt der Server den eigenen Stand, auch wenn die Uhr des Geräts nachgeht.
+const confirmedAt = new Map();
 
 function readAll() {
   try {
@@ -52,9 +54,9 @@ export function pendingCount() {
 }
 
 /** Stand vormerken. Liefert false, wenn der Browser nichts speichern kann. */
-export function queueProgress({ bookId, fileId, chapter, totalChapters, clientUpdatedAt = new Date().toISOString() }) {
+export function queueProgress({ bookId, fileId, chapter, totalChapters, page = null, at = 0, clientUpdatedAt = new Date().toISOString() }) {
   const all = readAll();
-  all[bookId] = { bookId, fileId, chapter, totalChapters, clientUpdatedAt, conflict: null };
+  all[bookId] = { bookId, fileId, chapter, totalChapters, page, at, clientUpdatedAt, conflict: null };
   const ok = writeAll(all);
   emit(bookId, { state: 'pending', entry: all[bookId] });
   return ok;
@@ -73,9 +75,12 @@ async function sendOne(entry, { force = false } = {}) {
     const res = await api.saveReaderProgress(entry.bookId, {
       chapter: entry.chapter,
       total_chapters: entry.totalChapters,
+      page: entry.page ?? null,
+      base_updated_at: confirmedAt.get(entry.bookId) || null,
       client_updated_at: entry.clientUpdatedAt,
       force,
     });
+    if (res?.progress?.updated_at) confirmedAt.set(entry.bookId, res.progress.updated_at);
     // Nur entfernen, wenn inzwischen kein neuerer Stand vorgemerkt wurde.
     discardPending(entry.bookId, entry.clientUpdatedAt);
     emit(entry.bookId, { state: 'saved', entry, server: res?.progress || null });
@@ -106,12 +111,15 @@ async function sendOne(entry, { force = false } = {}) {
 export function flushPending() {
   if (flushing) return flushing;
   flushing = (async () => {
-    const entries = Object.values(readAll()).filter((e) => !e.conflict);
     const results = [];
-    for (const entry of entries) {
+    const sent = new Set();
+    // Während einer Übertragung kann ein neuerer Stand dazukommen; er geht im selben Lauf mit.
+    for (;;) {
+      const entry = Object.values(readAll()).find((e) => !e.conflict && !sent.has(`${e.bookId} ${e.clientUpdatedAt}`));
+      if (!entry) return results;
+      sent.add(`${entry.bookId} ${entry.clientUpdatedAt}`);
       results.push(await sendOne(entry));
     }
-    return results;
   })().finally(() => { flushing = null; });
   return flushing;
 }
