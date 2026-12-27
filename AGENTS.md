@@ -61,6 +61,7 @@ src/
 ├── reading_timer.rs        # Lese-Timer: ein laufender Timer je Nutzer (`/api/me/timer`), Stoppen schreibt einen Leselog (Migration 0039)
 ├── works.rs                # Werke (T16): Ausgaben desselben Werks verbinden, Vorschläge, Zählung für Bestenlisten (Migration 0038)
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader
+├── speech.rs               # Dateien der Vorlesefunktion: holt Stimme und Laufzeit einmal (feste Adressen, Prüfsummen) nach DATA_DIR/speech und liefert sie aus. Gesprochen wird im Browser, nie am Server
 ├── fulltext/               # Volltextsuche in EPUBs: eigene search.db (store), Abgleich & Indexierung (index), Suche mit Sichtbarkeit (search), Ausschnitte (snippet), FTS-Abfrage (query), Handler (api), Tests
 ├── ebook/                  # EPUB- & MOBI/AZW3-Parser + eingebauter Pure-Rust EPUB->MOBI6-Konverter (convert.rs), EPUB-Schreibkern (epub_write.rs) & Reparatur (epub_repair.rs)
 ├── providers/              # Google Books, DNB, OpenLibrary, Hardcover, Wikidata (Serien/Enrichment)
@@ -114,6 +115,13 @@ web/
     ├── quote-review.js     # Zitate wiederholen: Widget und Dialog (Spaced Repetition, Tageslimit 5)
     ├── reader.js           # Browser-EPUB-Reader
     ├── reader-text.js      # Textansicht zum Markieren (T82): Absätze per DOM, Auswahl-Leiste, Markierungsliste
+    ├── audiobook.js        # Hörbuch-Seite (#/hoeren/Buch/Datei): Player, Herunterladen, Löschen; Liste beim Start ohne Netz
+    ├── audiobook-player.js # Ein Player für die ganze App: Kapitel oder Stücke nacheinander, Sperrbildschirm-Tasten, Hörposition
+    ├── audiobook-maker.js  # Auftrag zum Erzeugen: Stück für Stück, nach Unterbrechung ab dem ersten fehlenden
+    ├── audiobook-engine.js # Lädt die Stimme in den Cache bibliothek-speech-v1 und bedient den Worker
+    ├── audiobook-worker.js # Klassischer Worker: Text -> Laute -> Ton (Piper über ONNX Runtime) -> MP3
+    ├── audiobook-text.js   # Kapitel-HTML in Sätze und Stücke von rund einer Minute teilen (immer gleich)
+    ├── audiobook-store.js  # Audio je Nutzer in IndexedDB; übersteht Updates und abgelaufene Anmeldungen
     ├── fulltext-search.js  # Ergebnisseite der Volltextsuche (#/textsuche?q=) mit Ausschnitten und Hervorhebung
     ├── fulltext-admin.js   # Admin-Block "Textsuche in Büchern" (Schalter, Status, Index neu aufbauen)
     ├── progress-sync.js    # Reader-Fortschritt: explizites Speichern, Offline-Warteschlange, Konflikte

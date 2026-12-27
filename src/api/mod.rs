@@ -240,6 +240,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/search/fulltext/status", get(crate::fulltext::api::get_status))
         .route("/search/fulltext/enabled", put(crate::fulltext::api::put_enabled))
         .route("/search/fulltext/rebuild", post(crate::fulltext::api::post_rebuild))
+        .route("/speech/{lang}/prepare", post(crate::speech::prepare))
+        .route("/speech/{name}", get(crate::speech::serve_file))
         .route("/covers/proxy", get(search::cover_proxy))
         .route("/covers/backfill", post(books::backfill_covers))
         .route("/search/gutenberg", get(search::gutenberg))

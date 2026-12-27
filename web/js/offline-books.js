@@ -3,6 +3,7 @@
 // (passend zu web/sw.js) und trennt Metadaten pro Nutzer in localStorage.
 
 import { api } from './api.js';
+import { removeUserAudio } from './audiobook-store.js';
 import { DEFAULT_DATA_CACHE, collectEntryUrls, deleteUrlsFromDataCaches, listDataCacheNames, normalizeUsername, openDataCache, readStoredActiveUser, readUserBookMap, storageKeyFor, writeStoredActiveUser, writeUserBookMap } from './offline-store.js';
 
 const OFFLINE_SOFT_WARN_BYTES = 100 * 1024 * 1024;
@@ -54,6 +55,7 @@ export function setOfflineUser(username) {
   const prev = currentUsername || readStoredActiveUser();
   if (prev && prev !== next) {
     purgeUserOfflineData(prev).catch(() => {});
+    removeUserAudio(prev).catch(() => {});
   }
   currentUsername = next;
   writeStoredActiveUser(next);

@@ -41,6 +41,7 @@ SQLite im WAL-Modus mit `FOREIGN KEY`-Enforcement. Migrationen sind nummeriert, 
 | `dashboard.js`, `stats.js`, `goals.js` | Heute-Dashboard, Statistik; `goals.js` berechnet Jahresziel-Fortschritt für beide |
 | `discover.js`, `quotes.js` | Empfehlungen und Buchuniversum, Zitate |
 | `public.js` | Öffentliche Startseite und Nutzerseiten (Bereichsnavigation, begrenzte Startmenge) |
+| `audiobook*.js` | Hörbuch: Sprachausgabe im Worker auf dem Gerät (Piper, espeak-ng, lamejs), Audio als MP3-Stücke in IndexedDB. Die CSP erlaubt dafür `'wasm-unsafe-eval'` (nur WebAssembly, kein `eval`) |
 | `reader.js`, `progress-sync.js` | EPUB-Reader; explizites Speichern des Fortschritts mit Offline-Warteschlange und Konfliktdialog |
 | `dates.js`, `brand.js` | Einheitliches Datumsformat `TT/MM/JJJJ`; Logo und Favicon-Wechsel |
 | `scanner.js`, `zip.js` | ISBN-Kamera-Scanner, ZIP-Prüfung im Browser |

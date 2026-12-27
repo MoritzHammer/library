@@ -5,6 +5,7 @@
 import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { toastRestorable } from './trash-tool.js';
+import { removeBookAudio } from './audiobook-store.js';
 import { removeBookOffline, downloadBookOffline, getOfflineBookInfo, getOfflineStorageEstimate, getTotalOfflineBytes } from './offline-books.js';
 import { mountBookReadEntry } from './group-reads.js';
 import { mountEditionsPanel } from './works.js';
@@ -262,6 +263,7 @@ export function bindManage(ctx) {
           if (curOff && curOff.fileId === delId) {
             await removeBookOffline(book.id, { username: ctx.currentUsername }).catch(() => {});
           }
+          await removeBookAudio(ctx.currentUsername, book.id).catch(() => {});
           toast('Datei entfernt.', 'ok');
           if (isMounted()) ctx.rerender();
         } catch (err) {
@@ -390,6 +392,7 @@ export function bindManage(ctx) {
     try {
       await api.deleteBook(book.id);
       await removeBookOffline(book.id, { username: ctx.currentUsername }).catch(() => {});
+      await removeBookAudio(ctx.currentUsername, book.id).catch(() => {});
       toastRestorable('Buch gelöscht.', book.id, async () => {
         await ctx.refreshLibrary();
         const hash = `#/book/${encodeURIComponent(book.id)}`;

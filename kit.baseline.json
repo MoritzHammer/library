@@ -87,7 +87,7 @@
   "src/works.rs|639 Zeilen: ab 600 aufteilen.|// Verbundene Ausgaben werden nicht mehr vorgeschlagen.",
   "web/js/add-book.js|682 Zeilen: ab 600 aufteilen.|});",
   "web/js/api.js|820 Zeilen: ab 600 aufteilen.|{",
-  "web/js/app.js|1947 Zeilen: ab 600 aufteilen.|const runDiscover = async () => {",
+  "web/js/app.js|1954 Zeilen: ab 600 aufteilen.|const runDiscover = async () => {",
   "web/js/book-reading.js|778 Zeilen: ab 600 aufteilen.|showUndoToast(undoMsg);",
   "web/js/circle.js|785 Zeilen: ab 600 aufteilen.|circleState.selectedMemberId = null;",
   "web/js/library-modals.js|907 Zeilen: ab 600 aufteilen.|confirmLabel: 'Regal entfernen',",
