@@ -211,10 +211,13 @@ export const WIDGETS = {
       }
       const total = counts.reduce((s, n) => s + n, 0);
       const colors = ['red', 'blue', 'yellow', 'ink'];
+      // Alle Monate teilen sich dieselbe Zeilenzahl: Reicht die Höhe nicht, werden alle Buchrücken gleich viel flacher.
+      const rows = Math.max(1, Math.min(8, Math.max(...counts)));
+      const overflow = counts.some((n) => n > 8);
       const stacks = counts.map((n, i) => {
         const shown = Math.min(n, 8);
-        const spines = Array.from({ length: shown }, (_, k) => html`<i class="dash-spine dash-spine--${colors[(i + k) % 4]}"></i>`);
-        return html`<div class="dash-stack-col" title="${MONTHS[i]}: ${n}"><span class="dash-stack">${spines}</span>${n > 8 ? html`<span class="dash-stack-more">+${n - 8}</span>` : ''}<span class="meta-label">${MONTHS[i]}</span></div>`;
+        const spines = Array.from({ length: shown }, (_, k) => html`<i class="dash-spine dash-spine--${colors[(i + k) % 4]}" data-vars="--row:${rows - k}"></i>`);
+        return html`<div class="dash-stack-col" title="${MONTHS[i]}: ${n}">${overflow ? html`<span class="dash-stack-more">${n > 8 ? `+${n - 8}` : ''}</span>` : ''}<span class="dash-stack" data-vars="--rows:${rows}">${spines}</span><span class="meta-label">${MONTHS[i]}</span></div>`;
       });
       return html`<span class="dash-w-big dash-w-big--sm">${total}<small> in ${ctx.year}</small></span><div class="dash-stacks" role="img" aria-label="Bücher pro Monat ${ctx.year}">${stacks}</div>`;
     },

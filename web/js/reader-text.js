@@ -1,6 +1,6 @@
 // Textansicht des Readers zum Markieren und Notieren (T82).
 //
-// Der Kapitelinhalt bleibt im sandboxed iframe (sandbox=""). Für Markierungen liefert der Server
+// Der Kapitelinhalt bleibt im sandboxed iframe (ohne Skripte). Für Markierungen liefert der Server
 // nur Absätze mit Start-Offset; dieses Modul baut daraus Elemente ausschließlich per
 // createElement und textContent. Kein Buch-HTML im App-DOM.
 //

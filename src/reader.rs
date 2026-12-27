@@ -11,18 +11,8 @@ use zip::ZipArchive;
 
 use crate::error::{AppError, AppResult};
 
-#[derive(Debug, Serialize)]
-pub struct ReaderToc {
-    pub book_title: String,
-    pub total_chapters: usize,
-    pub chapters: Vec<ChapterEntry>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct ChapterEntry {
-    pub index: usize,
-    pub title: String,
-}
+mod position;
+pub use position::{load_toc, ReaderToc};
 
 #[derive(Debug, Serialize)]
 pub struct ChapterContent {
@@ -484,25 +474,6 @@ pub fn epub_chapter_count(path: &Path) -> anyhow::Result<usize> {
     let mut zip = ZipArchive::new(file)?;
     let (_, spine) = parse_spine(&mut zip)?;
     Ok(spine.len())
-}
-
-pub fn load_toc(path: &Path) -> anyhow::Result<ReaderToc> {
-    let file = File::open(path)?;
-    let mut zip = ZipArchive::new(file)?;
-    let (book_title, spine) = parse_spine(&mut zip)?;
-    let mut chapters = Vec::with_capacity(spine.len());
-    for (idx, entry) in spine.iter().enumerate() {
-        let title = read_entry(&mut zip, &entry.resolved)
-            .ok()
-            .map(|b| infer_chapter_title(&String::from_utf8_lossy(&b), idx))
-            .unwrap_or_else(|| format!("Kapitel {}", idx + 1));
-        chapters.push(ChapterEntry { index: idx, title });
-    }
-    Ok(ReaderToc {
-        book_title,
-        total_chapters: chapters.len(),
-        chapters,
-    })
 }
 
 pub fn load_chapter(path: &Path, chapter_idx: usize, asset_prefix: &str) -> anyhow::Result<ChapterContent> {

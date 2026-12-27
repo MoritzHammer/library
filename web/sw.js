@@ -1,7 +1,7 @@
 // Service Worker for Offline-PWA support (App Shell + Covers + Read-Only API Cache).
-const SHELL_CACHE = 'bibliothek-shell-v99';
-const DATA_CACHE = 'bibliothek-data-v84';
-const COVER_CACHE = 'bibliothek-covers-v70';
+const SHELL_CACHE = 'bibliothek-shell-v101';
+const DATA_CACHE = 'bibliothek-data-v83';
+const COVER_CACHE = 'bibliothek-covers-v69';
 // Stimme zum Vorlesen (rund 90 MB, keine Nutzerdaten). Bleibt über Updates erhalten; gleicher Name in audiobook-engine.js.
 const SPEECH_CACHE = 'bibliothek-speech-v1';
 
@@ -121,6 +121,7 @@ const SHELL_URLS = [
   '/js/audiobook-store.js',
   '/js/audiobook-text.js',
   '/js/audiobook-worker.js',
+  '/js/reader-position.js',
   '/js/reader-text.js',
   '/js/fulltext-search.js',
   '/js/fulltext-admin.js',

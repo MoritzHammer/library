@@ -4,12 +4,21 @@ use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
 use std::str::FromStr;
 
+fn at(chapter: i64, page: Option<i64>) -> ReaderPosition {
+    ReaderPosition { chapter, total_chapters: 10, page }
+}
+
+fn body(chapter: i64, page: Option<i64>, client: Option<&str>, base: Option<&str>, force: bool) -> ReaderProgressBody {
+    let (client_updated_at, base_updated_at) = (client.map(Into::into), base.map(Into::into));
+    ReaderProgressBody { chapter, total_chapters: 10, page, client_updated_at, base_updated_at, force }
+}
+
 #[tokio::test]
 async fn reader_progress_saves_and_detects_newer_device_progress() {
     let (db, uid, book) = progress_fixture().await;
 
     // Erster Stand ohne Vorgeschichte.
-    let out = save_reader_progress_checked(&db, uid, &book, 2, 10, Some("2026-12-11T08:00:00.123Z"), false)
+    let out = save_reader_progress_checked(&db, uid, &book, body(2, None, Some("2026-12-11T08:00:00.123Z"), None, false))
         .await
         .unwrap();
     assert!(matches!(out, ReaderProgressOutcome::Saved(ref s) if s.current_chapter == Some(2)));
@@ -23,14 +32,14 @@ async fn reader_progress_saves_and_detects_newer_device_progress() {
         .unwrap();
 
     // Veraltetes Offline-Update überschreibt nicht unbemerkt.
-    let out = save_reader_progress_checked(&db, uid, &book, 3, 10, Some("2026-12-11T09:00:00Z"), false)
+    let out = save_reader_progress_checked(&db, uid, &book, body(3, None, Some("2026-12-11T09:00:00Z"), None, false))
         .await
         .unwrap();
     assert!(matches!(out, ReaderProgressOutcome::Conflict(ref s) if s.current_chapter == Some(5)));
     assert_eq!(chapter_of(&db, uid, &book).await, Some(5));
 
     // Gleiches Kapitel ist kein Konflikt.
-    let out = save_reader_progress_checked(&db, uid, &book, 5, 10, Some("2026-12-11T09:00:00Z"), false)
+    let out = save_reader_progress_checked(&db, uid, &book, body(5, None, Some("2026-12-11T09:00:00Z"), None, false))
         .await
         .unwrap();
     assert!(matches!(out, ReaderProgressOutcome::Saved(_)));
@@ -42,18 +51,18 @@ async fn reader_progress_saves_and_detects_newer_device_progress() {
         .execute(&db)
         .await
         .unwrap();
-    let out = save_reader_progress_checked(&db, uid, &book, 3, 10, Some("2026-12-11T09:00:00Z"), true)
+    let out = save_reader_progress_checked(&db, uid, &book, body(3, None, Some("2026-12-11T09:00:00Z"), None, true))
         .await
         .unwrap();
     assert!(matches!(out, ReaderProgressOutcome::Saved(ref s) if s.current_chapter == Some(3)));
     assert_eq!(chapter_of(&db, uid, &book).await, Some(3));
 
     // Neuerer Client-Stand und fehlender Zeitstempel speichern normal.
-    let out = save_reader_progress_checked(&db, uid, &book, 4, 10, Some("2099-01-01T00:00:00Z"), false)
+    let out = save_reader_progress_checked(&db, uid, &book, body(4, None, Some("2099-01-01T00:00:00Z"), None, false))
         .await
         .unwrap();
     assert!(matches!(out, ReaderProgressOutcome::Saved(_)));
-    let out = save_reader_progress_checked(&db, uid, &book, 6, 10, None, false).await.unwrap();
+    let out = save_reader_progress_checked(&db, uid, &book, body(6, None, None, None, false)).await.unwrap();
     assert!(matches!(out, ReaderProgressOutcome::Saved(ref s) if s.current_chapter == Some(6)));
 }
 
@@ -63,10 +72,60 @@ async fn reader_counts_pages_only_when_turning_chapters() {
     sqlx::query("UPDATE books SET page_count = 100 WHERE id = ?").bind(&book).execute(&db).await.unwrap();
     let steps = [(2, 0), (3, 10), (4, 20), (3, 10), (4, 20), (9, 20), (4, 20), (5, 30)];
     for (chapter, expected) in steps {
-        save_reader_progress(&db, uid, &book, chapter, 10).await.unwrap();
+        save_reader_progress(&db, uid, &book, at(chapter, None)).await.unwrap();
         let pages: i64 = sqlx::query_scalar("SELECT COALESCE(SUM(pages_read), 0) FROM reading_logs").fetch_one(&db).await.unwrap();
         assert_eq!(pages, expected, "Kapitel {chapter}");
     }
+}
+
+#[tokio::test]
+async fn reader_keeps_a_page_set_by_hand() {
+    let (db, uid, book) = progress_fixture().await;
+    sqlx::query("UPDATE books SET page_count = 300 WHERE id = ?").bind(&book).execute(&db).await.unwrap();
+    let page = || async {
+        sqlx::query_scalar::<_, Option<i64>>("SELECT current_page FROM reading_states WHERE book_id = ?")
+            .bind(&book)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+    };
+    let logged = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COALESCE(SUM(pages_read), 0) FROM reading_logs").fetch_one(&db).await.unwrap()
+    };
+    let input = page_input(&db, uid, &book, 70, None).await.unwrap();
+    save_reading(&db, uid, &book, input).await.unwrap();
+
+    // Öffnen auf Seite 70 ändert den Stand nicht und zählt nichts.
+    save_reader_progress(&db, uid, &book, at(4, Some(70))).await.unwrap();
+    assert_eq!((page().await, logged().await), (Some(70), 0));
+
+    // Weiterlesen zählt die Seiten dazwischen, auch innerhalb eines Kapitels.
+    save_reader_progress(&db, uid, &book, at(4, Some(73))).await.unwrap();
+    save_reader_progress(&db, uid, &book, at(5, Some(80))).await.unwrap();
+    assert_eq!((page().await, logged().await), (Some(80), 10));
+
+    // Ein Sprung im Verzeichnis setzt die Seite, zählt aber nicht als gelesen.
+    save_reader_progress(&db, uid, &book, at(9, Some(999))).await.unwrap();
+    assert_eq!((page().await, logged().await), (Some(300), 10));
+}
+
+#[tokio::test]
+async fn reader_conflict_compares_pages_and_knows_its_own_saves() {
+    let (db, uid, book) = progress_fixture().await;
+    sqlx::query("UPDATE books SET page_count = 300 WHERE id = ?").bind(&book).execute(&db).await.unwrap();
+    let old = Some("2026-01-01T00:00:00Z");
+    let first = save_reader_progress_checked(&db, uid, &book, body(4, Some(70), old, None, false)).await.unwrap();
+    let ReaderProgressOutcome::Saved(saved) = first else { panic!("{first:?}") };
+
+    // Gleiches Kapitel, andere Seite: ein älterer Stand überschreibt den neueren nicht.
+    let out = save_reader_progress_checked(&db, uid, &book, body(4, Some(60), old, None, false)).await.unwrap();
+    assert!(matches!(out, ReaderProgressOutcome::Conflict(ref s) if s.current_page == Some(70)));
+
+    // Geht die Uhr des Geräts nach, bleibt der eigene letzte Stand trotzdem ohne Konflikt.
+    let out = save_reader_progress_checked(&db, uid, &book, body(4, Some(71), old, saved.updated_at.as_deref(), false))
+        .await
+        .unwrap();
+    assert!(matches!(out, ReaderProgressOutcome::Saved(ref s) if s.current_page == Some(71)));
 }
 
 #[test]

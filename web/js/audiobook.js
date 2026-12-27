@@ -8,6 +8,7 @@ import {
 import { chapterInfos, isDone, listBooks, readMeta, removeBookAudio, saveMeta } from './audiobook-store.js';
 import { setOfflineUser } from './offline-books.js';
 import { readStoredActiveUser } from './offline-store.js';
+import { createPageMap, readLocalPosition, startPosition } from './reader-position.js';
 import { $, confirmDialog, fmtSize, toast } from './ui.js';
 
 const VOICES = [['de', 'Deutsch'], ['en', 'Englisch']];
@@ -49,10 +50,13 @@ async function loadBook(user, bookId, fileId) {
     const [book, toc] = await Promise.all([api.getBook(bookId), api.readerToc(bookId, fileId)]);
     const language = String(book.language || '').toLowerCase();
     const lang = saved || (/^en/.test(language) ? 'en' : 'de');
+    const pageCount = book.page_count || null;
+    const map = createPageMap(toc, pageCount);
+    const start = startPosition(book, { map, toc, pageCount, local: readLocalPosition(bookId, fileId) });
     return {
       lang,
       meta: { title: book.title, author: (book.authors || []).join(', '), chapters: toc.chapters.map((c) => c.title), cover: Boolean(book.has_cover) },
-      startChapter: book.current_chapter || 0,
+      startChapter: start.chapter, // Kapitel der eingetragenen Buchseite
       foreign: Boolean(language) && !/^(de|ger|deu|en)/.test(language),
     };
   } catch (err) {

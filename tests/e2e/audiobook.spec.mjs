@@ -28,10 +28,10 @@ self.onmessage = ({ data }) => {
   else setTimeout(() => self.postMessage({ id: data.id, ok: true, result: { buffer: wav(2), seconds: 2 } }), 50);
 };`;
 
-async function mockAudiobook(page, chapters = CHAPTERS) {
+async function mockAudiobook(page, chapters = CHAPTERS, reading = {}) {
   await mockApi(page);
   await page.route(`**/api/books/${BOOK}`, (route) => route.fulfill({
-    json: { ...appBooks[0], current_chapter: 0, files: [{ id: FILE, format: 'epub' }] },
+    json: { ...appBooks[0], current_chapter: 0, current_page: null, ...reading, files: [{ id: FILE, format: 'epub' }] },
   }));
   await page.route(`**/api/books/${BOOK}/files/${FILE}/toc`, (route) => route.fulfill({
     json: { total_chapters: chapters.length, chapters: chapters.map((_, i) => ({ index: i, title: `Kapitel ${i + 1}` })) },
@@ -94,6 +94,11 @@ test('Ganzes Buch herunterladen, nach dem Neuladen ohne Netz da, dann löschen',
   await page.locator('#ab-remove').click();
   await page.getByRole('button', { name: 'Audio löschen' }).last().click();
   await expect(page.locator('#ab-saved')).toContainText('0 von 3 Kapiteln');
+});
+
+test('Beginnt beim Kapitel der eingetragenen Buchseite', async ({ page }) => {
+  await mockAudiobook(page, CHAPTERS, { page_count: 300, current_page: 250 });
+  await expect(page.locator('#ab-chapter')).toHaveValue('2');
 });
 
 test('Fehler beim Erzeugen wird angezeigt, fertige Kapitel bleiben', async ({ page }) => {

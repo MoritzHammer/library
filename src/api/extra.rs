@@ -306,36 +306,14 @@ pub async fn list_reader_highlights(
     Ok(Json(out))
 }
 
-#[derive(Debug, Deserialize)]
-pub struct ReaderProgressBody {
-    pub chapter: i64,
-    pub total_chapters: i64,
-    /// Zeitpunkt (RFC 3339), zu dem der Client den Stand erzeugt hat.
-    pub client_updated_at: Option<String>,
-    #[serde(default)]
-    pub force: bool,
-}
-
 pub async fn put_reader_progress(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
     Path(book_id): Path<String>,
-    Json(body): Json<ReaderProgressBody>,
+    Json(body): Json<books::ReaderProgressBody>,
 ) -> AppResult<Response> {
     crate::visibility::ensure_accessible(&state.db, user.id, &book_id).await?;
-    if body.total_chapters < 1 || body.chapter < 0 || body.chapter >= body.total_chapters {
-        return Err(AppError::bad("Ungültige Kapitelangabe."));
-    }
-    let outcome = books::save_reader_progress_checked(
-        &state.db,
-        user.id,
-        &book_id,
-        body.chapter,
-        body.total_chapters,
-        body.client_updated_at.as_deref(),
-        body.force,
-    )
-    .await?;
+    let outcome = books::save_reader_progress_checked(&state.db, user.id, &book_id, body).await?;
     Ok(match outcome {
         books::ReaderProgressOutcome::Saved(progress) => {
             (StatusCode::OK, Json(json!({ "saved": true, "progress": progress }))).into_response()

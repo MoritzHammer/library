@@ -54,11 +54,13 @@ SQLite im WAL-Modus mit `FOREIGN KEY`-Enforcement. Migrationen sind nummeriert, 
 - Neues Buch und Dateieintrag werden in einer Transaktion geschrieben; die Datei wird währenddessen nach `books/{book_id}/{file_id}.{ext}` gelegt. Scheitert Ordneranlage, Verschieben/Kopieren oder der Insert, wird zurückgerollt und die neue Datei samt neu angelegtem, leerem Ordner entfernt. Bestehende Bücher und Dateien bleiben unverändert; der Fehler geht an den Aufrufer.
 - `check_import_integrity` verschiebt unreferenzierte Dateien unter `books/` (älter als 1 Stunde) nach `DATA_DIR/quarantine/import-YYYY-MM-DD/` und meldet Dateieinträge ohne Datei. Er ist wiederholbar und läuft im Nachtlauf.
 
-### Reader-Fortschritt (`src/api/extra.rs`, `web/js/progress-sync.js`)
+### Reader-Fortschritt (`src/books/progress.rs`, `src/reader/position.rs`, `web/js/reader-position.js`, `web/js/progress-sync.js`)
 
 - `GET .../chapter/{idx}` ist rein lesend und darf aus dem Service-Worker-Cache kommen.
-- Gespeichert wird nur per `PUT /api/books/{id}/reader-progress` mit `chapter`, `total_chapters`, `client_updated_at` (Zeitpunkt des Lesens) und optional `force`. Ist der Serverstand neuer und zeigt auf ein anderes Kapitel (z. B. von KOReader), antwortet der Server `409` mit dem Serverstand.
-- Der Browser merkt jeden Stand zuerst in `localStorage` (`mh_reader_pending_v1`) vor; erst die Bestätigung entfernt ihn. Übertragen wird beim Kapitelwechsel, beim App-Start, bei `online` und bei Rückkehr in den Tab.
+- Gespeichert wird nur per `PUT /api/books/{id}/reader-progress` mit `chapter`, `total_chapters`, `page`, `client_updated_at` (Zeitpunkt des Lesens), `base_updated_at` (letzte Bestätigung) und optional `force`. Ist der Serverstand neuer und zeigt auf eine andere Seite (z. B. von KOReader), antwortet der Server `409` mit dem Serverstand.
+- Führend ist `current_page`, nicht `current_chapter`: Von Hand oder per KOReader gesetzte Seiten bestimmen den Einstieg. `reader-position.js` rechnet Seite und Textstelle ineinander um, mit der Seitenliste des EPUBs (`toc.pages`), wenn deren letzte Seite höchstens 10 % von `page_count` abweicht, sonst gleichmäßig über die Textlänge (`toc.chapters[].chars`). Öffnen ändert die Seite nicht, erst das Scrollen.
+- Der Kapitelrahmen hat `sandbox="allow-same-origin"`, damit die App die Scrollposition lesen kann. `allow-scripts` darf nie dazukommen: Beides zusammen hebt die Abschottung auf.
+- Der Browser merkt jeden Stand zuerst in `localStorage` (`mh_reader_pending_v1`) vor; erst die Bestätigung entfernt ihn. Übertragen wird beim Kapitel- und Seitenwechsel, beim App-Start, bei `online` und bei Rückkehr in den Tab.
 
 ### Bestenlisten (`src/booklists.rs`)
 
