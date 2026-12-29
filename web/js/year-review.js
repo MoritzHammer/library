@@ -78,7 +78,7 @@ export function buildSlides(model) {
 // ─── Zeichenhelfer dieser Datei ───
 
 /** Bricht Text in höchstens `maxLines` Zeilen um; überzählige Wörter landen gekürzt in der letzten Zeile. Schrift muss vorher gesetzt sein. */
-function wrapLines(ctx, str, maxW, maxLines) {
+export function wrapLines(ctx, str, maxW, maxLines) {
   const words = String(str).split(/\s+/).filter(Boolean);
   const lines = [];
   let cur = '';
@@ -117,7 +117,7 @@ function drawCoverOrFallback(ctx, img, x, y, w, h, fallbackColor, title, m) {
   ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
 }
 
-function loadImage(url) {
+export function loadImage(url) {
   return new Promise((resolve) => {
     const img = new Image();
     const timer = setTimeout(() => resolve(null), COVER_TIMEOUT_MS);

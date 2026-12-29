@@ -96,6 +96,7 @@ const LABELS = [
   ['#/discover', 'Zurück zu Entdecken'],
   ['#/booklist/', 'Zurück zur Bestenliste'],
   ['#/stats', 'Zurück zu Statistik'],
+  ['#/top', 'Zurück zur Top 10'],
   ['#/quotes', 'Zurück zu Zitate'],
   ['#/circle', 'Zurück zum Lesekreis'],
   ['#/settings', 'Zurück zu Einstellungen'],

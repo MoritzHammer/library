@@ -58,6 +58,7 @@ src/
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
 ├── tags.rs                 # Tags: farbige Schlagwörter pro Nutzer, Zuordnung zu Büchern
 ├── widgets.rs              # Übersicht-Layout pro Nutzer (`/api/me/widgets`), Widget-Schlüssel, `/api/widget` (JSON) und `/widget/{art}` (iframe-HTML)
+├── top_ten.rs              # Top 10 des Jahres: selbst gewählt aus dem, was in dem Jahr beendet wurde, auch frühere Lesedurchgänge (Migration 0053)
 ├── reading_timer.rs        # Lese-Timer: ein laufender Timer je Nutzer (`/api/me/timer`), Stoppen schreibt einen Leselog (Migration 0039)
 ├── works.rs                # Werke (T16): Ausgaben desselben Werks verbinden, Vorschläge, Zählung für Bestenlisten (Migration 0038)
 ├── reader.rs               # Eingebauter Browser-EPUB-Reader; reader/position.rs: Textlänge je Kapitel und Seitenliste der Druckausgabe
@@ -134,6 +135,8 @@ web/
     ├── tags.js             # Tag-Verwaltung und Tag-Filter
     ├── nav-memory.js       # Merkt Zurück-Ziele der Einstellungs- und Detailseiten
     ├── shortcuts.js        # Globale Tastenbefehle (g + Buchstabe, ?) und Tastenübersicht
+    ├── top-ten.js          # Top 10 des Jahres (#/top?jahr=): Plätze, Auswahl, Dialog zum Ordnen
+    ├── top-ten-share.js    # Top 10 als Bild zum Teilen (1080 x 1920, dynamisch geladen)
     ├── stats-export.js     # PNG-Export der Statistik (exportiert auch die Zeichenhelfer)
     ├── year-review.js      # Jahresrückblick als Bilderserie (1080 x 1350, dynamisch geladen)
     ├── reading-time.js     # Lesezeit pro Buch: Formatierung der Server-Werte (T86)

@@ -42,6 +42,7 @@ mod stats;
 mod surprise;
 mod tags;
 mod tierlist;
+mod top_ten;
 mod transfer;
 mod trash;
 mod util;

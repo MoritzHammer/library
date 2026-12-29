@@ -508,6 +508,7 @@ export function buildWrappedData(data, activity, year) {
 
   return {
     label,
+    topTenHref: year && year !== 'all' ? `#/top?jahr=${year}` : '#/top',
     books: t.period_books_read,
     pages: t.period_pages_read,
     avgRating: t.avg_rating,
@@ -560,6 +561,7 @@ export function renderWrappedSection(wrapped) {
         </div>
       ` : ''}
       <div class="form-actions u-mt-s3">
+        <a class="btn btn--sm" href="${wrapped.topTenHref}">Top 10 wählen</a>
         <button type="button" class="btn btn--sm" id="btn-tierlist">Tierliste der gelesenen Bücher erstellen</button>
       </div>
     </section>

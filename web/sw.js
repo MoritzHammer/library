@@ -1,5 +1,5 @@
 // Service Worker for Offline-PWA support (App Shell + Covers + Read-Only API Cache).
-const SHELL_CACHE = 'bibliothek-shell-v101';
+const SHELL_CACHE = 'bibliothek-shell-v102';
 const DATA_CACHE = 'bibliothek-data-v83';
 const COVER_CACHE = 'bibliothek-covers-v69';
 // Stimme zum Vorlesen (rund 90 MB, keine Nutzerdaten). Bleibt über Updates erhalten; gleicher Name in audiobook-engine.js.
@@ -107,6 +107,8 @@ const SHELL_URLS = [
   '/js/stats.js',
   '/js/stats-export.js',
   '/js/tierlist.js',
+  '/js/top-ten.js',
+  '/js/top-ten-share.js',
   '/js/tools.js',
   '/js/quotes.js',
   '/js/quote-tools.js',
@@ -262,6 +264,7 @@ self.addEventListener('fetch', (event) => {
       '/api/stats',
       '/api/activity',
       '/api/goals',
+      '/api/top-ten',
       '/api/discover',
       '/api/public/',
     ].some((prefix) => url.pathname === prefix || url.pathname.startsWith(prefix));

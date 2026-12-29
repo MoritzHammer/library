@@ -99,6 +99,16 @@ pub async fn merge_books(
     .execute(&mut *tx)
     .await?;
 
+    // Plätze in der Top 10 wandern mit. Steht das behaltene Buch schon in der Liste, gilt sein Platz.
+    sqlx::query(
+        "INSERT OR IGNORE INTO top_ten (user_id, year, book_id, position)
+         SELECT user_id, year, ?, position FROM top_ten WHERE book_id = ?",
+    )
+    .bind(keep_id)
+    .bind(drop_id)
+    .execute(&mut *tx)
+    .await?;
+
     // Eigene Tags des Nutzers wandern mit (fremde Tags bleiben beim Nutzer der Zuordnung).
     sqlx::query(
         "INSERT OR IGNORE INTO book_tags (book_id, tag_id)

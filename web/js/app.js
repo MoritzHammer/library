@@ -1489,6 +1489,10 @@ async function renderRoute() {
   } else if (hash.startsWith('#/stats')) {
     updateNavActive('stats');
     await renderStatsRoute();
+  } else if (hash.startsWith('#/top')) {
+    updateNavActive('stats');
+    const { renderTopTenView } = await import('./top-ten.js');
+    await renderTopTenView(root, hash);
   } else if (hash.startsWith('#/mehr')) {
     updateNavActive('mehr');
     renderMoreView({
