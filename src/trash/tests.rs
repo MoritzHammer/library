@@ -41,7 +41,8 @@ async fn add_full_book(state: &AppState, uid: i64, id: &str) {
              INSERT INTO koreader_sync_history (id, user_id, document, book_id, percentage, timestamp, created_at)
                VALUES ('k-{id}', {uid}, 'hash-{id}', '{id}', 0.5, 1, '2026-01-01T00:00:00Z');
              INSERT INTO activity_events (actor_id, event_type, book_id, quote_id, payload_json) VALUES ({uid}, 'quoted', '{id}', 'q-{id}', '{{}}');
-             INSERT INTO reading_goal_books (user_id, year, book_id, position, added_at) VALUES ({uid}, 2026, '{id}', 1, '2026-01-01T00:00:00Z');"
+             INSERT INTO reading_goal_books (user_id, year, book_id, position, added_at) VALUES ({uid}, 2026, '{id}', 1, '2026-01-01T00:00:00Z');
+             INSERT INTO top_ten (user_id, year, book_id, position) VALUES ({uid}, 2026, '{id}', 1);"
         ),
     )
     .await;

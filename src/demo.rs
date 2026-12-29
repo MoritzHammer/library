@@ -315,7 +315,7 @@ pub fn spawn_cleanup(state: AppState) {
 
 /// Schreibend erlaubt (Präfixe unter `/api`): nur die eigenen Daten.
 const WRITE_OK: &[&str] = &[
-    "/books", "/quotes", "/shelves", "/tags", "/goals", "/activity", "/quick/seiten", "/tierlist", "/me/onboarding", "/me/timer", "/me/widgets",
+    "/books", "/quotes", "/shelves", "/tags", "/goals", "/activity", "/quick/seiten", "/tierlist", "/top-ten", "/me/onboarding", "/me/timer", "/me/widgets",
     "/trash", "/duplicates", "/series/assign", "/manage/names/rename", "/works",
 ];
 /// Auch lesend gesperrt (Präfixe unter `/api`): Außenwirkung, Dateien, andere Nutzer, Verwaltung.
