@@ -25,11 +25,13 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
 
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
+          package-manager-cache: false
           node-version-file: .nvmrc
 
       - name: Check JavaScript syntax
@@ -39,10 +41,11 @@ jobs:
         run: docker compose -f docker-compose.yml config --quiet
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Cache Cargo registry & build artifacts
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name != 'release' # zizmor: ignore[cache-poisoning]
         with:
           path: |
             ~/.cargo/bin/
@@ -57,17 +60,27 @@ jobs:
       - name: Run Rust unit tests
         run: cargo test --locked
 
+      - name: Startzeit am echten Programm messen
+        run: |
+          cargo build --locked
+          cd tests/e2e
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          REAL_BIN="$GITHUB_WORKSPACE/target/debug/library" npm run test:start
+
   e2e:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: tests/e2e
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
 
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
+          package-manager-cache: false
           node-version-file: .nvmrc
 
       - name: Install Playwright
@@ -80,7 +93,7 @@ jobs:
 
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: playwright-report
           path: tests/e2e/test-results/
@@ -98,7 +111,8 @@ jobs:
       group: docker-publish
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
 
       - name: Image-Tags bestimmen und Version prüfen
         id: tags
@@ -133,17 +147,17 @@ jobs:
           echo "Tags: ${tags}"
 
       - name: Bei GitHub Container Registry anmelden
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Docker Buildx einrichten
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Image bauen und veröffentlichen
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true

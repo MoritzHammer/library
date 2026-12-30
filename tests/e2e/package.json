@@ -6,7 +6,8 @@
   "scripts": {
     "test": "playwright test -c playwright.config.mjs",
     "test:multiuser": "playwright test -c playwright.multiuser.config.mjs",
-    "test:real": "REAL_BINARY=1 playwright test -c playwright.real.config.mjs"
+    "test:real": "REAL_BINARY=1 playwright test -c playwright.real.config.mjs",
+    "test:start": "REAL_BINARY=1 playwright test -c playwright.real.config.mjs start-real"
   },
   "devDependencies": {
     "playwright": "1.63.0"
