@@ -1,6 +1,6 @@
 [package]
 name = "bauhaus-kit"
-version = "0.6.1"
+version = "0.12.0"
 edition = "2021"
 description = "Server-Grundlage: Anmeldung, Datenbank, Fehler, Web-Dateien"
 publish = false
@@ -8,23 +8,42 @@ publish = false
 [features]
 # Hilfen für Tests in der App (Anfragen als bestimmter Nutzer).
 testing = ["dep:tower"]
+# Abrufe fremder Dienste mit Schutz und Zwischenspeicher (fetch.rs).
+fetch = ["dep:reqwest"]
+# Bilder prüfen, verkleinern und ausliefern (images.rs).
+images = ["dep:image"]
+# Benachrichtigungen über ntfy und Push auf das Handy (notify.rs).
+notify = ["fetch", "dep:web-push-native"]
 
 [dependencies]
+aes-gcm = "0.11"
 anyhow = "1"
 axum = "0.8"
+base64ct = { version = "1", features = ["alloc", "std"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+csv = "1"
+encoding_rs = "0.8"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"], optional = true }
+getrandom = "0.3"
 ipnet = "2"
 mime_guess = "2"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip"], optional = true }
 rust-embed = "8"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
 thiserror = "2"
-tokio = { version = "1", features = ["net", "rt-multi-thread", "signal", "sync", "macros"] }
+tokio = { version = "1", features = ["fs", "net", "rt-multi-thread", "signal", "sync", "macros", "time"] }
+tokio-util = { version = "0.7", features = ["io"] }
 tower = { version = "0.5", features = ["util"], optional = true }
 tower-http = { version = "0.6", features = ["compression-gzip"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+web-push-native = { version = "0.6", optional = true }
 
 [dev-dependencies]
+base64ct = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 tower = { version = "0.5", features = ["util"] }
+web-push-native = "0.6"

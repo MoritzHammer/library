@@ -510,3 +510,17 @@ a.continent-chip {
 .top-image { display: block; width: auto; max-width: 100%; max-height: 56dvh; margin-inline: auto; border: 1px solid var(--line); }
 @media (max-width: 960px) { .top-places { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .top-wall { gap: var(--space-2); } .top-wall:not(.top-places) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Tagebuch: Tag, Cover, Buch und Sterne je Zeile, darüber die Auswahl. */
+.diary-day { flex: none; display: flex; flex-direction: column; align-items: center; width: 36px; }
+.diary-day .big-number { font-size: var(--title-sm); }
+.diary-row .book-cover-frame, .diary-memory .book-cover-frame { flex: none; width: 48px; }
+.diary-main { display: flex; flex-direction: column; min-width: 0; }
+.diary-stars { flex: none; font-size: var(--text-sm); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.diary-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.diary-tools .select { flex: 1 1 140px; width: auto; min-width: 0; }
+@media (min-width: 641px) { .diary-tools .select { max-width: 220px; } }
+.diary-grid, .diary-memories { margin: 0; padding: 0; list-style: none; }
+.diary-memories { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--space-2); }
+.diary-memory { display: flex; align-items: center; gap: var(--space-3); height: 100%; padding: var(--space-3); background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: var(--radius-md); overflow-wrap: anywhere; }
+:root.is-bunt .diary-memory { background: var(--bunt-surface-blue); }

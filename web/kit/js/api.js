@@ -17,11 +17,18 @@ function messageOf(data) {
   return null;
 }
 
-async function request(method, url, body, { signal, credentials = 'same-origin', cache } = {}) {
+// Kommt vor der ersten Antwort schon „nicht angemeldet“, führt login.js gleich zur Anmeldung.
+let answered = false;
+const expired = () => dispatchEvent(new CustomEvent('kit:unauthorized', { detail: { start: !answered } }));
+
+async function request(method, url, body, { signal, credentials = 'same-origin', cache, once } = {}) {
   // redirect manual: Eine abgelaufene Sitzung leitet auf die Anmeldeseite des Proxys um, das ist kein JSON.
   const opts = { method, signal, credentials, cache, redirect: 'manual', headers: {} };
   if (body instanceof FormData || body instanceof Blob) opts.body = body;
   else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
+
+  // Kennung des Auftrags: Kommt er zweimal an, wirkt er nur einmal (siehe outbox.js).
+  if (once) opts.headers['X-Kit-Once'] = once;
 
   let res;
   try {
@@ -31,15 +38,16 @@ async function request(method, url, body, { signal, credentials = 'same-origin',
     throw new ApiError('Der Server ist gerade nicht erreichbar.', 0);
   }
   if (res.type === 'opaqueredirect') {
-    dispatchEvent(new CustomEvent('kit:unauthorized'));
+    expired();
     throw new ApiError('Sitzung abgelaufen. Bitte neu anmelden.', 401);
   }
+  if (res.ok) answered = true;
   if (res.ok && method !== 'GET') dispatchEvent(new CustomEvent('kit:changed'));
   if (res.status === 204) return null;
   const isJson = (res.headers.get('content-type') || '').includes('application/json');
   const data = isJson ? await res.json().catch((err) => { if (err.name === 'AbortError') throw err; return null; }) : null;
   if (res.ok && isJson) return data;
-  if (res.status === 401) dispatchEvent(new CustomEvent('kit:unauthorized'));
+  if (res.status === 401) expired();
   const fallback = {
     401: 'Sitzung abgelaufen. Bitte neu anmelden.',
     413: 'Die Datei ist zu groß.',
@@ -78,6 +86,6 @@ export const api = {
   get: (url, opts) => (opts ? request('GET', url, undefined, opts) : take(url) || request('GET', url)),
   post: (url, body = {}, opts) => request('POST', url, body, opts),
   put: (url, body = {}, opts) => request('PUT', url, body, opts),
-  /** del(url, { body, signal }): Manche Löschungen brauchen eine Bestätigung im Body. */
+  /** del(url, { body, signal, once }): Manche Löschungen brauchen eine Bestätigung im Body. */
   del: (url, { body, ...opts } = {}) => request('DELETE', url, body, opts),
 };

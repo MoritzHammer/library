@@ -7,7 +7,7 @@ use axum::{
     response::Response,
 };
 
-use crate::{AppError, AppResult, AuthMode, Kit};
+use crate::{secrets::fingerprint, AppError, AppResult, AuthMode, Kit};
 
 /// Der angemeldete Nutzer. Jede Abfrage auf Nutzerdaten filtert nach `id`.
 #[derive(Debug, Clone)]
@@ -57,10 +57,12 @@ pub(crate) async fn require_user(
         }
     };
     let id = user_id(&kit, &username, display_name.as_deref()).await?;
+    // Mit dem Namen, weil nach dem Löschen eines Kontos ein anderer Nutzer dieselbe Nummer bekommen kann.
+    let owner = format!("{id}-{}", &fingerprint(&username)[..12]);
     req.extensions_mut().insert(CurrentUser { id, username, display_name });
     let mut resp = next.run(req).await;
     // Der Service Worker erkennt daran einen Nutzerwechsel und leert seinen Speicher.
-    resp.headers_mut().insert("x-kit-user", HeaderValue::from(id));
+    resp.headers_mut().insert("x-kit-user", HeaderValue::try_from(owner).map_err(anyhow::Error::from)?);
     Ok(resp)
 }
 

@@ -65,6 +65,7 @@
   --radius-sm: 2px;
   --radius-md: 4px;
   --wrap-max: 1360px;
+  --measure: 760px;         /* größte Breite für Listen, siehe .narrow */
   --wrap-pad: clamp(16px, 3.5vw, 44px);
   --dialog: 820px;
   --dialog-wide: 1120px;
@@ -80,6 +81,7 @@
   --z-sheet: 125;
   --z-dialog: 200;
   --z-toast: 300;
+  --z-lock: 400;
 
   /* Bewegung */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -117,6 +119,8 @@
 }
 
 @media (max-width: 960px) { :root { --header-h: 56px; --poster-min: 136px; } }
+
+@media (min-width: 961px) { :root { --text-sm: 0.875rem; } }
 
 @media (prefers-contrast: more) {
   :root { --line: rgba(17, 17, 17, 0.5); --line-strong: #111111; --muted: #2B2926; }

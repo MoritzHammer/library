@@ -1,6 +1,8 @@
 // Umschalter: <div class="seg-group"> mit Knöpfen data-theme="day|night|system" und auf Wunsch "bunt".
 // Bunt liegt über Tag oder Nacht und braucht /kit/css/bunt.css. Tag, Nacht und System beenden Bunt.
 // Ereignis: 'kit:theme' nach jedem Wechsel, zum Beispiel für Hintergrund und Reader.
+import { html } from './dom.js';
+
 const KEY = 'mh_theme';
 const BUNT_KEY = 'mh_bunt';
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -34,6 +36,16 @@ export function syncThemeButtons(choice = getTheme()) {
     btn.setAttribute('aria-pressed', String(btn.dataset.theme === active));
   }
 }
+
+/** Name des sichtbaren Modus, zum Beispiel für die Liste der Einstellungen. */
+export const themeLabel = () => (isBunt() ? 'Bunt' : { day: 'Tag', night: 'Nacht' }[getTheme()] ?? 'System');
+
+/** Der eine Umschalter für „Mehr“, Einstellungen und Seitenleiste. Danach syncThemeButtons() aufrufen. */
+export const themeSwitch = () => html`
+  <div class="seg-group" role="group" aria-label="Darstellung">
+    <button type="button" data-theme="day">Tag</button><button type="button" data-theme="night">Nacht</button>
+    <button type="button" data-theme="system">System</button><button type="button" data-theme="bunt">Bunt</button>
+  </div>`;
 
 export function setBunt(on) {
   document.documentElement.classList.toggle('is-bunt', on);

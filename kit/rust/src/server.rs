@@ -14,20 +14,25 @@ use sqlx::{migrate::Migrator, SqlitePool};
 use tokio::sync::RwLock;
 use tower_http::compression::CompressionLayer;
 
-use crate::{assets, auth, db, AppError, KitConfig};
+use crate::{assets, auth, db, limit::Limiter, repeat, secrets::Secrets, AppError, Ext, KitConfig};
 
 /// Gemeinsamer Zustand. Hat die App eigenen Zustand, leitet sie `FromRef` darauf ab.
 #[derive(Clone)]
 pub struct Kit {
     pub config: Arc<KitConfig>,
     pub db: SqlitePool,
+    /// Verschlüsselt, was am Server liegen muss, siehe `secrets.rs`.
+    pub secrets: Arc<Secrets>,
+    /// Zählt Anfragen ohne Anmeldung, siehe `limit.rs`.
+    pub limiter: Arc<Limiter>,
     pub(crate) users: Arc<RwLock<HashMap<String, i64>>>,
 }
 
 impl Kit {
     pub async fn init(config: KitConfig, migrator: &Migrator) -> anyhow::Result<Self> {
         let db = db::open(&config, migrator).await?;
-        Ok(Self { config: Arc::new(config), db, users: Arc::default() })
+        let secrets = Arc::new(Secrets::load(&config.data_dir)?);
+        Ok(Self { config: Arc::new(config), db, secrets, limiter: Arc::default(), users: Arc::default() })
     }
 }
 
@@ -39,8 +44,14 @@ async fn health(State(kit): State<Kit>) -> impl IntoResponse {
 
 /// Baut die App: `api` liegt unter `/api` und immer hinter Anmeldung und Herkunftsprüfung.
 pub fn app<E: RustEmbed + 'static>(kit: &Kit, api: Router) -> Router {
+    app_with_ext::<E>(kit, api, Ext::new(kit.clone()))
+}
+
+/// Wie `app`, dazu der Zugang ohne Anmeldung unter `/ext`.
+pub fn app_with_ext<E: RustEmbed + 'static>(kit: &Kit, api: Router, ext: Ext) -> Router {
     let protected = api
         .fallback(|| async { AppError::NotFound })
+        .layer(middleware::from_fn_with_state(kit.clone(), repeat::once))
         .layer(middleware::from_fn_with_state(kit.clone(), auth::require_user))
         .layer(middleware::from_fn(auth::same_origin));
 
@@ -60,6 +71,7 @@ pub fn app<E: RustEmbed + 'static>(kit: &Kit, api: Router) -> Router {
         .route("/health", get(health))
         .with_state(kit.clone())
         .nest("/api", protected)
+        .nest("/ext", ext.into_router())
         .fallback(get(assets::serve::<E>))
         .layer(middleware::map_response(move |mut resp: axum::response::Response| {
             let headers = headers.clone();

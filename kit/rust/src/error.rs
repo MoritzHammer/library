@@ -20,6 +20,8 @@ pub enum AppError {
     Forbidden(String),
     #[error("{0}")]
     Conflict(String),
+    #[error("{0}")]
+    TooMany(String),
     /// Ein fremder Dienst (z. B. eine Film-Datenbank) antwortet nicht wie erwartet.
     #[error("{0}")]
     Upstream(String),
@@ -50,6 +52,7 @@ impl IntoResponse for AppError {
             Self::Unauthorized(_) => (StatusCode::UNAUTHORIZED, "unauthorized"),
             Self::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
             Self::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            Self::TooMany(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many"),
             Self::Upstream(_) => (StatusCode::BAD_GATEWAY, "upstream"),
             Self::Internal(err) => {
                 tracing::error!(error = ?err, "internal error");

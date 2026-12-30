@@ -97,6 +97,7 @@ const LABELS = [
   ['#/booklist/', 'Zurück zur Bestenliste'],
   ['#/stats', 'Zurück zu Statistik'],
   ['#/top', 'Zurück zur Top 10'],
+  ['#/tagebuch', 'Zurück zum Tagebuch'],
   ['#/quotes', 'Zurück zu Zitate'],
   ['#/circle', 'Zurück zum Lesekreis'],
   ['#/settings', 'Zurück zu Einstellungen'],
@@ -109,6 +110,18 @@ export function labelFor(hash) {
   const h = hash || '#/';
   const hit = LABELS.find(([prefix]) => h.startsWith(prefix));
   return hit ? hit[1] : 'Zurück zu Bücher';
+}
+
+// Am Handy gehört zu „Mehr“ oder „Suche“, was dort nicht selbst in der Leiste steht.
+const MOBILE_TAB_OF = { quotes: 'mehr', stats: 'mehr', tagebuch: 'mehr', circle: 'mehr', settings: 'mehr', mehr: 'mehr', textsuche: 'suche', suche: 'suche' };
+
+/** Markiert das offene Ziel oben und in der unteren Leiste. */
+export function updateNavActive(tab) {
+  document.querySelectorAll('[data-tab]').forEach((a) => {
+    const target = a.closest('#mobile-bottom-nav') ? (MOBILE_TAB_OF[tab] ?? tab) : tab;
+    if (a.dataset.tab === target) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
 }
 
 /** Ziel des Zurück-Knopfs: der Eintrag, von dem aus diese Seite geöffnet wurde, sonst die Bücher-Übersicht. */

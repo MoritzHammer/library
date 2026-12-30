@@ -1,0 +1,13 @@
+/* Einrichtung (setup.js) und Tour (tour.js). */
+.setup h3:focus { outline: none; }
+
+.tour { position: fixed; inset: 0; z-index: var(--z-dialog); }
+.tour-spot { position: absolute; border: 2px solid var(--yellow); border-radius: var(--radius-md); box-shadow: 0 0 0 200vmax var(--scrim); transition: left var(--normal) ease, top var(--normal) ease, width var(--normal) ease, height var(--normal) ease; }
+.tour-bubble { position: absolute; width: min(400px, calc(100vw - var(--space-6))); padding: var(--space-4); background: var(--paper); border: 1px solid var(--ink); border-radius: var(--radius-md); }
+.tour:not(.is-ready) { background: var(--scrim); }
+.tour:not(.is-ready) > * { opacity: 0; }
+@media (max-width: 960px) {
+  .tour-bubble { bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); width: auto; max-width: 560px; margin-inline: auto; }
+  .tour-bubble { left: max(var(--space-3), env(safe-area-inset-left)); right: max(var(--space-3), env(safe-area-inset-right)); }
+  .tour-bubble--top { bottom: auto; top: calc(var(--space-3) + env(safe-area-inset-top)); }
+}

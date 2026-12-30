@@ -188,7 +188,7 @@ export function statsFor(yearParam) {
 export function activityFor() {
   return {
     year: null,
-    today: new Date().toISOString().slice(0, 10),
+    today: iso(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate()),
     today_pages: 0,
     today_minutes: 0,
     today_entries: 0,

@@ -25,17 +25,19 @@ a[href], button:not(:disabled), summary, select:not(:disabled), label[for], [rol
 :focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 main:focus { outline: none; }
 
-.wrap { width: 100%; max-width: var(--wrap-max); margin-inline: auto; padding-inline: var(--wrap-pad); }
+.wrap { width: 100%; max-width: var(--wrap-max); margin-inline: auto; padding-inline: max(var(--wrap-pad), env(safe-area-inset-left)) max(var(--wrap-pad), env(safe-area-inset-right)); }
 .main-shell { flex: 1 0 auto; padding-block: clamp(24px, 3vw, 36px) var(--space-7); }
 
 .section-title, .shelf-title, .modal-title, .wordmark { font-family: var(--font-display); font-weight: 900; line-height: 1.04; letter-spacing: 0.02em; text-transform: uppercase; overflow-wrap: anywhere; }
+/* Der Name der App bricht nie um. Ist am Handy kein Platz, wird er gekürzt. */
+.wordmark { white-space: nowrap; overflow-wrap: normal; overflow: clip; overflow-clip-margin: 4px; text-overflow: ellipsis; }
 .section-title { font-size: var(--title-lg); }
 .shelf-title, .modal-title, .wordmark { font-size: var(--title-sm); }
 .serif-heading { font-family: var(--font-serif); font-weight: 400; font-size: var(--title-md); line-height: 1.08; overflow-wrap: anywhere; }
 .panel-title { font-size: var(--text-lg); font-weight: 700; line-height: 1.3; }
 .body-copy { font-size: var(--text-md); line-height: 1.62; color: var(--ink-2); max-width: 68ch; overflow-wrap: anywhere; }
 .hint { font-size: var(--text-sm); line-height: 1.5; color: var(--muted); max-width: 60ch; }
-.meta-label { font-size: var(--text-sm); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meta-label { font-size: var(--text-sm); font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .big-number { font-family: var(--font-display); font-weight: 900; font-size: var(--title-lg); line-height: 1; font-variant-numeric: tabular-nums; }
 
 /* Anordnung: diese drei Klassen ersetzen fast alle Einzelabstände. */
@@ -46,10 +48,18 @@ main:focus { outline: none; }
 .row--between { justify-content: space-between; }
 .grow { flex: 1 1 0; min-width: 0; }
 
+/* Breite Seiten: .narrow für Listen und Text, sonst liegen Anfang und Ende einer Zeile zu weit auseinander. .split für Haupt- und Nebenspalte. */
+.narrow { width: 100%; max-width: var(--measure); }
+.split { display: grid; gap: var(--space-6); align-items: start; }
+.split > * { min-width: 0; }
+@media (min-width: 641px) { .split { grid-template-columns: minmax(0, 1fr) minmax(200px, 32%); gap: var(--space-7); } }
+
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .only-mobile { display: none !important; }
 @media (max-width: 960px) {
   .only-mobile { display: revert !important; }
+  /* revert würde bei Knöpfen die Zentrierung verlieren (Standard der Engine ist inline-block) */
+  .btn.only-mobile, .icon-btn.only-mobile { display: inline-flex !important; }
   .only-desktop { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {

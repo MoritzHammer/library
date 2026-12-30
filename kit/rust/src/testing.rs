@@ -19,6 +19,12 @@ pub fn config(app: &'static str) -> KitConfig {
         auth_mode: AuthMode::Authelia,
         trusted_proxies: vec!["127.0.0.1/32".parse().expect("Netz")],
         default_user: "local".into(),
+        admin_user: "admin".into(),
+        logout_url: None,
+        nightly_time: None,
+        public_url: None,
+        ntfy_url: None,
+        lan_services: vec![],
         img_sources: vec![],
         own_users_table: false,
     }
@@ -43,4 +49,13 @@ pub async fn call(app: &Router, user: &str, method: &str, path: &str, body: Opti
         .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))
         .expect("Anfrage");
     send(app, req, "127.0.0.1").await
+}
+
+/// Anfrage an `/ext` ohne Anmeldung, auf Wunsch mit Schlüssel.
+pub async fn call_ext(app: &Router, key: Option<&str>, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
+    let mut req = Request::builder().method(method).uri(path).header(header::CONTENT_TYPE, "application/json");
+    if let Some(key) = key {
+        req = req.header(header::AUTHORIZATION, format!("Bearer {key}"));
+    }
+    send(app, req.body(body.map_or_else(Body::empty, |b| Body::from(b.to_string()))).expect("Anfrage"), "203.0.113.9").await
 }

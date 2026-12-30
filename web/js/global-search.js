@@ -41,6 +41,7 @@ const PAGES = [
   { label: 'Zitate', hash: '#/quotes', kw: 'zitate notizen clippings' },
   { label: 'Lesekreis', hash: '#/circle', kw: 'lesekreis freunde', circle: true },
   { label: 'Statistik', hash: '#/stats', kw: 'lesestatistik ziele heatmap' },
+  { label: 'Tagebuch', hash: '#/tagebuch', kw: 'verlauf gelesen gelesene bücher historie chronik lesetagebuch' },
   { label: 'Top 10', hash: '#/top', kw: 'top ten beste bücher des jahres rangliste' },
   { label: 'Einstellungen', hash: '#/settings', kw: 'einstellungen konto darstellung bibliothek geräte hilfe verwaltung generell wartung profil' },
 ];

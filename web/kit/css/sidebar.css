@@ -12,7 +12,12 @@
   }
   :root[data-sidebar="open"][data-sidebar-side="left"] .app-sidebar { right: auto; left: 0; border-left: 0; border-right: 1px solid var(--line); }
   :root[data-sidebar="open"] .app-body:has(> .app-sidebar:not([hidden])) { padding-right: var(--sidebar-w); }
+  /* Auch der Streifen unter der Kopfzeile, sonst liegt sein Knopf unter der Leiste. */
+  :root[data-sidebar="open"] .banner:has(~ .app-body > .app-sidebar:not([hidden])) { padding-right: var(--sidebar-w); }
+  /* Die Kopfzeile bleibt so breit wie Inhalt und Leiste zusammen, sonst stehen Logo und Seitentitel versetzt. */
+  :root[data-sidebar="open"] .site-header:has(~ .app-body > .app-sidebar:not([hidden])) .wrap { max-width: calc(var(--wrap-max) + var(--sidebar-w)); }
   :root[data-sidebar="open"][data-sidebar-side="left"] .app-body:has(> .app-sidebar:not([hidden])) { padding-right: 0; padding-left: var(--sidebar-w); }
+  :root[data-sidebar="open"][data-sidebar-side="left"] .banner:has(~ .app-body > .app-sidebar:not([hidden])) { padding-right: 0; padding-left: var(--sidebar-w); }
 }
 
 .sidebar-section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }

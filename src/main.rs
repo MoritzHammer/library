@@ -13,6 +13,7 @@ mod circle;
 mod config;
 mod covers;
 mod demo;
+mod diary;
 mod discover;
 mod ebook;
 mod error;

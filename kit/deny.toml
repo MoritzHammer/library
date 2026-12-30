@@ -1,0 +1,27 @@
+# Prüfung der Abhängigkeiten mit cargo-deny. Kommt als kit/deny.toml in jede App.
+# Braucht eine App eine eigene Ausnahme, kopiert sie die Datei in ihren Hauptordner und ändert dort den Pfad in der ci.yml.
+
+[graph]
+all-features = true
+
+[advisories]
+# Bekannte Lücken und zurückgezogene Fassungen brechen ab. Nicht mehr Gepflegtes nur, wenn wir es selbst einbinden,
+# denn an Abhängigkeiten von Abhängigkeiten können wir nichts ändern.
+yanked = "deny"
+unmaintained = "workspace"
+# Eine App ohne chrono soll über die Ausnahme nicht stolpern.
+unused-ignored-advisory = "allow"
+ignore = [
+  { id = "RUSTSEC-2026-0543", reason = "chrono wird nicht mehr gepflegt, eine Lücke ist nicht bekannt. Entfällt mit dem Wechsel auf jiff oder time." },
+]
+
+[bans]
+# Doppelte Fassungen kosten nur Platz. Eine Abhängigkeit ohne Versionsangabe könnte alles sein.
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+# Code kommt nur von crates.io.
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -1,5 +1,6 @@
 // Synchron im <head> laden: setzt Darstellung, Hintergrund und Seitenleiste vor dem ersten Zeichnen.
 // mh_theme ist 'day' oder 'night'. Fehlt der Wert, gilt die Einstellung des Geräts.
+// Eine Sperre (lock.js) verdeckt den Inhalt schon hier, sonst wäre er kurz zu sehen.
 // Hintergrund und Seitenleiste gelten nur, wenn <html> das Attribut data-bg bzw. data-sidebar trägt.
 (function () {
   var root = document.documentElement;
@@ -10,6 +11,11 @@
   var night = saved ? saved === 'night' : matchMedia('(prefers-color-scheme: dark)').matches;
   root.classList.toggle('is-night', night);
   root.classList.toggle('is-bunt', read('mh_bunt') === '1');
+
+  var lock = readObject('mh_lock');
+  var away = Date.now() - Number(read('mh_lock_seen'));
+  // Eine zurückgestellte Uhr hält die Sperre nicht offen.
+  if (lock.id && !(away >= 0 && away < lock.delay * 1000)) root.classList.add('is-locked');
 
   if (root.hasAttribute('data-bg')) {
     var bg = readObject('mh_background');

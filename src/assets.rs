@@ -184,8 +184,13 @@ mod tests {
         for name in &listed {
             assert!(name.is_empty() || WebAssets::get(name).is_some(), "{name} gibt es nicht");
         }
-        let unused = ["kit/js/api.js", "kit/js/login.js", "kit/js/router.js", "kit/js/shell.js", "kit/js/stars.js", "kit/js/sw-core.js", "sw.js"];
-        for name in WebAssets::iter().filter(|n| is_versioned(n) && n.ends_with(".js") && !unused.contains(&n.as_ref())) {
+        // Bausteine aus dem Kit, die die Bibliothek nicht einbindet.
+        let unused = [
+            "account", "api", "charts", "keys", "lock", "login", "more", "notify", "outbox", "router", "search", "settings", "setup", "shell", "shortcuts",
+            "splash", "stars", "sw-core", "tabs", "touch", "tour", "transfer", "trash",
+        ]
+        .map(|n| format!("kit/js/{n}.js"));
+        for name in WebAssets::iter().filter(|n| is_versioned(n) && n.ends_with(".js") && n != "sw.js" && !unused.iter().any(|u| u == n)) {
             assert!(listed.iter().any(|l| l.as_str() == name.as_ref()), "{name} fehlt in web/sw.js");
         }
     }
