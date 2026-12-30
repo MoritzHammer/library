@@ -3,6 +3,9 @@
 import { expect, test } from 'playwright/test';
 import { startTests } from './start.mjs';
 
+// In „npm test“ antwortet nur ein nachgebauter Server ohne API, dort gibt es nichts zu messen.
+test.skip(!process.env.REAL_BINARY, 'nur am echten Programm');
+
 startTests(test, expect, {
   path: '/app',
   ready: (page) => page.locator('#overview-head-meta'),
