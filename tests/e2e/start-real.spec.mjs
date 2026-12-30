@@ -9,6 +9,7 @@ test.skip(!process.env.REAL_BINARY, 'nur am echten Programm');
 startTests(test, expect, {
   path: '/app',
   ready: (page) => page.locator('#overview-head-meta'),
-  // Weiter als im Kit: Stand vom 30.12.2026 waren 146 und 124 Anfragen. Enger stellen, sobald der Start die Dateien aus dem Speicher nimmt.
-  limits: { first: { ms: 4500, requests: 180, kb: 800 }, again: { ms: 4500, requests: 140 } },
+  // Der erste Start ist weiter als im Kit: Die Oberfläche besteht aus rund 100 einzelnen Dateien.
+  limits: { first: { ms: 4500, requests: 180, kb: 800 } },
+  apiExpired: 401,
 });

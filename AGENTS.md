@@ -70,7 +70,7 @@ src/
 
 web/
 ├── index.html              # App-Shell (Auth-App + Public-View + Mobile-Bottom-Nav + Modal-Host)
-├── sw.js                   # Service Worker (bei Frontend-Änderungen Cache-Version `vXX` erhöhen!)
+├── sw.js                   # Service Worker (Version setzt der Server ein, neue Dateien in `SHELL_URLS` eintragen)
 ├── kit/                    # Kopie des Bauhaus-Kits: Tokens, Komponenten, Shell, Bunt, Hintergründe, Seitenleiste, Reader, Schriften (nicht ändern)
 ├── css/                    # Eigene Styles: app (Grundlagen), books, panels, tools, responsive, dashboard, insights, requests, reader, circle, bunt, navigation, covers, spines, touch, utilities; share.css nur für geteilte Seiten
 └── js/
@@ -178,7 +178,8 @@ SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
 ### Ablauf
 
 1. **Nach Änderungen unter `web/`:**
-   - Service-Worker-Cache-Version in `web/sw.js` (`SHELL_CACHE` / `DATA_CACHE` / `COVER_CACHE`) hochzählen.
+   - Neue `.js`- und `.css`-Dateien in `web/sw.js` unter `SHELL_URLS` eintragen. Die Version der Dateien setzt der Server ein. `DATA_CACHE` und `COVER_CACHE` nur hochzählen, wenn sich ihr Inhalt ändert, sonst verschwinden offline gespeicherte Bücher.
+   - Adressen von `.js` und `.css` ausgeschrieben in Anführungszeichen, nicht zusammengesetzt: Der Server hängt dort die Version an.
    - `touch src/assets.rs` ausführen, damit `rust-embed` geänderte Web-Dateien sicher neu einbettet.
 2. **Pflicht-Checks vor jedem Commit:**
    ```bash

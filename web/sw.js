@@ -1,13 +1,15 @@
 // Service Worker for Offline-PWA support (App Shell + Covers + Read-Only API Cache).
-const SHELL_CACHE = 'bibliothek-shell-v102';
+// Die Version setzt der Server aus dem Inhalt aller Web-Dateien ein (assets.rs), hier wird nichts von Hand gezählt.
+// Er hängt sie auch an jede Adresse von .js und .css, hier in der Liste genauso wie in index.html und in import.
+const VERSION = '__WEB_VERSION__';
+const SHELLS = 'bibliothek-shell-';
+const SHELL_CACHE = SHELLS + VERSION;
 const DATA_CACHE = 'bibliothek-data-v83';
 const COVER_CACHE = 'bibliothek-covers-v69';
 // Stimme zum Vorlesen (rund 90 MB, keine Nutzerdaten). Bleibt über Updates erhalten; gleicher Name in audiobook-engine.js.
 const SPEECH_CACHE = 'bibliothek-speech-v1';
 
 const SHELL_URLS = [
-  '/app',
-  '/',
   '/kit/css/tokens.css',
   '/kit/css/base.css',
   '/kit/css/components.css',
@@ -132,6 +134,7 @@ const SHELL_URLS = [
   '/js/zip.js',
   '/js/booklists.js',
   '/js/link-collection.js',
+  '/js/login.js',
   '/js/cover-badges.js',
   '/js/cover-boot.js',
   '/js/ui-boot.js',
@@ -174,19 +177,48 @@ function isAuthErrorStatus(status) {
   return status === 401 || status === 403;
 }
 
+async function load(url) {
+  const resp = await fetch(url, { cache: 'no-cache', redirect: 'manual' }); // kit-ok: Service Worker
+  if (!resp.ok) throw new Error(`${url}: Status ${resp.status}`);
+  return resp;
+}
+
+/** Speichert eine Version ganz oder gar nicht: Aus dem Speicher startet die App, eine halbe Version wäre kaputt. */
+async function fillShell() {
+  const cache = await caches.open(SHELL_CACHE);
+  // Die Seite kommt als Letztes hinein. Ist sie da, ist die Version vollständig.
+  if (await cache.match('/app')) return;
+  await Promise.all(SHELL_URLS.map(async (u) => cache.put(u, await load(u))));
+  const page = await load('/app');
+  // Während des Ladens kann der Server eine neue Version bekommen haben.
+  if (!(await page.clone().text()).includes(VERSION)) throw new Error('Die Seite gehört nicht zu dieser Version.');
+  await cache.put('/app', page);
+}
+
+/** Die Adresse eines Skripts trägt seine Version, darum passt auch ein Treffer aus der Version davor. */
+async function storedShell(path) {
+  const hit = await (await caches.open(SHELL_CACHE)).match(path);
+  if (hit || !path.includes('?v=')) return hit;
+  for (const key of await caches.keys()) {
+    const old = key.startsWith(SHELLS) && await (await caches.open(key)).match(path);
+    if (old) return old;
+  }
+  return undefined;
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(SHELL_CACHE)
-      .then((cache) => Promise.allSettled(SHELL_URLS.map((u) => cache.add(u))))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(fillShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
-  const valid = new Set([SHELL_CACHE, DATA_CACHE, COVER_CACHE, SPEECH_CACHE]);
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => !valid.has(k)).map((k) => caches.delete(k))))
+      .then((keys) => {
+        // Die Version davor bleibt: Eine noch offene Seite lädt daraus ihre restlichen Dateien.
+        const before = keys.filter((k) => k.startsWith(SHELLS) && k !== SHELL_CACHE).pop();
+        const valid = new Set([SHELL_CACHE, before, DATA_CACHE, COVER_CACHE, SPEECH_CACHE]);
+        return Promise.all(keys.filter((k) => !valid.has(k)).map((k) => caches.delete(k)));
+      })
       .then(() => self.clients.claim()),
   );
 });
@@ -311,7 +343,7 @@ self.addEventListener('fetch', (event) => {
       fetch(req).catch(async () => { // kit-ok: Service Worker
         if (req.mode === 'navigate') {
           const cache = await caches.open(SHELL_CACHE);
-          const fallback = await cache.match('/');
+          const fallback = await cache.match('/app');
           if (fallback) return fallback;
         }
         return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
@@ -320,22 +352,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. App Shell & Navigation: Network-First with Cache Fallback so fresh deploys load immediately.
-  event.respondWith(
-    caches.open(SHELL_CACHE).then(async (cache) => {
-      try {
-        const resp = await fetch(req); // kit-ok: Service Worker
-        if (resp.ok) cache.put(req, resp.clone());
-        return resp;
-      } catch {
-        const hit = await cache.match(req);
-        if (hit) return hit;
-        if (req.mode === 'navigate') {
-          const fallback = await cache.match('/app') || await cache.match('/');
-          if (fallback) return fallback;
-        }
-        return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-      }
-    }),
-  );
+  // 4. Seite und Dateien der App: erst der Speicher, dann der Server. Neues holt der Browser nebenher, er prüft
+  // sw.js bei jedem Öffnen. Die öffentliche Startseite „/“ und „/app?anmelden“ (Anmeldung am Proxy) kommen vom Server.
+  const path = url.pathname + url.search;
+  event.respondWith((async () => {
+    const hit = await storedShell(path);
+    if (hit) return hit;
+    try {
+      return await fetch(req); // kit-ok: Service Worker
+    } catch {
+      const page = await storedShell(path) || (req.mode === 'navigate' && await storedShell('/app'));
+      return page || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
+  })());
 });
