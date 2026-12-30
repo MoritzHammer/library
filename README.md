@@ -79,6 +79,7 @@ Bottom-Navigation, Seitenleiste als Menü-Drawer, 44px-Tap-Ziele und Liquid-Glas
 ### Statistik & Entdecken
 - **Übersicht (`#/dashboard`):** „Heute gelesen“-Eintrag, Lesesträhne, Jahresziel, aktuelle Bücher und Lieblingszitat.
 - **Statistik (`#/stats`):** Vergangenheitskompatible Heatmap, Streaks, Ziele für Bücher, Seiten, Autoren, Genres und Kontinente, Reading DNA, Backlog-Restzeit und Tier-Liste pro Jahr. „Top 10 wählen“ hält je Jahr deine zehn besten Bücher fest, die Liste lässt sich als Bild teilen (`#/top`).
+- **Tagebuch (`#/tagebuch`):** Verlauf der gelesenen Bücher nach Monaten, als Liste oder Cover, nach Jahr und Bewertung gefiltert. Erneut gelesene Bücher stehen je Durchgang darin. Am Handy unter „Mehr“.
 - **Entdecken (`#/discover`):** Regelbasierte Empfehlungen ohne KI, ein **Überraschungsbuch** (NPR Books We Love, Five Books, Buchpreise über Wikidata), eine **Linksammlung** mit Empfehlungsseiten, interaktives Buchuniversum und **Bestenlisten** mit Import, Wunschliste, Hinweis „In Bibliothek“ und Detailseite pro Eintrag.
 - **Metadaten:** DNB, Google Books, OpenLibrary, Hardcover und Wikidata (Auszeichnungen, Verfilmungen, Originaltitel), Community-Score und automatisches Cover-Nachladen.
 

@@ -453,7 +453,7 @@ Alle App-Adressen sind Hash-Adressen (`#/…`). Jede Ansicht ist per Adresse dir
 | `#/book/{id}?teil=lesen` | Detailseite, Teil im Query |
 | `#/read/{buch}/{datei}?ch=3` | Reader (Vollbild-Modus) |
 | `#/discover`, `#/booklist/{liste}/{index}` | Entdecken, Unterseite eines Listeneintrags |
-| `#/quotes`, `#/stats`, `#/circle`, `#/circle/reads/{id}` | weitere Hauptziele |
+| `#/quotes`, `#/tagebuch`, `#/stats`, `#/circle`, `#/circle/reads/{id}` | weitere Hauptziele |
 | `#/suche?q=…`, `#/mehr` | Handy-Ziele |
 | `#/settings`, `#/settings/{seite}?sec={abschnitt}` | Einstellungen |
 

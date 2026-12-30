@@ -17,6 +17,7 @@ function match(pattern, path) {
 
 /**
  * routes: [{ path: '/film/:id', tab: 'tagebuch', title: 'Film', view(ctx) }]
+ * tab darf eine Funktion sein, wenn eine Seite von mehreren Zielen aus erreichbar ist.
  * ctx: { root, params, query, signal, onLeave(fn) }. signal an api.get weitergeben, dann bricht die
  * Anfrage beim Verlassen ab.
  */
@@ -41,10 +42,14 @@ export function startRouter({ routes, appName, home = '/' }) {
     const [path, search = ''] = (location.hash.slice(1) || home).split('?');
     let params = null;
     const route = routes.find((r) => (params = match(r.path, path)));
+    const tab = typeof route?.tab === 'function' ? route.tab() : route?.tab;
     for (const link of document.querySelectorAll('[data-tab]')) {
-      if (route && link.dataset.tab === route.tab) link.setAttribute('aria-current', 'page');
+      if (tab && link.dataset.tab === tab) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
+    // Am Handy gehört alles, was nicht in der unteren Leiste steht, zu „Mehr“.
+    const nav = $('.bottom-nav');
+    if (tab && nav && !$('[aria-current="page"]', nav)) $('[data-tab="mehr"]', nav)?.setAttribute('aria-current', 'page');
     document.title = route?.title ? `${route.title} · ${appName}` : appName;
     if (!first) { scrollTo(0, 0); $('#main')?.focus({ preventScroll: true }); }
     first = false;

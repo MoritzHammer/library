@@ -66,6 +66,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/activity/day/{date}", get(extra::get_activity_day))
         .route("/activity/{id}", put(extra::update_activity).delete(extra::delete_activity))
         .route("/tierlist", get(crate::tierlist::get_tierlist).put(crate::tierlist::put_tierlist))
+        .route("/diary", get(crate::diary::list_handler))
         .route("/top-ten", get(crate::top_ten::list_handler))
         .route("/top-ten/{year}", put(crate::top_ten::replace_handler))
         .route("/booklists", get(crate::booklists::list_booklists))

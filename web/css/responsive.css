@@ -24,6 +24,12 @@
   .nav-actions .user-pill-name { min-width: 0; }
 }
 
+/* Sieben Ziele auf kleinen Bildschirmen: vom Namen bleibt der Anfangsbuchstabe, Vorleser lesen ihn weiter. */
+@media (min-width: 961px) and (max-width: 1200px) {
+  .nav-tab { padding: 0 var(--space-1); }
+  .nav-actions .user-pill-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
 @media (max-width: 960px) {
   .nav-actions .mode-switch, #btn-open-add, #btn-public-login, .user-pill { display: none; }
   .menu-btn { display: inline-flex; }

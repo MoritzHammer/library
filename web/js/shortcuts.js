@@ -47,6 +47,7 @@ export const SHORTCUTS = [
   { keys: 'g b', desc: 'Bücher', sel: '[data-tab="overview"]', run: () => go('#/') },
   { keys: 'g e', desc: 'Entdecken', sel: '[data-tab="discover"]', run: () => go('#/discover') },
   { keys: 'g z', desc: 'Zitate', sel: '[data-tab="quotes"]', run: () => go('#/quotes') },
+  { keys: 'g t', desc: 'Tagebuch', sel: '[data-tab="tagebuch"]', run: () => go('#/tagebuch') },
   { keys: 'g k', desc: 'Lesekreis', sel: '[data-tab="circle"]', visible: () => tabVisible('circle'), run: () => go('#/circle') },
   { keys: 'g s', desc: 'Statistik', sel: '[data-tab="stats"]', run: () => go('#/stats') },
   { keys: '/', desc: 'Suche', sel: '#gs-input', run: null },

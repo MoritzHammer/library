@@ -24,7 +24,7 @@ import { applyPageWidthPrefs, initBackgroundPrefs } from './ui-prefs.js';
 import { initSidebar, refreshSidebar } from './sidebar.js';
 import { renderMoreView, syncMehrBadge } from './more.js';
 import { renderSearchPage } from './search-page.js';
-import { initNavMemory, beginRoute, finishRoute } from './nav-memory.js';
+import { initNavMemory, beginRoute, finishRoute, updateNavActive } from './nav-memory.js';
 import { initShortcuts } from './shortcuts.js';
 import { createAddBookModule } from './add-book.js';
 import { openBulkFieldsModal } from './bulk-fields.js';
@@ -1313,17 +1313,6 @@ function updateCircleBadges(count) {
   });
 }
 
-// Auf dem Handy liegen Statistik, Zitate, Lesekreis und Einstellungen unter „Mehr“.
-const MOBILE_TAB_OF = { quotes: 'mehr', stats: 'mehr', circle: 'mehr', settings: 'mehr', mehr: 'mehr', textsuche: 'suche', suche: 'suche' };
-
-function updateNavActive(tab) {
-  document.querySelectorAll('[data-tab]').forEach((a) => {
-    const target = a.closest('#mobile-bottom-nav') ? (MOBILE_TAB_OF[tab] ?? tab) : tab;
-    if (a.dataset.tab === target) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  });
-}
-
 let discoverRenderSeq = 0;
 
 async function renderDiscoverRoute() {
@@ -1494,6 +1483,10 @@ async function renderRoute() {
     updateNavActive('stats');
     const { renderTopTenView } = await import('./top-ten.js');
     await renderTopTenView(root, hash);
+  } else if (hash.startsWith('#/tagebuch')) {
+    updateNavActive('tagebuch');
+    const { renderDiaryView } = await import('./diary.js');
+    await renderDiaryView(root, hash);
   } else if (hash.startsWith('#/mehr')) {
     updateNavActive('mehr');
     renderMoreView({

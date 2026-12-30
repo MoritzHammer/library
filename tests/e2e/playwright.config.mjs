@@ -1,5 +1,8 @@
 import { defineConfig } from 'playwright/test';
 
+// Tests und Browser rechnen mit demselben Tag, sonst schlagen Datumsprüfungen kurz vor Mitternacht fehl.
+process.env.TZ = 'Europe/Berlin';
+
 const port = Number(process.env.PORT || 4173);
 
 export default defineConfig({

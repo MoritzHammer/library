@@ -22,6 +22,7 @@ function paint({ open, side }) {
     btn.setAttribute('aria-label', label);
     btn.title = label;
   }
+  dispatchEvent(new CustomEvent('kit:sidebar'));
 }
 
 /** setSidebar({ open }) oder setSidebar({ side: 'left' }): wirkt sofort und wird gemerkt. */
