@@ -169,6 +169,14 @@ SETUP.md                    # Docker-, Portainer-, NPM- & Authelia-Setup
 
 ## 3. Entwicklungs- & Verifikations-Workflow
 
+### Arbeitsweise
+
+- **Fehler beheben:** Zuerst mit einem Test nachstellen, der deswegen fehlschlägt. Erst dann ändern, bis er besteht. Der Test bleibt. Lässt sich der Fehler nicht im Test nachstellen, das mit Grund dazuschreiben.
+- **Ursache vor Korrektur:** Erst belegen, woher der Fehler kommt (Meldung, Log, kleinster Fall), dann dort ändern, nicht am Symptom. Hilft eine Korrektur nicht, sie zurücknehmen, statt die nächste daraufzusetzen.
+- **Fertig heißt geprüft:** „Fertig“ oder „behoben“ nur, wenn die Prüfungen unten seit der letzten Änderung gelaufen sind. Was nicht geprüft wurde, ausdrücklich nennen.
+
+### Ablauf
+
 1. **Nach Änderungen unter `web/`:**
    - Service-Worker-Cache-Version in `web/sw.js` (`SHELL_CACHE` / `DATA_CACHE` / `COVER_CACHE`) hochzählen.
    - `touch src/assets.rs` ausführen, damit `rust-embed` geänderte Web-Dateien sicher neu einbettet.
