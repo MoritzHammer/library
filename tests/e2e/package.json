@@ -10,6 +10,6 @@
     "test:start": "REAL_BINARY=1 playwright test -c playwright.real.config.mjs start-real"
   },
   "devDependencies": {
-    "playwright": "1.63.0"
+    "playwright": "1.66.1"
   }
 }
