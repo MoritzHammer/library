@@ -1,0 +1,21 @@
+# Schlägt Updates als Pull Request vor. Sieben Tage Abstand, weil Schadcode in neuen Fassungen meist schnell auffällt.
+# Updates, die eine bekannte Lücke schließen, kommen ohne Abstand.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    # Nur Cargo.lock: kit/rust/Cargo.toml ist eine Kopie und ändert sich nur mit dem Kit.
+    versioning-strategy: lockfile-only
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: { rust: { patterns: ["*"], update-types: [minor, patch] } }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /tests/e2e
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: { npm: { patterns: ["*"] } }
