@@ -6,6 +6,7 @@ import { renderDiscoverView } from './discover.js';
 import { createFeatureModals } from './modals.js';
 import { createSeriesModals } from './series-modals.js';
 import { createLibraryModals } from './library-modals.js';
+import { login, loginOnce } from './login.js';
 import { initReadingTimer } from './reading-timer.js';
 import { bootPublicView } from './public.js';
 import { renderQuotesView } from './quotes.js';
@@ -1622,12 +1623,8 @@ function initSessionAuthHandler() {
   if (sessionAuthHandlerWired) return;
   sessionAuthHandlerWired = true;
 
-  const relogin = () => {
-    window.location.assign('/app');
-  };
-
   const banner = $('#session-banner');
-  $('#session-relogin-btn')?.addEventListener('click', relogin);
+  $('#session-relogin-btn')?.addEventListener('click', login);
 
   window.addEventListener('bibliothek:unauthorized', () => {
     if (sessionExpiredShown) return;
@@ -1939,6 +1936,7 @@ async function boot() {
     }
   } catch (err) {
     const isUnauth = err instanceof ApiError && err.status === 401;
+    if (isUnauth && loginOnce()) return;
     render(viewRoot, html`
       <div class="alert-box" role="alert">
         <strong>${isUnauth ? 'Sitzung abgelaufen' : 'Verbindung fehlgeschlagen'}</strong>
@@ -1946,7 +1944,7 @@ async function boot() {
         <button type="button" class="btn btn--outline btn--sm u-self-start" id="${isUnauth ? 'boot-relogin' : 'boot-retry'}" title="${isUnauth ? 'Neu anmelden' : 'Verbindung erneut versuchen'}">${isUnauth ? 'Neu anmelden' : 'Erneut versuchen'}</button>
       </div>`);
     if (isUnauth) {
-      $('#boot-relogin')?.addEventListener('click', () => window.location.assign('/app'));
+      $('#boot-relogin')?.addEventListener('click', login);
     } else {
       $('#boot-retry')?.addEventListener('click', boot);
       import('./audiobook.js').then((m) => m.mountOfflineStart(viewRoot)).catch(() => {});
