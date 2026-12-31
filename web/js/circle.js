@@ -1,11 +1,11 @@
 // Interne Bibliotheks-Kreise & Sharing (#/circle):
 // Feed (mit Live-SSE), Lesekreis (Mitglieder & Kataloge) und Anfragen.
-
 import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { formatDate } from './dates.js';
 import { $, confirmDialog, ICO, statusLabel } from './ui.js';
 import { bindReadsList, readsListHtml } from './group-reads.js';
+import { booksText } from './stats-format.js';
 
 function fmtStars(rating) {
   if (!rating) return '';
@@ -362,7 +362,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
           <button type="button" class="btn btn--outline btn--sm circle-touch-btn" id="circle-back-members" title="Zurück zur Mitgliederübersicht"><span aria-hidden="true">←</span> Zurück zum Lesekreis</button>
           <div>
             <h2 class="shelf-title">${name}</h2>
-            <span class="meta-label">${c.books.length} Bücher, ${catalogModeBadge(c.catalog_mode)}</span>
+            <span class="meta-label">${booksText(c.books.length)}, ${catalogModeBadge(c.catalog_mode)}</span>
           </div>
           <button type="button" class="btn ${c.is_following ? 'btn--outline' : 'btn--primary'} btn--sm circle-touch-btn" data-toggle-follow="${c.user_id}" data-following="${c.is_following ? '1' : '0'}" title="${c.is_following ? 'Diesem Nutzer nicht mehr folgen' : 'Diesem Nutzer folgen'}">
             ${c.is_following ? 'Entfolgen' : 'Folgen'}
@@ -440,7 +440,7 @@ export async function renderCircleView({ viewRoot, me, toast, onRefreshLibrary, 
               <div class="circle-member-head">
                 <div>
                   <h3 class="shelf-title">${name}</h3>
-                  <span class="meta-label">@${m.username} · ${catalogModeBadge(m.catalog_mode)}${canOpenCatalog ? ` · ${m.book_count} Bücher` : ''}</span>
+                  <span class="meta-label">@${m.username} · ${catalogModeBadge(m.catalog_mode)}${canOpenCatalog ? ` · ${booksText(m.book_count)}` : ''}</span>
                 </div>
                 <button type="button" class="btn btn--outline btn--sm circle-touch-btn" data-toggle-follow="${m.user_id}" data-following="${m.is_following ? '1' : '0'}" title="${m.is_following ? 'Diesem Nutzer nicht mehr folgen' : 'Diesem Nutzer folgen'}">
                   ${m.is_following ? 'Entfolgen' : 'Folgen'}

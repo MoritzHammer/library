@@ -3,6 +3,7 @@
 import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { confirmDialog } from './ui.js';
+import { booksText } from './stats-format.js';
 
 const DEFAULT_NAMES = ['Abgebrochen', '0 bis 1 ★', '1 bis 2 ★', '2 bis 3 ★', '3 bis 4 ★', '4 bis 5 ★'];
 const COLORS = ['#6b6b6b', '#d62828', '#f77f00', '#fcbf49', '#7cb518', '#1d9a6c'];
@@ -120,7 +121,7 @@ export async function renderTierlistPng(tiers, names, year) {
   ctx.font = `500 20px ${FONT}`;
   ctx.fillStyle = '#aaa';
   ctx.textAlign = 'right';
-  ctx.fillText(`${allBooks.length} Bücher`, W - 24, 45);
+  ctx.fillText(booksText(allBooks.length), W - 24, 45);
   ctx.textAlign = 'left';
 
   let y = HEAD;

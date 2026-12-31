@@ -18,6 +18,7 @@ import { renderNamesBlock } from './names-tool.js';
 import { renderSplitBlock } from './split-tool.js';
 import { renderStorageBlock } from './storage-tool.js';
 import { renderTrashBlock } from './trash-tool.js';
+import { booksText } from './stats-format.js';
 
 const DESKTOP_QUERY = '(min-width: 641px)';
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
@@ -71,7 +72,7 @@ const PAGES = [
     key: 'bibliothek', name: 'Bibliothek',
     value: (me, ctx) => {
       const missing = (ctx.books || []).filter((b) => !b.has_cover).length;
-      return missing ? `${missing} ohne Cover` : `${(ctx.books || []).length} Bücher`;
+      return missing ? `${missing} ohne Cover` : booksText((ctx.books || []).length);
     },
     render: renderBibliothek,
   },

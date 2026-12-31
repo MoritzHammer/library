@@ -6,6 +6,7 @@ import { collapseEditions, workBadgeHtml } from './works.js';
 import { getCoverPrefs } from './cover-prefs.js';
 import { getBooksDisplayMode, renderSpineShelvesHtml } from './bookshelf-spines.js';
 import { bookInShelf, defaultGridLimit, editionsGrouped, gridStepSize, hasActiveFilter, smartRuleSummary, state } from './app-state.js';
+import { booksText } from './stats-format.js';
 
 const SHELF_PREVIEW_LIMIT = 8;
 
@@ -361,7 +362,7 @@ export function buildOverviewContentHtml(list) {
       }),
       ...pinnedRows,
       otherShelvesStrip,
-      renderShelf('Zuletzt hinzugefügt', `${recent.length} Bücher`, recent),
+      renderShelf('Zuletzt hinzugefügt', booksText(recent.length), recent),
       renderShelf('Bestbewertet', '4,0 ★ und höher', topRated),
       renderShelf('Ungelesen', `${unreadAll.length}`, unreadAll, {
         limit: SHELF_PREVIEW_LIMIT,
@@ -369,7 +370,7 @@ export function buildOverviewContentHtml(list) {
       }),
       ...topGenres.map(([g, cnt]) => renderShelf(
         g,
-        `${cnt} Bücher`,
+        booksText(cnt),
         state.books.filter((b) => (b.genres || []).includes(g)),
         { limit: SHELF_PREVIEW_LIMIT, openAll: { type: 'genre', value: g } },
       )),

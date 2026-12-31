@@ -36,7 +36,7 @@ import { activeFilterCount, allGenres, bookAgeLabel, defaultGridLimit, editionsG
 import { buildOverviewContentHtml, gridMoreButtonHtml, ownerFilterHtml, renderBookCard } from './overview-html.js';
 import { applyReadingStateToBook, applySeriesAssignToState, applyShelvesToBook, recomputeShelfCounts, refreshReadingTime, upsertBookInState } from './book-store.js';
 import { initImageFallback, wirePublicMenu, mountDemoBanner } from './app-setup.js';
-
+import { booksText } from './stats-format.js';
 // Wird bei jedem Seitenwechsel ersetzt (freshViewRoot). Wer nach einem await schreibt, merkt sich die eigene Instanz.
 let viewRoot = $('#view-root');
 const modalBackdrop = $('#modal-backdrop');
@@ -83,7 +83,7 @@ function toggleEditionsAction() {
 function updateOverviewHeaderMeta() {
   const metaEl = $('#overview-head-meta', viewRoot);
   if (metaEl) {
-    metaEl.textContent = `${state.books.length} Bücher`;
+    metaEl.textContent = booksText(state.books.length);
   }
   refreshSidebar();
 }
@@ -271,7 +271,7 @@ function renderOverview() {
   render(viewRoot, html`
     <div class="page-head">
       <div>
-        <p class="meta-label" id="overview-head-meta">${total} Bücher</p>
+        <p class="meta-label" id="overview-head-meta">${booksText(total)}</p>
         <h1 class="section-title">BÜCHER</h1>
       </div>
       <div class="page-head-meta">
@@ -796,7 +796,7 @@ function renderOverview() {
           state.bulkMode = false;
           if (res.affected > 0) await refreshBooksAndShelves();
           renderOverview();
-          showBulkResultToast(`${res.affected} Bücher auf „${statusLabel(btn.dataset.bulkStatus)}“ gesetzt.`, res, ids.length);
+          showBulkResultToast(`${booksText(res.affected)} auf „${statusLabel(btn.dataset.bulkStatus)}“ gesetzt.`, res, ids.length);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -812,7 +812,7 @@ function renderOverview() {
           state.bulkMode = false;
           if (res.affected > 0) await refreshBooksAndShelves();
           renderOverview();
-          showBulkResultToast(`${res.affected} Bücher aktualisiert.`, res, ids.length);
+          showBulkResultToast(`${booksText(res.affected)} aktualisiert.`, res, ids.length);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -834,7 +834,7 @@ function renderOverview() {
           state.selectedIds.clear();
           state.bulkMode = false;
           renderOverview();
-          showBulkResultToast(`${res.affected} Bücher als ${priv ? 'privat' : 'öffentlich'} markiert.`, res, ids.length);
+          showBulkResultToast(`${booksText(res.affected)} als ${priv ? 'privat' : 'öffentlich'} markiert.`, res, ids.length);
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -850,7 +850,7 @@ function renderOverview() {
         state.bulkMode = false;
         if (res.affected > 0) await refreshBooksAndShelves();
         renderOverview();
-        showBulkResultToast(`${res.affected} Bücher zum Regal hinzugefügt.`, res, ids.length);
+        showBulkResultToast(`${booksText(res.affected)} zum Regal hinzugefügt.`, res, ids.length);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -865,7 +865,7 @@ function renderOverview() {
         state.bulkMode = false;
         if (res.affected > 0) await refreshLibrary();
         renderOverview();
-        showBulkResultToast(`Tag bei ${res.affected} Büchern gesetzt.`, res, ids.length);
+        showBulkResultToast(`Tag bei ${res.affected} ${res.affected === 1 ? 'Buch' : 'Büchern'} gesetzt.`, res, ids.length);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -892,7 +892,7 @@ function renderOverview() {
       const ok = await confirmDialog({
         title: 'Bücher löschen',
         message: `${ids.length} ausgewählte Bücher samt Dateien löschen? Im Papierkorb bleiben sie 30 Tage wiederherstellbar.`,
-        confirmLabel: `${ids.length} Bücher löschen`,
+        confirmLabel: `${booksText(ids.length)} löschen`,
         danger: true,
       });
       if (!ok) return;
@@ -909,7 +909,7 @@ function renderOverview() {
         if (!res.affected) {
           showBulkResultToast('', res, ids.length);
         } else {
-          toast(res.affected === 1 ? '1 Buch gelöscht.' : `${res.affected} Bücher gelöscht.`, 'ok', {
+          toast(`${booksText(res.affected)} gelöscht.`, 'ok', {
             actionLabel: 'Papierkorb',
             onAction: () => { location.hash = '#/settings/bibliothek?sec=sec-papierkorb'; },
           });

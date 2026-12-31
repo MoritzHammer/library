@@ -1,10 +1,10 @@
 // Einstellungs-Abschnitte (T70). Jeder Abschnitt rendert in einen Host-Container und verdrahtet
 // seine Elemente selbst. Genutzt von settings-pages.js (Profil- und Generelle Einstellungen).
-
 import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { $, confirmDialog, fmtRelativeAgo, toast } from './ui.js';
 import { setUserMenuLabel } from './user-menu.js';
+import { booksText } from './stats-format.js';
 
 // Abschnitt als Panel (Standard) oder einklappbar unter „Weitere Optionen“ bzw. für Admin-Felder.
 function sectionHtml({ id, title, meta = '', open = false, bodyClass = '', body = '', collapsible = false }) {
@@ -458,7 +458,7 @@ export function createSettingsSections(deps) {
           : '';
         if (res.queued > 0) {
           render(out, html`<p class="meta-label">${cleanedTxt}${res.queued} ${res.queued === 1 ? 'Buch wird' : 'Bücher werden'} im Hintergrund nachgeladen. Die Übersicht aktualisiert sich automatisch.</p>`);
-          toast(`Cover-Suche für ${res.queued} Bücher gestartet.`, 'ok');
+          toast(`Cover-Suche für ${booksText(res.queued)} gestartet.`, 'ok');
           setTimeout(async () => {
             try {
               await refreshLibrary();
