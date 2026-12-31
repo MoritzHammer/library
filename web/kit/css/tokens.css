@@ -121,6 +121,8 @@
 @media (max-width: 960px) { :root { --header-h: 56px; --poster-min: 136px; } }
 
 @media (min-width: 961px) { :root { --text-sm: 0.875rem; } }
+/* Mit der Maus reicht weniger. Finger und Stift behalten 44 px, auch am großen Tablet. */
+@media (min-width: 961px) and (hover: hover) and (pointer: fine) { :root { --tap: 36px; } }
 
 @media (prefers-contrast: more) {
   :root { --line: rgba(17, 17, 17, 0.5); --line-strong: #111111; --muted: #2B2926; }

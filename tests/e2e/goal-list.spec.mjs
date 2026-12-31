@@ -16,8 +16,9 @@ test.afterEach(async ({}, testInfo) => {
   expect(own, 'keine ungemockten Aufrufe der Leseliste').toEqual([]);
 });
 
-test('Leseliste zum Jahresziel: hinzufügen, Fortschritt, nächstes Jahr, entfernen', async ({ page }) => {
+test('Leseliste zum Jahresziel: hinzufügen, Fortschritt, nächstes Jahr, entfernen', async ({ page, isMobile }) => {
   await page.goto('/app#/stats');
+  if (isMobile) await page.locator('[data-disc-section="ziele"] > summary').click();
   const list = page.locator('#goal-list');
   await expect(list).toContainText(`Noch keine Bücher für ${YEAR} geplant`);
 

@@ -24,7 +24,7 @@ const OVERLAY_OPTIONS = {
   progress: 'Lesefortschritt',
   format: 'Format',
   rating: 'Bewertung',
-  status: 'Lesestatus',
+  status: 'Lesestatus (unter dem Cover)',
   series: 'Serienposition',
   time: 'Lesezeit',
 };
@@ -69,7 +69,7 @@ function sampleFrame(s, prefs) {
   const progress = s.pct
     ? html`<div class="cover-progress"><div class="cover-progress-fill" data-vars="--value:${s.pct}%"></div></div>`
     : '';
-  return html`<div class="book-cover-frame">${cover}${formatChipHtml(s)}${coverMetaHtml(s)}<div class="cover-badges"><span class="cover-badge-stack">${status}</span></div>${progress}</div>`;
+  return html`<div class="book-cover-frame">${cover}${formatChipHtml(s)}${coverMetaHtml(s)}${progress}</div><div class="cover-badge-stack">${status}</div>`;
 }
 
 function renderPreviewItems(prefs) {
@@ -134,7 +134,7 @@ function formTemplate(p) {
         </fieldset>
 
         <fieldset class="field">
-          <legend class="field-legend">Karten-Overlays</legend>
+          <legend class="field-legend">Angaben am Cover</legend>
           <div class="cs-options">${overlays}</div>
         </fieldset>
 

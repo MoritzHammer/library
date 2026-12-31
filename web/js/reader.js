@@ -19,6 +19,7 @@ import {
 } from './reader-position.js';
 import { mountTextView, openHighlightList } from './reader-text.js';
 import { mountTimerButton } from './reading-timer.js';
+import { mountReaderBars } from './reader-bars.js';
 
 // Styles des Kapitels als Text: Der abgeschottete Rahmen kommt nicht an den Service Worker, offline fehlte sonst das Aussehen.
 let chapterCss = null;
@@ -167,6 +168,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
           <span class="meta-label" id="reader-pos"></span>
           <button type="button" class="btn btn--primary" id="reader-next" title="Zum nächsten Kapitel blättern">Nächstes Kapitel <span aria-hidden="true">→</span></button>
         </div>
+        <button type="button" class="reader-show" id="reader-show" title="Leisten wieder einblenden"><span id="reader-show-pos"></span><span>Leisten zeigen</span></button>
       </div>
     `);
 
@@ -197,9 +199,12 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       frameEl.srcdoc = chapterDocument(currentChapterHtml, prefs, { css });
     }
 
+    const bars = mountReaderBars({ shell: container.querySelector('.reader-shell'), frame: frameEl, showBtn: container.querySelector('#reader-show') });
+
     function showPosition() {
       const page = currentPage === null ? '' : `, Seite ${currentPage}${pageCount ? ` / ${pageCount}` : ''}`;
       posEl.textContent = `Kapitel ${currentIdx + 1} / ${toc.total_chapters}${page}`;
+      container.querySelector('#reader-show-pos').textContent = posEl.textContent;
     }
 
     // Erst vormerken (dauerhaft), dann übertragen. Erfolg meldet erst die Serverbestätigung.
@@ -469,6 +474,7 @@ export async function mountReader(container, { bookId, fileId, onProgressSaved, 
       saveNow()?.then(() => onProgressSaved?.());
       clearTimeout(saveTimer);
       tracker.stop();
+      bars.stop();
       textView?.destroy();
       chRetryAbort?.abort();
       chRetryAbort = null;

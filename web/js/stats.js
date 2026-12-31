@@ -1,12 +1,17 @@
-// Statistics view: GitHub-style Reading Heatmap & Streaks, Multi-Target Reading Goals,
-// Reading DNA (Leseprofil), KPIs, monthly SVG bar charts, genres, ratings, authors & speeds.
+// Statistik: Kennzahlen, Lesetage und Monate zuerst, danach Ziele, Leseprofil und Ranglisten zum Aufklappen.
 
 import { html, render } from '/kit/js/dom.js';
 import { openModal } from './ui.js';
 import { mountTierlist } from './tierlist.js';
 import { mountGoalList } from './goal-list.js';
-import { MONTHS_DE, fmtDateDe, fmtDec, fmtInt, renderBarChartSvg, todayIso } from './stats-format.js';
+import { MONTHS_DE, barsHtml, booksText, fmtDateDe, fmtDec, fmtInt, renderBarChartSvg, todayIso } from './stats-format.js';
+import { foldHtml, isPhone, readFolds, wireFolds } from './fold.js';
 import { buildWrappedData, renderBacklogSection, renderGoalSection, renderHeatmapSection, renderReadingDnaSection, renderWrappedSection } from './stats-sections.js';
+
+const FOLD_KEY = 'bib_stats_closed';
+// Ohne gemerkte Wahl: am Handy alles zu, sonst nur die Ranglisten.
+const LISTS = ['genres', 'bewertungen', 'autoren', 'rekorde', 'beendet'];
+const ALL = ['lesejahr', 'ziele', 'leseprofil', 'ungelesen', ...LISTS];
 
 export function renderStatsView(
   container,
@@ -20,11 +25,79 @@ export function renderStatsView(
     ...data.available_years.map((y) => html`<option value="${y}" ${String(year) === String(y) ? 'selected' : ''}>${y}</option>`),
   ];
 
-  const maxGenreBooks = Math.max(1, ...data.genres.map((g) => g.books));
-  const maxRatingCount = Math.max(1, ...data.ratings.map((r) => r.count));
-  const maxAuthorBooks = Math.max(1, ...data.authors.map((a) => a.books));
-  const periodLabel = year && year !== 'all' ? `Zeitraum ${year}` : 'Gesamter Zeitraum';
   const goalYear = year && year !== 'all' ? Number(year) : new Date().getFullYear();
+  const closed = readFolds(FOLD_KEY, isPhone() ? ALL : LISTS);
+  const record = (label, item, text) => html`
+    <div class="meta-cell">
+      <span class="meta-label">${label}</span>
+      ${item ? html`<a href="#/book/${item.id}"><strong>${item.title}</strong></a><span class="meta-label">${text}</span>` : html`<strong>–</strong>`}
+    </div>`;
+  const bookBars = (list) => barsHtml(list.map((x) => ({
+    name: x.name,
+    text: `${booksText(x.books)}, ${fmtInt(x.pages)} Seiten${x.avg_rating ? `, ${fmtDec(x.avg_rating, 1)} ★` : ''}`,
+    value: x.books,
+  })));
+  const ratedCount = data.ratings.reduce((sum, r) => sum + r.count, 0);
+
+  // Zuerst, was man täglich ansieht. Ranglisten und Details liegen darunter in aufklappbaren Bereichen.
+  const folds = [
+    { id: 'lesejahr', ...renderWrappedSection(wrapped) },
+    { id: 'ziele', ...renderGoalSection(data, year) },
+    { id: 'leseprofil', ...renderReadingDnaSection(data.reading_dna) },
+    { id: 'ungelesen', ...renderBacklogSection(data.backlog, t) },
+    {
+      id: 'genres',
+      title: 'Genres',
+      meta: data.genres.length ? `${data.genres.length} ${data.genres.length === 1 ? 'Genre' : 'Genres'}` : 'Noch keine',
+      body: data.genres.length ? bookBars(data.genres) : html`<p class="body-copy">Noch keine gelesenen Bücher mit Genre vorhanden. Markiere Bücher als „Gelesen“ und hinterlege Genres.</p>`,
+    },
+    {
+      id: 'bewertungen',
+      title: 'Bewertungen',
+      meta: ratedCount ? `${booksText(ratedCount)} bewertet` : 'Noch keine',
+      body: barsHtml([...data.ratings].reverse().map((r) => ({ name: `${fmtDec(r.stars, 1)} ★`, text: fmtInt(r.count), value: r.count })), { tone: 'yellow' }),
+    },
+    {
+      id: 'autoren',
+      title: 'Autoren',
+      meta: data.authors.length ? `Die ${data.authors.length} meistgelesenen` : 'Noch keine',
+      body: data.authors.length ? bookBars(data.authors) : html`<p class="body-copy">Noch keine gelesenen Bücher in diesem Zeitraum. Markiere ein Buch als „Gelesen“ oder wähle „Alle Jahre“.</p>`,
+    },
+    {
+      id: 'rekorde',
+      title: 'Rekorde',
+      meta: 'Längstes, kürzestes und schnellstes Buch',
+      body: html`
+        <div class="meta-strip">
+          ${record('Längstes Buch', t.longest_book, `${fmtInt(t.longest_book?.value)} Seiten`)}
+          ${record('Kürzestes Buch', t.shortest_book, `${fmtInt(t.shortest_book?.value)} Seiten`)}
+          ${record('Am schnellsten gelesen', t.fastest_read, `${fmtInt(t.fastest_read?.value)} ${t.fastest_read?.value === 1 ? 'Tag' : 'Tage'}`)}
+        </div>`,
+    },
+    {
+      id: 'beendet',
+      title: 'Zuletzt gelesen',
+      meta: booksText(data.recent_finished.length),
+      body: data.recent_finished.length ? html`
+        <div class="recent-table-wrap">
+          <table class="recent-table">
+            <thead><tr><th>Titel</th><th>Autor</th><th>Begonnen</th><th>Beendet</th><th>Seiten</th><th>Bewertung</th></tr></thead>
+            <tbody>
+              ${data.recent_finished.map((b) => html`
+                <tr>
+                  <td data-label="Titel"><a href="#/book/${b.id}">${b.title}</a></td>
+                  <td data-label="Autor">${(b.authors || []).join(', ') || '–'}</td>
+                  <td data-label="Begonnen">${fmtDateDe(b.started_at)}</td>
+                  <td data-label="Beendet">${fmtDateDe(b.finished_at)}</td>
+                  <td data-label="Seiten">${b.page_count ? fmtInt(b.page_count) : '–'}</td>
+                  <td data-label="Bewertung">${b.rating ? `${fmtDec(b.rating / 2, 1)} ★` : '–'}</td>
+                </tr>
+              `)}
+            </tbody>
+          </table>
+        </div>` : html`<p class="body-copy">Markiere ein Buch als „Gelesen“, damit es in der Statistik auftaucht.</p>`,
+    },
+  ].filter((f) => f.title);
 
   render(container, html`
     <div class="page-head">
@@ -34,33 +107,11 @@ export function renderStatsView(
       <div class="page-head-meta">
         <label class="meta-label" for="stats-year">Jahr</label>
         <select id="stats-year" class="select">${yearsOptions}</select>
-        <div class="seg-group" role="group" aria-label="Seiten-Zuordnung">
-          <button type="button" data-mode="finished" aria-pressed="${mode === 'finished'}" title="Seiten vollständig dem Abschlussmonat zurechnen">Abschlussmonat</button>
-          <button type="button" data-mode="spread" aria-pressed="${mode === 'spread'}" title="Seiten anteilig auf die Lesetage verteilen">Anteilig / Tag</button>
-        </div>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-export-png" title="Lesestatistik als PNG-Bild speichern oder teilen">Als PNG</button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-year-review" title="Jahresrückblick als Bilderserie zum Durchblättern">Jahresrückblick</button>
       </div>
     </div>
 
-    <nav class="tag-bar u-mb-s4" aria-label="Bereiche">
-      <button type="button" class="tag-chip" data-stats-jump="stats-sec-goals">Ziele</button>
-      <button type="button" class="tag-chip" data-stats-jump="stats-sec-dna">Leseprofil</button>
-      <button type="button" class="tag-chip" data-stats-jump="stats-sec-kpi">Kennzahlen</button>
-      <button type="button" class="tag-chip" data-stats-jump="stats-sec-charts">Monate</button>
-    </nav>
-
-    ${renderWrappedSection(wrapped)}
-
-    ${renderHeatmapSection(activity, books, year)}
-
-    <div id="stats-sec-goals">${renderGoalSection(data, year)}</div>
-
-    <div id="stats-sec-dna">${renderReadingDnaSection(data.reading_dna)}</div>
-
-    ${renderBacklogSection(data.backlog, t)}
-
-    <section class="kpi-grid" id="stats-sec-kpi" aria-label="Kennzahlen">
+    <section class="kpi-grid" aria-label="Kennzahlen">
       <div class="kpi-card kpi-card--red">
         <span class="meta-label">Gelesen (${year && year !== 'all' ? year : 'Gesamt'})</span>
         <span class="kpi-value">${fmtInt(t.period_books_read)}</span>
@@ -69,166 +120,49 @@ export function renderStatsView(
       <div class="kpi-card kpi-card--blue">
         <span class="meta-label">Gelesene Seiten</span>
         <span class="kpi-value">${fmtInt(t.period_pages_read)}</span>
-        <span class="kpi-sub">Ø ${t.avg_pages_per_book ? fmtInt(t.avg_pages_per_book) : '–'} Seiten pro Buch</span>
+        <span class="kpi-sub">Ø ${t.avg_pages_per_book ? fmtInt(t.avg_pages_per_book) : '–'} je Buch</span>
       </div>
       <div class="kpi-card kpi-card--yellow">
         <span class="meta-label">Ø Bewertung</span>
         <span class="kpi-value">${t.avg_rating ? html`${fmtDec(t.avg_rating, 2)}&nbsp;★` : '–'}</span>
-        <span class="kpi-sub">Skala 1,0 bis 5,0</span>
+        <span class="kpi-sub">von 5 Sternen</span>
       </div>
       <div class="kpi-card">
-        <span class="meta-label">Vielfalt</span>
+        <span class="meta-label">Autoren</span>
         <span class="kpi-value">${fmtInt(t.distinct_authors_read || 0)}</span>
-        <span class="kpi-sub">Autoren, ${fmtInt(t.distinct_genres_read || 0)} Genres</span>
-      </div>
-      <div class="kpi-card">
-        <span class="meta-label">Bestand</span>
-        <span class="kpi-value">${fmtInt(t.total_books)}</span>
-        <span class="kpi-sub">${fmtInt(t.books_with_files)} digital, ${fmtInt(t.unread_books)} ungelesen</span>
+        <span class="kpi-sub">in ${fmtInt(t.distinct_genres_read || 0)} Genres</span>
       </div>
     </section>
 
-    <section class="charts-grid" id="stats-sec-charts" aria-label="Monatsdiagramme">
+    ${renderHeatmapSection(activity, books, year)}
+
+    <section class="charts-grid" aria-label="Bücher und Seiten pro Monat">
       <article class="panel">
         <div class="panel-head">
-          <h2 class="shelf-title">Bücher pro Monat</h2>
-          <span class="meta-label">${fmtInt(t.period_books_read)} Bücher</span>
+          <h2 class="panel-title">Bücher pro Monat</h2>
+          <span class="meta-label">${booksText(t.period_books_read)}</span>
         </div>
-        ${renderBarChartSvg(data.monthly, 'books', 'chart-bar--red', 'Bücher')}
+        ${renderBarChartSvg(data.monthly, 'books', 'Bücher')}
       </article>
       <article class="panel">
         <div class="panel-head">
-          <h2 class="shelf-title">Seiten pro Monat</h2>
-          <span class="meta-label">${mode === 'spread' ? 'Anteilig über Lesezeitraum' : 'Nach Abschlussdatum'}</span>
+          <h2 class="panel-title">Seiten pro Monat</h2>
+          <div class="seg-group" role="group" aria-label="Seiten zuordnen">
+            <button type="button" data-mode="finished" aria-pressed="${mode === 'finished'}" title="Alle Seiten zählen im Monat, in dem du das Buch beendet hast">Am Ende</button>
+            <button type="button" data-mode="spread" aria-pressed="${mode === 'spread'}" title="Seiten anteilig auf die Lesetage verteilen">Verteilt</button>
+          </div>
         </div>
-        ${renderBarChartSvg(data.monthly, 'pages', '', 'Seiten')}
+        ${renderBarChartSvg(data.monthly, 'pages', 'Seiten')}
       </article>
     </section>
 
-    <section class="charts-grid" aria-label="Genres und Bewertungen">
-      <article class="panel">
-        <div class="panel-head">
-          <h2 class="shelf-title">Genres</h2>
-          <span class="meta-label">${data.genres.length} Kategorien</span>
-        </div>
-        ${data.genres.length ? html`
-          <div class="bar-list">
-            ${data.genres.map((g) => html`
-              <div class="bar-item">
-                <div class="bar-item-head">
-                  <strong>${g.name}</strong>
-                  <span class="meta-label">${fmtInt(g.books)} ${g.books === 1 ? 'Buch' : 'Bücher'}, ${fmtInt(g.pages)} Seiten${g.avg_rating ? `, ${fmtDec(g.avg_rating, 1)} ★` : ''}</span>
-                </div>
-                <div class="bar-track"><div class="bar-fill bar-fill--blue" data-vars="--value:${(g.books / maxGenreBooks * 100).toFixed(1)}%"></div></div>
-              </div>
-            `)}
-          </div>
-        ` : html`<p class="body-copy">Noch keine gelesenen Bücher mit Genre vorhanden. Markiere Bücher als „Gelesen“ und hinterlege Genres.</p>`}
-      </article>
+    ${folds.map((f) => foldHtml(f, closed))}
 
-      <article class="panel">
-        <div class="panel-head">
-          <h2 class="shelf-title">Bewertungen</h2>
-          <span class="meta-label">1,0 – 5,0 Sterne</span>
-        </div>
-        <div class="bar-list">
-          ${[...data.ratings].reverse().map((r) => html`
-            <div class="bar-item">
-              <div class="bar-item-head">
-                <strong>${fmtDec(r.stars, 1)} ★</strong>
-                <span class="meta-label">${fmtInt(r.count)}</span>
-              </div>
-              <div class="bar-track"><div class="bar-fill bar-fill--yellow" data-vars="--value:${(r.count / maxRatingCount * 100).toFixed(1)}%"></div></div>
-            </div>
-          `)}
-        </div>
-      </article>
-    </section>
-
-    <section class="charts-grid" aria-label="Autoren und Rekorde">
-      <article class="panel">
-        <div class="panel-head">
-          <h2 class="shelf-title">Meistgelesene Autoren</h2>
-          <span class="meta-label">Top ${data.authors.length}</span>
-        </div>
-        ${data.authors.length ? html`
-          <div class="bar-list">
-            ${data.authors.map((a) => html`
-              <div class="bar-item">
-                <div class="bar-item-head">
-                  <strong>${a.name}</strong>
-                  <span class="meta-label">${fmtInt(a.books)} ${a.books === 1 ? 'Buch' : 'Bücher'}, ${fmtInt(a.pages)} Seiten${a.avg_rating ? `, ${fmtDec(a.avg_rating, 1)} ★` : ''}</span>
-                </div>
-                <div class="bar-track"><div class="bar-fill bar-fill--red" data-vars="--value:${(a.books / maxAuthorBooks * 100).toFixed(1)}%"></div></div>
-              </div>
-            `)}
-          </div>
-        ` : html`<p class="body-copy">Noch keine gelesenen Bücher in diesem Zeitraum. Markiere ein Buch als „Gelesen“ oder wähle „Alle Jahre“.</p>`}
-      </article>
-
-      <article class="panel">
-        <div class="panel-head">
-          <h2 class="shelf-title">Eckdaten &amp; Rekorde</h2>
-          <span class="meta-label">${periodLabel}</span>
-        </div>
-        <div class="meta-strip">
-          <div class="meta-cell">
-            <span class="meta-label">Längstes Buch</span>
-            ${t.longest_book ? html`<a href="#/book/${t.longest_book.id}"><strong>${t.longest_book.title}</strong></a><span class="meta-label">${fmtInt(t.longest_book.value)} Seiten</span>` : html`<strong>–</strong>`}
-          </div>
-          <div class="meta-cell">
-            <span class="meta-label">Kürzestes Buch</span>
-            ${t.shortest_book ? html`<a href="#/book/${t.shortest_book.id}"><strong>${t.shortest_book.title}</strong></a><span class="meta-label">${fmtInt(t.shortest_book.value)} Seiten</span>` : html`<strong>–</strong>`}
-          </div>
-          <div class="meta-cell">
-            <span class="meta-label">Schnellste Lektüre</span>
-            ${t.fastest_read ? html`<a href="#/book/${t.fastest_read.id}"><strong>${t.fastest_read.title}</strong></a><span class="meta-label">${fmtInt(t.fastest_read.value)} ${t.fastest_read.value === 1 ? 'Tag' : 'Tage'}</span>` : html`<strong>–</strong>`}
-          </div>
-        </div>
-      </article>
-    </section>
-
-    <section class="panel" aria-label="Zuletzt beendet">
-      <div class="panel-head">
-        <h2 class="shelf-title">Zuletzt gelesene Bücher</h2>
-        <span class="meta-label">${data.recent_finished.length} Einträge</span>
-      </div>
-      ${data.recent_finished.length ? html`
-        <div class="recent-table-wrap">
-          <table class="recent-table">
-            <thead>
-              <tr>
-                <th>Titel</th>
-                <th>Autor</th>
-                <th>Begonnen</th>
-                <th>Beendet</th>
-                <th>Seiten</th>
-                <th>Bewertung</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${data.recent_finished.map((b) => html`
-                <tr>
-                  <td data-label="Titel"><a href="#/book/${b.id}">${b.title}</a></td>
-                  <td data-label="Autor">${(b.authors || []).join(', ') || '–'}</td>
-                  <td data-label="Begonnen">${b.started_at || '–'}</td>
-                  <td data-label="Beendet">${b.finished_at || '–'}</td>
-                  <td data-label="Seiten">${b.page_count ? fmtInt(b.page_count) : '–'}</td>
-                  <td data-label="Bewertung">${b.rating ? fmtDec(b.rating / 2, 1) + ' ★' : '–'}</td>
-                </tr>
-              `)}
-            </tbody>
-          </table>
-        </div>
-      ` : html`<p class="body-copy">Markiere ein Buch als „Gelesen“, damit es in der Statistik auftaucht.</p>`}
-    </section>
+    <div class="stats-foot">
+      <button type="button" class="btn btn--outline btn--sm" id="btn-export-png" title="Lesestatistik als PNG-Bild speichern oder teilen">Als PNG</button>
+    </div>
   `);
-
-  container.querySelectorAll('[data-stats-jump]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      container.querySelector(`#${btn.dataset.statsJump}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  });
+  wireFolds(container, FOLD_KEY, closed);
 
   container.querySelector('#stats-year').addEventListener('change', (e) => {
     onFilterChange({ year: e.target.value, mode });

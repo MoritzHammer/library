@@ -20,7 +20,9 @@
   h.setAttribute('data-page-width', w);
   // Seitenleiste: gemerkter Schalter gewinnt, sonst Standard. Standard ist rechts; links nur bei
   // explizitem Wert (Version v 2, siehe ui-prefs.js readRaw).
-  var open = (p.sidebarOpen === null || p.sidebarOpen === undefined) ? p.sidebarDefault !== 'closed' : !!p.sidebarOpen;
+  var open = (p.sidebarOpen === null || p.sidebarOpen === undefined)
+    ? p.sidebarDefault !== 'closed' && !window.matchMedia('(max-width: 1200px)').matches
+    : !!p.sidebarOpen;
   h.setAttribute('data-sidebar', open ? 'open' : 'closed');
   h.setAttribute('data-sidebar-side', p.v === 2 && p.sidebarSide === 'left' ? 'left' : 'right');
 })();

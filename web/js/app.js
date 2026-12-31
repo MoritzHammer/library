@@ -37,28 +37,6 @@ import { buildOverviewContentHtml, gridMoreButtonHtml, ownerFilterHtml, renderBo
 import { applyReadingStateToBook, applySeriesAssignToState, applyShelvesToBook, recomputeShelfCounts, refreshReadingTime, upsertBookInState } from './book-store.js';
 import { initImageFallback, wirePublicMenu, mountDemoBanner } from './app-setup.js';
 
-// ─── T27: SCHNELL-HINZUFÜGEN-LEISTE (pro Nutzer im Browser gespeichert) ───
-function quickAddKey() {
-  return `mh_quickadd_hidden:${state.me?.username || '_'}`;
-}
-
-// Standard: auf dem Desktop ausgeblendet, auf dem Handy eingeblendet. Eine gespeicherte Wahl ('1' ausgeblendet, '0' eingeblendet) gewinnt immer.
-const QUICK_ADD_PHONE_MQ = window.matchMedia('(max-width: 960px)');
-function isQuickAddHidden() {
-  if (state.quickAddHidden !== null) return state.quickAddHidden;
-  let stored = null;
-  try { stored = localStorage.getItem(quickAddKey()); } catch { /* Standard gilt */ }
-  const hidden = stored === null ? !QUICK_ADD_PHONE_MQ.matches : stored === '1';
-  // Erst nach dem Laden des Nutzers merken, sonst würde der Schlüssel ohne Namen gelten.
-  if (state.me) state.quickAddHidden = hidden;
-  return hidden;
-}
-
-function setQuickAddHidden(hidden) {
-  state.quickAddHidden = hidden;
-  try { localStorage.setItem(quickAddKey(), hidden ? '1' : '0'); } catch { /* nur für diese Sitzung */ }
-}
-
 // Wird bei jedem Seitenwechsel ersetzt (freshViewRoot). Wer nach einem await schreibt, merkt sich die eigene Instanz.
 let viewRoot = $('#view-root');
 const modalBackdrop = $('#modal-backdrop');
@@ -353,19 +331,6 @@ function renderOverview() {
       </div>
     ` : ''}
 
-    <div class="quick-add-bar" id="quick-add-bar" role="region" aria-label="Schnell hinzufügen"${isQuickAddHidden() ? ' hidden' : ''}>
-      <form class="quick-add-form" id="quick-add-form">
-        <input type="search" id="quick-add-input" class="input" placeholder="Titel, Autor oder ISBN …" aria-label="Buch oder ISBN suchen zum Hinzufügen" value="${state.quickAddDraft}" />
-        <button type="submit" class="btn btn--outline btn--sm btn-icon-mob" aria-label="Suchen" title="Suchen">${ICO.search}<span class="btn-lbl">Suchen</span></button>
-      </form>
-      <div class="quick-add-btns">
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-direct-upload" aria-label="Datei oder ZIP hochladen" title="Datei / ZIP hochladen">${ICO.upload}<span class="btn-lbl">Upload</span></button>
-        <input type="file" id="direct-upload-input" accept=".epub,.mobi,.azw3,.azw,.prc,.zip" multiple hidden />
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-quick-scan" aria-label="ISBN scannen" title="ISBN-Kamera">${ICO.scan}<span class="btn-lbl">Scan</span></button>
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob" id="btn-quick-more" aria-label="Weitere Importoptionen" title="Mehr Optionen">${ICO.plus}<span class="btn-lbl">Mehr</span></button>
-      </div>
-    </div>
-
     <div class="toolbar${state.mobileFiltersOpen ? ' is-filters-open' : ''}">
       <div class="toolbar-primary">
         <div class="search-field">
@@ -378,11 +343,6 @@ function renderOverview() {
           <button type="button" data-display-mode="cover" aria-pressed="${displayMode === 'cover'}" title="Bücher als Cover anzeigen">Cover</button>
           <button type="button" data-display-mode="spines" aria-pressed="${displayMode === 'spines'}" title="Bücher als Buchrücken im Regal anzeigen">Buchrücken</button>
         </div>
-        <button type="button" class="btn btn--outline btn--sm btn-icon-mob quick-add-toggle" id="btn-quick-add-toggle"
-          aria-controls="quick-add-bar" aria-expanded="${!isQuickAddHidden()}" aria-label="Schnell hinzufügen"
-          title="${isQuickAddHidden() ? 'Schnell hinzufügen einblenden' : 'Schnell hinzufügen ausblenden'}">
-          ${ICO.plus}<span class="btn-lbl">Schnell hinzufügen</span>
-        </button>
       </div>
       <div class="sheet-scrim" id="filter-sheet-scrim" aria-hidden="true"${state.mobileFiltersOpen ? '' : ' hidden'}></div>
       <div class="toolbar-filters" id="filter-sheet"${state.mobileFiltersOpen ? html` role="dialog" aria-modal="false" aria-label="Filter"` : ''}>
@@ -786,51 +746,6 @@ function renderOverview() {
   });
   wireOverviewContent(overviewContent);
 
-
-  // T27: Leiste ein-/ausblenden. Kein Neurendern, damit Eingaben und Fokus erhalten bleiben.
-  $('#quick-add-input')?.addEventListener('input', (e) => { state.quickAddDraft = e.target.value; });
-  $('#btn-quick-add-toggle')?.addEventListener('click', (e) => {
-    const hidden = !isQuickAddHidden();
-    setQuickAddHidden(hidden);
-    const bar = $('#quick-add-bar');
-    if (bar) bar.hidden = hidden;
-    const btn = e.currentTarget;
-    btn.setAttribute('aria-expanded', String(!hidden));
-    btn.title = hidden ? 'Schnell hinzufügen einblenden' : 'Schnell hinzufügen ausblenden';
-    if (!hidden) $('#quick-add-input')?.focus();
-  });
-
-  // Smart Quick-Add Bar: unified ISBN or title/author search in 1 step
-  $('#quick-add-form')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const raw = $('#quick-add-input').value.trim();
-    if (!raw) return openAddModal('search');
-    const digits = raw.replace(/[^0-9Xx]/g, '');
-    const isIsbn = digits.length === 10 || digits.length === 13;
-    openAddModal('search', { initialSearch: raw, initialIsbn: isIsbn ? digits : '' });
-  });
-
-  $('#btn-direct-upload')?.addEventListener('click', () => $('#direct-upload-input')?.click());
-
-  // 1-Click Direct Multi-File Upload without opening modal first
-  $('#direct-upload-input')?.addEventListener('change', async (e) => {
-    const files = [...(e.target.files || [])];
-    e.target.value = '';
-    if (!files.length) return;
-    toast(`Lade ${files.length} E-Book(s) hoch …`);
-    try {
-      const res = await api.uploadBooks(files);
-      const ok = res.filter((r) => r.ok).length;
-      const fail = res.filter((r) => !r.ok);
-      if (ok) toast(`${ok} Buch/Bücher hinzugefügt.`, 'ok');
-      if (fail.length) toast(fail.map((x) => `${x.filename}: ${x.error}`).join(' | '), 'error');
-      await refreshBooksAndShelves();
-      renderOverview();
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-  });
-
   $('#btn-mobile-filters')?.addEventListener('click', () => {
     state.mobileFiltersOpen = !state.mobileFiltersOpen;
     renderOverview();
@@ -847,8 +762,6 @@ function renderOverview() {
   });
   $('#btn-sheet-reset')?.addEventListener('click', () => resetAllFilters());
 
-  $('#btn-quick-scan')?.addEventListener('click', () => openAddModal('scan'));
-  $('#btn-quick-more')?.addEventListener('click', () => openAddModal('upload'));
   $('#btn-banner-suggestions')?.addEventListener('click', () => openSuggestionsModal());
   $('#btn-banner-public-requests')?.addEventListener('click', () => openPublicDropsModal());
   $('#btn-filter-lent-banner')?.addEventListener('click', () => {
@@ -1458,7 +1371,6 @@ async function renderRoute() {
         await refreshLibrary();
         await route();
       },
-      onOpenAdd: () => openAddModal('upload'),
       quoteHtml: quoteSpotlightHtml(),
       quoteLong: quotePool().some((q) => q.quote_text.length > LONG_QUOTE),
       wireQuote: wireQuoteSpotlight,

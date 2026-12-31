@@ -20,7 +20,7 @@
 .bar-track { display: block; height: 8px; border: 1px solid var(--line-strong); }
 .bar-fill { display: block; width: var(--value, 0%); height: 100%; background: var(--tone); }
 .columns--blue, .bars--blue { --tone: var(--blue); }
-.columns--red, .bars--red { --tone: var(--red); }
+.columns--green, .bars--green { --tone: var(--green); }
 .columns--yellow, .bars--yellow { --tone: var(--yellow); }
 
 .heat-scroll { overflow-x: auto; padding-bottom: var(--space-2); scrollbar-width: thin; }

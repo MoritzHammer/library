@@ -11,9 +11,9 @@ Verbindlich für jede App mit diesem Kit. Entscheidungen zu Aufbau und Sicherhei
 | Abstand | `--space-1` bis `--space-7`: 4, 8, 12, 16, 20, 24, 36 px. Dazu 1 und 2 px für Feines. |
 | Schrift | `--text-xs` 0,6875 · `--text-sm` 0,8125 (ab 961 px 0,875) · `--text-md` 0,9375 · `--text-lg` 1,0625 rem, Titel `--title-sm/md/lg` |
 | Breite | Seite bis `--wrap-max` 1360 px, Listen und Text bis `--measure` 760 px (`.narrow`) |
-| Breakpoints | 640, 960, 1200 px. Bei 960 wechselt die Navigation zwischen Handy und Desktop. |
+| Breakpoints | 640, 960, 1200 px. Ab 641 stehen Liste und Inhalt nebeneinander, bei 960 wechselt die Navigation zwischen Handy und Desktop, ab 1201 ist die Seitenleiste offen. |
 | Radius | `--radius-sm` 2 px (Karten, Badges), `--radius-md` 4 px (Knöpfe, Felder, Panels) |
-| Tippfläche | mindestens 44 x 44 px (`--tap`) |
+| Tippfläche | `--tap`: 44 x 44 px, ab 961 px mit der Maus 36 x 36 px. Nie eine feste Zahl schreiben. |
 | Dialog | 480, 820 oder 1120 px breit, ab 640 px abwärts Blatt von unten |
 | Ebenen | 0 bis 4 innerhalb einer Karte, sonst `--z-sticky` 20, `--z-sidebar` 60, `--z-header` 90, `--z-nav` 100, `--z-sheet` 125, `--z-dialog` 200, `--z-toast` 300, `--z-lock` 400 (nur App-Sperre) |
 | Bild einer Karte | 2:3 mit `.poster` |
@@ -30,14 +30,14 @@ Text auf Rot, Blau und Grün ist `--on-color`, auf Gelb `--on-yellow`.
 ## 2. Oberfläche
 
 1. Farben, Größen, Abstände und Ebenen nur über Tokens. **Geprüft.**
-2. Höchstens ein gefüllter Hauptknopf und 25 Bedienelemente im ersten Blick. **Geprüft.**
+2. Höchstens ein gefüllter Hauptknopf und 25 Bedienelemente im ersten Blick. Ein Raster mit Pfeiltasten (`role="grid"`), etwa ein Kalender, zählt als eines. **Geprüft.**
 3. Genau eine `h1` je Ansicht, kein seitliches Scrollen ab 320 px, Kontrast 4,5:1 in Tag und Nacht, Name der App und Ziele der Navigation einzeilig. **Geprüft** am Handy, am Tablet (820 und 1024 px) und am Desktop.
 4. Inhalt vor Eingabe: Keine Seite beginnt mit einem Formular. Ausnahme ist die Suche.
 5. Navigation nach Abschnitt 3, Einstellungen nach Abschnitt 4.
 6. Rückgängig statt Rückfrage. `confirmDialog` nur, wenn es kein Zurück gibt, und der Knopf nennt die Aktion.
 7. Großbuchstaben nur in Titeln. Texte deutsch, in Du-Form, ohne Gedankenstriche (Zeichen **geprüft**).
 8. Kein Glas, Farbverlauf oder Schatten im Inhalt (Glas und Verlauf **geprüft**), keine Karte in einer Karte. Verläufe und Muster gibt es nur hinter der ganzen Seite, aus `backgrounds.css` und `bunt.css`.
-9. Die Seitenleiste gibt es nur ab 961 px. Alles darin ist am Handy über die Hauptziele erreichbar.
+9. Die Seitenleiste gibt es nur ab 961 px, bis 1200 px startet sie zugeklappt. Sie zeigt nur, was zur offenen Seite passt. Alles darin ist am Handy über die Hauptziele erreichbar.
 10. Bunt ändert nur Farben, nie Anordnung oder Größe. Eigene Bausteine nehmen dafür `--bunt-surface-*`, `--bunt-paper-*` und `--bunt-border-*`.
 11. Fremdes HTML wie Buchkapitel läuft nur im Rahmen aus `reader.js`, nie direkt in der Seite.
 12. Icons fremder Dienste sind die echten, nicht nachgezeichnet.
@@ -46,10 +46,13 @@ Text auf Rot, Blau und Grün ist `--on-color`, auf Gelb `--on-yellow`.
 15. Drei Knopfstufen: gefüllt für die eine Hauptaktion, mit Rahmen für das Übliche, `.btn--quiet` für Seltenes und Wege zu anderen Seiten. Ein Filter und ein Weg sehen nie gleich aus.
 16. Glas haben nur Kopfzeile, untere Leiste und Meldungen. Dialoge sind deckend.
 17. Formen aus `shapes.js` stehen nur für fehlende Bilder und auf leeren Seiten. Eine leere Seite nennt den nächsten Schritt.
+18. Auf einem Bild liegt höchstens ein Zeichen, nie im oberen Drittel, dort steht meist der Titel (`.poster .badge` **geprüft**). Der Zustand steht als Text darunter.
+19. Am Handy ist eine Seite höchstens sechs Bildschirme lang, danach kommen „Alle ansehen“ oder Unterseiten. **Geprüft** bei 390 px. Ausnahme sind Listen, die beim Scrollen nachladen.
+20. Jede App hat ein eigenes Zeichen aus den Formen des Kits. `new-app.mjs` berechnet es aus dem Namen, `tools/mark.mjs` auf Wunsch neu. Farben, Schrift und Papier bleiben überall gleich.
 
 ### Diagramme
 
-Nur aus `charts.js`, keine Bibliothek. Die Einheit steht im Titel oder an der Zahl.
+Nur aus `charts.js`, keine Bibliothek. Die Einheit steht im Titel oder an der Zahl. Farben: Blau für Mengen, Grün für Erledigtes, Gelb nur für Bewertungen. Rot gibt es nicht, es heißt aktiv oder Gefahr.
 
 | Frage | Baustein |
 | --- | --- |
@@ -153,7 +156,7 @@ Eine Liste mit Unterseiten aus `settings.js`, kein Dialog und keine lange Seite.
 
 **Aufruf:** überall dieselben Adressen. `#/settings` ist die Liste, `#/settings/<seite>` eine Unterseite, `?sec=<block>` springt zu einem Block und klappt ihn auf. Erreichbar nach der Tabelle in Abschnitt 3.
 
-**Aufbau:** Bis 960 px sieht man die Liste oder eine Unterseite mit „← Einstellungen“. Darüber steht die Liste links und die Seite rechts, ohne Auswahl ist es „Konto“. Unbekannte Seiten führen zur Liste.
+**Aufbau:** Bis 640 px sieht man die Liste oder eine Unterseite mit „← Einstellungen“. Darüber steht die Liste links und die Seite rechts, ohne Auswahl ist es „Konto“. Unbekannte Seiten führen zur Liste.
 
 | Reihenfolge | Seite | Pflicht | Wert in der Liste | Inhalt |
 | --- | --- | --- | --- | --- |
@@ -199,6 +202,8 @@ Eine Liste mit Unterseiten aus `settings.js`, kein Dialog und keine lange Seite.
 
 ## 6. Ausnahmen und Änderungen
 
+- Jede App ruft `designTests` aus `kit/design.mjs` mit ihren Hauptseiten auf. **Geprüft.**
+- `check.mjs` meldet, wenn das Kit der App zwei oder mehr Zwischenversionen zurückliegt. Der Hinweis lässt nichts scheitern.
 - Ausnahme in einer Zeile: Kommentar `kit-ok: Grund` in derselben Zeile. Ohne Grund gilt sie nicht.
 - Altlasten einer umgestellten Seite: `node kit/check.mjs --write-baseline` schreibt `kit.baseline.json` (Hugo-Seiten: `node themes/bauhaus-kit/check.mjs . --write-baseline`). Bekannte Verstöße blockieren dann nicht mehr, neue schon. Abbauen und die Datei neu schreiben.
 - `kit/` und `web/kit/` nie in der App ändern. **Geprüft** über `kit.lock.json`.

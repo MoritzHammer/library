@@ -62,7 +62,7 @@ export function ring(pct, big, small) {
     <circle cx="50" cy="50" r="41" class="dash-ring-track"/>
     <circle cx="50" cy="50" r="41" class="dash-ring-fill" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 50 50)"/>
     <text x="50" y="57" class="dash-fig-num" font-size="32">${big}</text>
-    <text x="50" y="71" class="dash-fig-sub" font-size="10">${small}</text>
+    <text x="50" y="71" class="dash-fig-sub" font-size="12">${small}</text>
   </svg>`;
 }
 
@@ -94,7 +94,7 @@ export function barsHtml(items, aria, cls = '') {
   const max = Math.max(1, ...items.map((i) => i.value));
   // Mit `day` ist der Balken ein Knopf und öffnet die Einträge dieses Tages.
   const live = items.some((i) => i.day);
-  return html`<div class="dash-bars ${cls}" role="${live ? 'group' : 'img'}" aria-label="${aria}">${items.map((i) => html`<${i.day ? html`button type="button" data-day-log="${i.day}" aria-label="${i.title}, Einträge öffnen"` : 'div'} class="dash-bar-col${i.on ? ' is-today' : ''}" title="${i.title}"><span class="dash-bar-track"><span class="dash-bar" data-vars="--value:${i.value > 0 ? Math.max(4, Math.round((i.value / max) * 100)) : 2}%"></span></span>${i.label ? html`<span class="meta-label">${i.label}</span>` : ''}</${i.day ? 'button' : 'div'}>`)}</div>`;
+  return html`<div class="dash-bars ${cls}" role="${live ? 'grid' : 'img'}" aria-label="${live ? `${aria}. Pfeiltasten wählen den Tag.` : aria}">${items.map((i, n) => html`<${i.day ? html`button type="button" role="gridcell" tabindex="${n === items.length - 1 ? 0 : -1}" data-day-log="${i.day}" aria-label="${i.title}, Einträge öffnen"` : 'div'} class="dash-bar-col${i.on ? ' is-today' : ''}" title="${i.title}"><span class="dash-bar-track"><span class="dash-bar" data-vars="--value:${i.value > 0 ? Math.max(4, Math.round((i.value / max) * 100)) : 2}%"></span></span>${i.label ? html`<span class="meta-label">${i.label}</span>` : ''}</${i.day ? 'button' : 'div'}>`)}</div>`;
 }
 
 /** Entliehene Bücher mit Leihfrist, die dringendsten zuerst. */

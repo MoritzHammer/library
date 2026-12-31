@@ -13,15 +13,14 @@ test.afterEach(async ({}, testInfo) => {
   expect(testInfo.pageErrors, 'keine JS-Fehler im Browser').toEqual([]);
 });
 
-test('Liste wählen: Chips wechseln die Liste, ohne Rang und mit wartender Liste', async ({ page }) => {
+test('Liste wählen: Die Auswahl wechselt die Liste, ohne Rang und mit wartender Liste', async ({ page }) => {
   await page.goto('/app#/discover');
   await expect(page.locator('.booklist-row[data-row="0"]')).toContainText('Probebuch Eins');
-  await page.locator('[data-list="unsort"]').click();
-  await expect(page.locator('[data-list="unsort"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.booklist-panel')).toContainText('Ungeordnete Liste');
+  await page.locator('#booklist-choice').selectOption('unsort');
+  await expect(page.locator('.booklist-panel .panel-title')).toContainText(['Ungeordnete Liste']);
   await expect(page.locator('.booklist-row--unranked')).toHaveCount(2);
   await expect(page.locator('.booklist-rank')).toHaveCount(0);
-  await page.locator('[data-list="folgt"]').click();
+  await page.locator('#booklist-choice').selectOption('folgt');
   await expect(page.locator('.booklist-pending')).toContainText('Liste folgt');
 });
 

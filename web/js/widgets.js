@@ -4,6 +4,7 @@
 // Die IDs müssen zu `WIDGET_IDS` in src/widgets.rs passen; unbekannte IDs werden ignoriert.
 
 import { html } from '/kit/js/dom.js';
+import { goalText } from './goals.js';
 import { fmtStars } from './ui.js';
 import { readingTimeShort } from './reading-time.js';
 import { mountTimerWidget } from './reading-timer.js';
@@ -76,7 +77,7 @@ export const WIDGETS = {
           ${listLine || html`<a href="#/stats" class="dash-inline-link">Ziel setzen</a>`}`;
       }
       return html`<div class="dash-figure">${ring(g.booksPct, g.booksRead, `von ${g.targetBooks}`)}
-        <span class="meta-label">${g.booksPct} % geschafft</span>${listLine}</div>`;
+        <span class="meta-label">${goalText(g.booksRead, g.targetBooks)}</span>${listLine}</div>`;
     },
   },
   pages_year: {
@@ -127,7 +128,7 @@ export const WIDGETS = {
               <span class="meta-label">${(b.authors || []).join(', ')}</span>
               <div class="dash-reading-progress">
                 <span class="dash-now-stand"><span>${stand}</span>${pct !== null ? html`<span>${pct} %</span>` : ''}</span>
-                ${pct !== null ? html`<div class="bar-track" role="progressbar" aria-label="Lesefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="bar-fill bar-fill--red" data-vars="--value:${pct}%"></div></div>` : ''}
+                ${pct !== null ? html`<div class="bar-track" role="progressbar" aria-label="Lesefortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="bar-fill bar-fill--blue" data-vars="--value:${pct}%"></div></div>` : ''}
               </div>
             </div>
             <div class="dash-now-controls">
@@ -389,7 +390,7 @@ export const WIDGETS = {
           <span class="dash-time-val">${readingTimeShort(b.reading_time)}</span>
           <span class="file-row-name">${b.title}</span>
           ${b.reading_time.finish_date ? html`<span class="meta-label">Fertig etwa ${fmtDate(b.reading_time.finish_date)}</span>` : ''}
-          <span class="bar-track"><span class="bar-fill bar-fill--red" data-vars="--value:${pct}%"></span></span>
+          <span class="bar-track"><span class="bar-fill bar-fill--blue" data-vars="--value:${pct}%"></span></span>
         </a>`;
       })}`;
     },

@@ -37,9 +37,6 @@ html:not([data-cover-shadow="strong"]) .book-cover-frame {
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.32), rgba(255, 255, 255, 0.12) 40%, rgba(0, 0, 0, 0)); /* kit-ok: Zeichnung auf dem Cover */
 }
 :root[data-cover-spine="subtle"] .book-cover-frame::after { opacity: 0.45; }
-.cover-badges { z-index: 3; }
-/* Besitzart ohne Datei: unten rechts wie das Format, damit sie Titel und Status nicht verdeckt. */
-.cover-own { position: absolute; right: 8px; bottom: 12px; z-index: 3; max-width: calc(100% - 16px); pointer-events: none; }
 
 /* Format-Element unten rechts: eine Variante je Modus, Farben kommen als --fc/--fct/--c1..--c4 inline. */
 .cover-fmt {
@@ -158,7 +155,7 @@ html:not([data-cover-shadow="strong"]) .book-cover-frame {
   position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0;
 }
 .cs-tile-thumb {
-  display: block; position: relative; width: 100%; aspect-ratio: 2 / 3; overflow: hidden;
+  display: block; position: relative; width: 100%; aspect-ratio: 2 / 3; overflow: hidden; container-type: inline-size;
   border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
 }
 .cs-tile input:checked + .cs-tile-thumb,
@@ -166,10 +163,9 @@ html:not([data-cover-shadow="strong"]) .book-cover-frame {
 .cs-tile-name { font-size: var(--text-sm); font-weight: 700; color: var(--ink); }
 .cs-tile-thumb .cover-ph-label { top: 14px; left: 4px; right: 4px; padding: var(--space-1) var(--space-1); }
 .cs-tile-thumb .cover-ph-title { font-size: var(--text-xs); -webkit-line-clamp: 3; }
-.cs-tile-thumb .cover-ph-author { font-size: 0.4375rem; /* kit-ok: Text im Mini-Cover der Vorschau */ }
-.cs-tile-thumb .cover-fallback { padding: var(--space-3) var(--space-2) var(--space-4); }
+.cs-tile-thumb .cover-ph-author, .cs-tile-thumb .cover-fallback-author { display: none; }
+.cs-tile-thumb .cover-fallback { padding: var(--space-3) var(--space-2) calc(25cqi + var(--space-1)); }
 .cs-tile-thumb .cover-fallback-title { font-size: var(--text-xs); }
-.cs-tile-thumb .cover-fallback-author { font-size: 0.4375rem; /* kit-ok: Text im Mini-Cover der Vorschau */ }
 .cs-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 @media (max-width: 640px) {
   .cs-preview { gap: var(--space-2); }
@@ -177,11 +173,10 @@ html:not([data-cover-shadow="strong"]) .book-cover-frame {
 }
 
 /* === T65: Bestenlisten in Entdecken und Hinweis auf der Buchdetailseite === */
-.booklist-chips { flex-wrap: wrap; margin-bottom: var(--space-3); }
-.booklist-chips button.is-pending { color: var(--muted); border-style: dashed; }
+.booklist-choice { max-width: 420px; margin-bottom: var(--space-3); }
 .booklist-panel .panel-head { flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
 .booklist-source {
-  display: inline-flex; align-items: center; min-height: 44px;
+  display: inline-flex; align-items: center; min-width: 44px; min-height: 44px;
   text-decoration: underline; text-underline-offset: 2px;
 }
 .booklist-pending { color: var(--muted); }
@@ -221,8 +216,7 @@ html:not([data-cover-shadow="strong"]) .book-cover-frame {
   .booklist-row--unranked .booklist-actions { padding-left: 0; }
 }
 
-/* === T68: Abwahl-Button und Logo auf der öffentlichen Nutzerseite === */
-#pub-change-user { width: 44px; min-width: 44px; padding: 0; font-size: var(--text-lg); line-height: 1; }
+/* === T68: Logo auf der öffentlichen Nutzerseite === */
 .page-head-brand .brand-mark--user { width: 64px; height: 64px; }
 @media (max-width: 640px) {
   .page-head-brand .brand-mark--user { width: 52px; height: 52px; }
@@ -246,7 +240,7 @@ html:not([data-cover-shadow="strong"]) .book-cover-frame {
 }
 
 /* === Bestenlisten: Detailseite eines Eintrags (#/booklist/{liste}/{index}) === */
-.booklist-link { color: inherit; text-decoration: none; }
+.booklist-link { display: inline-flex; align-items: center; min-height: var(--tap); color: inherit; text-decoration: none; }
 .booklist-link:hover, .booklist-link:focus-visible { text-decoration: underline; text-underline-offset: 0.18em; }
 .bl-entry { display: grid; grid-template-columns: minmax(calc(180px * var(--cover-scale)), calc(300px * var(--cover-scale))) minmax(0, 1fr); gap: clamp(var(--space-5), 4vw, var(--space-7)); align-items: start; margin-bottom: var(--space-7); }
 .bl-entry-cover .book-cover-frame { width: 100%; }
@@ -269,11 +263,6 @@ html:not([data-cover-shadow="strong"]) .book-cover-frame {
 @media (max-width: 960px) {
   /* Fußzeile ohne Nutzen in der App, die Version steht unter Hilfe. */
   body.has-bottom-nav .site-footer { visibility: hidden; border: 0; }
-  /* Aktuell am Lesen: Zeilen mit Haarlinie statt Karten in einer Karte. */
-  .dash-reading-card { padding: var(--space-3) 0 0; background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
-  .dash-reading-card:first-child { border-top: 0; padding-top: 0; }
-  .dash-reading-progress { margin-inline: 0; }
-  .dash-reading-progress > .meta-label { padding-inline: 0; }
   .dash-now { padding-bottom: 0; }
   .dash-now + .dash-now { padding-top: var(--space-4); }
   .dash-now > .dash-reading-thumb { grid-row: 1; }
@@ -286,9 +275,9 @@ html:not([data-cover-shadow="strong"]) .book-cover-frame {
 
 /* Kleines Cover im Buchkopf: nur der Titel, Autor und Titel stehen direkt daneben. */
 @media (max-width: 960px) {
-  .book-head-cover .cover-fallback { padding: var(--space-3) var(--space-2) var(--space-3) var(--space-2); }
+  .book-head-cover .cover-fallback { padding: var(--space-3) var(--space-2) calc(25cqi + var(--space-1)); }
   .book-head-cover .cover-fallback-author { display: none; }
   .book-head-cover .cover-fallback-title { -webkit-line-clamp: 6; font-size: var(--text-sm); }
 }
 /* Ohne Lesestand kein leerer Balken. */
-.book-progress-bar:has(> #detail-progress-fill[style*="width: 0%"]) { display: none; }
+.book-progress-bar:has(> #detail-progress-fill[style*="--value: 0%"]) { display: none; }

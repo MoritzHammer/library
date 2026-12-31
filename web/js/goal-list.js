@@ -64,7 +64,7 @@ export function mountGoalList(el, { year, books, initial = null }) {
             <strong>${done} / ${list.length} gelesen</strong>
             <span class="meta-label">${pct}%</span>
           </div>
-          <div class="bar-track"><div class="bar-fill bar-fill--red" data-vars="--value:${pct}%"></div></div>
+          <div class="bar-track"><div class="bar-fill bar-fill--${pct === 100 ? 'green' : 'blue'}" data-vars="--value:${pct}%"></div></div>
         </div>
         <ol class="goal-list-items">
           ${list.map((i) => html`

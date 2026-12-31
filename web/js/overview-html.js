@@ -24,7 +24,7 @@ export function renderBookCard(book) {
   const prioCfg = priorityConfig(book.status, book.ownership, onWishlist);
   const dueBadge = book.ownership === 'library' && book.library_due_at ? renderDueBadge(book.library_due_at) : '';
   const isWishlistOnly = book.ownership === 'none' && !(book.formats && book.formats.length) && onWishlist;
-  // Dateiformate stehen als Chip unten rechts (formatChipHtml); oben bleibt nur der Besitz-Badge ohne Dateien.
+  // Auf dem Cover liegt nur das Format (formatChipHtml). Status und Besitz stehen darunter, damit kein Titel verdeckt ist.
   const hasFormats = Boolean(book.formats && book.formats.length);
   const formatBadge = hasFormats
     ? ''
@@ -73,6 +73,7 @@ export function renderBookCard(book) {
           <span>${footLeft}</span>
           <span class="star-inline">${fmtStars(book.rating)}</span>
         </div>
+        ${state.bulkMode ? '' : html`<div class="cover-badge-stack">${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}${workBadgeHtml(book, editionsGrouped())}${formatBadge}</div>`}
       </a>
       <div class="book-cover-wrap">
         <div class="book-cover-frame">
@@ -81,10 +82,6 @@ export function renderBookCard(book) {
           ${coverMetaHtml(book)}
           ${coverTimeHtml(book)}
           ${state.bulkMode ? html`<span class="select-check" aria-hidden="true">${selected ? '✓' : ''}</span>` : ''}
-          <div class="cover-badges">
-            <span class="cover-badge-stack">${state.bulkMode ? '' : html`${statusBadge}${priorityBadge}${privateBadge}${sharedBadge}${lentBadge}${workBadgeHtml(book, editionsGrouped())}`}</span>
-          </div>
-          ${hasFormats || !formatBadge ? '' : html`<span class="cover-own">${formatBadge}</span>`}
           ${pct !== null ? html`<div class="cover-progress" title="${pct}% gelesen"><div class="cover-progress-fill" data-vars="--value:${pct}%"></div></div>` : ''}
         </div>
       </div>
@@ -214,7 +211,7 @@ function renderSeriesTrackerHtml(list) {
           <section class="panel series-card" aria-label="Buchserie ${grp.name}">
             <div class="series-card-head">
               <div>
-                <h2 class="shelf-title">${grp.name}</h2>
+                <h2 class="panel-title">${grp.name}</h2>
                 <span class="meta-label">
                   ${readCnt} von ${sorted.length} gelesen (${pct}%)${avg ? `, Ø ${avg} ★` : ''}${primaryAuthor ? `, ${primaryAuthor}` : ''}
                 </span>

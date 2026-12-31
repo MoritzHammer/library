@@ -119,12 +119,12 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
         <a class="book-card-link wishlist-card-main" href="${detailHref}" data-pub-book="${book.id}">
           <div class="book-cover-frame">
             ${cover}
-            <div class="cover-badges">${leftBadge || html`<span></span>`}${rightBadge}</div>
           </div>
           <div class="wishlist-card-body">
             <div class="book-title">${book.title}</div>
             <div class="book-author">${authors}</div>
             <div class="book-foot"><span>${footLeft}</span><span>${footRight}</span></div>
+            <div class="cover-badge-stack">${leftBadge}${rightBadge}</div>
           </div>
         </a>
         ${wishlistActions}
@@ -136,12 +136,12 @@ function renderPublicCard(book, mode = 'library', sortKey = 'added_desc', userna
       <a class="book-card-link" href="${detailHref}" data-pub-book="${book.id}">
         <div class="book-cover-frame">
           ${cover}
-          <div class="cover-badges">${leftBadge || html`<span></span>`}${rightBadge}</div>
           ${progressBar}
         </div>
         <div class="book-title">${book.title}</div>
         <div class="book-author">${authors}</div>
         <div class="book-foot"><span>${footLeft}</span><span>${footRight}</span></div>
+        <div class="cover-badge-stack">${leftBadge}${rightBadge}</div>
       </a>
     </article>`;
 }
@@ -1154,7 +1154,7 @@ export async function bootPublicView({ viewRoot, toast }) {
           </div>
           <div class="page-head-meta">
             ${userSelectHtml}
-            <button type="button" class="btn btn--outline btn--sm btn-icon-only" id="pub-change-user" aria-label="Auswahl aufheben" title="Auswahl aufheben">✕</button>
+            <button type="button" class="btn btn--outline btn--sm" id="pub-change-user" title="Zur Auswahl aller öffentlichen Bibliotheken">Andere Bibliothek wählen</button>
             ${d.user.accept_suggestions ? html`<a href="#suggest-section" id="btn-pub-suggest" class="btn btn--outline btn--sm" title="Zum Vorschlagsformular springen">Buch vorschlagen</a>` : ''}
           </div>
         </div>

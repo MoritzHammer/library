@@ -19,7 +19,7 @@ import { renderSplitBlock } from './split-tool.js';
 import { renderStorageBlock } from './storage-tool.js';
 import { renderTrashBlock } from './trash-tool.js';
 
-const DESKTOP_QUERY = '(min-width: 961px)';
+const DESKTOP_QUERY = '(min-width: 641px)';
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
 
 // Abschnitts-ID -> Unterseite. Alte `?sec=`-Werte bleiben gültig und springen zum Abschnitt.

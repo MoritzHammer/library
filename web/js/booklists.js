@@ -6,12 +6,13 @@ import { html, render } from '/kit/js/dom.js';
 import { fragment } from './html.js';
 import { api } from './api.js';
 import { accentFor, confirmDialog, coverFallbackHtml } from './ui.js';
+import { isPhone, shortListHtml, showRest } from './fold.js';
 
 const SHORT_TITLES = {
   'dw-100': '100 gute Bücher',
 };
 
-function chipLabel(list) {
+function listLabel(list) {
   return SHORT_TITLES[list.id] || list.title;
 }
 
@@ -79,11 +80,9 @@ export async function mountBooklists(host, { notify = () => {}, onBookCreated = 
   };
 
   render(host, html`
-    <div class="seg-group booklist-chips" role="group" aria-label="Bestenliste wählen">
-      ${lists.map((l) => html`
-        <button type="button" data-list="${l.id}" aria-pressed="${l.id === state.activeId}" class="${l.pending ? 'is-pending' : ''}" title="${l.title}${l.pending ? ' (Liste folgt)' : ''}">${chipLabel(l)}</button>
-      `)}
-    </div>
+    <select class="select booklist-choice" id="booklist-choice" aria-label="Bestenliste wählen">
+      ${lists.map((l) => html`<option value="${l.id}"${l.id === state.activeId ? ' selected' : ''}>${listLabel(l)}${l.pending ? ' (folgt)' : ''}</option>`)}
+    </select>
     <div id="booklist-body" aria-live="polite"></div>`);
 
   const body = () => host.querySelector('#booklist-body');
@@ -104,18 +103,20 @@ export async function mountBooklists(host, { notify = () => {}, onBookCreated = 
     }
     const missing = detail.entries.filter((e) => !e.owned_book_id && !e.on_wishlist).length;
     render(body(), html`
-      <section class="panel booklist-panel" aria-label="${detail.title}">
+      <section class="booklist-panel" aria-label="${detail.title}">
         <div class="panel-head">
           <div>
-            <h3 class="shelf-title">${detail.title}</h3>
+            <h3 class="panel-title">${detail.title}</h3>
             <span class="meta-label" id="booklist-progress">${progressText(detail)}</span>
             ${sourceLinkHtml(detail)}
           </div>
           <button type="button" class="btn btn--outline btn--sm" data-action="wish-missing" ${missing ? '' : 'disabled'} title="Alle fehlenden Bücher dieser Liste auf die Wunschliste setzen">Fehlende auf Wunschliste</button>
         </div>
-        <ul class="booklist-rows" role="list">
-          ${detail.entries.map((e, i) => rowHtml(e, i, detail.ranked, detail.id))}
-        </ul>
+        ${shortListHtml(
+          detail.entries.map((e, i) => rowHtml(e, i, detail.ranked, detail.id)),
+          isPhone() ? 3 : 10,
+          (rows) => html`<ul class="booklist-rows" role="list">${rows}</ul>`,
+        )}
       </section>`);
   }
 
@@ -131,9 +132,6 @@ export async function mountBooklists(host, { notify = () => {}, onBookCreated = 
     const token = ++state.token;
     state.activeId = id;
     rememberList(id);
-    host.querySelectorAll('[data-list]').forEach((btn) => {
-      btn.setAttribute('aria-pressed', btn.dataset.list === id ? 'true' : 'false');
-    });
     render(body(), html`<p class="meta-label">Lade Liste …</p>`);
     try {
       const detail = await api.booklist(id);
@@ -149,10 +147,11 @@ export async function mountBooklists(host, { notify = () => {}, onBookCreated = 
   const addEntry = (entry, wish) => addEntryToLibrary(entry, wish);
   const syncBook = (id) => syncCreatedBook(id, onBookCreated);
 
+  host.querySelector('#booklist-choice').addEventListener('change', (event) => loadList(event.target.value));
   host.addEventListener('click', async (event) => {
-    const chip = event.target.closest('[data-list]');
-    if (chip) {
-      if (chip.dataset.list !== state.activeId) await loadList(chip.dataset.list);
+    const all = event.target.closest('[data-show-all]');
+    if (all) {
+      showRest(all);
       return;
     }
     const btn = event.target.closest('[data-action]');

@@ -101,7 +101,7 @@ test('Knöpfe in der Zeile lösen keine Navigation aus', async ({ page }) => {
 
 test('Unsortierte Liste: kein Rang-Platzhalter, Text beginnt links bündig', async ({ page }) => {
   await page.goto('/app#/discover');
-  await page.locator('[data-list="unsort"]').click();
+  await page.locator('#booklist-choice').selectOption('unsort');
   const row = page.locator('.booklist-row--unranked').first();
   await expect(row).toBeVisible();
   await expect(page.locator('.booklist-rank')).toHaveCount(0);

@@ -35,7 +35,22 @@ function monthShort(ym, multiYear) {
   return multiYear ? `${label} ${y.slice(2)}` : label;
 }
 
-export function renderBarChartSvg(points, valueKey, accentClass, unitLabel) {
+export const booksText = (n) => `${fmtInt(n)} ${n === 1 ? 'Buch' : 'Bücher'}`;
+
+/** Balkenliste. Sind alle Werte gleich, sagen Balken nichts aus: dann bleibt es bei Name und Zahl. */
+export function barsHtml(items, { max = Math.max(...items.map((i) => i.value)), tone = '' } = {}) {
+  const flat = items.length > 1 && items.every((i) => i.value === items[0].value && !i.done);
+  return html`
+    <div class="bar-list">
+      ${items.map((i) => html`
+        <div class="bar-item">
+          <div class="bar-item-head"><strong>${i.name}</strong><span class="meta-label">${i.text}</span></div>
+          ${flat ? '' : html`<div class="bar-track"><div class="bar-fill bar-fill--${i.done ? 'green' : tone || 'blue'}" data-vars="--value:${((i.value / (max || 1)) * 100).toFixed(1)}%"></div></div>`}
+        </div>`)}
+    </div>`;
+}
+
+export function renderBarChartSvg(points, valueKey, unitLabel) {
   if (!points.length) {
     return html`<p class="body-copy">Noch keine gelesenen Bücher mit Abschlussdatum in diesem Zeitraum.</p>`;
   }
@@ -63,8 +78,8 @@ export function renderBarChartSvg(points, valueKey, accentClass, unitLabel) {
     const label = monthShort(p.month, multiYear);
     return html`
       <g>
-        <title>${p.month}: ${fmtInt(val)} ${unitLabel}</title>
-        <rect class="chart-bar ${accentClass}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" />
+        <title>${label}: ${fmtInt(val)} ${unitLabel}</title>
+        <rect class="chart-bar" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" />
         ${val > 0 ? html`<text class="chart-val" x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle">${fmtInt(val)}</text>` : ''}
         <text class="chart-label" x="${cx.toFixed(1)}" y="${(height - 8).toFixed(1)}" text-anchor="middle">${label}</text>
       </g>`;

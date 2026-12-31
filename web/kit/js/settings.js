@@ -1,5 +1,5 @@
 // Einstellungen: eine Liste mit Unterseiten. Adressen, Reihenfolge und Pflichtseiten stehen fest, siehe RULES.md.
-//   #/settings                     Liste, ab 961 px daneben die Seite „Konto“
+//   #/settings                     Liste, ab 641 px daneben die Seite „Konto“
 //   #/settings/<seite>             Unterseite
 //   #/settings/<seite>?sec=<id>    Unterseite, Block aufgeklappt und angesprungen
 // Braucht /kit/css/settings.css und GET /api/me (siehe account.js).
@@ -12,7 +12,7 @@ import { syncThemeButtons, themeLabel, themeSwitch } from './theme.js';
 import { toast } from './ui.js';
 
 const REQUIRED = { konto: 'Konto', darstellung: 'Darstellung', hilfe: 'Hilfe', verwaltung: 'Verwaltung' };
-const wide = matchMedia('(min-width: 961px)');
+const wide = matchMedia('(min-width: 641px)');
 
 /**
  * Routen für startRouter. Jede Seite ist { value(me), blocks: [Block] }, value steht rechts in der Liste.

@@ -5,6 +5,17 @@
 .reader-sync[data-state="conflict"],
 .reader-sync[data-state="error"] { color: var(--red); }
 .reader-sync[data-state="saved"] { color: var(--green); }
+/* Ruhiges Lesen am Handy (reader-bars.js): nur Text und eine Zeile mit der Stelle. */
+.reader-show { display: none; }
+.reader-shell.is-quiet .reader-bar, .reader-shell.is-quiet .reader-foot { display: none; }
+.reader-shell.is-quiet .reader-show {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--tap);
+  padding: 0 var(--space-2); background: none; border: 0; color: var(--ink-2); font: inherit; font-size: var(--text-sm); cursor: pointer;
+}
+.reader-shell.is-quiet { gap: 0; }
+.reader-shell.is-quiet .reader-frame { height: calc(100dvh - var(--tap) - env(safe-area-inset-bottom)); border-color: transparent; }
+.is-reading .main-shell:has(.is-quiet) { padding-block: 0; }
+
 #reader-conflict { margin-bottom: var(--space-4); }
 
 /* Textansicht zum Markieren (T82): Absätze per DOM, Markierungen mit dunkler Schrift in allen Themen */

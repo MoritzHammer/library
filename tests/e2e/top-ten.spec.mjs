@@ -30,9 +30,10 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
 
 test.beforeEach(async ({ page }) => { await mockApi(page, { unknown: [] }); });
 
-test('Von der Statistik aus wählen, ordnen, entfernen, zurückholen und Jahr wechseln', async ({ page }) => {
+test('Von der Statistik aus wählen, ordnen, entfernen, zurückholen und Jahr wechseln', async ({ page, isMobile }) => {
   const places = await mockTopTen(page);
   await page.goto('/app#/stats');
+  if (isMobile) await page.locator('[data-disc-section="lesejahr"] > summary').click();
   await page.getByRole('link', { name: 'Top 10 wählen' }).click();
   await expect(page).toHaveURL(new RegExp(`#/top\\?jahr=${YEAR}$`));
   await expect(rest(page)).toHaveCount(12);

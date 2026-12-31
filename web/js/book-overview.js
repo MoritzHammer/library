@@ -231,7 +231,7 @@ function enrichmentParts(en, book) {
     const cntStr = en.score_count ? `, ${en.score_count.toLocaleString('de-DE')} Bewertungen` : '';
     parts.push(html`
       <div class="hm-streak-pills u-mb-s2">
-        <span class="hm-pill hm-pill--hot">Community-Score <strong>★ ${avgStr} / 5</strong></span>
+        <span class="hm-pill">Community-Score <strong>★ ${avgStr} / 5</strong></span>
         <span class="meta-label">${en.score_source || 'API'}${cntStr}</span>
       </div>`);
   }

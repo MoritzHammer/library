@@ -1,17 +1,4 @@
-/* Schnell hinzufügen, Mehrfachauswahl, Lese-Timer, Hinweise, Zitate, Serien. */
-/* ─── SMART QUICK-ADD BAR (1-CLICK ADD / UPLOAD / SCAN) ─── */
-.quick-add-bar {
-  display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;
-  padding: var(--space-3) var(--space-4); margin-bottom: var(--space-5);
-  background: var(--surface); border: 1.5px solid var(--line-strong);
-  border-radius: var(--radius-md);
-}
-.quick-add-form {
-  flex: 1 1 280px; display: flex; gap: var(--space-2); align-items: center;
-}
-.quick-add-form .input { background: var(--paper); }
-.quick-add-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-
+/* Mehrfachauswahl, Lese-Timer, Hinweise, Zitate, Serien. */
 /* ─── CARD MULTI-SELECT STATE ─── */
 .book-card.is-selected .book-cover-frame {
   outline: 3px solid var(--red); outline-offset: 2px; border-color: var(--red);
@@ -72,7 +59,8 @@
 
 /* Zitate: Formular und Importe eingeklappt, die Liste steht zuerst (T93). */
 .quotes-fold { border-top: 1px solid var(--line); }
-.quotes-fold + .quotes-fold { margin-bottom: var(--space-5); border-bottom: 1px solid var(--line); }
+.quotes-fold { margin-top: var(--space-5); border-bottom: 1px solid var(--line); }
+.quotes-filter-row[hidden] { display: none; }
 .quotes-fold-head { min-height: 48px; display: flex; align-items: center; font-weight: 700; list-style: none; }
 .quotes-fold-head::-webkit-details-marker { display: none; }
 .quotes-fold-head::after { content: ""; width: 9px; height: 9px; margin-left: auto; margin-right: var(--space-2); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }

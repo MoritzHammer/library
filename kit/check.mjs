@@ -111,6 +111,32 @@ export function checkLock(app, dirs = ['kit', 'web/kit']) {
   return out;
 }
 
+/** Die messbaren Regeln laufen nur, wenn die App sie in ihren Browser-Tests aufruft. */
+export function checkTests(app) {
+  const runs = walk(join(app, 'tests')).some((p) => /\.m?js$/.test(p) && /\bdesignTests\s*\(/.test(readFileSync(p, 'utf8')));
+  return runs ? [] : ['tests/: designTests aus kit/design.mjs wird nirgends aufgerufen, die Regeln für die Oberfläche prüft also niemand.'];
+}
+
+const LATEST = 'https://raw.githubusercontent.com/MoritzHammer/bauhaus-kit/main/VERSION';
+
+/** Hinweis, wenn das Kit der App zwei oder mehr Zwischenversionen zurückliegt. */
+export function behind(have, latest) {
+  const [a, b] = [have, latest].map((v) => /^(\d+)\.(\d+)\.\d+$/.exec(v.trim())?.slice(1).map(Number));
+  if (!a || !b) return '';
+  const steps = b[0] === a[0] ? b[1] - a[1] : Infinity * (b[0] - a[0]);
+  return steps >= 2 ? `Hinweis: Diese App nutzt Kit ${have.trim()}, aktuell ist ${latest.trim()}. Mit tools/sync.mjs aktualisieren.` : '';
+}
+
+/** Ohne Netz bleibt der Hinweis aus. Er lässt die Prüfung nie scheitern. */
+async function versionHint(dir) {
+  const lock = join(dir, 'kit.lock.json');
+  if (!existsSync(lock)) return '';
+  try {
+    const res = await fetch(LATEST, { signal: AbortSignal.timeout(4000) });
+    return res.ok ? behind(JSON.parse(readFileSync(lock, 'utf8')).version, await res.text()) : '';
+  } catch { return ''; }
+}
+
 export const HUGO_DIRS = ['themes/bauhaus-kit', 'static/kit'];
 
 /** Hugo-Seite: eigene Dateien in assets, static, layouts und content (Shortcodes) prüfen, die Kopien des Kits nur über die Sperrdatei. */
@@ -121,7 +147,7 @@ export function checkSite(site, opts) {
 
 export function checkApp(app, opts) {
   const files = [...walk(join(app, 'web')), ...walk(join(app, 'src'))].filter((p) => !relative(app, p).startsWith(join('web', 'kit') + sep));
-  return checkFiles(app, checkLock(app), files, opts);
+  return checkFiles(app, [...checkLock(app), ...checkTests(app)], files, opts);
 }
 
 /** Altlasten: kit.baseline.json listet bekannte Verstöße (Datei, Meldung, Zeilentext). Nur neue Verstöße blockieren. */
@@ -167,5 +193,7 @@ if (process.argv[1]?.endsWith('check.mjs')) {
   const problems = check(dir);
   for (const p of problems) console.log(p);
   console.log(problems.length ? `\n${problems.length} Verstöße gegen das Kit.` : 'Kit-Prüfung bestanden.');
+  const hint = await versionHint(dir);
+  if (hint) console.log(process.env.GITHUB_ACTIONS ? `::warning::${hint}` : hint);
   process.exit(problems.length ? 1 : 0);
 }

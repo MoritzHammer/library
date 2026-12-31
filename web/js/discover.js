@@ -1,6 +1,7 @@
 import { html, render } from '/kit/js/dom.js';
 import { fragment } from './html.js';
 import { accentFor, coverFallbackHtml } from './ui.js';
+import { foldHtml, isPhone, readFolds, shortListHtml, wireFolds, wireShortLists } from './fold.js';
 
 // Discover Tab (Paket 5): Deterministic Recommendation Engine (zero AI/ML) & Book Universe Map.
 
@@ -19,44 +20,15 @@ const CLUSTER_COLORS = [
 ];
 
 const SOURCES = [
-  { id: 'zufall', label: 'Zufall', title: 'Quelle zufällig wählen' },
-  { id: 'npr', label: 'NPR', title: 'Aus „Books We Love“ von NPR, ab 2013' },
-  { id: 'fivebooks', label: 'Five Books', title: 'Aus einem zufälligen Interview von Five Books' },
-  { id: 'preise', label: 'Buchpreise', title: 'Preisträger von Buchpreis, Booker, Pulitzer, Goncourt, Hugo und weiteren' },
+  { id: 'zufall', title: 'Zufällige Quelle' },
+  { id: 'npr', title: 'NPR, Books We Love' },
+  { id: 'fivebooks', title: 'Five Books, Interviews' },
+  { id: 'preise', title: 'Buchpreise' },
 ];
 
-// Eingeklappte Bereiche bleiben pro Gerät gemerkt.
 const CLOSED_KEY = 'bib_discover_closed';
-
-function readClosed() {
-  try {
-    const ids = JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]');
-    return new Set(Array.isArray(ids) ? ids : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveClosed(closed) {
-  try {
-    localStorage.setItem(CLOSED_KEY, JSON.stringify([...closed]));
-  } catch { /* Speicher nicht verfügbar: Zustand gilt nur für diese Ansicht. */ }
-}
-
-function sectionHtml({ id, title, meta = '', label = title, body }, closed) {
-  return html`
-    <section class="panel disc-panel" aria-label="${label}"${id === 'bestenlisten' ? html` id="booklists-section"` : ''}>
-      <details data-disc-section="${id}"${closed.has(id) ? '' : ' open'}>
-        <summary class="disc-sum">
-          <span class="disc-sum-text">
-            <h2 class="shelf-title">${title}</h2>
-            ${meta ? html`<span class="meta-label">${meta}</span>` : ''}
-          </span>
-        </summary>
-        <div class="disc-body">${body}</div>
-      </details>
-    </section>`;
-}
+// Am Handy starten die selteneren Bereiche zugeklappt.
+const CLOSED_ON_PHONE = ['openlibrary', 'links', 'universum'];
 
 function renderSurpriseCard(b, coverProxyFn) {
   const author = (b.authors || [])[0] || '';
@@ -206,7 +178,9 @@ export function renderDiscoverView(
 ) {
   let activeGenre = 'all';
   let activeStatus = 'all';
-  const closed = readClosed();
+  const closed = readFolds(CLOSED_KEY, isPhone() ? CLOSED_ON_PHONE : []);
+  const perList = isPhone() ? 3 : 6;
+  const cardGrid = (cards) => shortListHtml(cards, perList, (list) => html`<div class="dash-reading-grid">${list}</div>`);
 
   render(container, html`
     <div class="page-head">
@@ -229,70 +203,64 @@ export function renderDiscoverView(
       </div>
     ` : ''}
 
-    ${sectionHtml({
+    ${foldHtml({
       id: 'ueberraschung',
       title: 'Überraschungsbuch',
       meta: 'Ein Buch, das noch nicht in deiner Bibliothek ist',
       body: html`
         <div class="disc-surprise-bar">
-          <div class="seg-group" role="group" aria-label="Quelle wählen">
-            ${SOURCES.map((q, i) => html`<button type="button" data-surprise-source="${q.id}" aria-pressed="${i === 0}" title="${q.title}">${q.label}</button>`)}
-          </div>
+          <select class="select" id="surprise-source" aria-label="Quelle für das Überraschungsbuch">
+            ${SOURCES.map((q) => html`<option value="${q.id}">${q.title}</option>`)}
+          </select>
           <button type="button" class="btn btn--primary btn--sm" id="btn-surprise-draw" title="Ein zufälliges Buch aus der gewählten Quelle ziehen">Buch ziehen</button>
         </div>
         <div id="surprise-body" role="status" aria-live="polite"></div>`,
     }, closed)}
 
-    ${sectionHtml({
+    ${foldHtml({
       id: 'regal',
       title: 'Aus deinem Regal',
       label: 'Empfehlungen aus deinem Regal',
       meta: `${recs.from_library.length} Treffer`,
-      body: recs.from_library.length ? html`
-        <div class="dash-reading-grid">
-          ${recs.from_library.map((b) => renderRecCard(b, coverUrlFn))}
-        </div>
-      ` : html`<p class="meta-label">Noch keine passenden ungelesenen Bücher gefunden. Füge weitere ungelesene Bücher oder Genres hinzu oder wähle eine andere Stimmung.</p>`,
+      body: recs.from_library.length ? cardGrid(recs.from_library.map((b) => renderRecCard(b, coverUrlFn))) : html`<p class="meta-label">Noch keine passenden ungelesenen Bücher gefunden. Füge weitere ungelesene Bücher oder Genres hinzu oder wähle eine andere Stimmung.</p>`,
     }, closed)}
 
-    ${recs.co_readers?.length ? sectionHtml({
+    ${recs.co_readers?.length ? foldHtml({
       id: 'mitleser',
       title: `Leser von „${recs.co_readers[0].seed_title}“ lasen auch`,
       label: 'Leser lasen auch',
       meta: 'Lokal',
-      body: html`
-        <div class="dash-reading-grid">
-          ${recs.co_readers.map((c) => renderRecCard(c.book, coverUrlFn))}
-        </div>`,
+      body: cardGrid(recs.co_readers.map((c) => renderRecCard(c.book, coverUrlFn))),
     }, closed) : ''}
 
-    ${sectionHtml({
+    ${foldHtml({
       id: 'bestenlisten',
+      anchor: 'booklists-section',
       title: 'Bestenlisten',
       meta: 'Bücher importieren oder auf die Wunschliste setzen',
       body: html`<div id="booklists-host"></div>`,
     }, closed)}
 
-    ${sectionHtml({
+    ${foldHtml({
       id: 'openlibrary',
-      title: 'OpenLibrary-Empfehlungen',
+      title: 'Neues von OpenLibrary',
       label: 'Neue Entdeckungen per OpenLibrary',
       meta: 'Ähnliche Autoren und Genres',
       body: html`
         <div id="discover-external-body">
           <p class="meta-label">Empfehlungen bei Bedarf laden.</p>
         </div>
-        <button type="button" class="btn btn--primary btn--sm disc-load" id="btn-load-external" title="Passende Buchempfehlungen über OpenLibrary laden">Empfehlungen laden</button>`,
+        <button type="button" class="btn btn--outline btn--sm disc-load" id="btn-load-external" title="Passende Buchempfehlungen über OpenLibrary laden">Empfehlungen laden</button>`,
     }, closed)}
 
-    ${sectionHtml({
+    ${foldHtml({
       id: 'links',
       title: 'Linksammlung',
       meta: 'Seiten mit Buchempfehlungen',
       body: html`<div id="links-host"></div>`,
     }, closed)}
 
-    ${sectionHtml({
+    ${foldHtml({
       id: 'universum',
       title: 'Buchuniversum',
       label: 'Buchuniversum-Karte',
@@ -318,29 +286,16 @@ export function renderDiscoverView(
     btn.addEventListener('click', () => onMoodChange(btn.dataset.mood));
   });
 
-  container.querySelectorAll('[data-disc-section]').forEach((el) => {
-    el.addEventListener('toggle', () => {
-      if (el.open) closed.delete(el.dataset.discSection);
-      else closed.add(el.dataset.discSection);
-      saveClosed(closed);
-    });
-  });
+  wireFolds(container, CLOSED_KEY, closed);
+  wireShortLists(container);
 
-  let surpriseSource = SOURCES[0].id;
-  const sourceBtns = container.querySelectorAll('[data-surprise-source]');
-  sourceBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      surpriseSource = btn.dataset.surpriseSource;
-      sourceBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-    });
-  });
   const drawBtn = container.querySelector('#btn-surprise-draw');
   drawBtn?.addEventListener('click', async () => {
     const host = container.querySelector('#surprise-body');
     drawBtn.disabled = true;
     render(host, html`<p class="meta-label">Ziehe ein Buch …</p>`);
     try {
-      const book = await onDrawSurprise(surpriseSource);
+      const book = await onDrawSurprise(container.querySelector('#surprise-source').value);
       render(host, html`${renderSurpriseCard(book, coverProxyFn)}`);
       drawBtn.textContent = 'Noch eins ziehen';
       const wish = host.querySelector('[data-surprise-wish]');
