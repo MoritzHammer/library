@@ -2,6 +2,7 @@
 // Bücher und Regale aus dem geladenen State, Seiten und Einstellungs-Abschnitte aus einem statischen Index.
 
 import { html, render } from '/kit/js/dom.js';
+import { booksText } from './stats-format.js';
 
 
 const LIMIT = 8;
@@ -82,7 +83,7 @@ function buildIndex(state) {
   }));
   const shelves = (state.shelves || []).map((s) => ({
     label: s.name || 'Regal',
-    sub: `${s.book_count ?? 0} Bücher`,
+    sub: booksText(s.book_count ?? 0),
     hay: norm(s.name),
     shelfId: s.id,
   }));
