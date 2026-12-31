@@ -2,6 +2,12 @@
 // ausschließlich `goal_progress` aus /api/stats, damit beide Ansichten
 // dieselbe Definition (Abschlussdatum im Zieljahr) verwenden.
 
+/** „40 % geschafft“, „Ziel erreicht“ oder „Ziel erreicht, 7 mehr“. */
+export function goalText(current, target) {
+  if (current < target) return `${Math.round((current / target) * 100)} % geschafft`;
+  return current > target ? `Ziel erreicht, ${(current - target).toLocaleString('de-DE')} mehr` : 'Ziel erreicht';
+}
+
 export function goalProgress(stats, fallbackYear = new Date().getFullYear()) {
   const p = stats?.goal_progress || {};
   const g = stats?.goal || {};

@@ -25,6 +25,8 @@
   if (root.hasAttribute('data-sidebar')) {
     var bar = readObject('mh_sidebar');
     if (typeof bar.open === 'boolean') root.setAttribute('data-sidebar', bar.open ? 'open' : 'closed');
+    // Ohne eigene Wahl bleibt sie bis 1200 px zu, sonst ist am Tablet zu wenig Platz für den Inhalt.
+    else if (matchMedia('(max-width: 1200px)').matches) root.setAttribute('data-sidebar', 'closed');
     if (bar.side === 'left' || bar.side === 'right') root.setAttribute('data-sidebar-side', bar.side);
   }
 })();

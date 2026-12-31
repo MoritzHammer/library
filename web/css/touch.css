@@ -73,7 +73,7 @@
 }
 .hm-cal-day.hm-cell--1 { background: color-mix(in srgb, var(--green) 26%, var(--paper)); border-color: color-mix(in srgb, var(--green) 45%, var(--paper)); }
 .hm-cal-day.hm-cell--2 { background: color-mix(in srgb, var(--green) 48%, var(--paper)); border-color: color-mix(in srgb, var(--green) 65%, var(--paper)); }
-.hm-cal-day.hm-cell--3 { background: color-mix(in srgb, var(--green) 72%, var(--paper)); border-color: var(--green); color: var(--on-color); }
+.hm-cal-day.hm-cell--3 { background: color-mix(in srgb, var(--green) 62%, var(--paper)); border-color: var(--green); color: var(--ink); }
 .hm-cal-day.hm-cell--4 { background: var(--green); border-color: var(--green); color: var(--on-color); }
 :root.is-night .hm-cal-day.hm-cell--1 { background: #0e4429; border-color: #155c38; color: var(--ink); } /* kit-ok: Farbskala der Heatmap */
 :root.is-night .hm-cal-day.hm-cell--2 { background: #006d32; border-color: #0b8742; color: #fff; } /* kit-ok: Farbskala der Heatmap */

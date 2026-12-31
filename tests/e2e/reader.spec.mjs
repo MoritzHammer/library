@@ -162,3 +162,46 @@ test('Sprung zu einem Zitat lässt den Lesestand stehen', async ({ page }) => {
   await page.waitForTimeout(1500);
   expect(puts).toHaveLength(0);
 });
+
+test('Handy: Beim Lesen treten die Leisten zurück, ein Tipp auf die Zeile unten holt sie wieder', async ({ page, isMobile }) => {
+  await mockReader(page);
+  await page.route(new RegExp(`/api/books/${BOOK}/files/${FILE}/chapter/(\\d+)$`), (route) => route.fulfill({
+    json: { index: 0, total_chapters: TOTAL, html: `<h1>Langes Kapitel</h1>${'<p>Ein Absatz zum Weiterlesen.</p>'.repeat(200)}` },
+  }));
+  await page.goto(`/app#/read/${BOOK}/${FILE}`);
+  const frame = page.locator('#reader-content');
+  await expect(page.frameLocator('#reader-content').locator('h1')).toBeVisible();
+  const scrollBy = (y) => frame.evaluate((el, dy) => el.contentWindow.scrollBy(0, dy), y);
+  const bar = page.locator('.reader-bar');
+  const show = page.locator('#reader-show');
+  await expect(show).toBeHidden();
+  const before = (await frame.boundingBox()).height;
+
+  await page.waitForTimeout(700);
+  await scrollBy(600);
+  if (!isMobile) {
+    await page.waitForTimeout(700);
+    await expect(bar).toBeVisible();
+    return;
+  }
+  await expect(bar).toBeHidden();
+  await expect(page.locator('#reader-next')).toBeHidden();
+  await expect(show).toContainText('Kapitel 1 / 3');
+  expect((await frame.boundingBox()).height).toBeGreaterThan(before + 80);
+
+  await show.click();
+  await expect(bar).toBeVisible();
+  await expect(show).toBeHidden();
+  await page.waitForTimeout(700);
+  await expect(bar).toBeVisible();
+
+  // Zurückscrollen und das Ende des Kapitels zeigen die Leisten ebenfalls.
+  await scrollBy(600);
+  await expect(bar).toBeHidden();
+  await scrollBy(-200);
+  await expect(bar).toBeVisible();
+  await scrollBy(400);
+  await expect(bar).toBeHidden();
+  await scrollBy(99999);
+  await expect(page.locator('#reader-next')).toBeVisible();
+});

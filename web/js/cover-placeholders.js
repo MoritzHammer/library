@@ -65,20 +65,20 @@ const ART = {
     const zigStep = int(r, 14, 22);
     let zig = `M${int(r, -10, 10)} ${zigY}`;
     for (let x = 0; x < 240; x += zigStep) zig += `l${zigStep / 2} ${-zigAmp}l${zigStep / 2} ${zigAmp}`;
-    let s = html`<rect class="f-${bg}" width="200" height="300"/><path class="s-${ink}" fill="none" stroke-width="5" d="${zig}"/>`;
+    const s = [html`<rect class="f-${bg}" width="200" height="300"/><path class="s-${ink}" fill="none" stroke-width="5" d="${zig}"/>`];
     const shapes = int(r, 3, 5);
     for (let i = 0; i < shapes; i += 1) {
       const k = int(r, 0, 3);
       const c = pick(r, FILLS);
       const x = int(r, 20, 180);
       const y = int(r, 30, 200);
-      if (k === 0) s += html`<circle class="f-${c}" cx="${x}" cy="${y}" r="${int(r, 14, 34)}"/>`;
-      else if (k === 1) s += html`<polygon class="f-${c}" points="${x},${y} ${x + int(r, 30, 60)},${y + int(r, 20, 50)} ${x - int(r, 10, 30)},${y + int(r, 40, 70)}"/>`;
-      else if (k === 2) s += html`<rect class="f-${c}" x="${x}" y="${y}" width="${int(r, 16, 40)}" height="${int(r, 16, 40)}" transform="rotate(${int(r, 0, 45)} ${x} ${y})"/>`;
-      else s += html`<path class="f-${c}" d="M${x} ${y}h${int(r, 30, 50)}a${int(r, 12, 25)} ${int(r, 12, 25)} 0 0 1 -${int(r, 30, 50)} 0z"/>`;
+      if (k === 0) s.push(html`<circle class="f-${c}" cx="${x}" cy="${y}" r="${int(r, 14, 34)}"/>`);
+      else if (k === 1) s.push(html`<polygon class="f-${c}" points="${x},${y} ${x + int(r, 30, 60)},${y + int(r, 20, 50)} ${x - int(r, 10, 30)},${y + int(r, 40, 70)}"/>`);
+      else if (k === 2) s.push(html`<rect class="f-${c}" x="${x}" y="${y}" width="${int(r, 16, 40)}" height="${int(r, 16, 40)}" transform="rotate(${int(r, 0, 45)} ${x} ${y})"/>`);
+      else s.push(html`<path class="f-${c}" d="M${x} ${y}h${int(r, 30, 50)}a${int(r, 12, 25)} ${int(r, 12, 25)} 0 0 1 -${int(r, 30, 50)} 0z"/>`);
     }
-    s += html`<circle class="f-${pick(r, FILLS)}" cx="${int(r, 150, 180)}" cy="${int(r, 250, 275)}" r="${int(r, 6, 12)}"/>`;
-    return s;
+    s.push(html`<circle class="f-${pick(r, FILLS)}" cx="${int(r, 150, 180)}" cy="${int(r, 250, 275)}" r="${int(r, 6, 12)}"/>`);
+    return html`${s}`;
   },
   clothbound(r) {
     let lines = '';
@@ -112,13 +112,13 @@ const ART = {
   },
   marbled(r) {
     const cols = ['red', 'blue', 'yellow', 'green', 'ink', 'muted'];
-    let s = html`<rect class="f-paper" width="200" height="300"/>`;
+    const s = [html`<rect class="f-paper" width="200" height="300"/>`];
     for (let i = 0; i < 6; i += 1) {
       const y = 14 + i * 46 + int(r, -6, 6);
       const a = int(r, 8, 20);
-      s += html`<path class="f-${pick(r, cols)}" opacity=".8" d="M0 ${y}C50 ${y - a} 100 ${y + a} 150 ${y}S200 ${y - a} 200 ${y}V${y + 52}C150 ${y + 52 + a} 50 ${y + 52 - a} 0 ${y + 52}Z"/>`;
+      s.push(html`<path class="f-${pick(r, cols)}" opacity=".8" d="M0 ${y}C50 ${y - a} 100 ${y + a} 150 ${y}S200 ${y - a} 200 ${y}V${y + 52}C150 ${y + 52 + a} 50 ${y + 52 - a} 0 ${y + 52}Z"/>`);
     }
-    return s;
+    return html`${s}`;
   },
   paperback(r) {
     return html`${[html`<rect class="f-paper" width="200" height="300"/>`,
@@ -129,7 +129,8 @@ const ART = {
   },
 };
 
-// Liefert das Cover-Markup für einen Stil. "typografisch" ist das bisherige .cover-fallback.
+// Liefert das Cover-Markup für einen Stil. "typografisch": Titel, Autor und ein Streifen aus Bauhaus-Formen.
+// Der Streifen kommt aus dem CSS (data-accent), damit große Bestände kein Element mehr je Cover brauchen.
 export function coverPlaceholderHtml({ style = 'typografisch', id = '', title = '', author = '', accent } = {}) {
   const safeId = String(id ?? '');
   const safeTitle = String(title || 'Buch');

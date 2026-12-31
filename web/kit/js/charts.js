@@ -5,6 +5,9 @@ import { html } from './dom.js';
 const nf = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const share = (value, max) => (max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0);
 const withUnit = (value, unit) => `${nf.format(value)}${unit ? ` ${unit}` : ''}`;
+// Farbe mit Bedeutung: Blau ist Menge, Grün erledigt, Gelb Bewertung. Rot heißt aktiv oder Gefahr und ist hier keine Wahl.
+const TONES = ['blue', 'green', 'yellow'];
+const toneOf = (tone) => { if (!TONES.includes(tone)) throw new Error(`Diagramm: Farbe „${tone}“ gibt es nicht, erlaubt sind ${TONES.join(', ')}.`); return tone; };
 const empty = html`<p class="body-copy">Noch keine Daten.</p>`;
 const figure = (title, body) => html`<figure class="chart"><figcaption class="shelf-title">${title}</figcaption>${body}</figure>`;
 
@@ -22,7 +25,7 @@ export function columnChart({ title, data, tone = 'blue' }) {
   const fits = data.length <= 7 || (data.length <= 12 && data.every((d) => nf.format(d.value).length <= 2));
   const every = data.length <= 12 ? 1 : Math.ceil(data.length / 8);
   if (!max) return figure(title, empty);
-  return figure(title, html`<ol class="columns columns--${tone}">${data.map((d, i) => html`
+  return figure(title, html`<ol class="columns columns--${toneOf(tone)}">${data.map((d, i) => html`
     <li class="column" title="${d.label}: ${nf.format(d.value)}">
       <span class="column-value"><span class="${d.value > 0 && (fits || i === top) ? '' : 'visually-hidden'}">${nf.format(d.value)}</span></span>
       <span class="column-track"><span class="column-bar" data-vars="--value:${share(d.value, max)}%"></span></span>
@@ -30,14 +33,18 @@ export function columnChart({ title, data, tone = 'blue' }) {
     </li>`)}</ol>`);
 }
 
-/** Liegende Balken für eine Rangliste: data [{ label, value, href }], schon sortiert. */
+/**
+ * Liegende Balken für eine Rangliste: data [{ label, value, href }], schon sortiert.
+ * Sind alle Werte gleich, sagen die Balken nichts. Dann bleibt eine einfache Liste.
+ */
 export function barList({ title, data, unit = '', tone = 'blue' }) {
   const max = Math.max(0, ...data.map((d) => d.value));
+  const same = data.length > 1 && data.every((d) => d.value === max);
   if (!max) return figure(title, empty);
-  return figure(title, html`<ol class="bars bars--${tone}">${data.map((d) => html`
+  return figure(title, html`<ol class="bars bars--${toneOf(tone)}">${data.map((d) => html`
     <li class="bar">
       <span class="bar-head">${d.href ? html`<a class="bar-link" href="${d.href}">${d.label}</a>` : html`<span class="bar-label">${d.label}</span>`}<span class="meta-label">${withUnit(d.value, unit)}</span></span>
-      <span class="bar-track"><span class="bar-fill" data-vars="--value:${share(d.value, max)}%"></span></span>
+      ${same ? '' : html`<span class="bar-track"><span class="bar-fill" data-vars="--value:${share(d.value, max)}%"></span></span>`}
     </li>`)}</ol>`);
 }
 

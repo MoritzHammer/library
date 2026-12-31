@@ -84,14 +84,40 @@
 }
 .cover-fallback {
   width: 100%; height: 100%;
-  padding: clamp(24px, 30cqi, 46px) 14px clamp(28px, 38cqi, 58px); /* kit-ok: folgt der Breite des Covers */
+  padding: clamp(24px, 30cqi, 46px) 14px calc(25cqi + var(--space-2)); /* kit-ok: folgt der Breite des Covers */
   display: flex; flex-direction: column; justify-content: space-between;
-  background: var(--surface);
-  border-left: 5px solid var(--ink);
+  position: relative; background: var(--surface);
 }
-.cover-fallback[data-accent="red"] { border-left-color: var(--red); }
-.cover-fallback[data-accent="blue"] { border-left-color: var(--blue); }
-.cover-fallback[data-accent="yellow"] { border-left-color: var(--yellow); }
+/* Formenstreifen des Kits (Kreis, Quadrat, Viertelkreis) als Hintergrund, vier Folgen je nach Buch. */
+.cover-fallback::after {
+  content: ""; position: absolute; inset: auto 0 0; aspect-ratio: 4 / 1;
+  background-image: var(--strip); background-repeat: no-repeat;
+  background-size: 25.2% 100%; background-position: 0 0, 33.33% 0, 66.67% 0, 100% 0;
+}
+.cover-fallback[data-accent="red"] {
+  --strip: radial-gradient(circle closest-side, var(--red) 98%, transparent),
+    radial-gradient(circle farthest-side at 0 0, var(--ink) 98%, transparent),
+    linear-gradient(var(--yellow), var(--yellow)),
+    radial-gradient(circle farthest-side at 100% 100%, var(--blue) 98%, transparent);
+}
+.cover-fallback[data-accent="blue"] {
+  --strip: linear-gradient(var(--blue), var(--blue)),
+    radial-gradient(circle closest-side, var(--yellow) 98%, transparent),
+    radial-gradient(circle farthest-side at 0 100%, var(--red) 98%, transparent),
+    radial-gradient(circle farthest-side at 100% 0, var(--ink) 98%, transparent);
+}
+.cover-fallback[data-accent="yellow"] {
+  --strip: radial-gradient(circle farthest-side at 100% 100%, var(--yellow) 98%, transparent),
+    linear-gradient(var(--red), var(--red)),
+    radial-gradient(circle closest-side, var(--ink) 98%, transparent),
+    radial-gradient(circle farthest-side at 0 0, var(--blue) 98%, transparent);
+}
+.cover-fallback[data-accent="ink"] {
+  --strip: radial-gradient(circle farthest-side at 0 100%, var(--ink) 98%, transparent),
+    radial-gradient(circle farthest-side at 100% 100%, var(--red) 98%, transparent),
+    radial-gradient(circle closest-side, var(--blue) 98%, transparent),
+    linear-gradient(var(--yellow), var(--yellow));
+}
 .cover-fallback-title {
   /* T79: Schrift und Zeilen passen sich der Covergröße an. Der Titel nimmt nur den Platz über dem Autor
      (min-height 0), der Autor bleibt immer vollständig sichtbar. */
@@ -109,19 +135,13 @@
 .book-cover-frame { container-type: inline-size; }
 /* Auf sehr kleinen Covern nur der Titel: Namen würden sonst mitten im Wort brechen (T90). */
 @container (max-width: 96px) {
-  .cover-fallback { padding: var(--space-2) var(--space-2) var(--space-2) var(--space-2); }
+  .cover-fallback { padding: var(--space-2) var(--space-2) calc(25cqi + var(--space-1)); }
   .cover-fallback-author { display: none; }
 }
 
-.cover-badges {
-  position: absolute; top: 8px; left: 8px; right: 8px;
-  display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-1);
-  flex-wrap: wrap;
-  pointer-events: none;
-}
-.cover-badge-stack {
-  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1);
-}
+/* Status, Besitz und Priorität stehen unter dem Cover, damit auf dem Bild kein Titel verdeckt ist. */
+.cover-badge-stack { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1); }
+.cover-badge-stack:empty { display: none; }
 .badge { white-space: nowrap;
   background: var(--ink); color: var(--paper);
 }
@@ -233,7 +253,7 @@
 .book-series { margin: var(--space-1) 0 0; }
 .book-progress { margin: var(--space-3) 0 var(--space-2); font-size: var(--text-sm); font-weight: 700; color: var(--ink); }
 .book-progress-bar { height: 0.5rem; border: 1px solid var(--line-strong); border-radius: 999px; /* kit-ok: Pille */ background: var(--paper-2); overflow: hidden; }
-.book-progress-bar > span { display: block; height: 100%; width: 0; background: var(--red); }
+.book-progress-bar > span { display: block; height: 100%; width: var(--value, 0); background: var(--red); }
 .book-head-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .book-head-actions > .btn { flex: 1 1 9rem; min-height: 44px; }
 .book-head-actions > .btn[hidden] { display: none; }

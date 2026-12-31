@@ -4,7 +4,7 @@
 >
 > **Quelle der Wahrheit:** Das Bauhaus-Kit (`web/kit/css/`: Tokens, Komponenten, Shell, Bunt, Hintergründe, Seitenleiste, Reader; Regeln in `kit/RULES.md`), `web/css/` (eigene Styles der Bibliothek), `web/index.html` (App-Shell), `web/js/*.js` (Aufbau der Seiten). Wenn dieses Dokument und der Code sich widersprechen, gilt der Code, und dieses Dokument wird nachgezogen.
 >
-> **Stand:** 25.12.2026, nach der Umstellung auf das Bauhaus-Kit 0.6.0. Die Bilder in `docs/screenshots/` stammen teilweise von **vor** dem Handy-Umbau (v0.3.29) (Großbuchstaben überall, sechs Ziele in der unteren Leiste, Schnell-Hinzufügen-Leiste auf dem Handy). Bei Abweichungen gelten die Regeln hier, nicht die Bilder.
+> **Stand:** 31.12.2026, Version 0.7.0 mit Bauhaus-Kit 0.13.0. `tests/e2e/design.spec.mjs` misst die Regeln des Kits auf elf Seiten in fünf Größen, bei Tag und Nacht. Die Bilder in `docs/screenshots/` stammen teilweise von **vor** dem Handy-Umbau (v0.3.29) (Großbuchstaben überall, sechs Ziele in der unteren Leiste, Schnell-Hinzufügen-Leiste auf dem Handy). Bei Abweichungen gelten die Regeln hier, nicht die Bilder.
 
 ---
 
@@ -426,7 +426,7 @@ Neue Ebenen MÜSSEN in diese Tabelle passen. Keine Werte wie `9999`.
 ### 9.1 Ebenen der Navigation
 
 1. **Hauptziele** (Desktop: Kopf-Tabs, Handy: untere Leiste). Wenige, feste Ziele.
-2. **Seitenleiste** (nur Desktop, ein-/ausblendbar, links oder rechts): Darstellung, globale Suche, Ansicht, Aktionen, Konto. Auf dem Handy gibt es **keine** Seitenleiste; ihre Inhalte liegen auf den Seiten „Suche“ und „Mehr“ und im Filter-Blatt.
+2. **Seitenleiste** (nur Desktop, ein-/ausblendbar, links oder rechts): Darstellung, globale Suche, Ansicht (nur auf „Bücher“), Aktionen, Konto. Bis 1200 px startet sie zugeklappt. Auf dem Handy gibt es **keine** Seitenleiste; ihre Inhalte liegen auf den Seiten „Suche“ und „Mehr“ und im Filter-Blatt.
 3. **Bereiche innerhalb einer Seite** (Tabs, siehe Abschnitt 11, oder einklappbare Abschnitte).
 4. **Dialoge** für abgeschlossene Aufgaben (Hinzufügen, Bearbeiten, Teilen), nie für Navigation.
 
@@ -434,7 +434,7 @@ Neue Ebenen MÜSSEN in diese Tabelle passen. Keine Werte wie `9999`.
 
 | Desktop (Kopf-Tabs) | Handy (untere Leiste, **fünf feste Ziele**) |
 | --- | --- |
-| Übersicht · Bücher · Entdecken · Zitate · Lesekreis (nur mit Konto) · Statistik | Übersicht · Bücher · Suche · Entdecken · Mehr |
+| Übersicht · Bücher · Entdecken · Zitate · Tagebuch · Lesekreis (nur mit Konto) · Statistik | Übersicht · Bücher · Suche · Entdecken · Mehr |
 
 - Auf dem Handy sind es **immer genau fünf** Ziele. Keine wechselnden Ziele, kein sechstes, kein Menü daneben.
 - „Mehr“ ist eine ruhige Zeilenliste (siehe 12.8), nicht ein Menü-Overlay.
@@ -655,13 +655,13 @@ Kachel: `--paper`, `1px solid var(--line)`, Radius 2 px, Innenabstand 14 px, `ov
 ```
 page-head            "27 Bücher" / BÜCHER / [Auswählen]
 Hinweis-Streifen     nur wenn etwas zu tun ist (Vorschläge, Leihfrist), Farbstrich links
-Schnell-Hinzufügen   nur Desktop, ein-/ausblendbar
-toolbar              Suchfeld (wächst) · [Filter (n)] · [Schnell hinzufügen]
+toolbar              Suchfeld (wächst) · [Filter (n)]
   toolbar-filters    Desktop: Fläche unter der Leiste; Handy: Blatt von unten
 Inhalt               Regale (horizontal) ODER Raster (normal), umschaltbar
 bulk-bar             nur im Auswahlmodus, sticky unten
 ```
 
+- **Ein Weg zum neuen Buch:** „+ Buch“ in der Kopfzeile. Keine zweite Eingabeleiste auf der Seite.
 - **Regale:** `.shelf-section` mit Kopf und horizontal scrollender Reihe (`.shelf-row`, `scroll-snap-type: x proximity`, Karten 176 px x `--cover-scale`). Pfeilknöpfe zum Schieben nur am Desktop.
 - **Raster:** `grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(172px * var(--cover-scale))), 1fr)); gap: 24px 18px;`
 - **Filter:** Der Knopf heißt „Filter“ und zeigt die Anzahl aktiver Filter in Klammern. Auf dem Handy öffnet er ein **Blatt von unten** (`border-radius: 18px 18px 0 0`, max. 82dvh, Kopf mit Titel „Filter“ und Knopf „Fertig“, Abdunklung dahinter). Innen: Segmente für Bestand und Status, Auswahllisten für Regal, Genre, Tag, Besitz, Sortierung, unten Aktionen in voller Breite.
@@ -674,7 +674,7 @@ bulk-bar             nur im Auswahlmodus, sticky unten
   <div class="book-cover-wrap">
     <div class="book-cover-frame">               <!-- 2:3, Rahmen line-strong, Radius 2 -->
       <img class="book-cover-img"> | .cover-fallback
-      <div class="cover-badges">…Status, Format…</div>
+      <span class="cover-fmt">…Format…</span>
       <div class="cover-progress"><div class="cover-progress-fill"></div></div>   <!-- 5 px, rot -->
     </div>
   </div>
@@ -683,12 +683,14 @@ bulk-bar             nur im Auswahlmodus, sticky unten
   </a>
   <span class="book-author">…</span>             <!-- 0,8125rem muted, 1 Zeile -->
   <div class="book-foot">…Bewertung, Jahr…</div>
+  <div class="cover-badge-stack">…Status, Besitz, Priorität…</div>
 </article>
 ```
 
 - Die ganze Karte ist klickbar über einen gestreckten Link (`::after { inset: 0 }`); Knöpfe in der Karte liegen darüber (`z-index`).
 - Badges sind **nur Zustände** (Liest, Gelesen, Abgebrochen, Format, Ohne Datei, Privat, Geteilt), nie Werbung.
-- **Platzhalter ohne Bild:** `--surface`-Fläche mit 5-px-Strich links in einer aus der ID abgeleiteten Akzentfarbe (`accentFor(id)` → red/blue/yellow/ink), Titel in Serif oben, Autor fett unten. Weitere Stile wählbar (Bauhaus, Konstruktiv, Memphis, Leinen, …).
+- **Platzhalter ohne Bild:** `--surface`-Fläche mit Titel in Serif oben, Autor fett darunter und einem Streifen aus Kreis, Quadrat und Viertelkreis am unteren Rand. Welche der vier Folgen erscheint, hängt an der ID (`data-accent`). Der Streifen kommt aus dem CSS und kostet kein Element. Weitere Stile wählbar (Bauhaus, Konstruktiv, Memphis, Leinen, …).
+- Auf dem Bild stehen nur Format und Fortschritt. Status, Besitz und Priorität stehen unter dem Cover, damit kein Titel verdeckt ist.
 - Overlays auf dem Cover sind abschaltbar (Fortschritt, Format, Bewertung, Status, Serie, Lesezeit) über `data-*` am `<html>`.
 
 ### 12.4 Detailseite
@@ -708,22 +710,25 @@ bulk-bar             nur im Auswahlmodus, sticky unten
 
 ### 12.5 Entdecken: einklappbare Bereiche
 
-Jeder Bereich ist ein Panel mit `<details>`; die Zusammenfassung trägt `h2.shelf-title` + `.meta-label`, rechts ein `+` bzw. `–`. Welche Bereiche zu sind, merkt sich `localStorage`. Reihenfolge: das Spielerische oben (Überraschung), das Persönliche (aus deinem Regal, Mitleser), dann das Allgemeine (Bestenlisten, externe Empfehlungen, Linksammlung), die große Grafik (Buchuniversum) zuletzt.
+Jeder Bereich ist ein Panel mit `<details>`; die Zusammenfassung trägt `h2.shelf-title` + `.meta-label`, rechts ein `+` bzw. `–`. Welche Bereiche zu sind, merkt sich `localStorage` (`web/js/fold.js`). Am Handy starten OpenLibrary, Linksammlung und Buchuniversum zugeklappt. Lange Listen zeigen zuerst 3 (Handy) oder 6 bis 10 Einträge und darunter „Alle … ansehen“. Eine Auswahl aus mehr als fünf Listen ist ein Auswahlfeld, keine Knopfreihe. Reihenfolge: das Spielerische oben (Überraschung), das Persönliche (aus deinem Regal, Mitleser), dann das Allgemeine (Bestenlisten, externe Empfehlungen, Linksammlung), die große Grafik (Buchuniversum) zuletzt.
 
 ### 12.6 Statistik
 
 ```
-page-head
-kpi-grid         5 KPI-Karten, Oberstrich rot / blau / gelb / tinte / tinte
-charts-grid      SVG-Diagramme nebeneinander (min. 320 px)
-Abschnitte       shelf-title + Inhalt: Lesetage & Streaks (Heatmap), Leseziele, Leseprofil, Backlog,
-                 Genres (bar-list), Bewertungen, Autoren, Eckdaten, Zuletzt gelesen (Tabelle)
+page-head        Jahr · Jahresrückblick
+kpi-grid         4 KPI-Karten: Bücher, Seiten, Bewertung, Autoren
+Lesetage         Lesesträhne, Rekord, Heatmap
+charts-grid      Bücher und Seiten pro Monat, der Schalter „Am Ende / Verteilt“ steht am Diagramm
+Aufklappbar      Lesejahr, Leseziele, Leseprofil, Ungelesene Bücher, Genres, Bewertungen, Autoren, Rekorde, Zuletzt gelesen
+stats-foot       Als PNG
 ```
-KPI-Karte: `--surface`, Haarlinie, **3 px Farbstrich oben**, Radius 2 px, Innenabstand 18 px; Label als `.meta-label` oben, Zahl in Display unten, Untertitel `.kpi-sub`. Auf dem Handy nimmt die letzte ungerade Karte die volle Breite. Tabellen werden auf dem Handy zu gestapelten Zeilen (`thead` ausgeblendet). Export als PNG ist eine Nebenaktion im Seitenkopf.
+Am Handy sind alle aufklappbaren Bereiche am Anfang zu, am Desktop nur die reinen Listen. Die Zeile unter dem Titel nennt das Wichtigste schon im zugeklappten Zustand. Sind alle Werte gleich, entfallen die Balken. Rot steht nie für einen Messwert, erreichte Ziele sind grün.
+
+KPI-Karte: `--surface`, Haarlinie, **3 px Farbstrich oben**, Radius 2 px, Innenabstand 18 px; Label als `.meta-label` oben, Zahl in Display unten, Untertitel `.kpi-sub`. Tabellen werden auf dem Handy zu gestapelten Zeilen (`thead` ausgeblendet).
 
 ### 12.7 Listen-Seite (Zitate)
 
-Liste zuerst. „Zitat hinzufügen“ und „Aus KOReader oder Kindle importieren“ liegen als `<details class="quotes-fold">` mit Haarlinien oben/unten *über* der Liste, aber zugeklappt. Filter als Segmente. Zitatkarte: Serif-Text, Quelle als `.meta-label`, Aktionen klein darunter.
+Liste zuerst. Im Seitenkopf „Zitat hinzufügen“ (öffnet das Formular) und „Zitate wiederholen“, darunter Suche und „Filter (n)“, der die Segmente öffnet. „Importieren und exportieren“ liegt zugeklappt am Ende der Seite. Zitatkarte: Serif-Text, Quelle als `.meta-label`, Aktionen klein darunter.
 
 ### 12.8 „Mehr“ (Handy)
 
@@ -743,6 +748,8 @@ Großes Feld (52 px, 1,0625rem). Ohne Eingabe: Schnellwahl als runde Chips (Rega
 ### 12.10 Reader (Vollbild)
 
 `html.is-reading` blendet Kopfzeile, Fußzeile, untere Leiste und Seitenleiste aus. Inhalt max. 780 px breit, Leiste oben (`.reader-bar` aus dem Kit: Zurück, Kapitelauswahl, Aktionen, Knopf „Schrift“ für Schriftart, Größe, Abstand und Breite), Text in Serif mit Zeilenhöhe 1,72.
+
+Bis 960 px treten beide Leisten beim Weiterlesen zurück (`web/js/reader-bars.js`), unten bleibt eine Zeile mit der Stelle. Ein Tipp auf diese Zeile, Zurückscrollen oder das Ende des Kapitels holt sie wieder. Der Weg zurück liegt außerhalb des Kapitelrahmens, weil Safari Tipps aus Rahmen ohne Skripte nicht meldet.
 
 ### 12.11 Öffentliche Seiten
 

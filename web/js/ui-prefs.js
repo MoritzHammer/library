@@ -133,7 +133,8 @@ export function renderPageWidthBlock(host) {
 export function applySidebarPrefs(prefs = readPrefs()) {
   const remembered = prefs.sidebarOpen !== null && prefs.sidebarOpen !== undefined;
   setSidebar({
-    open: remembered ? Boolean(prefs.sidebarOpen) : prefs.sidebarDefault !== 'closed',
+    // Bis 1200 px nimmt die offene Leiste dem Inhalt zu viel Platz (kit/RULES.md).
+    open: remembered ? Boolean(prefs.sidebarOpen) : prefs.sidebarDefault !== 'closed' && !window.matchMedia('(max-width: 1200px)').matches,
     side: prefs.sidebarSide === 'left' ? 'left' : 'right',
   }, { remember: false });
 }

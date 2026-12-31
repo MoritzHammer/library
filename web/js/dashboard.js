@@ -11,10 +11,7 @@ import { openDayLog } from './day-log.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
-// Handy (<= 960 px): Lese-Panel startet eingeklappt, damit die Widgets ohne Scrollen sichtbar sind.
-const isMobileLayout = () => window.matchMedia('(max-width: 960px)').matches;
-
-export async function renderDashboardView({ viewRoot, books, me, shelves = null, tags = null, toast, onRefresh, onOpenAdd, quoteHtml = '', quoteLong = false, wireQuote = null }) {
+export async function renderDashboardView({ viewRoot, books, me, shelves = null, tags = null, toast, onRefresh, quoteHtml = '', quoteLong = false, wireQuote = null }) {
   render(viewRoot, html`
     <div class="page-head">
       <div>
@@ -95,18 +92,17 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
         <h1 class="section-title">ÜBERSICHT</h1>
       </div>
       <div class="page-head-meta">
-        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log" aria-controls="dash-log-panel" aria-expanded="${todayDone || isMobileLayout() ? 'false' : 'true'}" title="${todayDone ? 'Weiteres Lesen für heute eintragen' : 'Lesefortschritt für heute eintragen'}">
-          <span class="only-desktop">${todayDone ? '+ Weiteres Lesen loggen' : '+ Heute gelesen'}</span><span class="only-mobile">Lesen eintragen</span>
+        <button type="button" class="btn btn--primary btn--sm" id="dash-toggle-log" aria-controls="dash-log-panel" aria-expanded="false" title="${todayDone ? 'Weiteres Lesen für heute eintragen' : 'Lesefortschritt für heute eintragen'}">
+          <span class="only-desktop">${todayDone ? 'Weiteres Lesen eintragen' : 'Lesen eintragen'}</span><span class="only-mobile">Lesen eintragen</span>
         </button>
-        <button type="button" class="btn btn--outline btn--sm only-desktop" id="dash-add-book" title="Neues Buch hinzufügen">+ Buch</button>
         <button type="button" class="btn btn--outline btn--sm only-desktop" id="dash-customize" aria-pressed="false" title="Widgets anordnen, verkleinern oder ergänzen (Alt + ↑ und Alt + ↓ verschieben das markierte Widget)">Anpassen</button>
       </div>
     </div>
 
-    <section class="panel dash-log-panel u-mb-s6" id="dash-log-panel" ${todayDone || isMobileLayout() ? 'hidden' : ''} aria-label="Lesefortschritt eintragen">
+    <section class="panel dash-log-panel u-mb-s6" id="dash-log-panel" hidden aria-label="Lesefortschritt eintragen">
       <div class="panel-head">
         <div>
-          <h2 class="shelf-title">Heute gelesen</h2>
+          <h2 class="panel-title">Heute gelesen</h2>
           <span class="meta-label">Auch für vergangene Tage</span>
         </div>
         <button type="button" class="icon-btn" id="dash-close-log" aria-label="Panel schließen" title="Panel schließen"><span aria-hidden="true">✕</span></button>
@@ -322,7 +318,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
     const idx = card ? Number(card.dataset.idx) : -1;
 
     if (t.closest('[data-widget-retry]')) {
-      await renderDashboardView({ viewRoot, books, me, toast, onRefresh, onOpenAdd, quoteHtml, quoteLong, wireQuote });
+      await renderDashboardView({ viewRoot, books, me, toast, onRefresh, quoteHtml, quoteLong, wireQuote });
       return;
     }
     const add = t.closest('[data-add]');
@@ -377,7 +373,7 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
       bump.disabled = true;
       try {
         await api.logActivity({ book_id: bump.dataset.dashBump, log_date: ctxBase.todayStr, pages_read: pages, minutes_read: 0, update_book_progress: true });
-        toast?.(`+${pages} Seiten geloggt.`, 'ok');
+        toast?.(`+${pages} Seiten eingetragen.`, 'ok');
         await onRefresh?.();
       } catch (err) {
         toast?.(err.message, 'error');
@@ -462,6 +458,18 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
     moveSlot(from, to, false);
   });
 
+  // Wochentage: ein Tab-Stopp, Pfeiltasten wechseln den Tag.
+  root.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    const day = step && e.target instanceof Element ? e.target.closest('.dash-bars [data-day-log]') : null;
+    const next = day && (step > 0 ? day.nextElementSibling : day.previousElementSibling);
+    if (!next) return;
+    e.preventDefault();
+    day.tabIndex = -1;
+    next.tabIndex = 0;
+    next.focus();
+  });
+
   // Lese-Panel "Heute gelesen"
   $('#dash-toggle-log', viewRoot)?.addEventListener('click', () => {
     const p = $('#dash-log-panel', viewRoot);
@@ -478,7 +486,6 @@ export async function renderDashboardView({ viewRoot, books, me, shelves = null,
     toggle?.setAttribute('aria-expanded', 'false');
     toggle?.focus();
   });
-  $('#dash-add-book', viewRoot)?.addEventListener('click', () => onOpenAdd?.());
 
   viewRoot.querySelectorAll('[data-quick-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {

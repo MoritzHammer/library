@@ -25,7 +25,7 @@ export const TOUR_STEPS = [
   { route: '#/discover', sel: '#booklists-section', title: 'Bestenlisten', text: 'Bestenlisten zeigen bekannte Titel. Bücher, die bei dir schon stehen, erkennst du sofort.' },
   { route: 'book', needsBook: true, sel: '#btn-share-book', title: 'Teilen und QR-Code', text: 'Teilen erzeugt einen Link und einen QR-Code zur Buchseite. Die Freigabe lässt sich widerrufen.' },
   { route: '#/quotes', sel: '#view-root .page-head', title: 'Zitate', text: 'Zitate sammelst du aus deinen Büchern oder importierst sie aus Kindle-Clippings.' },
-  { route: '#/stats', sel: '#btn-export-png', title: 'Statistik', text: 'Die Statistik zeigt Lesezeiten und Ziele. Als PNG speicherst oder teilst du sie.' },
+  { route: '#/stats', sel: '#view-root .page-head', title: 'Statistik', text: 'Die Statistik zeigt Lesezeiten und Ziele. Ganz unten speicherst oder teilst du sie als PNG.' },
   { route: '#/settings/hilfe', sel: '#sec-tastenbefehle', title: 'Tastenbefehle', text: 'Mit ? siehst du alle Kürzel, zum Beispiel G und S für die Statistik.', desktopOnly: true },
   { route: '#/settings/hilfe', sel: '#sec-einrichtung', title: 'Einrichtung und Tour', text: 'Die Einrichtung und diese Tour startest du jederzeit wieder.' },
   { route: '#/', sel: '#btn-open-public-requests', title: 'Anfragen und Ablage', text: 'Als Admin siehst du hier Buchanfragen und die Ablage für öffentliche Downloads.', adminOnly: true, desktopOnly: true },

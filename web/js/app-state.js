@@ -13,9 +13,6 @@ export const state = {
   // scope/owner wirken serverseitig: 'mine' ist Standard, fremde Bücher erscheinen nur bei freigegebenen Büchern und gewähltem Filter.
   filter: { q: '', status: 'all', genre: 'all', shelf: 'all', files: 'all', sort: 'added_desc', view: 'shelves', scope: 'mine', owner: 'all', tags: [] },
   mobileFiltersOpen: false,
-  // T27: Schnell-hinzufügen-Leiste; null = noch nicht geladen (Standard: sichtbar).
-  quickAddHidden: null,
-  quickAddDraft: '',
   stats: { year: String(new Date().getFullYear()), mode: 'finished', initialized: false },
   discoverMood: 'all',
   bulkMode: false,

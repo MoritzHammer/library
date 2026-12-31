@@ -5,19 +5,10 @@ import { html, render } from '/kit/js/dom.js';
 import { api } from './api.js';
 import { formatDate } from './dates.js';
 import { $, confirmDialog } from './ui.js';
+import { exportQuotesCsv, exportQuotesMd, sourceLabel } from './quote-export.js';
 import { openQuoteReviewDialog } from './quote-review.js';
 import { mountCategoryPicker, openCategoryManager, quoteCats, quoteShareButtonHtml, shareQuote } from './quote-tools.js';
 import { openEditQuoteModal, parseRatingVal, renderRatingOptions } from './quote-edit.js';
-
-function fmtDate(iso) {
-  return formatDate(iso, '');
-}
-
-function sourceLabel(src) {
-  if (src === 'koreader') return 'KOReader';
-  if (src === 'kindle') return 'Kindle';
-  return '';
-}
 
 const QUOTES_PAGE_SIZE = 80;
 
@@ -26,6 +17,7 @@ const quotesState = {
   q: '',
   category: '',
   minRating: 0,
+  filtersOpen: false,
   sort: 'newest',
   items: [],
   categories: [],
@@ -122,6 +114,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
     return String(b.created_at || '').localeCompare(String(a.created_at || ''));
   });
 
+  const filterCount = [quotesState.favoritesOnly, quotesState.category, quotesState.minRating > 0].filter(Boolean).length;
   const sortedBooks = [...(books || [])].sort((a, b) => a.title.localeCompare(b.title, 'de'));
 
   render(viewRoot, html`
@@ -130,14 +123,15 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
         <h1 class="section-title">Zitate</h1>
       </div>
       <div class="page-head-meta">
+        <button type="button" class="btn btn--outline btn--sm" id="btn-quote-add" aria-expanded="false" aria-controls="quote-add-box">Zitat hinzufügen</button>
         <button type="button" class="btn btn--outline btn--sm" id="btn-quote-review" title="Zitate aus deiner Liste wiederholen (höchstens 5 am Tag)">
           Zitate wiederholen
         </button>
       </div>
     </div>
 
-    <details class="quotes-fold" id="quote-add-box">
-      <summary class="quotes-fold-head">Zitat hinzufügen</summary>
+    <section class="panel u-mb-s4" id="quote-add-box" aria-labelledby="quote-add-title" hidden>
+      <h2 class="panel-title u-mb-s3" id="quote-add-title">Zitat hinzufügen</h2>
       ${sortedBooks.length ? html`
         <form class="u-flex u-col u-gap-s3" id="quote-add-form">
           <div class="form-grid">
@@ -190,39 +184,21 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
           </div>
         </form>
       ` : html`<p class="body-copy">Lege zuerst mindestens ein Buch in deiner Bibliothek an, um Zitate zuzuordnen.</p>`}
-    </details>
-    <details class="quotes-fold" id="quote-import-box">
-      <summary class="quotes-fold-head">Aus KOReader oder Kindle importieren</summary>
-      <div class="quotes-import-row">
-        <button type="button" class="btn btn--outline btn--sm" id="btn-import-koreader" title="KOReader Markierungen (.json oder .sdr .lua) importieren">
-          KOReader (.json/.lua)
-        </button>
-        <input type="file" id="koreader-file-input" accept=".json,.lua,application/json,text/plain" hidden />
-        <button type="button" class="btn btn--outline btn--sm" id="btn-import-clippings" title="Markierungen aus Kindle My Clippings.txt importieren">
-          Kindle Clippings (.txt)
-        </button>
-        <input type="file" id="clippings-file-input" accept=".txt,text/plain" hidden />
-        <label class="checkbox-row" title="Bücher aus der Import-Datei, die noch nicht in deiner Bibliothek stehen, mit Titel und Autor anlegen">
-          <input type="checkbox" id="clippings-create-missing" checked />
-          <span>Fehlende Bücher anlegen</span>
-        </label>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-export-quotes-md" title="Gefilterte Zitate als Markdown-Datei exportieren">Export (.md)</button>
-        <button type="button" class="btn btn--outline btn--sm" id="btn-export-quotes-csv" title="Gefilterte Zitate als CSV-Datei exportieren">Export (.csv)</button>
-      </div>
-    </details>
+    </section>
 
     <div class="toolbar u-mb-s3">
       <div class="search-field">
         <label class="sr-only" for="quotes-search">Zitate durchsuchen</label>
         <input type="search" id="quotes-search" class="input" value="${quotesState.q}" placeholder="Zitate, Bücher, Autoren, Kategorien oder Notizen …" aria-label="Zitate durchsuchen" />
       </div>
+      <button type="button" class="btn btn--outline btn--sm" id="btn-quotes-filter" aria-expanded="${quotesState.filtersOpen}" aria-controls="quotes-filters">Filter${filterCount ? ` (${filterCount})` : ''}</button>
+    </div>
+
+    <div class="quotes-filter-row u-mb-s4" id="quotes-filters" ${quotesState.filtersOpen ? '' : 'hidden'}>
       <div class="seg-group" role="group" aria-label="Zitate filtern">
         <button type="button" data-qfilter="all" aria-pressed="${!quotesState.favoritesOnly}" title="Alle Zitate anzeigen">Alle (${quotesState.items.length})</button>
         <button type="button" data-qfilter="fav" aria-pressed="${quotesState.favoritesOnly}" title="Nur Lieblingszitate anzeigen"><span aria-hidden="true">★</span> Favoriten (${favCount})</button>
       </div>
-    </div>
-
-    <div class="quotes-filter-row u-mb-s4">
       <div class="quote-cat-bar" role="group" aria-label="Nach Kategorie filtern">
         <button type="button" class="quote-cat-chip${quotesState.category === '' ? ' is-active' : ''}" data-qcat="" aria-pressed="${quotesState.category === '' ? 'true' : 'false'}" title="Filter nach Kategorie zurücksetzen">Alle Kategorien</button>
         ${usedCats.map((cat) => html`
@@ -281,7 +257,7 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
             ${q.note ? html`<p class="quote-note">${q.note}</p>` : ''}
             <div class="quote-card-foot">
               <span class="meta-label">
-                ${[q.page_ref, sourceLabel(q.source), fmtDate(q.created_at)].filter(Boolean).join(', ')}
+                ${[q.page_ref, sourceLabel(q.source), formatDate(q.created_at)].filter(Boolean).join(', ')}
               </span>
               <div class="u-flex u-gap-s2 u-wrap">
                 ${q.file_id && q.chapter_idx != null ? html`<a class="btn btn--outline btn--sm" href="#/read/${q.book_id}/${q.file_id}?ch=${q.chapter_idx}&hl=${q.id}" title="Im Buch an dieser Stelle öffnen">Im Buch öffnen</a>` : ''}
@@ -304,68 +280,56 @@ function paint({ viewRoot, books, me, toast, onQuotesChanged }) {
         <p class="meta-label">
           ${quotesState.items.length
             ? 'Passe Suchbegriff, Kategorie oder Mindestbewertung an, um wieder Treffer zu sehen.'
-            : 'Speichere oben ein neues Zitat oder importiere Markierungen aus KOReader oder Kindle.'}
+            : 'Füge oben ein Zitat hinzu oder importiere unten Markierungen aus KOReader oder Kindle.'}
         </p>
       </div>
     `}
+
+    <details class="quotes-fold" id="quote-import-box">
+      <summary class="quotes-fold-head">Importieren und exportieren</summary>
+      <div class="quotes-import-row">
+        <button type="button" class="btn btn--outline btn--sm" id="btn-import-koreader" title="KOReader Markierungen (.json oder .sdr .lua) importieren">
+          KOReader (.json/.lua)
+        </button>
+        <input type="file" id="koreader-file-input" accept=".json,.lua,application/json,text/plain" hidden />
+        <button type="button" class="btn btn--outline btn--sm" id="btn-import-clippings" title="Markierungen aus Kindle My Clippings.txt importieren">
+          Kindle Clippings (.txt)
+        </button>
+        <input type="file" id="clippings-file-input" accept=".txt,text/plain" hidden />
+        <label class="checkbox-row" title="Bücher aus der Import-Datei, die noch nicht in deiner Bibliothek stehen, mit Titel und Autor anlegen">
+          <input type="checkbox" id="clippings-create-missing" checked />
+          <span>Fehlende Bücher anlegen</span>
+        </label>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-export-quotes-md" title="Gefilterte Zitate als Markdown-Datei exportieren">Export (.md)</button>
+        <button type="button" class="btn btn--outline btn--sm" id="btn-export-quotes-csv" title="Gefilterte Zitate als CSV-Datei exportieren">Export (.csv)</button>
+      </div>
+    </details>
   `);
+
+  $('#btn-quote-add', viewRoot)?.addEventListener('click', (e) => {
+    const box = $('#quote-add-box', viewRoot);
+    box.hidden = !box.hidden;
+    e.currentTarget.setAttribute('aria-expanded', String(!box.hidden));
+    if (!box.hidden) $('#qa-book', box)?.focus();
+  });
+  $('#btn-quotes-filter', viewRoot)?.addEventListener('click', (e) => {
+    const box = $('#quotes-filters', viewRoot);
+    box.hidden = !box.hidden;
+    quotesState.filtersOpen = !box.hidden;
+    e.currentTarget.setAttribute('aria-expanded', String(!box.hidden));
+  });
 
   $('#btn-quotes-more', viewRoot)?.addEventListener('click', () => {
     quotesState.limit += QUOTES_PAGE_SIZE;
     paint({ viewRoot, books, me, toast, onQuotesChanged });
   });
 
-  const downloadFile = (filename, content, mime) => {
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const exportWith = (fn) => () => {
+    if (visible.length) fn(visible);
+    else toast('Keine Zitate zum Exportieren.', 'info');
   };
-
-  $('#btn-export-quotes-md', viewRoot)?.addEventListener('click', () => {
-    if (!visible.length) return toast('Keine Zitate zum Exportieren.', 'info');
-    const byBook = new Map();
-    for (const q of visible) {
-      const key = `${q.book_title || 'Unbekannt'}${q.book_authors?.length ? ` (${q.book_authors.join(', ')})` : ''}`;
-      if (!byBook.has(key)) byBook.set(key, []);
-      byBook.get(key).push(q);
-    }
-    const lines = ['# Zitate', ''];
-    for (const [bookLabel, list] of byBook) {
-      lines.push(`## ${bookLabel}`, '');
-      for (const q of list) {
-        lines.push(`> ${String(q.quote_text || '').replace(/\n/g, '\n> ')}`);
-        const meta = [q.page_ref, q.rating != null ? `${q.rating}/10` : '', quoteCats(q).join(', '), fmtDate(q.created_at)].filter(Boolean).join(' | ');
-        if (meta) lines.push(`*${meta}*`);
-        if (q.note) lines.push('', q.note);
-        lines.push('');
-      }
-    }
-    downloadFile('zitate.md', lines.join('\n'), 'text/markdown;charset=utf-8');
-  });
-
-  $('#btn-export-quotes-csv', viewRoot)?.addEventListener('click', () => {
-    if (!visible.length) return toast('Keine Zitate zum Exportieren.', 'info');
-    const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['Buch', 'Autoren', 'Zitat', 'Notiz', 'Seite', 'Bewertung', 'Kategorien', 'Quelle', 'Datum'].map(csvCell).join(',');
-    const rows = visible.map((q) => [
-      q.book_title,
-      (q.book_authors || []).join('; '),
-      q.quote_text,
-      q.note || '',
-      q.page_ref || '',
-      q.rating ?? '',
-      quoteCats(q).join('; '),
-      sourceLabel(q.source),
-      fmtDate(q.created_at),
-    ].map(csvCell).join(','));
-    downloadFile('zitate.csv', [header, ...rows].join('\n'), 'text/csv;charset=utf-8');
-  });
+  $('#btn-export-quotes-md', viewRoot)?.addEventListener('click', exportWith(exportQuotesMd));
+  $('#btn-export-quotes-csv', viewRoot)?.addEventListener('click', exportWith(exportQuotesCsv));
 
   $('#btn-quote-review', viewRoot)?.addEventListener('click', () => {
     openQuoteReviewDialog({ toast });

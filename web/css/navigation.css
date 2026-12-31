@@ -5,6 +5,8 @@
 .mode-row--public { display: none; }
 body.is-public-view .mode-switch--public { display: inline-flex; }
 body.is-public-view .mode-row--public { display: flex; }
+/* Am Handy steht der Umschalter nur im Menü, sonst bricht der Name der App um. */
+@media (max-width: 640px) { body.is-public-view .nav-actions .mode-switch--public { display: none; } }
 
 .user-menu-slot { display: inline-flex; }
 .user-pill:focus-visible,
@@ -80,13 +82,16 @@ details.settings-more.panel { padding: 0; }
 details.settings-more.panel > .settings-more-sum { padding: var(--space-4) var(--space-4) 0; margin: 0; min-height: 52px; }
 details.settings-more.panel > .settings-more-body { padding: var(--space-2) var(--space-4) var(--space-4); }
 .settings-back { margin: 0; align-self: flex-start; }
-@media (min-width: 961px) {
-  .settings-layout { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: var(--space-7); align-items: start; }
+@media (min-width: 641px) {
+  .settings-layout { display: grid; grid-template-columns: 30% minmax(0, 1fr); gap: var(--space-5); align-items: start; }
   .settings-nav { position: sticky; top: 16px; }
   .settings-back { display: none; }
   .settings-nav-title { display: none; }
 }
-@media (max-width: 960px) {
+@media (min-width: 961px) {
+  .settings-layout { grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: var(--space-7); }
+}
+@media (max-width: 640px) {
   .settings-layout.is-page .settings-nav { display: none; }
   .settings-layout.is-list .settings-detail { display: none; }
 }
@@ -116,6 +121,9 @@ details.settings-more.panel > .settings-more-body { padding: var(--space-2) var(
 .sb-footer-links { margin-top: auto; }
 .sb-link { display: flex; align-items: center; min-height: var(--tap); font-size: var(--text-sm); font-weight: 700; }
 .sb-logout .btn { width: 100%; }
+
+/* Bei offener Seitenleiste ist das Suchfeld schon zu sehen, die Lupe wäre doppelt. */
+:root[data-sidebar="open"] body.has-app-sidebar #btn-header-search { display: none; }
 
 /* Globale Suche */
 .gs-wrap { position: relative; }
@@ -172,7 +180,6 @@ details.settings-more.panel > .settings-more-body { padding: var(--space-2) var(
 /* Handy (<= 960 px): keine Seitenleiste mehr. Ihre Inhalte liegen auf „Suche“, „Mehr“ und im Filter-Blatt. */
 @media (max-width: 960px) {
   #btn-header-search { display: none; }
-  #btn-direct-upload { display: none; }
 }
 
 /* ─── HANDY: NAVIGATION NEU ORDNEN (fünf Ziele, Mehr, Suche, Filter-Blatt, Kopfzeile) ─── */
@@ -188,9 +195,7 @@ details.settings-more.panel > .settings-more-body { padding: var(--space-2) var(
   body.has-bottom-nav .site-footer { padding-bottom: calc(60px + env(safe-area-inset-bottom)); /* kit-ok: Platz für die untere Leiste */ }
 }
 @media (max-width: 960px) {
-  /* Bücher-Seite: Titelsuche, Schnell-Knöpfe und Scan entfallen, „+ Buch“ steht in der Kopfzeile. */
-  body.has-bottom-nav .quick-add-bar,
-  body.has-bottom-nav .quick-add-toggle,
+  /* Bücher-Seite: Auswählen liegt im Filter-Blatt, „+ Buch“ steht in der Kopfzeile. */
   body.has-bottom-nav #btn-toggle-bulk { display: none; }
   body.has-bottom-nav .shelf-nav [data-scroll] { display: none; }
   /* Filter-Blatt von unten */

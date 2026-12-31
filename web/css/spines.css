@@ -193,11 +193,8 @@
   gap: var(--space-2);
 }
 
-.spine-deco-toggle[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
-}
+/* Der Name nennt den Stand schon, eine schwarze Fläche wäre hier lauter als die Bücher. */
+.spine-deco-toggle[aria-pressed="true"] { border-color: var(--ink); }
 
 .spine-ledge {
   height: 16px;

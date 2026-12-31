@@ -37,7 +37,7 @@ function template(state) {
       <section class="sidebar-section sb-search" aria-label="Suche">
         <div id="gs-root"></div>
       </section>
-      <section class="sidebar-section" aria-label="Ansicht">
+      <section class="sidebar-section" id="sb-view-section" aria-label="Ansicht">
         <span class="meta-label">Ansicht</span>
         <div class="seg-group sb-view" role="group" aria-label="Regale oder normale Ansicht">
           <button type="button" data-sb-view="shelves" aria-pressed="false" title="Als horizontale Regale anzeigen">Regale</button>
@@ -88,6 +88,9 @@ export function refreshSidebar() {
   const settingsLink = $('#btn-open-tools');
   if (/^#\/settings(\/|\?|$)/.test(location.hash)) settingsLink?.setAttribute('aria-current', 'page');
   else settingsLink?.removeAttribute('aria-current');
+  // Regale und Cover gehören zur Bücherseite. Auf anderen Seiten wären sie ohne Wirkung.
+  const viewSection = $('#sb-view-section');
+  if (viewSection) viewSection.hidden = !/^(#\/?(\?.*)?)?$/.test(location.hash);
   const view = state.filter?.view;
   document.querySelectorAll('[data-sb-view]').forEach((b) => {
     const isShelves = b.dataset.sbView === 'shelves';
@@ -174,4 +177,5 @@ export function initSidebar(deps) {
   initKitSidebar({ onChange: ({ open }) => writePrefs({ sidebarOpen: open }) });
   applySidebarPrefs();
   refreshSidebar();
+  window.addEventListener('hashchange', refreshSidebar);
 }

@@ -13,11 +13,14 @@ test.afterEach(async ({}, testInfo) => {
   expect(testInfo.pageErrors, 'keine JS-Fehler im Browser').toEqual([]);
 });
 
-test('Bereiche lassen sich einklappen und bleiben nach Neuladen zu', async ({ page }) => {
+test('Bereiche lassen sich einklappen und bleiben nach Neuladen zu', async ({ page, isMobile }) => {
   await page.goto('/app#/discover');
   const shelf = page.locator('[data-disc-section="regal"]');
   const universe = page.locator('[data-disc-section="universum"]');
   await expect(shelf).toHaveAttribute('open', '');
+  // Am Handy sind die hinteren Bereiche am Anfang zu, damit die Seite kurz bleibt.
+  await expect(page.locator('#universe-canvas-host')).toBeVisible({ visible: !isMobile });
+  if (isMobile) await universe.locator('summary').click();
   await expect(page.locator('#universe-canvas-host')).toBeVisible();
 
   await shelf.locator('summary').click();
@@ -27,7 +30,7 @@ test('Bereiche lassen sich einklappen und bleiben nach Neuladen zu', async ({ pa
 
   // Das toggle-Ereignis kommt erst nach dem Klick: vor dem Neuladen auf das Speichern warten.
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('bib_discover_closed') || '[]').sort()))
-    .toEqual(['regal', 'universum']);
+    .toEqual(isMobile ? ['links', 'openlibrary', 'regal', 'universum'] : ['regal', 'universum']);
   await page.reload();
   await expect(page.locator('[data-disc-section="ueberraschung"]')).toHaveAttribute('open', '');
   await expect(shelf).not.toHaveAttribute('open', '');
@@ -39,8 +42,7 @@ test('Bereiche lassen sich einklappen und bleiben nach Neuladen zu', async ({ pa
 
 test('Überraschungsbuch: Quelle wählen, ziehen, auf die Wunschliste setzen', async ({ page }) => {
   await page.goto('/app#/discover');
-  await page.locator('[data-surprise-source="fivebooks"]').click();
-  await expect(page.locator('[data-surprise-source="fivebooks"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#surprise-source').selectOption('fivebooks');
   const [req] = await Promise.all([
     page.waitForRequest('**/api/discover/surprise?*'),
     page.locator('#btn-surprise-draw').click(),
@@ -67,8 +69,9 @@ test('Überraschungsbuch: Quelle nicht erreichbar zeigt den Grund', async ({ pag
   await expect(page.locator('#btn-surprise-draw')).toBeEnabled();
 });
 
-test('Linksammlung: Quellen der Bestenlisten offen, weitere Gruppen aufklappbar, Links extern', async ({ page }) => {
+test('Linksammlung: Quellen der Bestenlisten offen, weitere Gruppen aufklappbar, Links extern', async ({ page, isMobile }) => {
   await page.goto('/app#/discover');
+  if (isMobile) await page.locator('[data-disc-section="links"] > summary').click();
   const own = page.locator('[data-link-group="bestenlisten"]');
   await expect(own).toHaveAttribute('open', '');
   await expect(own.locator('a').first()).toBeVisible();

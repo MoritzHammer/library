@@ -77,13 +77,13 @@ export const SPINE_ART = {
   },
   marbled(r) {
     const cols = ['red', 'blue', 'yellow', 'green', 'muted'];
-    let s = html`<rect class="f-paper" width="60" height="280"/>`;
+    const s = [html`<rect class="f-paper" width="60" height="280"/>`];
     for (let i = 0; i < 4; i += 1) {
       const y = 14 + i * 68 + int(r, -4, 4);
       const a = int(r, 4, 9);
-      s += html`<path class="f-${pick(r, cols)}" opacity=".24" d="M0 ${y}C20 ${y - a} 40 ${y + a} 60 ${y}V${y + 34}C40 ${y + 34 + a} 20 ${y + 34 - a} 0 ${y + 34}Z"/>`;
+      s.push(html`<path class="f-${pick(r, cols)}" opacity=".24" d="M0 ${y}C20 ${y - a} 40 ${y + a} 60 ${y}V${y + 34}C40 ${y + 34 + a} 20 ${y + 34 - a} 0 ${y + 34}Z"/>`);
     }
-    return s;
+    return html`${s}`;
   },
   paperback(r) {
     const band = pick(r, ['red', 'blue', 'green', 'yellow']);

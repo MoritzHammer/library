@@ -35,6 +35,7 @@ test('mehrere Kategorien an einem Zitat, filtern', async ({ page }) => {
   await page.locator('#qe-category').fill('Trost, Mut');
   await page.locator('#quote-edit-form [type="submit"]').click();
   await expect(card(page).locator('[data-qcat]')).toHaveText(['Humor', 'Mut', 'Trost']);
+  await page.locator('#btn-quotes-filter').click();
   await page.locator('.quotes-filter-row [data-qcat="Mut"]').click();
   await expect(page.locator('.quote-card')).toHaveCount(1);
   await page.locator('.quotes-filter-row [data-qcat=""]').click();
@@ -44,6 +45,7 @@ test('Kategorien umbenennen, zusammenlegen, löschen und anlegen', async ({ page
   page.on('dialog', (d) => d.accept());
   await page.goto('/app#/quotes');
   await shot(page, 'zitate');
+  await page.locator('#btn-quotes-filter').click();
   await page.locator('#btn-manage-cats').click();
   const field = (name) => page.getByLabel(`Name von ${name}`, { exact: true });
   await shot(page, 'kategorien');

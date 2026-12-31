@@ -66,7 +66,7 @@ test.describe('Öffentliche Bibliothek', () => {
 });
 
 test.describe('App', () => {
-  test('Jahresziel ist in Dashboard und Statistik gleich (T01)', async ({ page }) => {
+  test('Jahresziel ist in Dashboard und Statistik gleich (T01)', async ({ page, isMobile }) => {
     const doneThisYear = appBooks.filter((b) => b.finished_at.startsWith(String(YEAR))).length;
     expect(doneThisYear).toBeLessThan(appBooks.length);
 
@@ -75,7 +75,8 @@ test.describe('App', () => {
     await expect(goalKpi).toContainText(new RegExp(`${doneThisYear}\\s*von ${GOAL_TARGET}`));
 
     await page.goto('/app#/stats');
-    await expect(page.getByText(`Bücher: ${doneThisYear} / ${GOAL_TARGET}`)).toBeVisible();
+    if (isMobile) await page.locator('[data-disc-section="ziele"] > summary').click();
+    await expect(page.getByText(`Bücher: ${doneThisYear} von ${GOAL_TARGET}`)).toBeVisible();
   });
 
   test('Mobile Navigation: fünf Ziele unten, Mehr enthält den Rest', async ({ page }, testInfo) => {
