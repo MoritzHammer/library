@@ -53,6 +53,7 @@ src/
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
 ├── booklists.rs            # Bestenlisten (src/booklists/*.json), Abgleich mit der Bibliothek, Regale der öffentlichen Startseite
 ├── shares.rs               # One-Click-Share: Teilen-Links /s/{token} mit Download und QR-Code; Zitate unter /s/q/{token}, Buchseite dazu ohne Download
+├── shelf_shares.rs         # Regale öffentlich teilen (/s/r/{token}, Seite #/teilen): `what` nennt die Auswahl, z. B. jahr/2026, Inhalt entsteht bei jedem Aufruf neu, private Bücher fehlen immer (Migration 0054)
 ├── qr.rs                   # Eigener QR-Encoder (Byte-Modus, ECC M, Versionen 1-10) als SVG
 ├── circle/                 # Kreis: internes Teilen, Folgen, Anfragen, Feed, Gemeinsam lesen (settings, members, catalog, clone, requests, feed, group_reads, tests/)
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)
@@ -138,6 +139,7 @@ web/
     ├── shortcuts.js        # Globale Tastenbefehle (g + Buchstabe, ?) und Tastenübersicht
     ├── diary.js            # Tagebuch (#/tagebuch): Verlauf nach Monaten, Liste oder Cover, Filter in der Adresse
     ├── top-ten.js          # Top 10 des Jahres (#/top?jahr=): Plätze, Auswahl, Dialog zum Ordnen
+    ├── shelf-sharing.js    # Regale teilen (#/teilen): bindet die Seite aus dem Kit (shares.js, shelf.js) an /api/shelf-shares
     ├── top-ten-share.js    # Top 10 als Bild zum Teilen (1080 x 1920, dynamisch geladen)
     ├── stats-export.js     # PNG-Export der Statistik (exportiert auch die Zeichenhelfer)
     ├── year-review.js      # Jahresrückblick als Bilderserie (1080 x 1350, dynamisch geladen)

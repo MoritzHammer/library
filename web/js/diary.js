@@ -56,7 +56,7 @@ const memory = ({ years, entries }) => html`
   <section class="stack stack--tight" aria-labelledby="diary-memory"><h2 class="shelf-title" id="diary-memory">Heute vor ${years === 1 ? 'einem Jahr' : `${years} Jahren`}</h2>
     <ul class="diary-memories">${entries.map((e) => html`<li><a class="diary-memory" href="${bookLink(e)}">${cover(e)}<span class="diary-main"><span class="list-row-title">${e.title}</span>${stars(e)}</span></a></li>`)}</ul></section>`;
 
-const headHtml = (meta = '') => html`<div class="page-head"><div><h1 class="section-title">Tagebuch</h1></div><span class="meta-label" role="status">${meta}</span></div>`;
+const headHtml = (meta = '', share = '') => html`<div class="page-head"><div><h1 class="section-title">Tagebuch</h1></div><div class="row"><span class="meta-label" role="status">${meta}</span>${share}</div></div>`;
 
 const select = (name, label, options, value) => html`<select class="select" data-filter="${name}" aria-label="${label}">${options.map(([v, text]) => html`<option value="${v}" ${v === value ? 'selected' : ''}>${text}</option>`)}</select>`;
 
@@ -102,7 +102,7 @@ export async function renderDiaryView(root, hash) {
     const shown = entries.slice(0, limit);
     const left = entries.length - shown.length;
     render(root, html`
-      ${headHtml(filtered ? `${entries.length} von ${plural(all.length)}` : plural(all.length))}
+      ${headHtml(filtered ? `${entries.length} von ${plural(all.length)}` : plural(all.length), html`<a class="btn btn--sm" href="#/teilen${year ? `?was=jahr/${year}` : ''}">${year ? `${year} teilen` : 'Regale teilen'}</a>`)}
       <div class="stack stack--loose${grid ? '' : ' narrow'}">
         ${back.entries.length && !filtered ? memory(back) : ''}
         <div class="diary-tools">

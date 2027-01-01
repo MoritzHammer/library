@@ -22,6 +22,7 @@ Dieses Dokument beschreibt den **Ist-Zustand**. Offene Aufgaben stehen ausschlie
 | Inhalte & Öffentlich | `quotes/`, `public/`, `circle/` | Zitate und Kindle-Clippings, öffentliches Profil, Vorschläge, Wunschlisten-Reservierung |
 | Bestenlisten | `booklists.rs`, `booklists/*.json` | Eingebettete Top-100-Listen, Abgleich mit der Bibliothek (ISBN, sonst Titel und Nachname), Startseiten-Regale und Listencover |
 | Teilen | `shares.rs`, `qr.rs` | Öffentliche Buchseite `/s/{token}` mit Download und QR-Code; Zitate unter `/s/q/{token}`; eigener QR-Encoder ohne Abhängigkeit |
+| Regale teilen | `shelf_shares.rs` | Öffentliche Regale `/s/r/{token}`: Lesejahr, Top 10, Regal, Tag, Reihe, Genre, Autor, Listen |
 | Externe Provider | `providers/*` | Metadaten, Cover, Reihen, Community-Score, Wikidata |
 | REST-Handler | `api/{mod,books,extra,search,stats}.rs` | Dünne Adapter zwischen Axum und den Fachmodulen |
 | Sichtbarkeit & Protokoll | `visibility.rs`, `audit.rs` | Strikte Nutzer-Isolation (Besitzer, Freigabe, Filter) und Protokoll von Löschungen und Zusammenführungen |
@@ -87,6 +88,7 @@ Gesamtbackup (Snapshot plus Medien oder kontrollierter Stopp), externe Kopie, Re
 ## Sichtbarkeit und Teilen
 
 - Teilen per Link (`src/shares.rs`): `POST /api/books/{id}/share` liefert den aktiven Link oder legt einen an (128 Bit, base64url). `DELETE` widerruft ihn. Die Seite `/s/{token}` ist ohne Anmeldung erreichbar und zeigt nur Buchdaten, Cover, optional den Download und den QR-Code. Widerrufene oder unbekannte Links liefern 404.
+- Regale teilen (`src/shelf_shares.rs`): `GET /api/shelf-shares/auswahl` nennt, was sich teilen lässt, `GET /api/shelf-shares/vorschau?what=` zeigt es dem Besitzer, `POST /api/shelf-shares` liefert den bestehenden Link oder legt einen an, `DELETE /api/shelf-shares/{token}` beendet ihn. Gespeichert ist nur die Auswahl (`jahr/2026`, `regal/{id}`), der Inhalt wird bei jedem Aufruf aus Sicht des Besitzers gebaut. Öffentlich sind `/s/r/{token}`, `/daten`, `/cover/{buch}` (nur Bücher dieses Regals) und `/qr.svg`. Nach außen gehen Titel, Autoren, Seitenzahl, Bewertung und Cover. Mit `is_private` markierte Bücher fehlen. Wird ein Regal oder Tag gelöscht, löscht ein Trigger den Link. Eine umbenannte Reihe ist eine neue Auswahl.
 
 Jedes Buch gehört dem Nutzer in `books.added_by`. Standard ist privat: Andere Nutzer sehen und öffnen es nicht (Antwort 404, damit die Existenz nicht verraten wird). Gibt der Besitzer es frei (`books.shared = 1`), können andere es ansehen, lesen und herunterladen. Ändern, löschen und zusammenführen darf nur der Besitzer; bei Büchern ohne Besitzer nur der Admin (403 bei sichtbaren fremden Büchern).
 

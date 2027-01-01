@@ -359,7 +359,7 @@ export function createLibraryModals({
               <button type="submit" class="btn btn--primary" title="Neues Regal anlegen">Regal anlegen</button>
             </div>
           </form>
-          <p class="body-copy">Angepinnte Regale erscheinen direkt oben auf deiner Startseite. „Favoriten“ und „Kindle“ werden beim Anlegen automatisch gepinnt.</p>
+          <p class="body-copy">Angepinnte Regale erscheinen direkt oben auf deiner Startseite. „Favoriten“ und „Kindle“ werden beim Anlegen automatisch gepinnt. <a href="#/teilen">Regale als öffentliche Seite teilen</a></p>
 
           <section class="u-mt-s3 u-mb-s5 u-p-s3 panel" aria-label="Intelligentes Regal (aus Filterregel)">
             <div class="panel-head u-mb-s2">
@@ -673,7 +673,7 @@ export function createLibraryModals({
                         <button type="button" class="btn btn--outline btn--sm" data-sug-dig="${s.id}" title="Als digitales Buch hinzufügen">+ Digital</button>
                         <button type="button" class="btn btn--outline btn--sm" data-sug-dismiss="${s.id}" title="Vorschlag verwerfen">Verwerfen</button>
                       ` : ''}
-                      ${s.accepted_book_id ? html`<a href="#/book/${s.accepted_book_id}" class="btn btn--outline btn--sm" data-close-modal title="Übernommenes Buch öffnen">Zum Buch</a>` : ''}
+                      ${s.accepted_book_id ? html`<a href="#/book/${s.accepted_book_id}" class="btn btn--outline btn--sm" title="Übernommenes Buch öffnen">Zum Buch</a>` : ''}
                       <button type="button" class="btn btn--danger btn--sm" data-sug-del="${s.id}" title="Vorschlag löschen">Löschen</button>
                     </div>
                   </div>`;
@@ -787,7 +787,7 @@ export function createLibraryModals({
                         <span class="file-row-name">${b.title}</span>
                         <span class="meta-label">${statusLabel(b.status)}${b.rating ? `, ${fmtStars(b.rating)}` : ''}</span>
                       </div>
-                      <a href="#/book/${b.id}" class="btn btn--outline btn--sm" data-close-modal>Öffnen</a>
+                      <a href="#/book/${b.id}" class="btn btn--outline btn--sm">Öffnen</a>
                     </div>
                   `)}
                 </div>

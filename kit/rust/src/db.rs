@@ -14,7 +14,7 @@ use crate::{backup, KitConfig};
 const KEEP_BACKUPS: usize = 3;
 
 /// Eigene Tabellen des Kits, erkennbar am Anfang `kit_`. Migrationen der App fassen sie nicht an.
-const KIT_TABLES: [&str; 10] = [
+const KIT_TABLES: [&str; 11] = [
     "CREATE TABLE IF NOT EXISTS kit_cache (
         key TEXT PRIMARY KEY,
         body BLOB NOT NULL,
@@ -89,6 +89,16 @@ const KIT_TABLES: [&str; 10] = [
         action TEXT NOT NULL,
         payload TEXT NOT NULL,
         expires_at INTEGER NOT NULL
+    ) STRICT",
+    // Geteilte Regale (share.rs). Gesucht wird nach dem Hash, `sealed` zeigt dem Besitzer seinen Link wieder an.
+    "CREATE TABLE IF NOT EXISTS kit_shares (
+        id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        what TEXT NOT NULL,
+        hash TEXT NOT NULL UNIQUE,
+        sealed TEXT NOT NULL,
+        created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+        UNIQUE (user_id, what)
     ) STRICT",
 ];
 

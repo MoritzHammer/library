@@ -30,7 +30,7 @@ use crate::{
 const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 /// 128 Bit zufällig, base64url-kodiert (22 Zeichen). Quelle: ULID-Zufall, mit SHA-256 gemischt.
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     let mut h = Sha256::new();
     h.update(new_id().as_bytes());
     h.update(b":");
@@ -71,7 +71,7 @@ pub struct ShareOut {
     pub expires_at: Option<String>,
 }
 
-fn compute_expires_at(expires_days: i64) -> AppResult<Option<String>> {
+pub(crate) fn compute_expires_at(expires_days: i64) -> AppResult<Option<String>> {
     if expires_days == 0 {
         return Ok(None);
     }
@@ -356,7 +356,7 @@ pub async fn load_shared_quote(db: &SqlitePool, token: &str) -> AppResult<Shared
     Ok(SharedQuote { text: quote.quote_text, page_ref: quote.page_ref, book: load_book(db, quote.book_id).await? })
 }
 
-fn escape(raw: &str) -> String {
+pub(crate) fn escape(raw: &str) -> String {
     raw.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -364,7 +364,7 @@ fn escape(raw: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-fn html_response(status: StatusCode, body: String) -> Response {
+pub(crate) fn html_response(status: StatusCode, body: String) -> Response {
     (
         status,
         [
@@ -386,7 +386,7 @@ const STYLES: &str = r#"<link rel="stylesheet" href="/kit/css/tokens.css">
 <link rel="stylesheet" href="/css/books.css">
 <link rel="stylesheet" href="/css/share.css">"#;
 
-fn not_found_page() -> Response {
+pub(crate) fn not_found_page() -> Response {
     let body = format!(r#"<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Nicht gefunden</title>{STYLES}</head><body><main class="share-page"><h1>Nicht gefunden</h1><p class="meta-label">Dieser Link ist nicht mehr gültig.</p></main></body></html>"#);
     html_response(StatusCode::NOT_FOUND, body)
 }
@@ -670,7 +670,7 @@ pub async fn share_qr_svg(
     qr_response(&headers, &format!("/s/{token}"), "QR-Code zur Buchseite")
 }
 
-fn qr_response(headers: &HeaderMap, path: &str, label: &str) -> AppResult<Response> {
+pub(crate) fn qr_response(headers: &HeaderMap, path: &str, label: &str) -> AppResult<Response> {
     let origin = derive_origin(headers).ok_or_else(|| AppError::bad("Die Adresse des Servers ist unbekannt."))?;
     let code = qr::encode(format!("{origin}{path}").as_bytes()).map_err(AppError::bad)?;
     let svg = qr::to_svg(&code, label);

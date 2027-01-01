@@ -43,6 +43,7 @@ const PAGES = [
   { label: 'Lesekreis', hash: '#/circle', kw: 'lesekreis freunde', circle: true },
   { label: 'Statistik', hash: '#/stats', kw: 'lesestatistik ziele heatmap' },
   { label: 'Tagebuch', hash: '#/tagebuch', kw: 'verlauf gelesen gelesene bücher historie chronik lesetagebuch' },
+  { label: 'Regale teilen', hash: '#/teilen', kw: 'teilen öffentlich link verschicken buchrücken regal jahresliste freigabe qr' },
   { label: 'Top 10', hash: '#/top', kw: 'top ten beste bücher des jahres rangliste' },
   { label: 'Einstellungen', hash: '#/settings', kw: 'einstellungen konto darstellung bibliothek geräte hilfe verwaltung generell wartung profil' },
 ];
