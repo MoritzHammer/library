@@ -2,6 +2,7 @@
 // Gezeichnet wird ein SVG mit den Farben und Schriften des Kits, daraus die Druckdatei in voller Größe.
 import { $, html, render } from './dom.js';
 import { shelfDrawing, shelfFonts, shelfItems, shelfSorts, shelfTotals } from './shelf.js';
+import { systemNight } from './theme.js';
 import { openModal, toast } from './ui.js';
 
 const KEY = 'mh_poster';
@@ -196,13 +197,13 @@ const store = (value) => { try { localStorage.setItem(KEY, JSON.stringify(value)
 
 /** Dialog „Als Poster“ zu denselben Daten wie mountShelf, `sort` ist die Reihenfolge zu Beginn. */
 export async function openPoster(data, { sort = '' } = {}) {
-  const state = { format: 'a3', wide: false, night: false, file: 'pdf', own: [50, 70], ...read() };
+  const state = { format: 'a3', wide: false, file: 'pdf', own: [50, 70], ...read(), night: systemNight() };
   let order = sort;
   if (!['own', 'story'].includes(state.format) && !FORMATS[state.format]) state.format = 'a3';
   const pick = (key, label, options) => html`<div class="field"><span class="meta-label" id="poster-${key}">${label}</span>
     <div class="seg-group" role="group" aria-labelledby="poster-${key}">${options.map(([value, name]) => html`<button type="button" data-set="${key}" data-value="${value}" aria-pressed="${String(state[key]) === value}">${name}</button>`)}</div></div>`;
   const modal = openModal({
-    title: 'Als Poster', size: 'wide', focus: '#poster-format',
+    title: 'Als Poster', size: 'wide',
     body: html`<div class="poster-tool">
       <div class="poster-sheet" data-sheet aria-live="polite"></div>
       <div class="stack">
@@ -216,8 +217,8 @@ export async function openPoster(data, { sort = '' } = {}) {
         ${pick('night', 'Papier', [['false', 'Hell'], ['true', 'Dunkel']])}
         <div data-file>${pick('file', 'Datei', [['pdf', 'PDF zum Drucken'], ['jpg', 'Bild']])}</div>
         <p class="meta-label" data-hint role="status"></p>
-        <div class="form-actions"><button type="button" class="btn btn--primary" data-save>Poster sichern</button></div>
-      </div></div>`,
+      </div></div>
+      <div class="form-actions modal-actions"><button type="button" class="btn btn--primary" data-save>Poster sichern</button></div>`,
   });
   const { el } = modal;
   const save = $('[data-save]', el);

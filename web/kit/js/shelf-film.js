@@ -4,6 +4,7 @@ import { $, html, render } from './dom.js';
 import { fileName, handFile, posterStyles, posterSvg, STORY, toImage } from './shelf-poster.js';
 import { MONTHS } from './shelf-review.js';
 import { shelfFonts, shelfTotals } from './shelf.js';
+import { systemNight } from './theme.js';
 import { openModal, toast } from './ui.js';
 
 const PER_ITEM = 130; // Millisekunden je Werk, innerhalb der Grenzen für das Ganze.
@@ -103,7 +104,7 @@ async function prepareFilm(data, { night, sort, onStep }) {
 /** Dialog „Zeitraffer“ zu denselben Daten wie mountShelf. */
 export async function openFilm(data, { sort = '' } = {}) {
   const type = videoType();
-  const night = document.documentElement.classList.contains('is-night');
+  const night = systemNight();
   const modal = openModal({
     title: 'Zeitraffer', size: 'small',
     body: html`<div class="stack">

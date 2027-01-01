@@ -100,6 +100,7 @@
 /* Poster, siehe shelf-poster.js. Die Regeln mit .sheet gelten im Bild selbst. */
 .poster-tool { display: grid; gap: var(--space-5); }
 .poster-tool [hidden] { display: none; }
+.poster-tool .seg-group { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .poster-sheet { display: grid; place-items: center; min-height: 220px; padding: var(--space-4); background: var(--surface-2); }
 .poster-sheet img { width: auto; max-width: 100%; height: auto; max-height: 44vh; border: 1px solid var(--line); }
 @media (min-width: 641px) {

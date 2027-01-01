@@ -143,3 +143,23 @@ test('Wunschregal, zweites Regal, Einbetten und Empfehlung auf der öffentlichen
   expect(problems).toEqual([]);
   await guest.close();
 });
+
+test('Alle öffentlichen Seiten folgen dem Gerät, auch wenn die App auf Nacht steht', async ({ page, request }) => {
+  const book = await (await request.post('/api/books', { data: { title: 'Teilbuch Licht', authors: ['Kim Beispiel'], page_count: 100 } })).json();
+  books.push(book.id);
+  const link = await (await request.post(`/api/books/${book.id}/share`, { data: {} })).json();
+  const shelf = await (await request.post('/api/shelf-shares', { data: { what: 'alle' } })).json();
+  await page.addInitScript(() => { localStorage.setItem('mh_theme', 'night'); localStorage.setItem('mh_bunt', '1'); });
+  const look = () => page.evaluate(() => [...document.documentElement.classList].filter((c) => ['is-night', 'is-bunt'].includes(c)));
+  for (const path of ['/', '/u/local', `/s/${link.token}`, '/s/gibt-es-nicht', shelf.path, `${shelf.path}/einbetten`]) {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(path);
+    expect(await look(), path).toEqual([]);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(look, path).toEqual(['is-night']);
+  }
+  await shot(page, 'dunkel');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/app');
+  expect(await look()).toContain('is-night');
+});

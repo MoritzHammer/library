@@ -1,5 +1,6 @@
 // Umschalter: <div class="seg-group"> mit Knöpfen data-theme="day|night|system" und auf Wunsch "bunt".
 // Bunt liegt über Tag oder Nacht und braucht /kit/css/bunt.css. Tag, Nacht und System beenden Bunt.
+// Öffentliche Seiten tragen <html data-guest="wahl">: Sie beginnen mit dem Gerät, eine Wahl gilt bis zum Verlassen.
 // Ereignis: 'kit:theme' nach jedem Wechsel, zum Beispiel für Hintergrund und Reader.
 import { html } from './dom.js';
 
@@ -7,7 +8,14 @@ const KEY = 'mh_theme';
 const BUNT_KEY = 'mh_bunt';
 const dark = matchMedia('(prefers-color-scheme: dark)');
 
+const guest = document.documentElement.hasAttribute('data-guest');
+let visit = 'system'; // Wahl auf einer öffentlichen Seite
+
+/** Hell oder dunkel nach dem Gerät, zum Beispiel für Bilder zum Weitergeben. */
+export const systemNight = () => dark.matches;
+
 function store(key, value) {
+  if (guest) { if (key === KEY) visit = value ?? 'system'; return; }
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
@@ -15,6 +23,7 @@ function store(key, value) {
 }
 
 export function getTheme() {
+  if (guest) return visit;
   try { return localStorage.getItem(KEY) || 'system'; } catch { return 'system'; }
 }
 

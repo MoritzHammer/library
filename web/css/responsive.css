@@ -263,13 +263,10 @@ body {
   }
   .modal-dialog {
     max-height: 92dvh;
-    border-left: 0;
-    border-right: 0;
-    border-bottom: 0;
   }
   .modal-head { padding: var(--space-3) var(--space-4); }
   .modal-title { font-size: var(--title-sm); }
-  .modal-body { padding: var(--space-4) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom)); }
+  .modal-body { --pad: var(--space-4); }
 
   .recent-table thead { display: none; }
   .recent-table, .recent-table tbody, .recent-table tr, .recent-table td { display: block; width: 100%; }

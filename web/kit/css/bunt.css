@@ -62,6 +62,7 @@
 .is-bunt .panel:nth-of-type(3n+2) .panel-title { color: var(--yellow-deep); }
 .is-bunt .panel:nth-of-type(3n+3) .panel-title { color: var(--red); }
 .is-bunt .poster-card { padding: var(--space-2); border-radius: var(--radius-md); }
+.is-bunt .modal-actions { background: var(--bunt-paper-blue); }
 .is-bunt .modal-dialog { background: var(--bunt-paper-blue); border-color: var(--bunt-border-blue); border-top: 4px solid var(--red); }
 
 /* Der Umschalter selbst zeigt Bunt in Bunt. */

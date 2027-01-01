@@ -93,11 +93,6 @@
 }
 
 @media (max-width: 640px) {
-  .modal-dialog {
-    border-left: 0;
-    border-right: 0;
-    border-bottom: 0;
-  }
   .modal-dialog::before {
     flex-shrink: 0;
     pointer-events: none;
