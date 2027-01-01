@@ -6,6 +6,8 @@
     if (localStorage.getItem('lib_bunt_mode') === '1') localStorage.setItem('mh_bunt', '1');
     localStorage.removeItem('lib_bunt_mode');
   } catch (e) { /* Speicher gesperrt: ohne Bunt */ }
+  // Startseite und Profile (/, /u/…) sind öffentlich und folgen dem Gerät des Besuchers.
+  if (location.pathname.indexOf('/app') !== 0) document.documentElement.setAttribute('data-guest', 'wahl');
   var h = document.documentElement, bg = 'sanft', n = 40, w = 'standard', p = {};
   try {
     p = JSON.parse(localStorage.getItem('bib_ui_prefs') || '{}') || {};

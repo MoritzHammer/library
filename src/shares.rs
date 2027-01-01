@@ -378,8 +378,8 @@ pub(crate) fn html_response(status: StatusCode, body: String) -> Response {
         .into_response()
 }
 
-/// Styles der geteilten Seiten: Werte und Bausteine aus dem Kit, Platzhalter-Cover aus der App.
-const STYLES: &str = r#"<link rel="stylesheet" href="/kit/css/tokens.css">
+/// Hell oder dunkel nach dem Gerät des Besuchers (data-guest), dazu die Styles der geteilten Seiten: Werte und Bausteine aus dem Kit, Platzhalter-Cover aus der App.
+const STYLES: &str = r#"<script src="/kit/js/theme-boot.js"></script><link rel="stylesheet" href="/kit/css/tokens.css">
 <link rel="stylesheet" href="/kit/css/base.css">
 <link rel="stylesheet" href="/kit/css/components.css">
 <link rel="stylesheet" href="/css/app.css">
@@ -387,11 +387,11 @@ const STYLES: &str = r#"<link rel="stylesheet" href="/kit/css/tokens.css">
 <link rel="stylesheet" href="/css/share.css">"#;
 
 pub(crate) fn not_found_page() -> Response {
-    let body = format!(r#"<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Nicht gefunden</title>{STYLES}</head><body><main class="share-page"><h1>Nicht gefunden</h1><p class="meta-label">Dieser Link ist nicht mehr gültig.</p></main></body></html>"#);
+    let body = format!(r#"<!doctype html><html lang="de" data-guest><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Nicht gefunden</title>{STYLES}</head><body><main class="share-page"><h1>Nicht gefunden</h1><p class="meta-label">Dieser Link ist nicht mehr gültig.</p></main></body></html>"#);
     html_response(StatusCode::NOT_FOUND, body)
 }
 
-/// Seiten-HTML: Bauhaus-Layout aus der vorhandenen Stylesheet-Datei, keine Skripte, keine Drittanbieter.
+/// Seiten-HTML: Bauhaus-Layout aus der vorhandenen Stylesheet-Datei, ein Skript für Hell und Dunkel, keine Drittanbieter.
 ///
 /// `base` ist der Pfad des Links, `page` der Pfad dieser Seite (beim Zitat liegt die Buchseite darunter).
 pub fn render_share_page(book: &SharedBook, base: &str, page: &str, origin: &str) -> String {
@@ -456,7 +456,7 @@ pub fn render_share_page(book: &SharedBook, base: &str, page: &str, origin: &str
 
     format!(
         r#"<!doctype html>
-<html lang="de">
+<html lang="de" data-guest>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -539,7 +539,7 @@ pub fn render_quote_page(quote: &SharedQuote, token: &str, origin: &str) -> Stri
 
     format!(
         r#"<!doctype html>
-<html lang="de">
+<html lang="de" data-guest>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -807,7 +807,7 @@ mod tests {
         assert!(html.contains("noindex"));
         assert!(html.contains("Testbuch Teilen"));
         assert!(html.contains("<svg "), "QR-Code als Inline-SVG");
-        assert!(!html.contains("<script"));
+        assert_eq!(html.matches("<script").count(), 1, "nur theme-boot.js");
         assert!(!html.contains("moritz"), "keine Nutzerdaten auf der Seite");
         assert!(!html.contains("<b>"), "Beschreibung wird als Text ausgegeben");
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
@@ -851,7 +851,7 @@ mod tests {
         assert!(page.contains("Testbuch Teilen") && page.contains("S. 7") && page.contains(&format!("{base}/buch")));
         assert!(book.contains("Zum Zitat"));
         for html in [&page, &book] {
-            for private in ["<script", "Notiz", "Privatkram", "moritz", "herunterladen", "/download"] {
+            for private in ["<script>", "Notiz", "Privatkram", "moritz", "herunterladen", "/download"] {
                 assert!(!html.contains(private), "{private} steht auf der Seite");
             }
         }

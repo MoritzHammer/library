@@ -1,4 +1,4 @@
-/* Geteilte Buch- und Zitatseiten (src/shares.rs), ohne Anmeldung und ohne Skripte. */
+/* Geteilte Buch- und Zitatseiten (src/shares.rs), ohne Anmeldung. */
 .share-page { width: 100%; max-width: 980px; margin: 0 auto; padding: var(--space-6) var(--space-4) var(--space-7); }
 .share-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-6); }
 .share-grid { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: var(--space-6); align-items: start; }

@@ -1,5 +1,6 @@
 // Synchron im <head> laden: setzt Darstellung, Hintergrund und Seitenleiste vor dem ersten Zeichnen.
 // mh_theme ist 'day' oder 'night'. Fehlt der Wert, gilt die Einstellung des Geräts.
+// Öffentliche Seiten tragen <html data-guest>: Dort gilt immer das Gerät des Besuchers, nie die Wahl aus der App.
 // Eine Sperre (lock.js) verdeckt den Inhalt schon hier, sonst wäre er kurz zu sehen.
 // Hintergrund und Seitenleiste gelten nur, wenn <html> das Attribut data-bg bzw. data-sidebar trägt.
 (function () {
@@ -7,10 +8,13 @@
   function read(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
   function readObject(key) { try { return JSON.parse(read(key)) || {}; } catch (e) { return {}; } }
 
-  var saved = read('mh_theme');
-  var night = saved ? saved === 'night' : matchMedia('(prefers-color-scheme: dark)').matches;
-  root.classList.toggle('is-night', night);
-  root.classList.toggle('is-bunt', read('mh_bunt') === '1');
+  var guest = root.hasAttribute('data-guest');
+  var dark = matchMedia('(prefers-color-scheme: dark)');
+  var saved = guest ? null : read('mh_theme');
+  root.classList.toggle('is-night', saved ? saved === 'night' : dark.matches);
+  root.classList.toggle('is-bunt', !guest && read('mh_bunt') === '1');
+  // Ohne theme.js folgt die Seite dem Gerät von hier aus. data-guest="wahl" überlässt das theme.js.
+  if (root.getAttribute('data-guest') === '') dark.addEventListener('change', function () { root.classList.toggle('is-night', dark.matches); });
 
   var lock = readObject('mh_lock');
   var away = Date.now() - Number(read('mh_lock_seen'));

@@ -27,6 +27,6 @@ export function initTheme() {
   initKitTheme();
   document.addEventListener('click', (e) => {
     const btn = e.target instanceof Element ? e.target.closest('button[data-theme]') : null;
-    if (btn && btn.dataset.theme !== 'bunt') saveUiPref({ theme: btn.dataset.theme });
+    if (btn && btn.dataset.theme !== 'bunt' && !document.documentElement.hasAttribute('data-guest')) saveUiPref({ theme: btn.dataset.theme });
   });
 }
