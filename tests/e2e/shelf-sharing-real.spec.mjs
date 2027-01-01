@@ -97,3 +97,49 @@ test('eigenes Regal: Dialog führt zur Auswahl, geteilt steht es oben, gelöscht
   expect((await request.get(link.path)).status()).toBe(404);
   shelf = null;
 });
+
+test('Wunschregal, zweites Regal, Einbetten und Empfehlung auf der öffentlichen Seite', async ({ page, browser, request, baseURL }) => {
+  await request.put('/api/me/settings', { data: { accept_suggestions: true } });
+  const wish = await (await request.post('/api/books', { data: { title: 'Teilbuch Wunsch', authors: ['Kim Beispiel'], page_count: 200, ownership: 'none' } })).json();
+  books.push(wish.id);
+  const list = (await (await request.get('/api/shelves')).json()).find((s) => s.is_default);
+  await request.post('/api/books/bulk', { data: { book_ids: [wish.id], action: 'shelf', shelf_id: list.id } });
+  const share = async (what) => (await request.post('/api/shelf-shares', { data: { what } })).json();
+  const [wishes, year] = [await share('wunschliste'), await share('jahr/2026')];
+
+  const guest = await browser.newPage();
+  const problems = [];
+  guest.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+  await guest.goto(`${baseURL}${wishes.path}`);
+  await guest.getByRole('button', { name: 'Geschenk aussuchen' }).click();
+  await guest.getByRole('alertdialog').getByRole('button', { name: 'Anzeigen' }).click();
+  await guest.getByRole('button', { name: 'Ich schenke das' }).click();
+  await expect(guest.getByRole('button', { name: 'Doch nicht schenken' })).toBeVisible();
+  await shot(guest, 'wunsch');
+
+  await page.goto('/app#/teilen?was=wunschliste');
+  await expect(page.getByText('Ein Wunsch ist als Geschenk reserviert.')).toBeVisible();
+  await guest.getByRole('button', { name: 'Doch nicht schenken' }).click();
+  await expect(guest.getByRole('button', { name: 'Ich schenke das' })).toBeVisible();
+
+  await page.goto('/app#/teilen?was=jahr%2F2026');
+  await page.getByRole('button', { name: 'Zweites Regal dazu' }).click();
+  await page.getByLabel('Link zum zweiten Regal').fill(`${baseURL}${wishes.path}`);
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByText(`zusammen mit ${baseURL}${wishes.path}`)).toBeVisible();
+  await page.getByRole('button', { name: 'Einbetten' }).click();
+  await expect(page.frameLocator('.embed-frame').locator('.spine')).toHaveCount(3);
+
+  await guest.goto(`${baseURL}${year.path}`);
+  await expect(guest.locator('.spine')).toHaveCount(3);
+  await guest.getByLabel('Titel des Buchs').fill('Teilbuch Vorschlag');
+  await guest.getByLabel('Dein Name').fill('Uli');
+  await guest.getByRole('button', { name: 'Empfehlen' }).click();
+  await expect(guest.getByText('ist angekommen')).toBeVisible();
+  const inbox = await (await request.get('/api/suggestions')).json();
+  const mine = (inbox.suggestions ?? inbox).find((s) => s.title === 'Teilbuch Vorschlag');
+  expect(mine.suggester_name).toBe('Uli');
+  await request.delete(`/api/suggestions/${mine.id}`);
+  expect(problems).toEqual([]);
+  await guest.close();
+});

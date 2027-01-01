@@ -11,6 +11,7 @@ mod booklists;
 mod books;
 mod circle;
 mod config;
+mod cover_tones;
 mod covers;
 mod demo;
 mod diary;
@@ -36,6 +37,7 @@ mod reader;
 mod qr;
 mod reading_timer;
 mod shares;
+mod shelf_gifts;
 mod shelf_shares;
 mod shelves;
 mod speech;
@@ -182,6 +184,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/s/{token}/qr.svg", axum::routing::get(shares::share_qr_svg))
         .route("/s/r/{token}", axum::routing::get(shelf_shares::page_handler))
         .route("/s/r/{token}/daten", axum::routing::get(shelf_shares::data_handler))
+        .route("/s/r/{token}/einbetten", axum::routing::get(shelf_shares::embed_handler))
+        .route("/s/r/{token}/geschenke", axum::routing::get(shelf_gifts::list_handler).post(shelf_gifts::reserve_handler).delete(shelf_gifts::undo_handler))
+        .route("/s/r/{token}/vorschlag", axum::routing::post(shelf_shares::tip_handler))
         .route("/s/r/{token}/cover/{book}", axum::routing::get(shelf_shares::cover_handler))
         .route("/s/r/{token}/qr.svg", axum::routing::get(shelf_shares::qr_handler))
         .route("/s/q/{token}", axum::routing::get(shares::serve_quote_page))
@@ -257,6 +262,7 @@ async fn request_logger(State(state): State<AppState>, req: Request, next: Next)
 
 async fn security_headers(req: Request, next: Next) -> Response {
     let widget_path = widgets::is_widget_path(req.uri().path());
+    let shelf_path = req.uri().path().starts_with("/s/r/");
     let mut resp = next.run(req).await;
     let h = resp.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
@@ -277,6 +283,11 @@ async fn security_headers(req: Request, next: Next) -> Response {
         header::HeaderName::from_static("permissions-policy"),
         HeaderValue::from_static("camera=(self), microphone=(), geolocation=()"),
     );
+    if shelf_path && h.contains_key(header::CONTENT_SECURITY_POLICY) {
+        // Geteilte Regale bringen ihre Regeln aus dem Kit mit, samt der Frage, wer sie einbetten darf (frame-ancestors).
+        h.remove(header::X_FRAME_OPTIONS);
+        return resp;
+    }
     h.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(

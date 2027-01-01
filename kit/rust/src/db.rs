@@ -14,7 +14,7 @@ use crate::{backup, KitConfig};
 const KEEP_BACKUPS: usize = 3;
 
 /// Eigene Tabellen des Kits, erkennbar am Anfang `kit_`. Migrationen der App fassen sie nicht an.
-const KIT_TABLES: [&str; 11] = [
+const KIT_TABLES: [&str; 13] = [
     "CREATE TABLE IF NOT EXISTS kit_cache (
         key TEXT PRIMARY KEY,
         body BLOB NOT NULL,
@@ -99,6 +99,21 @@ const KIT_TABLES: [&str; 11] = [
         sealed TEXT NOT NULL,
         created_at INTEGER NOT NULL DEFAULT (unixepoch()),
         UNIQUE (user_id, what)
+    ) STRICT",
+    "CREATE TABLE IF NOT EXISTS kit_share_options (
+        share_id INTEGER PRIMARY KEY REFERENCES kit_shares(id) ON DELETE CASCADE,
+        tips INTEGER NOT NULL,
+        partner TEXT,
+        mode TEXT NOT NULL DEFAULT 'eins'
+    ) STRICT",
+    // Empfehlungen von Besuchern (share_tips.rs). Sie bleiben, wenn der Link zurückgezogen wird.
+    "CREATE TABLE IF NOT EXISTS kit_share_tips (
+        id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        name TEXT NOT NULL,
+        message TEXT NOT NULL,
+        created_at INTEGER NOT NULL DEFAULT (unixepoch())
     ) STRICT",
 ];
 

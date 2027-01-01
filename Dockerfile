@@ -16,6 +16,8 @@ COPY migrations ./migrations
 COPY web ./web
 COPY src ./src
 COPY deploy/koreader ./deploy/koreader
+# Farben der Cover und die Seite geteilter Regale kommen aus dem Kit.
+COPY kit/rust/src ./kit/rust/src
 # Touch main.rs so cargo rebuilds the actual binary instead of the stub.
 RUN touch src/main.rs && cargo build --release --locked
 

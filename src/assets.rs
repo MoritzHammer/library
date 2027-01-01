@@ -186,7 +186,7 @@ mod tests {
         }
         // Bausteine aus dem Kit, die die Bibliothek nicht einbindet.
         let unused = [
-            "account", "charts", "keys", "lock", "login", "more", "notify", "outbox", "router", "search", "settings", "setup", "shelf-page", "shell", "shortcuts",
+            "account", "keys", "lock", "login", "more", "notify", "outbox", "router", "search", "settings", "setup", "shelf-embed", "shelf-gifts", "shelf-page", "shelf-pair", "shelf-tips", "shell", "shortcuts",
             "splash", "stars", "sw-core", "tabs", "touch", "tour", "transfer", "trash",
         ]
         .map(|n| format!("kit/js/{n}.js"));

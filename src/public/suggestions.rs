@@ -21,7 +21,7 @@ use crate::{
 
 use super::*;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct SubmitSuggestionInput {
     pub target_username: String,
     pub suggester_name: String,

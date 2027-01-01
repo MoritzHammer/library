@@ -2,9 +2,11 @@
 // Braucht /kit/css/shelf.css. Die öffentliche Seite dazu ist shelf-page.js, am Server share.rs.
 import { $, html, render } from './dom.js';
 import { posterShapes } from './shapes.js';
+import { shelfReview } from './shelf-review.js';
 
-const TONES = ['red', 'blue', 'yellow', 'green', 'ink', 'paper'];
-const CAPS = ['yellow', 'blue', 'red'];
+// Gelb heißt fünf Sterne und ist deshalb nie die Farbe eines Rückens oder einer Stirnseite.
+const TONES = ['red', 'green', 'blue', 'ink', 'paper'];
+const CAPS = ['blue', 'red', 'green'];
 // Schriftbild der Rücken, von breit bis schmal. Passt ein Titel nicht, hilft die schmale Schrift der Titel.
 const FACES = [
   { key: 'sans', font: (px) => `700 ${px}px "Instrument Sans"` },
@@ -29,15 +31,50 @@ function hash(text) {
   return n >>> 0;
 }
 
-/** Nachbarn haben nie dieselbe Farbe. Gelb ist das Lesezeichen für fünf Sterne, so ein Rücken ist deshalb nie gelb. */
-function tonesOf(items) {
-  const tones = [];
-  for (const item of items) {
-    const free = TONES.filter((t) => t !== tones.at(-1) && !(item.rating === 10 && t === 'yellow'));
-    tones.push(free[hash(item.title) % free.length]);
-  }
-  return tones;
+/**
+ * Werke, fertig zum Zeichnen. Farbe ist die des Covers (`tone`), sonst eine feste zum Titel, die sich vom Nachbarn unterscheidet.
+ * In einem gemischten Regal bringt jedes Werk `look`, `unit` und `nouns` selbst mit.
+ */
+function prepared({ items, look, unit = 'Seiten', nouns = ['Buch', 'Bücher'] }) {
+  let last = '';
+  return items.map((item) => {
+    const free = TONES.filter((t) => t !== last);
+    last = TONES.includes(item.tone) ? item.tone : free[hash(item.title) % free.length];
+    return { unit, nouns, ...item, tone: last, dvd: (item.look ?? look) === 'dvd' };
+  });
 }
+
+/** Reihenfolgen zur Wahl: [[Kennung, Name]]. Leer ist die, in der die Werke ankommen, ihr Name steht in `data.order`. */
+export const shelfSorts = (data) => [
+  ['', data.order || 'Wie im Regal'], ['farbe', 'Farbe'],
+  // Seiten und Minuten lassen sich nicht vergleichen.
+  ...(data.look !== 'mixed' && data.items.some((i) => i.size) ? [['umfang', data.look === 'dvd' ? 'Länge' : 'Dicke']] : []),
+  ...(data.items.some((i) => i.rating) ? [['sterne', 'Sterne']] : []),
+];
+
+/** Werke mit Farbe in der gewählten Reihenfolge. Bei Gleichstand bleibt die ursprüngliche. */
+export function shelfItems(data, sort = '') {
+  const items = prepared(data);
+  const by = {
+    farbe: (a, b) => TONES.indexOf(a.tone) - TONES.indexOf(b.tone),
+    umfang: (a, b) => (b.size || 0) - (a.size || 0),
+    sterne: (a, b) => (b.rating || 0) - (a.rating || 0),
+  }[sort];
+  return by ? items.sort(by) : items;
+}
+
+/** Zusammenfassung, z. B. „23 Bücher · 8.400 Seiten“, bei gemischten Regalen für jede Art. */
+export function shelfTotals(items) {
+  const kinds = new Map();
+  for (const item of items) {
+    const kind = kinds.get(item.dvd) ?? { n: 0, size: 0, unit: item.unit, nouns: item.nouns };
+    kinds.set(item.dvd, { ...kind, n: kind.n + 1, size: kind.size + (item.size || 0) });
+  }
+  return [...kinds.values()].flatMap((k) => [`${nf.format(k.n)} ${k.nouns[k.n === 1 ? 0 : 1]}`, k.size ? `${nf.format(k.size)} ${k.unit}` : '']).filter(Boolean).join(' · ');
+}
+
+/** Bücher sind verschieden hoch, jedes immer gleich. */
+const heightOf = (item, geo) => (item.dvd ? geo.dvdH : Math.round(geo.h * (0.85 + (0.15 * (hash(`${item.title}|hoch`) % 9)) / 8)));
 
 /** Breiten nach Umfang. Ohne Umfang zählt der mittlere, Ausreißer werden begrenzt. */
 function widthsOf(items, mean, min) {
@@ -107,8 +144,10 @@ const dots = (rating, x, y, step) => Array.from({ length: Math.ceil(rating / 2) 
 });
 
 /** Ein Werk. Gezeichnet wird in einem Koordinatensystem, das schon schräg liegt: x läuft an der Reihe entlang, y nach unten. */
-function spine({ item, i, tone, w, x, geo, label }) {
-  const { h, dx, up } = geo;
+function spine({ item, i, w, x, geo, label }) {
+  const { dx, up } = geo;
+  const h = heightOf(item, geo);
+  const { tone } = item;
   const best = item.rating === 10;
   const step = 5.5;
   const reserved = item.rating ? 10 + Math.ceil(item.rating / 2) * step + (best ? 8 : 2) : 8;
@@ -118,7 +157,7 @@ function spine({ item, i, tone, w, x, geo, label }) {
   const end = reserved - 1;
   const pages = Array.from({ length: Math.max(0, Math.floor(w / 3.4) - 1) }, (_, n) => `M${px((n + 1) * 3.4)} 0l${px(dx)} ${px(-up)}`).join('');
   const line = fit.size * 1.05;
-  return html`<g class="spine" transform="translate(${px(x)} 0)" id="${geo.id}-${i}" data-i="${i}" role="option" aria-selected="false" aria-label="${label(item)}" data-vars="--n:${i}">
+  return html`<g class="spine" transform="translate(${px(x)} ${geo.h - h})" id="${geo.id}-${i}" data-i="${i}" role="option" aria-selected="false" aria-label="${label(item)}" data-vars="--n:${i}">
     <g class="spine-body spine--${tone}">
       <polygon class="spine-side" points="${points([[w, 0], [w + dx, -up], [w + dx, h - up], [w, h]])}"/>
       <polygon class="spine-top" points="${points([[0, 0], [w, 0], [w + dx, -up], [dx, -up]])}"/>
@@ -133,16 +172,17 @@ function spine({ item, i, tone, w, x, geo, label }) {
 }
 
 /** Ein Film als DVD-Hülle: dunkles Plastik, darin das Einlegeblatt. Der Titel läuft von oben nach unten, fünf Sterne sind ein Aufkleber. */
-function dvdCase({ item, i, tone, w, x, geo, label }) {
-  const { h, dx, up } = geo;
+function dvdCase({ item, i, w, x, geo, label }) {
+  const { dvdH: h, dx, up } = geo;
+  const { tone } = item;
   const best = item.rating === 10;
   const step = 5.5;
   const [edge, rim, foot] = [1.5, 4, 14];
   const top = rim + (item.rating ? 8 + Math.ceil(item.rating / 2) * step : 4);
   const fit = fitTitle(item.title, w - edge * 2, h - top - rim - foot - 9, hash(`${item.title}.`));
   const line = fit.size * 1.05;
-  const seams = (w > geo.mean * 1.3 ? [0.33, 0.67] : [0.5]).map((n) => `M${px(w * n)} 0l${px(dx)} ${px(-up)}`).join('');
-  return html`<g class="spine spine--dvd" transform="translate(${px(x)} 0)" id="${geo.id}-${i}" data-i="${i}" role="option" aria-selected="false" aria-label="${label(item)}" data-vars="--n:${i}">
+  const seams = (w > geo.dvdMean * 1.3 ? [0.33, 0.67] : [0.5]).map((n) => `M${px(w * n)} 0l${px(dx)} ${px(-up)}`).join('');
+  return html`<g class="spine spine--dvd" transform="translate(${px(x)} ${geo.h - h})" id="${geo.id}-${i}" data-i="${i}" role="option" aria-selected="false" aria-label="${label(item)}" data-vars="--n:${i}">
     <g class="spine-body spine--${tone}">
       <g transform="matrix(1 ${px(-up / dx * 1000) / 1000} 0 1 ${px(w)} 0)"><rect class="spine-shell" width="${px(dx)}" height="${h}"/><rect class="spine-sheet" x="5" y="${rim}" width="${px(dx - 9)}" height="${h - rim * 2}"/></g>
       <polygon class="spine-shell" points="${points([[0, 0], [w, 0], [w + dx, -up], [dx, -up]])}"/>
@@ -159,45 +199,67 @@ function dvdCase({ item, i, tone, w, x, geo, label }) {
 }
 
 /** Stirnseite am Ende einer Reihe: Nummer, was darin steht, und eine Form aus dem Kit. */
-function endCap({ row, n, rows, items, x, geo, nouns, unit }) {
+function endCap({ row, n, rows, items, x, geo }) {
   const { dx: depth, dy } = geo;
   // Bei DVDs ist das die Vorderseite der letzten Hülle, mit Rand aus Plastik.
-  const rim = geo.dvd ? 5 : 0;
-  const [h, dx] = [geo.h - rim * 2, depth - rim * 2];
-  const size = row.reduce((s, { i }) => s + (items[i].size || 0), 0);
+  const last = items[row.at(-1).i];
+  const rim = last.dvd ? 5 : 0;
+  const full = heightOf(last, geo);
+  const [h, dx] = [full - rim * 2, depth - rim * 2];
+  const { unit, nouns } = last;
+  const mixed = row.some(({ i }) => items[i].unit !== unit);
+  const size = mixed ? 0 : row.reduce((s, { i }) => s + (items[i].size || 0), 0);
   const [from, to] = [row[0].i + 1, row.at(-1).i + 1];
   const r = dx * 0.5;
   const shape = [`M${px(dx)} ${px(h - r * 2)}v${px(r * 2)}h${px(-r * 2)}a${px(r * 2)} ${px(r * 2)} 0 0 1 ${px(r * 2)} ${px(-r * 2)}z`, `M0 ${h}a${px(r)} ${px(r)} 0 0 1 ${px(dx)} 0z`, `M0 ${px(h - r * 2)}a${px(r * 2)} ${px(r * 2)} 0 0 1 ${px(r * 2)} ${px(r * 2)}h${px(-r * 2)}z`][n % 3];
   // Innerhalb der schrägen Reihe: zurück zur Waagerechten (-SLOPE) und dann entlang der Tiefe nach oben.
-  return html`<g class="shelf-cap shelf-cap--${CAPS[n % CAPS.length]}${rim ? ' shelf-cap--dvd' : ''}" transform="matrix(1 ${px(-dy / depth - SLOPE)} 0 1 ${px(x)} 0)" aria-hidden="true">
-    ${rim ? html`<rect class="spine-shell" width="${px(depth)}" height="${geo.h}"/>` : ''}<g transform="translate(${rim} ${rim})">
+  return html`<g class="shelf-cap shelf-cap--${CAPS[n % CAPS.length]}${rim ? ' shelf-cap--dvd' : ''}" transform="matrix(1 ${px(-dy / depth - geo.slope)} 0 1 ${px(x)} ${geo.h - full})" aria-hidden="true">
+    ${rim ? html`<rect class="spine-shell" width="${px(depth)}" height="${full}"/>` : ''}<g transform="translate(${rim} ${rim})">
     <rect class="shelf-cap-face" width="${px(dx)}" height="${h}"/><path class="shelf-cap-shape" d="${shape}"/>
     <text class="spine-text--display" font-size="17" x="8" y="21">${rows > 1 ? `REIHE ${n + 1}` : nf.format(row.length)}</text>
-    <text class="shelf-cap-text" font-size="11" x="8" y="36">${rows > 1 ? (from === to ? `Nr. ${from}` : `${from} bis ${to}`) : nouns[row.length === 1 ? 0 : 1]}</text>
+    <text class="shelf-cap-text" font-size="11" x="8" y="36">${rows > 1 ? (from === to ? `Nr. ${from}` : `${from} bis ${to}`) : mixed ? 'Titel' : nouns[row.length === 1 ? 0 : 1]}</text>
     ${size ? html`<text class="shelf-cap-text" font-size="11" x="8" y="50">${nf.format(size)}</text><text class="shelf-cap-text" font-size="11" x="8" y="64">${unit}</text>` : ''}
   </g></g>`;
 }
 
-const factsOf = (item, unit) => [item.size ? `${nf.format(item.size)} ${unit}` : '', item.note].filter(Boolean).join(' · ');
+const factsOf = (item) => [item.size ? `${nf.format(item.size)} ${item.unit}` : '', item.note].filter(Boolean).join(' · ');
 
-/** Zeichnet die Reihen in ein Feld der Breite `width`. `air` ist zusätzlicher Abstand zwischen den Reihen. Auch für das Poster. */
-export function shelfDrawing({ items, tones = tonesOf(items), width, phone = false, air = 0, id = 'shelf', dvd, nouns, unit, label = () => '' }) {
-  const h = dvd ? (phone ? 156 : 196) : phone ? 138 : 176;
-  const mean = dvd ? (phone ? 21 : 26) : phone ? 24 : 31;
+/**
+ * Zeichnet die Reihen in ein Feld der Breite `width`, `items` kommen aus shelfItems. `air` ist zusätzlicher Abstand zwischen den Reihen.
+ * Auch für Poster und Zeitraffer: `content(only)` zeichnet nur die Werke aus der Menge `only`, mit 'caps' nur die Stirnseiten,
+ * `boxes` sagt je Werk, wo es steht: { i, row, x, y, w, h, last }.
+ */
+export function shelfDrawing({ items, width, phone = false, air = 0, slope = SLOPE, id = 'shelf', label = () => '' }) {
+  const [some, all] = [items.some((i) => i.dvd), items.every((i) => i.dvd)];
+  const h = some ? (phone ? 156 : 196) : phone ? 138 : 176;
   const dx = Math.round(h * (phone ? 0.5 : 0.56));
   const dy = Math.round(h * 0.26);
-  const geo = { id, h, dx, dy, up: dy + SLOPE * dx, dvd, mean };
+  const geo = { id, h, dx, dy, up: dy + slope * dx, slope, dvdH: all ? h : Math.round(h * 0.9), dvdMean: phone ? 21 : 26 };
   const lift = Math.round(h * 0.14);
-  const rows = shelfRows(dvd ? casesOf(items, mean) : widthsOf(items, mean, 15), width - dx - 2);
+  const books = widthsOf(items.filter((i) => !i.dvd), phone ? 24 : 31, 15);
+  const cases = casesOf(items.filter((i) => i.dvd), geo.dvdMean);
+  const rows = shelfRows(items.map((i) => (i.dvd ? cases : books).shift()), width - dx - 2);
   const pitch = h + dy + lift + (phone ? 14 : 22) + air;
   const longest = Math.max(...rows.map((row) => row.reduce((s, r) => s + r.w, 0)));
-  const height = Math.ceil(pitch * rows.length - air + longest * SLOPE + 4);
-  const content = () => rows.map((row, n) => {
+  const height = Math.ceil(pitch * rows.length - air + longest * slope + 4);
+  const content = (only = null) => rows.map((row, n) => {
     let x = 0;
-    const spines = row.map(({ i, w }) => { const part = (dvd ? dvdCase : spine)({ item: items[i], i, tone: tones[i], w, x, geo, label }); x += w; return part; });
-    return html`<g transform="matrix(1 ${SLOPE} 0 1 1 ${px(dy + lift + n * pitch)})">${spines}${endCap({ row, n, rows: rows.length, items, x, geo, nouns, unit })}</g>`;
+    const spines = row.map(({ i, w }) => {
+      const part = !only || (only !== 'caps' && only.has(i)) ? (items[i].dvd ? dvdCase : spine)({ item: items[i], i, w, x, geo, label }) : '';
+      x += w;
+      return part;
+    });
+    return html`<g transform="matrix(1 ${slope} 0 1 1 ${px(dy + lift + n * pitch)})">${spines}${!only || only === 'caps' ? endCap({ row, n, rows: rows.length, items, x, geo }) : ''}</g>`;
   });
-  return { rows, height, lift, length: longest + dx + 2, content };
+  const boxes = rows.flatMap((row, n) => {
+    let x = 0;
+    return row.map(({ i, w }, k) => {
+      const box = { i, row: n, x, y: lift + n * pitch + slope * x, w: w + dx + 2, h: dy + h + slope * w + 2, last: k === row.length - 1, cap: x + w };
+      x += w;
+      return box;
+    });
+  });
+  return { rows, height, lift, length: longest + dx + 2, content, boxes, depth: dx, rise: dy };
 }
 
 /** Wartet auf die Schriften der Rücken. Ohne sie wären die Titel falsch gemessen. */
@@ -205,37 +267,42 @@ export const shelfFonts = () => Promise.all(FACES.map((f) => document.fonts.load
 
 /**
  * Zeichnet das Regal in `el`.
- * data: { title, owner, mark, unit, nouns: ['Buch', 'Bücher'], items: [{ id, title, by, size, rating, cover, note, href }] }
+ * data: { title, owner, mark, unit, nouns: ['Buch', 'Bücher'], order, review, items: [{ id, title, by, size, rating, cover, note, href, tone }] }
+ * `tone` ist die Farbe des Covers: red, green, blue, ink oder paper. `order` benennt die Reihenfolge, z. B. „Lesedatum“.
+ * `review` ergänzt den Jahresrückblick, siehe shelf-review.js. `sort` und `onSort` halten die gewählte Reihenfolge fest.
  * `size` ist der Umfang (Seiten, Minuten) und bestimmt die Breite, `rating` geht von 1 bis 10, `mark` steht groß rechts (Jahr).
+ * `month` (1 bis 12) gibt es nur bei einem Jahr, damit mischt shelf-pair.js zwei Regale und zählt shelf-film.js mit.
  * `look: 'dvd'` zeigt DVD-Hüllen statt Buchrücken, für Filme und Serien. Dann steht die Breite nicht für den Umfang.
- * `tools` ist html`…` für Knöpfe unter dem Kopf. Liefert { destroy }.
+ * `tools` ist html`…` für Knöpfe unter dem Kopf. `heading` ist die Stufe der Überschrift, wenn mehrere Regale auf einer Seite stehen.
+ * `extra(item)` ergänzt html`…` beim gewählten Werk, `dim(item)` blendet ein Werk ab. Liefert { ready, choose, refresh, destroy }.
  */
-export function mountShelf(el, data, { tools = '', linkLabel = 'Öffnen', signal } = {}) {
-  const { title, owner = '', mark = '', unit = 'Seiten', nouns = ['Buch', 'Bücher'] } = data;
-  const all = data.items;
-  const dvd = data.look === 'dvd';
+export function mountShelf(el, data, { tools = '', linkLabel = 'Öffnen', sort = '', onSort = null, heading = 1, extra = null, dim = null, signal } = {}) {
+  const { title, owner = '', mark = '', nouns = ['Buch', 'Bücher'] } = data;
+  const name = (cls, text, attrs = '') => (heading === 2 ? html`<h2 class="${cls}" ${attrs}>${text}</h2>` : html`<h1 class="${cls}" ${attrs}>${text}</h1>`);
+  const sorts = shelfSorts(data);
+  let all = shelfItems(data, sort);
+  const books = all.some((i) => !i.dvd);
   const id = `shelf-${hash(`${title}${owner}${mark}`).toString(36)}`;
   let items = all.slice(0, MAX_ITEMS);
-  let tones = tonesOf(items);
   let current = 0;
   let width = 0;
   let layout = [];
-  const size = all.reduce((s, i) => s + (i.size || 0), 0);
-  const label = (item) => [item.title, item.by, factsOf(item, unit), item.rating ? starsLabel(item.rating) : ''].filter(Boolean).join(', ');
+  const label = (item) => [item.title, item.by, factsOf(item), item.rating ? starsLabel(item.rating) : ''].filter(Boolean).join(', ');
   const rated = all.some((i) => i.rating);
 
-  render(el, html`<article class="shelf${dvd ? ' shelf--dvd' : ''}" aria-labelledby="${id}-title">
+  render(el, html`<article class="shelf" aria-labelledby="${id}-title">
     <header class="shelf-head">
-      <div>${owner ? html`<p class="shelf-owner">${owner}</p>` : ''}<h1 class="section-title" id="${id}-title">${title}</h1></div>
+      <div>${owner ? html`<p class="shelf-owner">${owner}</p>` : ''}${name(heading === 2 ? 'shelf-title' : 'section-title', title, html`id="${id}-title"`)}</div>
       ${mark ? html`<p class="shelf-mark">${mark}</p>` : ''}
     </header>
     <div class="shelf-facts">
-      <p class="meta-label">${nf.format(all.length)} ${nouns[all.length === 1 ? 0 : 1]}${size ? ` · ${nf.format(size)} ${unit}` : ''}</p>
+      <p class="meta-label">${shelfTotals(all)}</p>
       <ul class="shelf-legend meta-label">
-        ${size && !dvd ? html`<li><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M0 0h3v12H0zM4.5 0h7v12h-7zM13 0h3v12h-3z"/></svg>Breite: ${unit}</li>` : ''}
+        ${books && all.some((i) => i.size) ? html`<li><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M0 0h3v12H0zM4.5 0h7v12h-7zM13 0h3v12h-3z"/></svg>Breite: ${all.find((i) => !i.dvd).unit}</li>` : ''}
         ${rated ? html`<li><svg viewBox="0 0 16 12" aria-hidden="true"><circle cx="2" cy="6" r="2"/><circle cx="8" cy="6" r="2"/><circle cx="14" cy="6" r="2"/></svg>Punkt: Stern</li>` : ''}
-        ${all.some((i) => i.rating === 10) ? html`<li><svg class="shelf-legend-best" viewBox="0 0 16 12" aria-hidden="true"><path d="${dvd ? 'M4 0h8v12H4z' : 'M4 0h8v12L8 8.5 4 12z'}"/></svg>Fünf Sterne</li>` : ''}
+        ${all.some((i) => i.rating === 10) ? html`<li><svg class="shelf-legend-best" viewBox="0 0 16 12" aria-hidden="true"><path d="${!books ? 'M4 0h8v12H4z' : 'M4 0h8v12L8 8.5 4 12z'}"/></svg>Fünf Sterne</li>` : ''}
       </ul>
+      ${all.length > 2 ? html`<label class="shelf-sort meta-label">Sortieren <select class="select" data-sort>${sorts.map(([key, name]) => html`<option value="${key}" ${key === sort ? html`selected` : ''}>${name}</option>`)}</select></label>` : ''}
     </div>
     ${tools}
     <div class="shelf-main">
@@ -248,6 +315,7 @@ export function mountShelf(el, data, { tools = '', linkLabel = 'Öffnen', signal
         </div>
       </section>
     </div>
+    ${data.review ? shelfReview(data, all) : ''}
   </article>`);
   const stage = $('[data-stage]', el);
   const shelf = $('.shelf', el);
@@ -255,13 +323,14 @@ export function mountShelf(el, data, { tools = '', linkLabel = 'Öffnen', signal
   const showPick = () => {
     const item = items[current];
     render($('[data-pick]', el), html`
-      <div class="poster shelf-pick-cover">${item.cover ? html`<img src="${item.cover}" alt="" decoding="async">` : posterShapes(item.title)}</div>
+      <div class="poster shelf-pick-cover${item.dvd ? ' shelf-pick-cover--dvd' : ''}">${item.cover ? html`<img src="${item.cover}" alt="" decoding="async">` : posterShapes(item.title)}</div>
       <div class="shelf-pick-text">
         <h2 class="shelf-pick-title">${item.title}</h2>
         ${item.by ? html`<p>${item.by}</p>` : ''}
-        <p class="meta-label">${factsOf(item, unit)}</p>
+        <p class="meta-label">${factsOf(item)}</p>
         ${item.rating ? html`<p class="stars-text" aria-label="${starsLabel(item.rating)}">${(item.rating / 2).toLocaleString('de-DE')} ★</p>` : ''}
         ${item.href ? html`<a class="btn shelf-pick-link" href="${item.href}">${linkLabel}</a>` : ''}
+        ${extra ? extra(item) : ''}
       </div>`);
     $('[data-pick] img', el)?.addEventListener('error', () => render($('.shelf-pick-cover', el), posterShapes(item.title)), { once: true });
   };
@@ -293,13 +362,14 @@ export function mountShelf(el, data, { tools = '', linkLabel = 'Öffnen', signal
   const draw = () => {
     width = Math.floor(stage.clientWidth);
     if (!width || !items.length) return;
-    const drawn = shelfDrawing({ items, tones, width, phone: width < 600, id, dvd, nouns, unit, label });
+    const drawn = shelfDrawing({ items, width, phone: width < 600, id, label });
     const { height, lift } = drawn;
     layout = drawn.rows;
     render(stage, html`<svg class="shelf-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="listbox" tabindex="0" aria-label="${title}: ${nouns[1]}" data-vars="--lift:${-lift}px">
       ${drawn.content()}
     </svg>
     ${items.length < all.length ? html`<button type="button" class="btn" data-all>Alle ${nf.format(all.length)} anzeigen</button>` : ''}`);
+    if (dim) items.forEach((item, i) => $(`[data-i="${i}"]`, stage).classList.toggle('is-dim', Boolean(dim(item))));
     markCurrent();
   };
 
@@ -307,9 +377,17 @@ export function mountShelf(el, data, { tools = '', linkLabel = 'Öffnen', signal
   el.addEventListener('click', (e) => {
     const step = e.target.closest('[data-step]');
     if (step) { choose(current + Number(step.dataset.step), { reveal: true }); return; }
-    if (e.target.closest('[data-all]')) { items = all; tones = tonesOf(items); draw(); $('.shelf-svg', stage).focus({ preventScroll: true }); return; }
+    if (e.target.closest('[data-all]')) { items = all; draw(); $('.shelf-svg', stage).focus({ preventScroll: true }); return; }
     const book = e.target.closest('.spine');
     if (book) choose(Number(book.dataset.i));
+  }, opts);
+  $('[data-sort]', el)?.addEventListener('change', (e) => {
+    all = shelfItems(data, e.target.value);
+    items = all.slice(0, items.length);
+    current = 0;
+    draw();
+    showPick();
+    onSort?.(e.target.value);
   }, opts);
   stage.addEventListener('keydown', (e) => {
     if (!e.target.closest('[role="listbox"]')) return;
@@ -333,5 +411,5 @@ export function mountShelf(el, data, { tools = '', linkLabel = 'Öffnen', signal
     setTimeout(() => shelf.classList.remove('shelf--enter'), 1600);
   });
   if (items.length) showPick();
-  return { ready, choose, destroy: () => observer.disconnect() };
+  return { ready, choose, refresh: () => { draw(); showPick(); }, destroy: () => observer.disconnect() };
 }

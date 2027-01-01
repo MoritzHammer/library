@@ -20,8 +20,12 @@ mod repeat;
 pub mod secrets;
 pub mod server;
 pub mod share;
+pub mod share_page;
+mod share_tips;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+#[cfg(feature = "images")]
+pub mod tone;
 pub mod transfer;
 pub mod trash;
 
@@ -39,6 +43,6 @@ pub use nightly::Nightly;
 #[cfg(feature = "notify")]
 pub use notify::{Notice, NoticeKind, Notify};
 pub use server::{app, app_with_ext, serve, Kit};
-pub use share::{Look, Shelf, ShelfItem, Shares};
+pub use share::{Look, Review, Shelf, ShelfItem, Shares};
 pub use transfer::{csv_download, import_routes, json_download, ImportFile, Importer};
 pub use trash::{trash_routes, TrashKind};
