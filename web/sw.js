@@ -45,6 +45,7 @@ const SHELL_URLS = [
   '/kit/js/reader.js',
   '/kit/js/shapes.js',
   '/kit/js/shares.js',
+  '/kit/js/shelf-poster.js',
   '/kit/js/shelf.js',
   '/kit/js/sidebar.js',
   '/kit/js/theme.js',

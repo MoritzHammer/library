@@ -1,4 +1,4 @@
-/* Regal aus shelf.js: Buchrücken in schrägen Reihen, daneben oder darunter das gewählte Werk. */
+/* Regal aus shelf.js: Buchrücken oder DVD-Hüllen in schrägen Reihen, daneben oder darunter das gewählte Werk. */
 .shelf { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .shelf-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); padding-bottom: var(--space-3); border-bottom: 3px solid var(--ink); }
 .shelf-head > div { min-width: 0; }
@@ -37,6 +37,17 @@
 .spine--ink { --tone: var(--ink); --on-tone: var(--paper); }
 .spine--ink .spine-front, .spine--ink .spine-side { stroke: var(--paper); stroke-width: 0.5; }
 .spine--paper { --tone: var(--surface-2); --on-tone: var(--ink); }
+/* DVD-Hülle: Plastik außen, darin Einlegeblatt, Aufkleber und Fußleiste. */
+.shelf, .sheet { --shell: color-mix(in srgb, var(--ink) 84%, var(--paper)); --shell-line: color-mix(in srgb, var(--ink) 45%, var(--paper)); }
+:root.is-night .shelf, .sheet.is-night { --shell: color-mix(in srgb, var(--ink) 24%, var(--paper)); --shell-line: color-mix(in srgb, var(--ink) 60%, var(--paper)); }
+.spine-shell, .spine--dvd .spine-front { fill: var(--shell); stroke: var(--shell-line); stroke-width: 0.75; }
+.spine-seam { fill: none; stroke: var(--shell-line); stroke-width: 1; }
+.spine-sheet { fill: var(--tone); }
+.spine-sticker { fill: var(--yellow); }
+.spine-foot { fill: var(--on-tone); }
+.spine-logo { fill: var(--tone); font-family: var(--font-display); font-weight: 900; }
+.shelf-cap--dvd .shelf-cap-face { stroke: none; }
+.shelf--dvd .shelf-pick-cover { border: 3px solid var(--shell); border-left-width: 7px; border-radius: 3px; }
 .shelf-cap { pointer-events: none; }
 .shelf-cap-face { fill: var(--tone); }
 .shelf-cap-shape { fill: color-mix(in srgb, var(--tone) 78%, var(--on-tone)); }
@@ -82,3 +93,18 @@
 /* Auswählen und teilen, siehe shares.js */
 .shares-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); }
 .shares-back.shares-back { display: inline-flex; margin-bottom: var(--space-3); }
+
+/* Poster, siehe shelf-poster.js. Die Regeln mit .sheet gelten im Bild selbst. */
+.poster-tool { display: grid; gap: var(--space-5); }
+.poster-tool [hidden] { display: none; }
+.poster-sheet { display: grid; place-items: center; min-height: 220px; padding: var(--space-4); background: var(--surface-2); }
+.poster-sheet img { width: auto; max-width: 100%; height: auto; max-height: 44vh; border: 1px solid var(--line); }
+@media (min-width: 641px) {
+  .poster-tool { grid-template-columns: minmax(0, 1fr) minmax(260px, 40%); align-items: start; }
+  .poster-sheet img { max-height: 60vh; }
+}
+.sheet-paper { fill: var(--paper); }
+.sheet-rule, .sheet-title, .sheet-owner { fill: var(--ink); }
+.sheet-title { font-family: var(--font-display); font-weight: 900; }
+.sheet-owner { font-family: var(--font-serif); font-style: italic; }
+.sheet-small { fill: var(--muted); font-family: var(--font-sans); font-weight: 600; }
