@@ -74,7 +74,12 @@ export function startRouter({ routes, appName, home = '/' }) {
     }
   }
 
-  addEventListener('hashchange', go);
+  addEventListener('hashchange', (e) => {
+    // Zwei Wechsel kurz hintereinander melden sich einzeln, da steht die zweite Adresse schon. Nur ihre eigene Meldung zählt,
+    // sonst entsteht die Ansicht doppelt, und was man gerade tippt, ist weg.
+    if (e.newURL && new URL(e.newURL).hash !== location.hash) return;
+    go();
+  });
   go();
   return { reload: go };
 }
