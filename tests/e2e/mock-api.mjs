@@ -393,6 +393,7 @@ export async function mockApi(page, { unknown = [], tagsFail = false } = {}) {
       return json(route, Object.keys(store.goalBooks).map(Number).filter((y) => store.goalBooks[y].includes(id)).sort());
     }
     if (/^\/api\/activity\/day\//.test(p)) return json(route, []);
+    if (p === '/api/shelf-shares' || p === '/api/shelf-shares/auswahl') return json(route, []);
     if (p === '/api/activity') return json(route, fx.activityFor());
     m = p.match(/^\/api\/books\/([^/]+)$/);
     if (m && route.request().method() === 'GET') {

@@ -2,7 +2,7 @@ import { test, expect } from 'playwright/test';
 import { mockApi } from './mock-api.mjs';
 
 // Regeln aus DESIGN.md, die sich messen lassen: kein Glas und keine Pillen im Inhalt, ein Hauptknopf.
-const VIEWS = ['#/dashboard', '#/', '#/discover', '#/quotes', '#/stats', '#/tagebuch', '#/mehr', '#/settings/darstellung', '#/settings/bibliothek', '#/settings/geraete'];
+const VIEWS = ['#/dashboard', '#/', '#/discover', '#/quotes', '#/stats', '#/tagebuch', '#/teilen', '#/mehr', '#/settings/darstellung', '#/settings/bibliothek', '#/settings/geraete'];
 
 test.beforeEach(async ({ page }) => { await mockApi(page, { unknown: [] }); });
 

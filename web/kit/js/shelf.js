@@ -1,0 +1,291 @@
+// Regal: Werke als Buchrücken in einer schrägen Reihe, jedes einzeln wählbar. Für Bücher, Filme und alles mit Titel und Umfang.
+// Braucht /kit/css/shelf.css. Die öffentliche Seite dazu ist shelf-page.js, am Server share.rs.
+import { $, html, render } from './dom.js';
+import { posterShapes } from './shapes.js';
+
+const TONES = ['red', 'blue', 'yellow', 'green', 'ink', 'paper'];
+const CAPS = ['yellow', 'blue', 'red'];
+// Schriftbild der Rücken, von breit bis schmal. Passt ein Titel nicht, hilft die schmale Schrift der Titel.
+const FACES = [
+  { key: 'sans', font: (px) => `700 ${px}px "Instrument Sans"` },
+  { key: 'serif', font: (px) => `italic 400 ${px}px "Instrument Serif"` },
+  { key: 'display', font: (px) => `900 ${px}px "Big Shoulders Display"`, upper: true },
+];
+const SLOPE = 0.2; // So weit fällt die Reihe nach rechts ab.
+const MIN_TEXT = 11;
+const MAX_ITEMS = 240;
+
+const nf = new Intl.NumberFormat('de-DE');
+const ctx = document.createElement('canvas').getContext('2d');
+const px = (n) => Math.round(n * 100) / 100;
+const points = (list) => list.map((p) => p.map(px).join(',')).join(' ');
+const starsLabel = (rating) => `${(rating / 2).toLocaleString('de-DE')} von 5 Sternen`;
+
+/** Immer dieselbe Zahl für denselben Text, damit ein Werk seine Farbe behält. */
+function hash(text) {
+  let n = 2166136261;
+  for (const c of String(text)) n = Math.imul(n ^ c.codePointAt(0), 16777619);
+  return n >>> 0;
+}
+
+/** Nachbarn haben nie dieselbe Farbe. Gelb ist das Lesezeichen für fünf Sterne, so ein Rücken ist deshalb nie gelb. */
+function tonesOf(items) {
+  const tones = [];
+  for (const item of items) {
+    const free = TONES.filter((t) => t !== tones.at(-1) && !(item.rating === 10 && t === 'yellow'));
+    tones.push(free[hash(item.title) % free.length]);
+  }
+  return tones;
+}
+
+/** Breiten nach Umfang. Ohne Umfang zählt der mittlere, Ausreißer werden begrenzt. */
+function widthsOf(items, mean, min) {
+  const known = items.map((i) => i.size).filter((s) => s > 0).sort((a, b) => a - b);
+  const middle = known[Math.floor(known.length / 2)] || 1;
+  const raw = items.map((i) => Math.min(2.4, Math.max(0.4, (i.size > 0 ? i.size : middle) / middle)));
+  const unit = mean / (raw.reduce((s, r) => s + r, 0) / raw.length || 1);
+  return raw.map((r) => Math.max(min, r * unit));
+}
+
+/** Teilt die Werke in möglichst gleich lange Reihen. Ab zwei Reihen enden alle auf derselben Linie. */
+export function shelfRows(widths, length) {
+  const total = widths.reduce((s, w) => s + w, 0);
+  const count = Math.min(widths.length, Math.max(1, Math.ceil(total / length - 0.02)));
+  const rows = Array.from({ length: count }, () => []);
+  let sum = 0;
+  let at = 0;
+  widths.forEach((w, i) => {
+    const left = widths.length - i;
+    if (at < count - 1 && rows[at].length && (sum + w / 2 > (total / count) * (at + 1) || left <= count - 1 - at)) at += 1;
+    rows[at].push(i);
+    sum += w;
+  });
+  return rows.map((items) => {
+    const own = items.reduce((s, i) => s + widths[i], 0);
+    const scale = count > 1 || own > length ? length / own : 1;
+    return items.map((i) => ({ i, w: widths[i] * scale }));
+  });
+}
+
+const measure = (face, size, text) => { ctx.font = face.font(size); return ctx.measureText(text).width; };
+
+/** Größte Schrift, mit der der Titel auf den Rücken passt, sonst zwei Zeilen, sonst gekürzt. */
+function fitTitle(title, w, room, seed) {
+  const top = Math.max(MIN_TEXT, Math.min(20, Math.floor(w * 0.6)));
+  const own = FACES[seed % FACES.length];
+  const narrow = FACES[2];
+  const write = (face, text) => (face.upper ? text.toLocaleUpperCase('de-DE') : text);
+  for (const face of own === narrow ? [own] : [own, narrow]) {
+    for (let size = top; size >= (face === narrow ? MIN_TEXT : Math.max(MIN_TEXT, top * 0.7)); size -= 1) {
+      if (measure(face, size, write(face, title)) <= room) return { face: face.key, size, lines: [write(face, title)] };
+    }
+  }
+  const text = write(narrow, title);
+  const size = Math.min(top, 14);
+  const cut = (value) => {
+    if (measure(narrow, size, value) <= room) return value;
+    let end = value.length;
+    while (end > 1 && measure(narrow, size, `${value.slice(0, end).trimEnd()}…`) > room) end -= 1;
+    return `${value.slice(0, end).trimEnd()}…`;
+  };
+  if (w < size * 2.4) return { face: 'display', size, lines: [cut(text)] };
+  const words = text.split(' ');
+  let first = words.shift();
+  while (words.length && measure(narrow, size, `${first} ${words[0]}`) <= room) first += ` ${words.shift()}`;
+  return { face: 'display', size, lines: [cut(first), words.length ? cut(words.join(' ')) : ''].filter(Boolean) };
+}
+
+const dots = (rating, x, y, step) => Array.from({ length: Math.ceil(rating / 2) }, (_, i) => {
+  const [cy, r] = [px(y + i * step), 1.9];
+  // Ein halber Stern ist ein halber Punkt.
+  return rating < (i + 1) * 2 ? html`<path d="M${px(x - r)} ${cy}a${r} ${r} 0 0 1 ${r * 2} 0z"/>` : html`<circle cx="${px(x)}" cy="${cy}" r="${r}"/>`;
+});
+
+/** Ein Werk. Gezeichnet wird in einem Koordinatensystem, das schon schräg liegt: x läuft an der Reihe entlang, y nach unten. */
+function spine({ item, i, tone, w, x, geo, label }) {
+  const { h, dx, up } = geo;
+  const best = item.rating === 10;
+  const step = 5.5;
+  const reserved = item.rating ? 10 + Math.ceil(item.rating / 2) * step + (best ? 8 : 2) : 8;
+  const fit = fitTitle(item.title, w, h - reserved - 10, hash(`${item.title}.`));
+  const ribbon = Math.min(13, w - 3);
+  const [left, right] = [(w - ribbon) / 2, (w + ribbon) / 2];
+  const end = reserved - 1;
+  const pages = Array.from({ length: Math.max(0, Math.floor(w / 3.4) - 1) }, (_, n) => `M${px((n + 1) * 3.4)} 0l${px(dx)} ${px(-up)}`).join('');
+  const line = fit.size * 1.05;
+  return html`<g class="spine" transform="translate(${px(x)} 0)" id="${geo.id}-${i}" data-i="${i}" role="option" aria-selected="false" aria-label="${label(item)}" data-vars="--n:${i}">
+    <g class="spine-body spine--${tone}">
+      <polygon class="spine-side" points="${points([[w, 0], [w + dx, -up], [w + dx, h - up], [w, h]])}"/>
+      <polygon class="spine-top" points="${points([[0, 0], [w, 0], [w + dx, -up], [dx, -up]])}"/>
+      <path class="spine-pages" d="${pages}"/>
+      ${best ? html`<polygon class="spine-ribbon" points="${points([[left, 0], [right, 0], [right + dx * 0.8, -up * 0.8], [left + dx * 0.8, -up * 0.8]])}"/>` : ''}
+      <rect class="spine-front" width="${px(w)}" height="${h}"/>
+      ${best ? html`<polygon class="spine-ribbon" points="${points([[left, 0], [right, 0], [right, end], [w / 2, end - 5], [left, end]])}"/>` : ''}
+      ${item.rating ? html`<g class="spine-dots${best ? ' spine-dots--best' : ''}">${dots(item.rating, w / 2, 7, step)}</g>` : ''}
+      <g transform="translate(${px(w / 2)} ${h - 8}) rotate(-90)">${fit.lines.map((text, n) => html`<text class="spine-text spine-text--${fit.face}" font-size="${px(fit.size)}" y="${px(fit.size * 0.35 + (n - (fit.lines.length - 1) / 2) * line)}">${text}</text>`)}</g>
+    </g>
+  </g>`;
+}
+
+/** Stirnseite am Ende einer Reihe: Nummer, was darin steht, und eine Form aus dem Kit. */
+function endCap({ row, n, rows, items, x, geo, nouns, unit }) {
+  const { h, dx, dy } = geo;
+  const size = row.reduce((s, { i }) => s + (items[i].size || 0), 0);
+  const [from, to] = [row[0].i + 1, row.at(-1).i + 1];
+  const r = dx * 0.5;
+  const shape = [`M${px(dx)} ${px(h - r * 2)}v${px(r * 2)}h${px(-r * 2)}a${px(r * 2)} ${px(r * 2)} 0 0 1 ${px(r * 2)} ${px(-r * 2)}z`, `M0 ${h}a${px(r)} ${px(r)} 0 0 1 ${px(dx)} 0z`, `M0 ${px(h - r * 2)}a${px(r * 2)} ${px(r * 2)} 0 0 1 ${px(r * 2)} ${px(r * 2)}h${px(-r * 2)}z`][n % 3];
+  // Innerhalb der schrägen Reihe: zurück zur Waagerechten (-SLOPE) und dann entlang der Tiefe nach oben.
+  return html`<g class="shelf-cap shelf-cap--${CAPS[n % CAPS.length]}" transform="matrix(1 ${px(-dy / dx - SLOPE)} 0 1 ${px(x)} 0)" aria-hidden="true">
+    <rect class="shelf-cap-face" width="${px(dx)}" height="${h}"/><path class="shelf-cap-shape" d="${shape}"/>
+    <text class="spine-text--display" font-size="17" x="8" y="21">${rows > 1 ? `REIHE ${n + 1}` : nf.format(row.length)}</text>
+    <text class="shelf-cap-text" font-size="11" x="8" y="36">${rows > 1 ? (from === to ? `Nr. ${from}` : `${from} bis ${to}`) : nouns[row.length === 1 ? 0 : 1]}</text>
+    ${size ? html`<text class="shelf-cap-text" font-size="11" x="8" y="50">${nf.format(size)}</text><text class="shelf-cap-text" font-size="11" x="8" y="64">${unit}</text>` : ''}
+  </g>`;
+}
+
+const factsOf = (item, unit) => [item.size ? `${nf.format(item.size)} ${unit}` : '', item.note].filter(Boolean).join(' · ');
+
+/**
+ * Zeichnet das Regal in `el`.
+ * data: { title, owner, mark, unit, nouns: ['Buch', 'Bücher'], items: [{ id, title, by, size, rating, cover, note, href }] }
+ * `size` ist der Umfang (Seiten, Minuten) und bestimmt die Breite, `rating` geht von 1 bis 10, `mark` steht groß rechts (Jahr).
+ * `tools` ist html`…` für Knöpfe unter dem Kopf. Liefert { destroy }.
+ */
+export function mountShelf(el, data, { tools = '', linkLabel = 'Öffnen', signal } = {}) {
+  const { title, owner = '', mark = '', unit = 'Seiten', nouns = ['Buch', 'Bücher'] } = data;
+  const all = data.items;
+  const id = `shelf-${hash(`${title}${owner}${mark}`).toString(36)}`;
+  let items = all.slice(0, MAX_ITEMS);
+  let tones = tonesOf(items);
+  let current = 0;
+  let width = 0;
+  let layout = [];
+  const size = all.reduce((s, i) => s + (i.size || 0), 0);
+  const label = (item) => [item.title, item.by, factsOf(item, unit), item.rating ? starsLabel(item.rating) : ''].filter(Boolean).join(', ');
+  const rated = all.some((i) => i.rating);
+
+  render(el, html`<article class="shelf" aria-labelledby="${id}-title">
+    <header class="shelf-head">
+      <div>${owner ? html`<p class="shelf-owner">${owner}</p>` : ''}<h1 class="section-title" id="${id}-title">${title}</h1></div>
+      ${mark ? html`<p class="shelf-mark">${mark}</p>` : ''}
+    </header>
+    <div class="shelf-facts">
+      <p class="meta-label">${nf.format(all.length)} ${nouns[all.length === 1 ? 0 : 1]}${size ? ` · ${nf.format(size)} ${unit}` : ''}</p>
+      <ul class="shelf-legend meta-label">
+        ${size ? html`<li><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M0 0h3v12H0zM4.5 0h7v12h-7zM13 0h3v12h-3z"/></svg>Breite: ${unit}</li>` : ''}
+        ${rated ? html`<li><svg viewBox="0 0 16 12" aria-hidden="true"><circle cx="2" cy="6" r="2"/><circle cx="8" cy="6" r="2"/><circle cx="14" cy="6" r="2"/></svg>Punkt: Stern</li>` : ''}
+        ${all.some((i) => i.rating === 10) ? html`<li><svg class="shelf-legend-best" viewBox="0 0 16 12" aria-hidden="true"><path d="M4 0h8v12L8 8.5 4 12z"/></svg>Fünf Sterne</li>` : ''}
+      </ul>
+    </div>
+    ${tools}
+    <div class="shelf-main">
+      <div class="shelf-stage" data-stage></div>
+      <section class="shelf-pick" aria-label="Ausgewählt">
+        <div class="shelf-pick-body" data-pick aria-live="polite"></div>
+        <div class="shelf-pick-nav">
+          <button type="button" class="icon-btn" data-step="-1" aria-label="Vorheriges Werk" title="Vorheriges Werk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+          <button type="button" class="icon-btn" data-step="1" aria-label="Nächstes Werk" title="Nächstes Werk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
+        </div>
+      </section>
+    </div>
+  </article>`);
+  const stage = $('[data-stage]', el);
+  const shelf = $('.shelf', el);
+
+  const showPick = () => {
+    const item = items[current];
+    render($('[data-pick]', el), html`
+      <div class="poster shelf-pick-cover">${item.cover ? html`<img src="${item.cover}" alt="" decoding="async">` : posterShapes(item.title)}</div>
+      <div class="shelf-pick-text">
+        <h2 class="shelf-pick-title">${item.title}</h2>
+        ${item.by ? html`<p>${item.by}</p>` : ''}
+        <p class="meta-label">${factsOf(item, unit)}</p>
+        ${item.rating ? html`<p class="stars-text" aria-label="${starsLabel(item.rating)}">${(item.rating / 2).toLocaleString('de-DE')} ★</p>` : ''}
+        ${item.href ? html`<a class="btn shelf-pick-link" href="${item.href}">${linkLabel}</a>` : ''}
+      </div>`);
+    $('[data-pick] img', el)?.addEventListener('error', () => render($('.shelf-pick-cover', el), posterShapes(item.title)), { once: true });
+  };
+
+  const markCurrent = () => {
+    for (const g of stage.querySelectorAll('.spine[aria-selected="true"]')) g.setAttribute('aria-selected', 'false');
+    $(`[data-i="${current}"]`, stage)?.setAttribute('aria-selected', 'true');
+    $('[role="listbox"]', stage)?.setAttribute('aria-activedescendant', `${id}-${current}`);
+    for (const btn of el.querySelectorAll('[data-step]')) btn.disabled = !items[current + Number(btn.dataset.step)];
+  };
+
+  // Am Handy liegt das gewählte Werk über dem unteren Rand, das berücksichtigt scrollIntoView nicht.
+  const show = (front) => {
+    const [r, pick] = [front.getBoundingClientRect(), $('.shelf-pick', el).getBoundingClientRect()];
+    const head = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const bottom = pick.left < r.right ? pick.top : innerHeight;
+    const by = r.top < head + 40 ? r.top - head - 40 : Math.max(0, r.bottom + 12 - bottom);
+    if (by) scrollBy({ top: by, behavior: 'smooth' });
+  };
+
+  const choose = (i, { reveal = false } = {}) => {
+    if (!items[i]) return;
+    current = i;
+    markCurrent();
+    showPick();
+    if (reveal) show($(`[data-i="${i}"] .spine-front`, stage));
+  };
+
+  const draw = () => {
+    width = Math.floor(stage.clientWidth);
+    if (!width || !items.length) return;
+    const phone = width < 600;
+    const h = phone ? 138 : 176;
+    const dx = Math.round(h * (phone ? 0.5 : 0.56));
+    const dy = Math.round(h * 0.26);
+    const geo = { id, h, dx, dy, up: dy + SLOPE * dx };
+    const lift = Math.round(h * 0.14);
+    const length = width - dx - 2;
+    layout = shelfRows(widthsOf(items, phone ? 24 : 31, 15), length);
+    const pitch = h + dy + lift + (phone ? 14 : 22);
+    const longest = Math.max(...layout.map((row) => row.reduce((s, r) => s + r.w, 0)));
+    const height = Math.ceil(pitch * layout.length + longest * SLOPE + 4);
+    render(stage, html`<svg class="shelf-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="listbox" tabindex="0" aria-label="${title}: ${nouns[1]}" data-vars="--lift:${-lift}px">
+      ${layout.map((row, n) => {
+        let x = 0;
+        const spines = row.map(({ i, w }) => { const part = spine({ item: items[i], i, tone: tones[i], w, x, geo, label }); x += w; return part; });
+        return html`<g transform="matrix(1 ${SLOPE} 0 1 1 ${px(dy + lift + n * pitch)})">${spines}${endCap({ row, n, rows: layout.length, items, x, geo, nouns, unit })}</g>`;
+      })}
+    </svg>
+    ${items.length < all.length ? html`<button type="button" class="btn" data-all>Alle ${nf.format(all.length)} anzeigen</button>` : ''}`);
+    markCurrent();
+  };
+
+  const opts = { signal };
+  el.addEventListener('click', (e) => {
+    const step = e.target.closest('[data-step]');
+    if (step) { choose(current + Number(step.dataset.step), { reveal: true }); return; }
+    if (e.target.closest('[data-all]')) { items = all; tones = tonesOf(items); draw(); $('.shelf-svg', stage).focus({ preventScroll: true }); return; }
+    const book = e.target.closest('.spine');
+    if (book) choose(Number(book.dataset.i));
+  }, opts);
+  stage.addEventListener('keydown', (e) => {
+    if (!e.target.closest('[role="listbox"]')) return;
+    const row = layout.findIndex((r) => r.some((b) => b.i === current));
+    const col = layout[row].findIndex((b) => b.i === current);
+    const other = (n) => { const to = layout[row + n]; return to ? to[Math.min(col, to.length - 1)].i : current; };
+    const to = { ArrowLeft: () => current - 1, ArrowRight: () => current + 1, ArrowUp: () => other(-1), ArrowDown: () => other(1), Home: () => 0, End: () => items.length - 1 }[e.key];
+    if (!to) return;
+    e.preventDefault();
+    choose(to(), { reveal: true });
+  }, opts);
+
+  // Neu zeichnen nur bei anderer Breite: Am Handy ändert die Adressleiste beim Scrollen ständig die Höhe.
+  const observer = new ResizeObserver(() => { if (Math.floor(stage.clientWidth) !== width) draw(); });
+  signal?.addEventListener('abort', () => observer.disconnect(), { once: true });
+  // Ohne geladene Schrift wären die Titel falsch gemessen.
+  const fonts = Promise.all(FACES.map((f) => document.fonts.load(f.font(14)))).catch(() => {});
+  const ready = fonts.then(() => {
+    if (signal?.aborted || !items.length) return;
+    shelf.classList.add('shelf--enter');
+    draw();
+    observer.observe(stage);
+    setTimeout(() => shelf.classList.remove('shelf--enter'), 1600);
+  });
+  if (items.length) showPick();
+  return { ready, choose, destroy: () => observer.disconnect() };
+}

@@ -88,6 +88,7 @@ Bottom-Navigation, Seitenleiste als Menü-Drawer, 44px-Tap-Ziele und Liquid-Glas
 - **Kreis:** Internes Teilen mit Folgen, Anfragen und Feed; eigene Beiträge lassen sich löschen.
 - **Öffentliche Ansicht:** Startseite mit Auswahl der Bibliotheken, freigegebene Profile, Wunschliste mit anonymer Reservierung und Buchvorschläge.
 - **One-Click-Share:** Teilen-Link (`/s/<token>`) mit Buchdetails, Download (falls Datei vorhanden) und QR-Code, jederzeit widerrufbar.
+- **Regale teilen (`#/teilen`):** Lesejahr, Top 10, eigenes Regal, Tag, Reihe, Genre, Autor oder alle gelesenen Bücher als öffentliche Seite (`/s/r/<token>`) voller Buchrücken: Breite nach Seiten, Punkte für Sterne, Lesezeichen bei fünf Sternen, jedes Buch anklickbar. Immer aktuell, auf Wunsch mit Ablauf, jederzeit widerrufbar. Als privat markierte Bücher fehlen dort, Notizen sind nie enthalten.
 - **Zitate teilen:** Öffentlicher Link (`/s/q/<token>`) mit Zitat und eigener Seite zum Buch, ohne Notiz und ohne Download, jederzeit widerrufbar.
 - **Optionale Datei-Ablage & Anfragen:** Standardmäßig aus; nur per PIN (`PUBLIC_DROPS_PIN`) oder ausdrücklicher Freigabe, strikt getrennt von der Bibliothek.
 

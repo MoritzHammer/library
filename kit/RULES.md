@@ -61,6 +61,13 @@ Nur aus `charts.js`, keine Bibliothek. Die Einheit steht im Titel oder an der Za
 | Was kommt am häufigsten vor? | `barList`, höchstens zehn |
 | An welchen Tagen? | `yearHeatmap`, grün |
 
+### Regal
+
+- `shelf.js` zeigt eine Auswahl, kein Verzeichnis: zum Anschauen und Verschicken. Zum Arbeiten bleibt das Raster oder die Liste.
+- Die Breite steht für den Umfang, ein Punkt für einen Stern, das gelbe Lesezeichen für fünf Sterne. Die Farbe der Rücken bedeutet nichts.
+- Jeder Rücken ist einzeln wählbar. Weil schmale Rücken unter `--tap` liegen, gehören die Pfeilknöpfe neben dem gewählten Werk immer dazu.
+- Öffentlich wird ein Regal erst nach der Vorschau und mit einem eigenen Schritt.
+
 ### Handy-Gefühl
 
 - Langer Druck (`onLongPress` aus `touch.js`) ist eine Abkürzung. Jede Aktion daraus gibt es auch auf einem sichtbaren Weg. Rechtsklick und Kontexttaste tun dasselbe.

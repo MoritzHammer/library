@@ -36,6 +36,7 @@ mod reader;
 mod qr;
 mod reading_timer;
 mod shares;
+mod shelf_shares;
 mod shelves;
 mod speech;
 mod state;
@@ -179,6 +180,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/s/{token}/cover", axum::routing::get(shares::share_cover))
         .route("/s/{token}/download", axum::routing::get(shares::share_download))
         .route("/s/{token}/qr.svg", axum::routing::get(shares::share_qr_svg))
+        .route("/s/r/{token}", axum::routing::get(shelf_shares::page_handler))
+        .route("/s/r/{token}/daten", axum::routing::get(shelf_shares::data_handler))
+        .route("/s/r/{token}/cover/{book}", axum::routing::get(shelf_shares::cover_handler))
+        .route("/s/r/{token}/qr.svg", axum::routing::get(shelf_shares::qr_handler))
         .route("/s/q/{token}", axum::routing::get(shares::serve_quote_page))
         .route("/s/q/{token}/buch", axum::routing::get(shares::serve_quote_book_page))
         .route("/s/q/{token}/cover", axum::routing::get(shares::quote_cover))

@@ -98,6 +98,7 @@ const LABELS = [
   ['#/stats', 'Zurück zu Statistik'],
   ['#/top', 'Zurück zur Top 10'],
   ['#/tagebuch', 'Zurück zum Tagebuch'],
+  ['#/teilen', 'Zurück zu Regale teilen'],
   ['#/quotes', 'Zurück zu Zitate'],
   ['#/circle', 'Zurück zum Lesekreis'],
   ['#/settings', 'Zurück zu Einstellungen'],

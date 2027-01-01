@@ -98,7 +98,7 @@ Anschließend Authelia neu starten.
 3. Tab **Advanced** -> **Custom Nginx Configuration**:
    - Inhalt aus [deploy/nginx-authelia.conf](deploy/nginx-authelia.conf) übernehmen und `authelia:9091` sowie `https://auth.example.com` an dein Setup anpassen.
    - *Wichtig:*
-     - **`/`**, **`/u/<benutzername>`**, **`/s/<token>`** (Teilen-Links einzelner Bücher) und **`/api/public/*`** bleiben bewusst ohne Authelia erreichbar (öffentliche Profile, Wunschlisten, Buchvorschläge, öffentliche Buchanfragen & bereitgestellte Downloads, geteilte Buchseiten).
+     - **`/`**, **`/u/<benutzername>`**, **`/s/<token>`** (Teilen-Links für Bücher, Zitate und Regale) und **`/api/public/*`** bleiben bewusst ohne Authelia erreichbar (öffentliche Profile, Wunschlisten, Buchvorschläge, öffentliche Buchanfragen & bereitgestellte Downloads, geteilte Buchseiten).
      - **`/app`** und alle privaten **`/api/*`**-Endpunkte sind durch **Authelia ForwardAuth** geschützt.
      - **`/opds`** und **`/koreader`** umgehen Authelia, authentifizieren sich über persönliche Sync-Tokens bzw. `OPDS_TOKEN` / `KOREADER_SYNC_KEY` und akzeptieren **keine** `Remote-User`-Header.
      - **`/api/widget`** (JSON) und **`/widget/*`** (HTML für iframes) umgehen Authelia, authentifizieren sich ausschließlich über den eigenen Widget-Schlüssel und sind nur lesend. Die Ausnahme ist bewusst genauso eng gefasst wie bei `/s/`.

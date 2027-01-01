@@ -1378,8 +1378,7 @@ async function renderRoute() {
     if (root === viewRoot) showOnboardingResumeHint();
   } else if (hash.startsWith('#/booklist/')) {
     updateNavActive('discover');
-    const { renderBooklistEntryPage } = await import('./booklists.js');
-    await renderBooklistEntryPage({
+    await (await import('./booklists.js')).renderBooklistEntryPage({
       viewRoot: root,
       hash,
       notify: toast,
@@ -1393,12 +1392,13 @@ async function renderRoute() {
     await renderStatsRoute();
   } else if (hash.startsWith('#/top')) {
     updateNavActive('stats');
-    const { renderTopTenView } = await import('./top-ten.js');
-    await renderTopTenView(root, hash);
+    await (await import('./top-ten.js')).renderTopTenView(root, hash);
   } else if (hash.startsWith('#/tagebuch')) {
     updateNavActive('tagebuch');
-    const { renderDiaryView } = await import('./diary.js');
-    await renderDiaryView(root, hash);
+    await (await import('./diary.js')).renderDiaryView(root, hash);
+  } else if (hash.startsWith('#/teilen')) {
+    updateNavActive('tagebuch');
+    await (await import('./shelf-sharing.js')).renderSharingView(root, hash, keepCleanup);
   } else if (hash.startsWith('#/mehr')) {
     updateNavActive('mehr');
     renderMoreView({

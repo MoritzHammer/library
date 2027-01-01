@@ -19,6 +19,7 @@ pub mod notify;
 mod repeat;
 pub mod secrets;
 pub mod server;
+pub mod share;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod transfer;
@@ -38,5 +39,6 @@ pub use nightly::Nightly;
 #[cfg(feature = "notify")]
 pub use notify::{Notice, NoticeKind, Notify};
 pub use server::{app, app_with_ext, serve, Kit};
+pub use share::{Shelf, ShelfItem, Shares};
 pub use transfer::{csv_download, import_routes, json_download, ImportFile, Importer};
 pub use trash::{trash_routes, TrashKind};

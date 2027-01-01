@@ -22,6 +22,8 @@ body.is-public-view .mode-row--public { display: flex; }
 
 /* === T70: Einstellungsseiten außerhalb der Tabs (Profil & Generelle Einstellungen) === */
 .settings-back { margin-bottom: var(--space-2); align-self: flex-start; }
+/* Regale teilen: Das Kit gestaltet den Weg zurück in settings.css, die hier nicht eingebunden ist. */
+.shares-back { align-items: center; gap: var(--space-2); min-height: var(--tap); font-size: var(--text-sm); font-weight: 700; }
 .settings-stack { display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-6); }
 .settings-block { min-width: 0; }
 .settings-subblock { margin-top: var(--space-1); }
