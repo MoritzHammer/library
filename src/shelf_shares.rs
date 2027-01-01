@@ -1,14 +1,17 @@
 //! Regale als öffentliche Seite (`/s/r/{token}`): ein Lesejahr, ein eigenes Regal, ein Tag und mehr.
 //!
 //! `what` sagt, was gezeigt wird, z. B. `jahr/2026` oder `regal/{id}`. Der Inhalt entsteht bei jedem Aufruf neu aus Sicht
-//! des Besitzers. Nach außen gehen nur Titel, Autoren, Seitenzahl, Bewertung und Cover. Bücher, die er als privat
-//! markiert hat, fehlen immer.
+//! des Besitzers. Nach außen gehen nur Titel, Autoren, Seitenzahl, Bewertung und Cover, bei einem Lesejahr auch die
+//! Seiten je Monat. Bücher, die er als privat markiert hat, fehlen immer.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    net::SocketAddr,
+};
 
 use axum::{
-    extract::{Extension, Path, Query, State},
-    http::{header, HeaderMap, StatusCode},
+    extract::{ConnectInfo, Extension, Path, Query, State},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -18,9 +21,11 @@ use sqlx::{FromRow, SqlitePool};
 use crate::{
     auth::CurrentUser,
     books::{self, BookSummary},
-    covers, diary,
+    cover_tones, covers, diary,
     error::{AppError, AppResult},
-    shares::{compute_expires_at, escape, html_response, new_token, not_found_page, qr_response},
+    public,
+    shares::{compute_expires_at, html_response, new_token, not_found_page, qr_response},
+    shelf_gifts::{self, WISHES},
     shelves,
     state::AppState,
     tags, top_ten,
@@ -28,7 +33,10 @@ use crate::{
     visibility::Scope,
 };
 
-const PAGE: &str = include_str!("shelf_page.html");
+// HTML, Kopfzeile und Adressprüfung der öffentlichen Seite gehören dem Kit.
+#[path = "../kit/rust/src/share_page.rs"]
+mod share_page;
+
 const MAX_WHAT: usize = 300;
 const MAX_LINKS: i64 = 200;
 /// Ab so vielen Büchern steht eine Reihe, ein Autor oder ein Genre zur Auswahl.
@@ -36,8 +44,13 @@ const MIN_SERIES: usize = 2;
 const MIN_NAMED: usize = 3;
 
 /// Feste Auswahl ohne Zusatz: Kennung und Titel.
-const LISTS: [(&str, &str); 4] =
-    [("gelesen", "Alle gelesenen Bücher"), ("lieblinge", "Lieblingsbücher"), ("liest", "Lese ich gerade"), ("alle", "Alle Bücher")];
+const LISTS: [(&str, &str); 5] = [
+    ("gelesen", "Alle gelesenen Bücher"),
+    ("lieblinge", "Lieblingsbücher"),
+    ("liest", "Lese ich gerade"),
+    (WISHES, "Wunschliste"),
+    ("alle", "Alle Bücher"),
+];
 
 /// Dieselben Felder wie bei `mountShelf` im Kit.
 #[derive(Debug, Serialize)]
@@ -47,7 +60,40 @@ pub struct Shelf {
     mark: Option<String>,
     unit: &'static str,
     nouns: [&'static str; 2],
+    /// Name der Reihenfolge, in der die Bücher kommen.
+    order: &'static str,
+    review: Option<Review>,
+    /// Öffentliche Seite: Der Besitzer nimmt Buchvorschläge an.
+    tips: bool,
+    /// Wunschregal: Besucher können etwas als Geschenk reservieren.
+    gifts: bool,
+    /// Nur in der Vorschau des Besitzers: wie viele Wünsche reserviert sind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reserved: Option<usize>,
+    partner: Option<Partner>,
     items: Vec<Item>,
+}
+
+impl Shelf {
+    pub fn ids(&self) -> HashSet<String> {
+        self.items.iter().map(|i| i.id.clone()).collect()
+    }
+}
+
+/// Ein zweites Regal auf derselben Seite. Der Browser des Besuchers holt es, nie dieser Server.
+#[derive(Debug, Clone, Serialize)]
+struct Partner {
+    url: String,
+    mode: String,
+}
+
+/// Zahlen für den Jahresrückblick, den Rest rechnet das Kit aus den Büchern.
+#[derive(Debug, Default, Serialize)]
+struct Review {
+    /// Seiten je Monat, Januar zuerst.
+    months: [i64; 12],
+    /// Platz 1 der Top 10 dieses Jahres.
+    favorite: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -59,6 +105,12 @@ struct Item {
     /// 1 bis 10, 10 bekommt das Lesezeichen.
     rating: Option<i64>,
     cover: Option<String>,
+    /// Nur bei einem Lesejahr: Monat, in dem das Buch beendet wurde.
+    month: Option<u32>,
+    /// Farbe des Covers, siehe cover_tones.rs.
+    tone: Option<String>,
+    #[serde(skip)]
+    cover_version: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -82,11 +134,18 @@ pub struct Link {
     expires_at: Option<String>,
     #[sqlx(default)]
     path: String,
+    #[serde(skip)]
+    partner_url: Option<String>,
+    #[serde(skip)]
+    mode: String,
+    #[sqlx(skip)]
+    partner: Option<Partner>,
 }
 
 impl Link {
     fn with_path(mut self) -> Self {
         self.path = format!("/s/r/{}", self.id);
+        self.partner = self.partner_url.take().map(|url| Partner { url, mode: self.mode.clone() });
         self
     }
 }
@@ -129,6 +188,12 @@ impl Library {
                 }
                 "lieblinge" => by_author(&|b| b.rating == Some(10)),
                 "liest" => by_author(&|b| b.status == "reading"),
+                WISHES => {
+                    let list = self.shelves.iter().find(|s| s.is_default).map(|s| s.id.as_str());
+                    let mut wishes = by_author(&|b| b.shelf_ids.iter().any(|s| Some(s.as_str()) == list) && !books::is_owned_in_library(&b.ownership));
+                    wishes.sort_by_key(|b| std::cmp::Reverse(b.wishlist_rank.unwrap_or(0)));
+                    wishes
+                }
                 _ => by_author(&|b| b.is_mine),
             });
         }
@@ -174,6 +239,30 @@ impl Library {
         }
     }
 
+    /// Monat, in dem ein Buch im Jahr zuletzt beendet wurde. Das Tagebuch beginnt mit dem neuesten Eintrag.
+    fn months(&self, year: &str) -> HashMap<&str, u32> {
+        let mut months = HashMap::new();
+        for entry in self.diary.iter().filter(|e| e.finished_on.get(..4) == Some(year)) {
+            if let Some(month) = entry.finished_on.get(5..7).and_then(|m| m.parse().ok()).filter(|m| (1..=12).contains(m)) {
+                months.entry(entry.id.as_str()).or_insert(month);
+            }
+        }
+        months
+    }
+
+    /// Gezählt wird in dem Monat, in dem ein Buch beendet wurde, jedes einmal wie im Regal.
+    fn review(&self, year: i64) -> Review {
+        let mut review = Review { favorite: self.top.iter().find(|t| t.year == year && t.position == Some(1)).map(|t| t.id.clone()), ..Review::default() };
+        let (prefix, mut seen) = (format!("{year}-"), HashSet::new());
+        for entry in self.diary.iter().filter(|e| e.finished_on.starts_with(&prefix)) {
+            let month = entry.finished_on.get(5..7).and_then(|m| m.parse::<usize>().ok()).filter(|m| (1..=12).contains(m));
+            if let Some(month) = month.filter(|_| seen.insert(entry.id.as_str())) {
+                review.months[month - 1] += entry.page_count.unwrap_or(0);
+            }
+        }
+        review
+    }
+
     fn by_id(&self) -> HashMap<&str, &BookSummary> {
         self.books.iter().map(|b| (b.id.as_str(), b)).collect()
     }
@@ -209,7 +298,7 @@ impl Library {
         vec![
             Group { label: "Lesejahre", items: read.into_iter().filter_map(|y| choice(format!("jahr/{y}"), format!("Gelesen {y}"), 1)).collect() },
             Group { label: "Listen", items: LISTS.iter().filter_map(|(key, title)| choice(key.to_string(), title.to_string(), 1)).collect() },
-            Group { label: "Eigene Regale", items: self.shelves.iter().filter_map(|s| choice(format!("regal/{}", s.id), s.name.clone(), 1)).collect() },
+            Group { label: "Eigene Regale", items: self.shelves.iter().filter(|s| !s.is_default).filter_map(|s| choice(format!("regal/{}", s.id), s.name.clone(), 1)).collect() },
             Group { label: "Tags", items: self.tags.iter().filter_map(|t| choice(format!("tag/{}", t.id), t.name.clone(), 1)).collect() },
             Group { label: "Top 10", items: top.into_iter().filter_map(|y| choice(format!("top/{y}"), format!("Top 10 aus {y}"), 1)).collect() },
             Group { label: "Reihen", items: named("reihe", MIN_SERIES, &mut own().filter_map(|b| b.series.as_ref())) },
@@ -233,6 +322,7 @@ async fn shelf(db: &SqlitePool, user: i64, what: &str, cover: impl Fn(&BookSumma
         sqlx::query_scalar("SELECT COALESCE(NULLIF(TRIM(display_name), ''), username) FROM users WHERE id = ?").bind(user).fetch_one(db).await?;
     let library = Library::load(db, user).await?;
     let (title, mark, books) = library.pick(what)?;
+    let months = what.strip_prefix("jahr/").map(|y| library.months(y)).unwrap_or_default();
     let items = books
         .into_iter()
         .map(|(b, rating)| Item {
@@ -242,14 +332,35 @@ async fn shelf(db: &SqlitePool, user: i64, what: &str, cover: impl Fn(&BookSumma
             size: b.page_count,
             rating,
             cover: b.has_cover.then(|| cover(b)),
+            month: months.get(b.id.as_str()).copied(),
+            tone: None,
+            cover_version: b.cover_version,
         })
         .collect();
-    Ok(Shelf { owner, title, mark, unit: "Seiten", nouns: ["Buch", "Bücher"], items })
+    let order = match what.split('/').next().unwrap_or_default() {
+        "jahr" | "gelesen" => "Lesedatum",
+        "top" => "Platz",
+        "reihe" => "Band",
+        WISHES => "Priorität",
+        _ => "Autor",
+    };
+    let review = what.strip_prefix("jahr/").and_then(|y| year(y).ok()).map(|y| library.review(y));
+    Ok(Shelf { owner, title, mark, unit: "Seiten", nouns: ["Buch", "Bücher"], order, review, tips: false, gifts: what == WISHES, reserved: None, partner: None, items })
+}
+
+/// Ergänzt die Farben der Cover. Scheitert das, zeigt das Regal seine eigenen.
+async fn colored(state: &AppState, mut shelf: Shelf) -> Shelf {
+    let books = shelf.items.iter().filter(|i| i.cover.is_some()).map(|i| (i.id.clone(), i.cover_version)).collect();
+    match cover_tones::of(state, books).await {
+        Ok(mut tones) => shelf.items.iter_mut().for_each(|i| i.tone = tones.remove(&i.id)),
+        Err(e) => tracing::warn!("Farben der Cover: {e:?}"),
+    }
+    shelf
 }
 
 async fn links(db: &SqlitePool, user: i64) -> AppResult<Vec<Link>> {
     let rows: Vec<Link> = sqlx::query_as(
-        "SELECT token AS id, what, expires_at FROM shelf_shares
+        "SELECT token AS id, what, expires_at, partner AS partner_url, mode FROM shelf_shares
          WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at DESC, rowid DESC",
     )
     .bind(user)
@@ -260,7 +371,7 @@ async fn links(db: &SqlitePool, user: i64) -> AppResult<Vec<Link>> {
 }
 
 /// Besitzer und Auswahl eines gültigen Links.
-async fn resolve(db: &SqlitePool, token: &str) -> AppResult<(i64, String)> {
+pub async fn resolve(db: &SqlitePool, token: &str) -> AppResult<(i64, String)> {
     sqlx::query_as("SELECT user_id, what FROM shelf_shares WHERE token = ? AND (expires_at IS NULL OR expires_at > ?)")
         .bind(token)
         .bind(now_iso())
@@ -269,7 +380,7 @@ async fn resolve(db: &SqlitePool, token: &str) -> AppResult<(i64, String)> {
         .ok_or(AppError::NotFound)
 }
 
-async fn public_shelf(db: &SqlitePool, token: &str) -> AppResult<Shelf> {
+pub async fn public_shelf(db: &SqlitePool, token: &str) -> AppResult<Shelf> {
     let (user, what) = resolve(db, token).await?;
     shelf(db, user, &what, |b| format!("/s/r/{token}/cover/{}?v={}", b.id, b.cover_version)).await
 }
@@ -291,7 +402,12 @@ pub struct What {
 }
 
 pub async fn preview_handler(State(state): State<AppState>, Extension(user): Extension<CurrentUser>, Query(q): Query<What>) -> AppResult<Json<Shelf>> {
-    Ok(Json(shelf(&state.db, user.id, &q.what, |b| format!("/api/books/{}/cover?v={}", b.id, b.cover_version)).await?))
+    let mut found = shelf(&state.db, user.id, &q.what, |b| format!("/api/books/{}/cover?v={}", b.id, b.cover_version)).await?;
+    if found.gifts {
+        let ids: Vec<&str> = found.items.iter().map(|i| i.id.as_str()).collect();
+        found.reserved = Some(shelf_gifts::count(&state.db, user.id, &ids).await?);
+    }
+    Ok(Json(colored(&state, found).await))
 }
 
 #[derive(Deserialize)]
@@ -337,23 +453,94 @@ pub async fn remove_handler(State(state): State<AppState>, Extension(user): Exte
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub struct Change {
+    /// Link eines zweiten Regals, leer trennt es wieder.
+    partner: String,
+    /// `eins` zeigt beide als ein Regal, `vergleich` stellt sie gegenüber.
+    mode: String,
+}
+
+pub async fn change_handler(State(state): State<AppState>, Extension(user): Extension<CurrentUser>, Path(token): Path<String>, Json(input): Json<Change>) -> AppResult<StatusCode> {
+    let raw = input.partner.trim();
+    let partner = share_page::partner_url(raw);
+    if !["eins", "vergleich"].contains(&input.mode.as_str()) || (partner.is_none() && !raw.is_empty()) {
+        return Err(AppError::bad("Das ist kein Link zu einem geteilten Regal."));
+    }
+    let done = sqlx::query("UPDATE shelf_shares SET partner = ?, mode = ? WHERE token = ? AND user_id = ?").bind(partner).bind(input.mode).bind(token).bind(user.id).execute(&state.db).await?;
+    if done.rows_affected() == 0 { Err(AppError::NotFound) } else { Ok(StatusCode::NO_CONTENT) }
+}
+
 // ─── ÖFFENTLICH ───
 
 pub async fn page_handler(State(state): State<AppState>, Path(token): Path<String>) -> Response {
-    let Ok(shelf) = public_shelf(&state.db, &token).await else {
+    page(&state, &token, "shelf-page").await
+}
+
+/// Dasselbe Regal als kleines Element für ein iframe auf einer fremden Seite.
+pub async fn embed_handler(State(state): State<AppState>, Path(token): Path<String>) -> Response {
+    page(&state, &token, "shelf-embed").await
+}
+
+async fn page(state: &AppState, token: &str, script: &str) -> Response {
+    let (Ok(shelf), Ok(partner)) = (public_shelf(&state.db, token).await, partner(&state.db, token).await) else {
         return not_found_page();
     };
     let title = [Some(shelf.title.as_str()), shelf.mark.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" ");
     let count = shelf.items.len();
     let text = format!("{count} {} im Regal", shelf.nouns[usize::from(count != 1)]);
-    // Erst der Text, dann der Titel: So kann ein Regal namens „{{text}}“ nichts verdoppeln.
-    let body = PAGE.replace("{{text}}", &text).replace("{{title}}", &escape(&format!("{title} · {}", shelf.owner)));
-    html_response(StatusCode::OK, body)
+    let mut response = html_response(StatusCode::OK, share_page::html(script, &format!("{title} · {}", shelf.owner), &text));
+    if let Ok(csp) = HeaderValue::from_str(&share_page::csp("", partner.as_ref().map(|p| p.url.as_str()), script == "shelf-embed")) {
+        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, csp);
+    }
+    response
+}
+
+async fn partner(db: &SqlitePool, token: &str) -> AppResult<Option<Partner>> {
+    let found: Option<(Option<String>, String)> = sqlx::query_as("SELECT partner, mode FROM shelf_shares WHERE token = ?").bind(token).fetch_optional(db).await?;
+    Ok(found.and_then(|(url, mode)| url.map(|url| Partner { url, mode })))
 }
 
 pub async fn data_handler(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Response> {
-    let shelf = public_shelf(&state.db, &token).await?;
-    Ok(([(header::CACHE_CONTROL, "private, no-cache"), (header::HeaderName::from_static("x-robots-tag"), "noindex, nofollow")], Json(shelf)).into_response())
+    let mut shelf = colored(&state, public_shelf(&state.db, &token).await?).await;
+    shelf.tips = sqlx::query_scalar("SELECT u.accept_suggestions FROM users u JOIN shelf_shares s ON s.user_id = u.id WHERE s.token = ?").bind(&token).fetch_one(&state.db).await?;
+    shelf.partner = partner(&state.db, &token).await?;
+    // Andere Seiten dürfen die Daten lesen, sonst ließe sich das Regal nicht neben einem zweiten zeigen. Den Link kennen sie
+    // dann schon, und eine Anmeldung schickt der Browser dabei nicht mit.
+    let headers = [(header::CACHE_CONTROL, "private, no-cache"), (header::HeaderName::from_static("x-robots-tag"), "noindex, nofollow"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")];
+    Ok((headers, Json(shelf)).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct Tip {
+    title: String,
+    name: String,
+    by: Option<String>,
+    message: Option<String>,
+    website: Option<String>,
+}
+
+/// Ein Besucher empfiehlt ein Buch. Es landet bei den Buchvorschlägen des Besitzers, mit denselben Grenzen.
+pub async fn tip_handler(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(token): Path<String>,
+    headers: HeaderMap,
+    Json(tip): Json<Tip>,
+) -> AppResult<StatusCode> {
+    let (user, _) = resolve(&state.db, &token).await?;
+    let target_username = sqlx::query_scalar("SELECT username FROM users WHERE id = ?").bind(user).fetch_one(&state.db).await?;
+    let input = public::SubmitSuggestionInput {
+        target_username,
+        suggester_name: tip.name,
+        title: tip.title,
+        author: tip.by,
+        message: tip.message,
+        website: tip.website,
+        ..Default::default()
+    };
+    let _ = public::submit_suggestion(State(state), ConnectInfo(peer), headers, Json(input)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Nur Cover von Büchern, die gerade in diesem Regal stehen.

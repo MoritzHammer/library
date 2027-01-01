@@ -53,7 +53,9 @@ src/
 ├── covers.rs               # Cover-Speicher, Proxy & Hintergrund-Nachladen
 ├── booklists.rs            # Bestenlisten (src/booklists/*.json), Abgleich mit der Bibliothek, Regale der öffentlichen Startseite
 ├── shares.rs               # One-Click-Share: Teilen-Links /s/{token} mit Download und QR-Code; Zitate unter /s/q/{token}, Buchseite dazu ohne Download
-├── shelf_shares.rs         # Regale öffentlich teilen (/s/r/{token}, Seite #/teilen): `what` nennt die Auswahl, z. B. jahr/2026, Inhalt entsteht bei jedem Aufruf neu, private Bücher fehlen immer (Migration 0054)
+├── shelf_shares.rs         # Regale öffentlich teilen (/s/r/{token}, Seite #/teilen): `what` nennt die Auswahl, z. B. jahr/2026, Inhalt entsteht bei jedem Aufruf neu, private Bücher fehlen immer (Migrationen 0054, 0055). HTML, CSP und Prüfung des zweiten Regals kommen aus kit/rust/src/share_page.rs
+├── shelf_gifts.rs          # Wunschregal: Geschenke reservieren (/s/r/{token}/geschenke), gleiche Tabelle wie die öffentliche Wunschliste; der Besitzer erfährt nur die Anzahl
+├── cover_tones.rs          # Farbe je Cover für geteilte Regale, einmal berechnet (kit/rust/src/tone.rs)
 ├── qr.rs                   # Eigener QR-Encoder (Byte-Modus, ECC M, Versionen 1-10) als SVG
 ├── circle/                 # Kreis: internes Teilen, Folgen, Anfragen, Feed, Gemeinsam lesen (settings, members, catalog, clone, requests, feed, group_reads, tests/)
 ├── onboarding.rs           # Einrichtung & Funktions-Tour: Fortschritt pro Nutzer (`/api/me/onboarding`)

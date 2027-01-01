@@ -68,6 +68,13 @@ Nur aus `charts.js`, keine Bibliothek. Die Einheit steht im Titel oder an der Za
 - Ein Punkt steht für einen Stern, Gelb für fünf Sterne: beim Buch das Lesezeichen, bei der Hülle der Aufkleber. Die Breite zeigt beim Buch den Umfang. Hüllen sind gleich breit, ab vier Stunden werden sie zur breiteren Box. Die Farbe der Rücken bedeutet nichts.
 - Jeder Rücken ist einzeln wählbar. Weil schmale Rücken unter `--tap` liegen, gehören die Pfeilknöpfe neben dem gewählten Werk immer dazu.
 - Das Poster (`shelf-poster.js`) zeigt dasselbe Regal ohne Bedienung. Format, Ausrichtung und helles oder dunkles Papier wählt der Nutzer, alles andere ergibt sich aus der Anzahl der Werke.
+- Ein Werk trägt die Farbe, die seinem Cover am nächsten kommt. Gelb gehört den fünf Sternen und ist nie die Farbe eines Rückens, einer Hülle oder einer Stirnseite.
+- Bücher sind verschieden hoch, jedes immer gleich. Hüllen sind alle gleich hoch.
+- Die Reihenfolge wählt jeder Betrachter. Der verschickte Link behält die des Besitzers.
+- Der Jahresrückblick steht nur unter einem Jahr, nie unter einer anderen Auswahl.
+- Stehen Bücher und Filme in einem Regal, behält jedes seine Gestalt und seine Einheit. Seiten und Minuten werden nie zusammengezählt.
+- Im Vergleich steht Gelb für das, wofür beide fünf Sterne geben.
+- Was auf einem Wunschregal reserviert ist, zeigt die Seite erst nach einer Rückfrage.
 - Öffentlich wird ein Regal erst nach der Vorschau und mit einem eigenen Schritt.
 
 ### Handy-Gefühl

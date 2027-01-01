@@ -72,7 +72,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/shelf-shares", get(crate::shelf_shares::list_handler).post(crate::shelf_shares::create_handler))
         .route("/shelf-shares/auswahl", get(crate::shelf_shares::choices_handler))
         .route("/shelf-shares/vorschau", get(crate::shelf_shares::preview_handler))
-        .route("/shelf-shares/{token}", axum::routing::delete(crate::shelf_shares::remove_handler))
+        .route("/shelf-shares/{token}", axum::routing::delete(crate::shelf_shares::remove_handler).put(crate::shelf_shares::change_handler))
         .route("/booklists", get(crate::booklists::list_booklists))
         .route("/booklists/{id}", get(crate::booklists::get_booklist))
         .route("/booklists/{id}/entries/{index}", get(crate::booklists::get_booklist_entry))
