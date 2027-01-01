@@ -22,6 +22,17 @@ const PAGE: &str = include_str!("share.html");
 const MAX_SHARES: i64 = 200;
 const MAX_WHAT: usize = 200;
 
+/// Aussehen der Werke im Regal.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Look {
+    /// Buchrücken, so breit wie der Umfang.
+    #[default]
+    Book,
+    /// DVD-Hüllen für Filme und Serien.
+    Dvd,
+}
+
 /// Inhalt der Seite, dieselben Felder wie bei `mountShelf` in `shelf.js`.
 #[derive(Debug, Clone, Serialize)]
 pub struct Shelf {
@@ -32,6 +43,7 @@ pub struct Shelf {
     pub mark: Option<String>,
     /// Einheit des Umfangs, z. B. „Seiten“ oder „Minuten“.
     pub unit: &'static str,
+    pub look: Look,
     /// Einzahl und Mehrzahl, z. B. `["Film", "Filme"]`.
     pub nouns: [&'static str; 2],
     pub items: Vec<ShelfItem>,
